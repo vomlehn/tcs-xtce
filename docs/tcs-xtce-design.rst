@@ -509,7 +509,19 @@ entries being placed. The exception is the packet itself, whose end
 decoding knows before it reads anything; a ``TailSeek`` moves there, and
 encoding, which makes the end, places the entry so that the packet ends
 on a byte boundary the offset after it, as decoding will find it. That
-only works for the packet's last entry, so ``check_tail`` insists on it.
+only works for the packet's last entry, so ``check_tail`` insists on it,
+unless ``--resolve-open end-not-last:fit`` lets entries follow it: a
+``Mark`` after the entry and a ``Fill`` to the offset from it, at the end
+of the entry list, make the entries after it fit in the offset, and
+``check_tail`` follows the entry to its ``Fill``. A ``TailSeek`` is
+``ahead`` under ``overlap:runtime-error``, where a value gives its
+distance or the entry's size (which ``overlap`` doesn't cover: the
+user's decision, 2026-12-27), and where it only checks that an entry
+already read ended in time; otherwise the runtimes'
+``seek_end_back`` moves back over bits already read, as
+``overlap:overwrite`` reads them, and ``may_overlap`` takes any such
+``TailSeek`` with bits placed before it as one that may overlap, since
+only the packet says where its end is.
 
 In a container whose ``SizeInBits`` another value gives, ``end_seek``
 binds that value and makes the entry a ``Seek`` from the container's
@@ -535,8 +547,9 @@ would depend on itself.
 
 A ``nextEntry`` location is an ``EndSeek`` in the other direction: the
 parser holds a ``NextSeek`` until the next entry's location is known,
-then makes it a place back from that entry's container-start location, or
-the gap before an entry that follows on. An entry whose size values give
+then makes it a place back from that entry's container-start or
+container-end location; an entry that follows on, with no fixed address,
+is refused (660.1-G-2 5.3.2.2.5). An entry whose size values give
 goes back by a ``Seek.span``, as one placed from an end does; one whose
 size only decoding tells, under ``next-self-sized:after-previous``,
 stays where it is, and the next entry's ``Seek`` is made ``ahead``, so
@@ -1561,8 +1574,8 @@ Limitations and future work
 
 * **XML binding:**
 
-  * The binding is strict XTCE 1.3. Supporting 1.1/1.2 would need a
-    version-tolerant reading mode or one binding per schema version.
+  * The binding is strict XTCE 1.3. An XTCE 1.2 document is converted to
+    1.3 before the binding reads it; XTCE 1.1 isn't read.
   * Namespace URIs aren't checked.
   * Facet and ``xs:key`` constraints are left to ``xmllint``.
 

@@ -257,8 +257,11 @@ impl<'a> Compiler<'a> {
     ///
     /// # Returns
     ///
-    /// Its significances, its own first and then each base's in turn,
-    /// and its verifiers, its bases' combined with its own.
+    /// The significances in force, as the Element Description's Table
+    /// 4-20 gives them: its own DefaultSignificance, else its nearest
+    /// base's, then every ContextSignificance, its own first and then
+    /// each base's in turn; and its verifiers, its bases' combined with
+    /// its own.
     ///
     /// # Errors
     ///
@@ -290,16 +293,33 @@ impl<'a> Compiler<'a> {
             }
             chain.push(bkey);
         }
-        let mut significance = Vec::new();
+        // Only what the Element Description's Table 4-20 puts in force is
+        // listed: the nearest DefaultSignificance, which overrides every
+        // base's, then each ContextSignificance along the chain, its own
+        // first. An overridden default is still read, so an error in it is
+        // still found, but it is never in force, and so it puts no
+        // SpaceSystem at risk (undefined 54).
+        let mut default: Option<Significance> = None;
+        let mut contexts = Vec::new();
         for k in &chain {
             let (kpath, _) = self.mcs.get(k).unwrap().clone();
             for (mut s, given) in self.own_significance(k)? {
+                let overridden = s.context.is_none() && default.is_some();
+                if overridden {
+                    continue;
+                }
                 if !given && kpath != path {
                     s.at_risk = self.inherited_at_risk(key, k, &s)?;
                 }
-                significance.push(s);
+                if s.context.is_none() {
+                    default = Some(s);
+                } else {
+                    contexts.push(s);
+                }
             }
         }
+        let mut significance: Vec<Significance> = default.into_iter().collect();
+        significance.append(&mut contexts);
         // Whether sending a command with a significance waits for someone
         // to confirm it (contradictory 91): a context's stands in for the
         // default when its context holds, so each raises the question.
@@ -749,18 +769,21 @@ impl<'a> Compiler<'a> {
     }
 
     /// Checks a verifier's argument restriction: that the meta-command has
-    /// the argument and the value fits its type.
+    /// the argument, or the element or member of it that the name gives
+    /// (`x[0]`, `x.m`), and the value fits its type.
     ///
     /// # Arguments
     ///
     /// * `scope`  - The meta-command's arguments, with its bases'.
-    /// * `name`   - The argument's name.
+    /// * `name`   - The argument's name, or the argumentName of a part.
     /// * `value`  - The value, as written.
     /// * `where_` - Where it is, for error messages.
     ///
     /// # Errors
     ///
-    /// Invalid, if it has no such argument or the value doesn't fit.
+    /// Invalid, if it has no such argument or part, or the value doesn't
+    /// fit; Unsupported, for an element of an array whose size another
+    /// value gives.
     pub(super) fn check_argument(
         &mut self,
         scope: &super::commands::ArgScope<'a>,
@@ -768,7 +791,15 @@ impl<'a> Compiler<'a> {
         value: &str,
         where_: &str,
     ) -> Result<()> {
-        let vt = self.arg_type(scope, name, where_)?;
+        // An argument's name, a NameType, holds none of these.
+        let vt = if name.contains(['.', '[', ']']) {
+            let (base, steps) = self.assignment_ref(scope, name, where_)?;
+            let vt =
+                self.assignment_part(scope, &base, name, &steps, where_)?;
+            super::criteria::walk_members(&vt, &steps, where_)?.1
+        } else {
+            self.arg_type(scope, name, where_)?
+        };
         literal(
             &vt,
             value,

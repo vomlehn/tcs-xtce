@@ -36,7 +36,7 @@ use std::sync::Arc;
 
 use safer_ffi::prelude::*;
 use tcsxtce::flat::text::Text;
-use tcsxtce::packet::{Derived, PacketError};
+use tcsxtce::packet::{Derived, InvertError, PacketError};
 use tcsxtce_c::error as pk;
 use tcsxtce_c::int128::xtce_i128;
 use tcsxtce_c::stream::xtce_pk_sync_status;
@@ -53,7 +53,7 @@ use tcsxtce_parse::dynxtce::{
     Issue, LookupError, Measured, Mission, Monitor, NodeId, Options,
     OwnedDeframer, Place, RangeOf, RawValue, Reason, Resolutions, RunError,
     Scratch, SetError, Shown, SlotId, Slots, Source, SpaceSystemId, Store,
-    Type, ValueSpace, WideInt, WIDE_BYTES,
+    StreamError, StreamFault, Type, ValueSpace, WideInt, WIDE_BYTES,
 };
 
 use crate::text::put;
@@ -63,11 +63,13 @@ use tcsxtce_parse::setting::{render, Spelling};
 
 mod blocks;
 mod commanding;
+mod cvt;
 mod metadata;
 mod node_meta;
 use blocks::describe_step_value;
 pub use blocks::*;
 pub use commanding::*;
+pub use cvt::*;
 pub use metadata::*;
 pub use node_meta::*;
 
@@ -87,6 +89,9 @@ pub const XTCE_DYN_STATUS_SET: c_int = -5;
 pub const XTCE_DYN_STATUS_ARGUMENT: c_int = -6;
 /// The codec failed inside; this is a bug.
 pub const XTCE_DYN_STATUS_INTERNAL: c_int = -7;
+/// A current value table refused the call, or its save couldn't be
+/// restored.
+pub const XTCE_DYN_STATUS_TABLE: c_int = -8;
 
 /// The kind of value an `xtce_dyn_datum` holds: one of the
 /// `XTCE_DYN_KIND_` constants.
@@ -306,11 +311,17 @@ pub struct xtce_dyn_result {
     /// (`COPIES`), the criterion, as the mission numbers names
     /// (`REQUIRES`), the input's name, numbered so (`RAW_INPUT`), the
     /// type's or encoding's `sizeInBits` (`SET_RANGE`), or why the field
-    /// is left out, or the include condition that can't be tested, as the
-    /// mission numbers names (`PACKET` with `XTCE_PK_EXCLUDED` or
-    /// `XTCE_PK_UNDECODABLE`), or the bits of data a CRC covers (`PACKET`
-    /// with `XTCE_PK_PART_WORD`); `SIZE_MAX` for none, and for the other
-    /// `PACKET` errors.
+    /// is left out, the include condition that can't be tested, or the
+    /// canonical text of the value a constant parameter must have, as the
+    /// mission numbers names (`PACKET` with `XTCE_PK_EXCLUDED`,
+    /// `XTCE_PK_UNDECODABLE` or `XTCE_PK_CHANGED`, whose value found the
+    /// scratch holds), the custom algorithm whose function failed, as
+    /// the mission numbers names (`PACKET` with `XTCE_PK_CRITERION_FAILED`,
+    /// `XTCE_PK_ALARM_FAILED`, `XTCE_PK_ALARM_LEVEL` or
+    /// `XTCE_PK_CHECKSUM_FAILED`), the bits of data a CRC covers (`PACKET`
+    /// with `XTCE_PK_PART_WORD`), or the place of the element assigned,
+    /// counted from 0 (`PACKET` with `XTCE_PK_SHORT_ARRAY`); `SIZE_MAX` for
+    /// none, and for the other `PACKET` errors.
     pub n: usize,
     /// The number of the mission `at` is of, 0 for none.
     pub mission: u64,
@@ -318,8 +329,8 @@ pub struct xtce_dyn_result {
     /// them (`PACKET`), the node, as its `xtce_dyn_node`'s `index`
     /// (`UNSUPPORTED`; `SIZE_MAX` for a value of a type), or the slot, as
     /// its `xtce_dyn_slot`'s `index`
-    /// (`COPIES`, `COMPUTED`, `REQUIRES`, `RAW_INPUT`, and `SET_RANGE`
-    /// from `xtce_dyn_store_set`); `SIZE_MAX` for none.
+    /// (`COPIES`, `COMPUTED`, `REQUIRES`, `RAW_INPUT`, `SET_HELD_TWICE`,
+    /// and `SET_RANGE` from `xtce_dyn_store_set`); `SIZE_MAX` for none.
     pub at: usize,
     /// For `XTCE_DYN_ERROR_REQUIRES`, `XTCE_DYN_ERROR_RAW_INPUT` and
     /// `XTCE_DYN_ERROR_SET_RANGE`, what the value is: an `XTCE_DYN_GOT_`
@@ -327,7 +338,10 @@ pub struct xtce_dyn_result {
     pub got_kind: i32,
     /// The value, for `XTCE_DYN_GOT_INT` and `XTCE_DYN_GOT_BOOL` (0 or
     /// 1); for `XTCE_DYN_ERROR_PACKET` with `XTCE_PK_PART_WORD`, the bits
-    /// in each word the CRC takes its data in; 0 for the others.
+    /// in each word the CRC takes its data in, with
+    /// `XTCE_PK_SHORT_ARRAY`, the elements the array has, and with
+    /// `XTCE_PK_ALARM_LEVEL`, the level the algorithm gave; 0 for the
+    /// others.
     pub got_i: i64,
     /// The value, for `XTCE_DYN_GOT_FLOAT`; 0 for the others.
     pub got_f: f64,
@@ -636,6 +650,11 @@ pub const XTCE_DYN_ERROR_NO_CHECK: i32 = 70;
 /// No value that an ArgumentAssignment of the meta-command's included
 /// containers assigns is at the place asked for.
 pub const XTCE_DYN_ERROR_NO_INCLUDED_ASSIGNMENT: i32 = 71;
+/// The packet committed holds more than one value of the parameter of
+/// slot `at`, and under `--resolve-open instance-zero:reject` which of
+/// them the store keeps is refused (contradictory 28); the store is left
+/// as it was.
+pub const XTCE_DYN_ERROR_SET_HELD_TWICE: i32 = 72;
 
 /// What limits an `XTCE_DYN_ERROR_SET_RANGE` value: a calibrated integer
 /// type, or one held as text, with `signed="false"`.
@@ -662,6 +681,29 @@ pub const XTCE_DYN_RANGE_PACKED_BCD: i32 = 7;
 /// alone. Without it, nothing allocates once the mission is read.
 pub const XTCE_DYN_DYNAMIC_ALLOCATIONS: u32 = 1;
 
+/// The history depth `xtce_dyn_mission_read_schema` and the functions
+/// before it read a mission with: the most values before the latest a
+/// condition may read from a current value table by a negative
+/// `instance`, as Rust's `HISTORY_DEPTH` gives it.
+pub const XTCE_DYN_HISTORY_DEPTH: u32 = tcsxtce_parse::dynxtce::HISTORY_DEPTH;
+
+/// Two rooms given to `xtce_dyn_mission_read_table` name the same
+/// parameter: `n` is the second's place among them, from 0.
+pub const XTCE_DYN_ERROR_ROOM_TWICE: i32 = 85;
+/// A stream's InvertAlgorithm gave no answer, or one that is neither 0
+/// nor 1, which stopped the stream: `packet` is `XTCE_PK_INVERT_FAILED`
+/// or `XTCE_PK_INVERT_ANSWER`, `at` which stream's (0 for the one pushed
+/// to, 1 for the one its input comes from, and so on), `n` the bit or
+/// level the algorithm was given and `got_i` its answer, 0 for none; the
+/// push's `why` names the stream and the algorithm.
+pub const XTCE_DYN_ERROR_INVERT: i32 = 86;
+/// A CustomStream's DecodingAlgorithm returned false: it can't decode the
+/// bytes it was given, which stopped the stream: `packet` is
+/// `XTCE_PK_DECODE_FAILED` and `at` which stream's (0 for the one pushed
+/// to, 1 for the one its input comes from, and so on); the push's `why`
+/// names the stream and the algorithm.
+pub const XTCE_DYN_ERROR_DECODE: i32 = 87;
+
 /// The `packet` of XTCE_DYN_ERROR_COPIES: slot `at`, of a later copy, is
 /// set, but slot `n`, of an earlier copy with nothing set, isn't.
 pub const XTCE_DYN_COPIES_GAP: i32 = 1;
@@ -685,7 +727,7 @@ const COPY_FAULTS: [(i32, CopyFault); 3] = [
 pub const XTCE_DYN_PACKET_UNSET: i32 = 18;
 
 /// The message of each error that carries nothing more than its code.
-const MESSAGES: [(i32, &str); 48] = [
+const MESSAGES: [(i32, &str); 49] = [
     (XTCE_DYN_ERROR_NULL, "a NULL argument"),
     (
         XTCE_DYN_ERROR_FOREIGN,
@@ -740,6 +782,11 @@ const MESSAGES: [(i32, &str); 48] = [
     (
         XTCE_DYN_ERROR_ALLOW,
         "an --allow-behaviour value that isn't a kind of behaviour",
+    ),
+    (
+        XTCE_DYN_ERROR_ROOM_TWICE,
+        "a room for a parameter that an earlier room names too: give \
+         each parameter's room once",
     ),
     (
         XTCE_DYN_ERROR_INPUT_DEPTH,
@@ -865,7 +912,7 @@ const MESSAGES: [(i32, &str); 48] = [
 const MORE_WANTS: [&str; 2] = ["a string of UTF-8", "a datum of a known kind"];
 
 /// The `packet` code of each kind of [`PacketError`].
-const PACKET_KINDS: [(i32, &str); 29] = [
+const PACKET_KINDS: [(i32, &str); 39] = [
     (pk::XTCE_PK_TRUNCATED, "Truncated"),
     (pk::XTCE_PK_BAD_POSITION, "BadPosition"),
     (pk::XTCE_PK_NO_MATCH, "NoMatch"),
@@ -894,6 +941,16 @@ const PACKET_KINDS: [(i32, &str); 29] = [
     (pk::XTCE_PK_TRAILING, "Trailing"),
     (pk::XTCE_PK_PART_WORD, "PartWord"),
     (pk::XTCE_PK_ONE_WAY, "OneWay"),
+    (pk::XTCE_PK_CHANGED, "Changed"),
+    (pk::XTCE_PK_SHORT_ARRAY, "ShortArray"),
+    (pk::XTCE_PK_NO_VALUE_YET, "NoValueYet"),
+    (pk::XTCE_PK_INVERT_FAILED, "InvertFailed"),
+    (pk::XTCE_PK_INVERT_ANSWER, "InvertAnswer"),
+    (pk::XTCE_PK_CRITERION_FAILED, "CriterionFailed"),
+    (pk::XTCE_PK_ALARM_FAILED, "AlarmFailed"),
+    (pk::XTCE_PK_ALARM_LEVEL, "AlarmLevel"),
+    (pk::XTCE_PK_CHECKSUM_FAILED, "ChecksumFailed"),
+    (pk::XTCE_PK_DECODE_FAILED, "DecodeFailed"),
     (XTCE_DYN_PACKET_UNSET, "Unset"),
 ];
 
@@ -1056,6 +1113,14 @@ fn set_error(status: c_int, e: &SetError) -> xtce_dyn_result {
         SetError::Count { want } => (XTCE_DYN_ERROR_SET_COUNT, *want, 0),
         SetError::Short { need } => (XTCE_DYN_ERROR_SET_SHORT, *need, 0),
         SetError::Encode(p) => (XTCE_DYN_ERROR_SET_ENCODE, 0, packet_code(p)),
+        SetError::HeldTwice { slot } => {
+            let (mission, at) = Mission::slot_raw(*slot);
+            return xtce_dyn_result {
+                mission,
+                at,
+                ..fail(status, XTCE_DYN_ERROR_SET_HELD_TWICE)
+            };
+        }
         // A kind of error newer than this interface.
         _ => return fail(XTCE_DYN_STATUS_INTERNAL, XTCE_DYN_ERROR_UNKNOWN),
     };
@@ -1118,14 +1183,17 @@ fn run_error(
     node: Option<NodeId>,
 ) -> xtce_dyn_result {
     match e {
+        // Its two numbers in n and got_i.
         RunError::Packet(CodecError {
-            error: PacketError::PartWord { bits, word, .. },
+            error:
+                error @ (PacketError::PartWord { .. }
+                | PacketError::ShortArray { .. }),
             field,
             ..
         }) => xtce_dyn_result {
-            packet: pk::XTCE_PK_PART_WORD,
-            n: *bits,
-            got_i: i64::try_from(*word).unwrap_or(i64::MAX),
+            packet: packet_code(error),
+            n: error.numbers().0,
+            got_i: i64::try_from(error.numbers().1).unwrap_or(i64::MAX),
             mission: number(m),
             at: *field as usize,
             ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_PACKET)
@@ -1136,6 +1204,11 @@ fn run_error(
                 usize::MAX
             } else {
                 c.detail as usize
+            },
+            // The level an AlarmLevel's algorithm gave, beside its name.
+            got_i: match c.error {
+                PacketError::AlarmLevel { level, .. } => level.into(),
+                _ => 0,
             },
             mission: number(m),
             at: c.field as usize,
@@ -1443,7 +1516,9 @@ fn describe(
 ) -> fmt::Result {
     let m = m.filter(|m| r.mission != 0 && number(m) == r.mission);
     let what = || LookupError::WHATS.get(r.n).copied().unwrap_or("name");
-    if r.error == XTCE_DYN_ERROR_SET_RANGE {
+    if r.error == XTCE_DYN_ERROR_SET_RANGE
+        || r.error == XTCE_DYN_ERROR_SET_HELD_TWICE
+    {
         if let Some((m, slot)) =
             m.and_then(|m| Some((m, m.slot_from_raw(r.mission, r.at)?)))
         {
@@ -1452,6 +1527,9 @@ fn describe(
     }
     if let Some(e) = set_error_of(r) {
         return write!(f, "{e}");
+    }
+    if r.error == XTCE_DYN_ERROR_SET_HELD_TWICE {
+        return f.write_str(SetError::HELD_TWICE);
     }
     match r.error {
         XTCE_DYN_ERROR_NONE if r.status == XTCE_DYN_STATUS_OK => {
@@ -1472,11 +1550,24 @@ fn describe(
             };
             let field = u32::try_from(r.at).unwrap_or(u32::MAX);
             let mut detail = u32::try_from(r.n).unwrap_or(NO_DETAIL);
-            // A PartWord's lengths are in n and got_i, not a name.
-            if let PacketError::PartWord { bits, word, .. } = &mut error {
-                *bits = r.n;
-                *word = usize::try_from(r.got_i).unwrap_or(0);
-                detail = NO_DETAIL;
+            // A PartWord's lengths, and a ShortArray's place and length,
+            // are in n and got_i, not a name.
+            match &mut error {
+                PacketError::PartWord { bits, word, .. } => {
+                    *bits = r.n;
+                    *word = usize::try_from(r.got_i).unwrap_or(0);
+                    detail = NO_DETAIL;
+                }
+                PacketError::ShortArray { index, size, .. } => {
+                    *index = r.n;
+                    *size = usize::try_from(r.got_i).unwrap_or(0);
+                    detail = NO_DETAIL;
+                }
+                // The level beside the algorithm's name.
+                PacketError::AlarmLevel { level, .. } => {
+                    *level = u8::try_from(r.got_i).unwrap_or(u8::MAX);
+                }
+                _ => {}
             }
             let e = RunError::Packet(CodecError {
                 error,
@@ -1637,6 +1728,37 @@ fn describe(
              encoding holds",
             r.n
         ),
+        // The result holds which stream, but not its name, which the
+        // push's why gives.
+        XTCE_DYN_ERROR_INVERT => {
+            write!(
+                f,
+                "the InvertAlgorithm of the stream {} back from the one \
+                 pushed to (0 for that one), given {}, ",
+                r.at, r.n
+            )?;
+            if r.packet == pk::XTCE_PK_INVERT_FAILED {
+                f.write_str(
+                    "reported that it can't say what that bit or level is \
+                     once AutoInvert has inverted the stream",
+                )?;
+            } else {
+                write!(
+                    f,
+                    "answered {}, which is no bit or level: it must answer \
+                     0 or 1",
+                    r.got_i
+                )?;
+            }
+            f.write_str("; the push's why names the stream and the algorithm")
+        }
+        XTCE_DYN_ERROR_DECODE => write!(
+            f,
+            "the DecodingAlgorithm of the stream {} back from the one pushed \
+             to (0 for that one) reported that it can't decode the bytes it \
+             was given; the push's why names the stream and the algorithm",
+            r.at
+        ),
         XTCE_DYN_ERROR_NO_FORMAT => write!(f, "{}", FormatError::NoFormat),
         XTCE_DYN_ERROR_FORMAT => {
             let reason =
@@ -1649,6 +1771,7 @@ fn describe(
             };
             write!(f, "{}", FormatError::Packet(e))
         }
+        e if cvt::is_cvt_error(e) => cvt::describe_cvt(r, m, f),
         e => match MESSAGES.iter().find(|(c, _)| *c == e) {
             Some((_, t)) => f.write_str(t),
             None => write!(f, "unknown error {e}"),
@@ -2098,8 +2221,186 @@ pub fn xtce_dyn_mission_read_allow(
     out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
     err: Option<Out<'_, Option<repr_c::Box<xtce_dyn_read_error>>>>,
 ) -> xtce_dyn_result {
+    xtce_dyn_mission_read_schema(
+        docs, resolve, matched, allowed, flags, leap, None, out, err,
+    )
+}
+
+/// Reads and resolves a mission from documents in memory, as
+/// `xtce_dyn_mission_read_allow` does, looking for OMG's XTCE schema,
+/// which each document is checked against before it is read, first in a
+/// directory of the caller's, as `--schema-dir` names one.
+///
+/// # Arguments
+///
+/// * `docs`       - The documents, with their names, in the order they
+///                  build on one another.
+/// * `resolve`    - A `--resolve-open` value: a comma-separated list of
+///                  `issue:resolution`, or NULL for the defaults; an
+///                  empty value or item is refused.
+/// * `matched`    - A `--match-implementation` value: a comma-separated
+///                  list of `departure:implementation`, or NULL for none.
+/// * `allowed`    - An `--allow-behaviour` value: a comma-separated list
+///                  of kinds of behaviour, or `all`, or NULL for none; an
+///                  empty value or item is refused.
+/// * `flags`      - `XTCE_DYN_DYNAMIC_ALLOCATIONS`, or 0 for none.
+/// * `leap`       - The text of a leap-seconds.list, as the IERS, NIST
+///                  and IANA publish it, or NULL for the table built in.
+/// * `schema_dir` - The directory to look for the schema in first, as
+///                  `xtce-1.3.xsd`, before the user's data directory and
+///                  a checkout's `references/`, or NULL to look only
+///                  there.
+/// * `out`        - Where the mission goes, to free with
+///                  `xtce_dyn_mission_free`; NULL on failure.
+/// * `err`        - Where why it couldn't be read goes on failure, to
+///                  free with `xtce_dyn_read_error_free`, or NULL; NULL
+///                  on success.
+///
+/// # Returns
+///
+/// Success, `XTCE_DYN_STATUS_ARGUMENT` for a resolution, departure, kind
+/// of behaviour (`XTCE_DYN_ERROR_ALLOW`) or flag that isn't known, a name
+/// or directory that isn't UTF-8 or a leap-seconds.list that isn't
+/// usable, or `XTCE_DYN_STATUS_READ`, which a document the schema
+/// doesn't allow, or a schema that isn't on this machine, gives.
+#[ffi_export]
+pub fn xtce_dyn_mission_read_schema(
+    docs: c_slice::Ref<'_, xtce_dyn_document<'_>>,
+    resolve: Option<char_p::Ref<'_>>,
+    matched: Option<char_p::Ref<'_>>,
+    allowed: Option<char_p::Ref<'_>>,
+    flags: u32,
+    leap: Option<char_p::Ref<'_>>,
+    schema_dir: Option<char_p::Ref<'_>>,
+    out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
+    err: Option<Out<'_, Option<repr_c::Box<xtce_dyn_read_error>>>>,
+) -> xtce_dyn_result {
+    xtce_dyn_mission_read_table(
+        docs,
+        resolve,
+        matched,
+        allowed,
+        flags,
+        leap,
+        schema_dir,
+        None,
+        XTCE_DYN_HISTORY_DEPTH,
+        out,
+        err,
+    )
+}
+
+/// The room, in bytes, a program states for a session variable's string
+/// or binary value: a parameter whose type has no data encoding, which
+/// no packet holds, and whose value nothing else bounds.
+#[derive_ReprC]
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct xtce_dyn_session_room<'a> {
+    /// The parameter's path, such as `/S/Name`, as UTF-8.
+    pub path: char_p::Ref<'a>,
+    /// The room, in bytes; a string's in bytes of UTF-8.
+    pub bytes: usize,
+}
+
+/// Reads and resolves a mission from documents in memory, as
+/// `xtce_dyn_mission_read_schema` does, with the room of each session
+/// variable's string or binary value that nothing else bounds, and how
+/// many values before the latest a current value table keeps.
+///
+/// # Arguments
+///
+/// * `docs`          - The documents, with their names, in the order
+///                     they build on one another.
+/// * `resolve`       - A `--resolve-open` value: a comma-separated list
+///                     of `issue:resolution`, or NULL for the defaults;
+///                     an empty value or item is refused.
+/// * `matched`       - A `--match-implementation` value: a
+///                     comma-separated list of
+///                     `departure:implementation`, or NULL for none.
+/// * `allowed`       - An `--allow-behaviour` value: a comma-separated
+///                     list of kinds of behaviour, or `all`, or NULL for
+///                     none; an empty value or item is refused.
+/// * `flags`         - `XTCE_DYN_DYNAMIC_ALLOCATIONS`, or 0 for none.
+/// * `leap`          - The text of a leap-seconds.list, as the IERS,
+///                     NIST and IANA publish it, or NULL for the table
+///                     built in.
+/// * `schema_dir`    - The directory to look for the schema in first, as
+///                     `xtce_dyn_mission_read_schema` takes it, or NULL.
+/// * `rooms`         - The room of each session variable's string or
+///                     binary value that its type doesn't bound, by its
+///                     parameter's path, or NULL for none. Such a
+///                     value takes its room, in order, from its type's
+///                     SizeRangeInCharacters `maxInclusive` under
+///                     `--resolve-open size-range:characters`, four
+///                     bytes a character;
+///                     from the room given here; or, with
+///                     `XTCE_DYN_DYNAMIC_ALLOCATIONS`, from nothing,
+///                     starting empty and growing. Without any, the
+///                     mission is refused, naming each such parameter; a
+///                     path that names no parameter, or one whose value
+///                     takes its room from elsewhere, is refused too.
+/// * `history_depth` - The most values before the latest a condition may
+///                     read from a current value table by a negative
+///                     `instance`; `XTCE_DYN_HISTORY_DEPTH` is the
+///                     default the other read functions use. A document
+///                     that reaches further is refused.
+/// * `out`           - Where the mission goes, to free with
+///                     `xtce_dyn_mission_free`; NULL on failure.
+/// * `err`           - Where why it couldn't be read goes on failure, to
+///                     free with `xtce_dyn_read_error_free`, or NULL;
+///                     NULL on success.
+///
+/// # Returns
+///
+/// As `xtce_dyn_mission_read_schema`'s, and `XTCE_DYN_STATUS_ARGUMENT`
+/// for a room's path that isn't UTF-8 (`XTCE_DYN_ERROR_NOT_UTF8`) or that
+/// an earlier room names (`XTCE_DYN_ERROR_ROOM_TWICE`).
+#[ffi_export]
+pub fn xtce_dyn_mission_read_table(
+    docs: c_slice::Ref<'_, xtce_dyn_document<'_>>,
+    resolve: Option<char_p::Ref<'_>>,
+    matched: Option<char_p::Ref<'_>>,
+    allowed: Option<char_p::Ref<'_>>,
+    flags: u32,
+    leap: Option<char_p::Ref<'_>>,
+    schema_dir: Option<char_p::Ref<'_>>,
+    rooms: Option<c_slice::Ref<'_, xtce_dyn_session_room<'_>>>,
+    history_depth: u32,
+    out: Out<'_, Option<repr_c::Box<xtce_dyn_mission>>>,
+    err: Option<Out<'_, Option<repr_c::Box<xtce_dyn_read_error>>>>,
+) -> xtce_dyn_result {
     guard(move || {
         let err = cleared(err);
+        let mut session_room = std::collections::BTreeMap::new();
+        let rooms = rooms.as_ref().map_or(&[][..], |r| r.as_slice());
+        for (i, r) in rooms.iter().enumerate() {
+            let Ok(path) = std::str::from_utf8(r.path.to_bytes()) else {
+                out.write(None);
+                explain(
+                    err,
+                    argument(&format!(
+                        "the path of room {i} (counted from 0) isn't UTF-8"
+                    )),
+                );
+                return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NOT_UTF8);
+            };
+            if session_room.insert(path.to_string(), r.bytes).is_some() {
+                out.write(None);
+                explain(
+                    err,
+                    argument(&format!(
+                        "room {i} (counted from 0) names parameter {path}, \
+                         which an earlier room names too: give each \
+                         parameter's room once"
+                    )),
+                );
+                return xtce_dyn_result {
+                    n: i,
+                    ..fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_ROOM_TWICE)
+                };
+            }
+        }
         if flags & !XTCE_DYN_DYNAMIC_ALLOCATIONS != 0 {
             out.write(None);
             return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_FLAGS);
@@ -2109,11 +2410,13 @@ pub fn xtce_dyn_mission_read_allow(
         let given = resolve.is_some();
         let match_given = matched.is_some();
         let allow_given = allowed.is_some();
-        let (Some(spec), Some(list), Some(departs), Some(kinds)) = (
+        let dir_given = schema_dir.is_some();
+        let (Some(spec), Some(list), Some(departs), Some(kinds), Some(dir)) = (
             c_text(resolve),
             c_text(leap),
             c_text(matched),
             c_text(allowed),
+            c_text(schema_dir),
         ) else {
             out.write(None);
             return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_NOT_UTF8);
@@ -2133,6 +2436,7 @@ pub fn xtce_dyn_mission_read_allow(
             explain(err, e.reason().clone());
             return fail(XTCE_DYN_STATUS_ARGUMENT, XTCE_DYN_ERROR_MATCH);
         }
+        resolve.set_schema_dir(dir_given.then(|| dir.into()));
         let allow_behaviour = match Allowed::parse(allow_given.then_some(kinds))
         {
             Ok(a) => a,
@@ -2162,6 +2466,8 @@ pub fn xtce_dyn_mission_read_allow(
             // evaluates every kind whatever is allowed; the kinds are
             // kept for a build without it.
             allow_behaviour,
+            session_room,
+            history_depth,
         };
         read(docs, &opts, out, err)
     })
@@ -3597,10 +3903,13 @@ pub struct xtce_dyn_input {
     pub steps: [usize; XTCE_DYN_INPUT_DEPTH],
 }
 
-/// A custom algorithm's criterion: whether its inputs meet it.
+/// A custom algorithm's criterion: puts into `*out` whether its inputs
+/// meet it and returns true, or returns false if it can't say, which is
+/// an error, `XTCE_PK_CRITERION_FAILED`, naming the algorithm.
 pub type xtce_dyn_criterion_fn = extern "C" fn(
     ctx: *mut c_void,
     inputs: *const xtce_dyn_inputs<'static>,
+    out: *mut bool,
 ) -> bool;
 
 /// A CustomAlgorithm of several outputs: fills `outputs`, `m` of them,
@@ -3612,21 +3921,29 @@ pub type xtce_dyn_outputs_fn = extern "C" fn(
     m: usize,
 ) -> bool;
 
-/// A CustomAlarm's algorithm: the level of its inputs.
+/// A CustomAlarm's algorithm: puts into `*out` the level of its inputs,
+/// 0 (normal) to 5 (severe), and returns true, or returns false if it
+/// can't give one. False is an error, `XTCE_PK_ALARM_FAILED`, and a level
+/// above 5 one too, `XTCE_PK_ALARM_LEVEL`, each naming the value and the
+/// algorithm.
 pub type xtce_dyn_alarm_fn = extern "C" fn(
     ctx: *mut c_void,
     inputs: *const xtce_dyn_inputs<'static>,
-) -> u8;
+    out: *mut u8,
+) -> bool;
 
-/// A custom checksum of the bits `start` to `end` of a packet of `len`
-/// bytes.
+/// A custom checksum: puts into `*out` the checksum of the bits `start`
+/// to `end` of a packet of `len` bytes and returns true, or returns false
+/// if it can't compute it, which fails the packet with
+/// `XTCE_PK_CHECKSUM_FAILED`, naming the field and the algorithm.
 pub type xtce_dyn_checksum_fn = extern "C" fn(
     ctx: *mut c_void,
     data: *const u8,
     len: usize,
     start: usize,
     end: usize,
-) -> u64;
+    out: *mut u64,
+) -> bool;
 
 /// Decodes binary data: from the bytes `data`, `n` of them, into `out`,
 /// of `cap` bytes, setting the bytes it took and the bytes it made (or
@@ -3675,13 +3992,20 @@ pub type xtce_dyn_time_to_fn = extern "C" fn(
 ) -> bool;
 
 /// A CustomStream's DecodingAlgorithm: decodes the bytes `data`, `n` of
-/// them, giving what they decode to `xtce_dyn_emit`, in pieces.
+/// them, giving what they decode to `xtce_dyn_emit`, in pieces, and
+/// returns true, or returns false if it can't decode them, which stops
+/// the stream with an error, `XTCE_DYN_ERROR_DECODE`, naming the stream
+/// and the algorithm.
 pub type xtce_dyn_stream_decode_fn =
-    extern "C" fn(ctx: *mut c_void, data: *const u8, n: usize);
+    extern "C" fn(ctx: *mut c_void, data: *const u8, n: usize) -> bool;
 
-/// An InvertAlgorithm: the bit a bit stands for.
+/// An InvertAlgorithm: puts into `*out` the bit a decoded bit stands for
+/// under `--resolve-open invert-target:decoded-bits`, or the level a level
+/// of the line stands for under `levels`, 0 or 1, and returns true, or
+/// returns false if it can't say. False, or an answer that is neither 0
+/// nor 1, stops the stream with an error.
 pub type xtce_dyn_bit_invert_fn =
-    extern "C" fn(ctx: *mut c_void, bit: u8) -> u8;
+    extern "C" fn(ctx: *mut c_void, bit: u8, out: *mut u8) -> bool;
 
 /// A custom checksum, as `xtce_dyn_checksum_fn`, whose algorithm has inputs,
 /// given them after `ctx`.
@@ -3692,7 +4016,8 @@ pub type xtce_dyn_checksum_in_fn = extern "C" fn(
     len: usize,
     start: usize,
     end: usize,
-) -> u64;
+    out: *mut u64,
+) -> bool;
 
 /// A FromBinaryTransformAlgorithm of binary data, as
 /// `xtce_dyn_binary_from_fn`, whose algorithm has inputs, given them after
@@ -3751,16 +4076,17 @@ pub type xtce_dyn_stream_decode_in_fn = extern "C" fn(
     inputs: *const xtce_dyn_inputs<'static>,
     data: *const u8,
     n: usize,
-);
+) -> bool;
 
-/// An InvertAlgorithm: the bit a bit stands for, as
+/// An InvertAlgorithm: the bit a bit or the level a level stands for, as
 /// `xtce_dyn_bit_invert_fn`, whose algorithm has inputs, given them after
 /// `ctx`.
 pub type xtce_dyn_bit_invert_in_fn = extern "C" fn(
     ctx: *mut c_void,
     inputs: *const xtce_dyn_inputs<'static>,
     bit: u8,
-) -> u8;
+    out: *mut u8,
+) -> bool;
 
 /// Sets the function of a custom algorithm's criterion.
 ///
@@ -3791,7 +4117,12 @@ pub fn xtce_dyn_set_criterion(
     why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
-    let a = Algorithm::criterion(move |x| c.call_in(x, f));
+    let a = Algorithm::criterion(move |x| {
+        c.call_in(x, |c, i| {
+            let mut out = false;
+            f(c, i, &mut out).then_some(out)
+        })
+    });
     set(m, name, a, Told::new(why, why_len))
 }
 
@@ -3859,7 +4190,12 @@ pub fn xtce_dyn_set_alarm(
     why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
-    let a = Algorithm::alarm(move |x| c.call_in(x, f));
+    let a = Algorithm::alarm(move |x| {
+        c.call_in(x, |c, i| {
+            let mut out = 0u8;
+            f(c, i, &mut out).then_some(out)
+        })
+    });
     set(m, name, a, Told::new(why, why_len))
 }
 
@@ -4169,7 +4505,8 @@ pub fn xtce_dyn_set_checksum(
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
     let a = Algorithm::checksum(move |d, s, e| {
-        f(c.ptr(), d.as_ptr(), d.len(), s, e)
+        let mut out = 0u64;
+        f(c.ptr(), d.as_ptr(), d.len(), s, e, &mut out).then_some(out)
     });
     set(m, name, a, Told::new(why, why_len))
 }
@@ -4372,22 +4709,32 @@ pub fn xtce_dyn_emit(data: c_slice::Ref<'_, u8>) -> bool {
 ///
 /// # Arguments
 ///
-/// * `run` - Calls the decoder.
-/// * `out` - Given what it decoded.
-fn decode_stream(run: impl FnOnce(), out: &mut dyn FnMut(&[u8])) {
+/// * `run` - Calls the decoder, which returns whether it could decode
+///           the bytes.
+/// * `out` - Given what it decoded, even when it then failed, as a
+///           decoder in Rust gives its bytes as it goes.
+///
+/// # Returns
+///
+/// What the decoder returned.
+fn decode_stream(
+    run: impl FnOnce() -> bool,
+    out: &mut dyn FnMut(&[u8]),
+) -> bool {
     SINKS.with(|s| {
         let mut s = s.borrow_mut();
         let b = s.spare.pop().unwrap_or_default();
         s.live.push(b);
     });
-    run();
+    let decoded = run();
     let b = SINKS.with(|s| s.borrow_mut().live.pop());
-    let Some(mut b) = b else { return };
+    let Some(mut b) = b else { return decoded };
     if !b.is_empty() {
         out(&b);
     }
     b.clear();
     SINKS.with(|s| s.borrow_mut().spare.push(b));
+    decoded
 }
 
 /// Sets the function of a CustomStream's DecodingAlgorithm, which gives
@@ -4455,7 +4802,10 @@ pub fn xtce_dyn_set_bit_invert(
     why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
-    let a = Algorithm::bit_invert(move |b| f(c.ptr(), b));
+    let a = Algorithm::bit_invert(move |b| {
+        let mut out = 0u8;
+        f(c.ptr(), b, &mut out).then_some(out)
+    });
     set(m, name, a, Told::new(why, why_len))
 }
 
@@ -4490,7 +4840,10 @@ pub fn xtce_dyn_set_checksum_in(
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
     let a = Algorithm::checksum_in(move |x, d, s, e| {
-        c.call_in(x, |c, i| f(c, i, d.as_ptr(), d.len(), s, e))
+        c.call_in(x, |c, i| {
+            let mut out = 0u64;
+            f(c, i, d.as_ptr(), d.len(), s, e, &mut out).then_some(out)
+        })
     });
     set(m, name, a, Told::new(why, why_len))
 }
@@ -4719,8 +5072,10 @@ pub fn xtce_dyn_set_bit_invert_in(
     why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
-    let a =
-        Algorithm::bit_invert_in(move |x, b| c.call_in(x, |c, i| f(c, i, b)));
+    let a = Algorithm::bit_invert_in(move |x, b| {
+        let mut out = 0u8;
+        c.call_in(x, |c, i| f(c, i, b, &mut out)).then_some(out)
+    });
     set(m, name, a, Told::new(why, why_len))
 }
 
@@ -5051,8 +5406,10 @@ pub fn xtce_dyn_measure(
 ///
 /// # Returns
 ///
-/// Success, or `XTCE_DYN_STATUS_ARGUMENT` for a scratch of another
-/// mission.
+/// Success; `XTCE_DYN_STATUS_ARGUMENT` for a scratch of another
+/// mission; or `XTCE_DYN_STATUS_SET` with `XTCE_DYN_ERROR_SET_HELD_TWICE`,
+/// the store left as it was, where the packet holds more than one value
+/// of a parameter under `--resolve-open instance-zero:reject`.
 #[ffi_export]
 pub fn xtce_dyn_commit(
     s: &mut xtce_dyn_store,
@@ -5060,6 +5417,9 @@ pub fn xtce_dyn_commit(
 ) -> xtce_dyn_result {
     guard(|| match s.s.commit(&scratch.s) {
         Ok(()) => OK,
+        Err(e @ SetError::HeldTwice { .. }) => {
+            set_error(XTCE_DYN_STATUS_SET, &e)
+        }
         Err(e) => set_error(XTCE_DYN_STATUS_ARGUMENT, &e),
     })
 }
@@ -5431,6 +5791,35 @@ fn rust_datum<'a>(d: &xtce_dyn_datum<'a>) -> Result<Datum<'a>, SetError> {
     })
 }
 
+/// Gives a value a C caller gives as Rust's, a wide integer of more than
+/// 16 bytes among them.
+///
+/// # Arguments
+///
+/// * `d`    - The value.
+/// * `wide` - Where a wide integer of more than 16 bytes is kept, for the
+///            value to borrow.
+///
+/// # Returns
+///
+/// The value.
+///
+/// # Errors
+///
+/// The result of `XTCE_DYN_STATUS_SET` that says why it isn't one.
+pub(crate) fn given_value<'a>(
+    d: &xtce_dyn_datum<'a>,
+    wide: &'a mut Option<WideInt>,
+) -> Result<Datum<'a>, xtce_dyn_result> {
+    if d.kind == XTCE_DYN_KIND_BIG && d.bytes.len() > 16 {
+        let w = tcsxtce_parse::dynxtce::from_le_bytes(d.bytes.as_slice())
+            .ok_or(fail(XTCE_DYN_STATUS_SET, XTCE_DYN_ERROR_TOO_WIDE))?;
+        Ok(Datum::Big(wide.insert(w)))
+    } else {
+        rust_datum(d).map_err(|e| set_error(XTCE_DYN_STATUS_SET, &e))
+    }
+}
+
 /// Sets a slot's value.
 ///
 /// # Arguments
@@ -5456,22 +5845,10 @@ fn put_value(
         let Some(h) = slot(&m.m, h) else {
             return FOREIGN;
         };
-        let wide;
-        let datum = if d.kind == XTCE_DYN_KIND_BIG && d.bytes.len() > 16 {
-            match tcsxtce_parse::dynxtce::from_le_bytes(d.bytes.as_slice()) {
-                Some(w) => {
-                    wide = w;
-                    Datum::Big(&wide)
-                }
-                None => {
-                    return fail(XTCE_DYN_STATUS_SET, XTCE_DYN_ERROR_TOO_WIDE)
-                }
-            }
-        } else {
-            match rust_datum(d) {
-                Ok(v) => v,
-                Err(e) => return set_error(XTCE_DYN_STATUS_SET, &e),
-            }
+        let mut wide = None;
+        let datum = match given_value(d, &mut wide) {
+            Ok(v) => v,
+            Err(r) => return r,
         };
         let r = if raw {
             s.s.set_raw(h, datum)
@@ -5830,7 +6207,14 @@ fn level(l: Option<AlarmLevel>) -> c_int {
 ///
 /// # Returns
 ///
-/// Success, or a failure's result.
+/// Success, or a failure's result: a packet error of kind AlarmFailed or
+/// AlarmLevel, naming the value and the custom alarm algorithm, when its
+/// function gives no level or one above 5, severe, or of kind
+/// CriterionFailed, naming the algorithm, when the function of a custom
+/// algorithm in an alarm's context or condition, or in a ValidityCondition
+/// the alarm reads, can't say whether it holds. `f` is still called for every
+/// value: that one with no level (-1), and the others with their levels. When
+/// more than one value fails, the result names the first.
 #[ffi_export]
 pub fn xtce_dyn_alarms(
     m: &xtce_dyn_mission,
@@ -5916,7 +6300,11 @@ pub fn xtce_dyn_set_alarms(
 ///
 /// # Returns
 ///
-/// Success, or a failure's result.
+/// Success, or a failure's result: a packet error of kind CriterionFailed,
+/// naming the algorithm, when the function of a custom algorithm in a field's
+/// ValidityCondition, or in the condition of a field it withholds, can't say
+/// whether it holds: that field is given -1, and the others are still
+/// evaluated and given, the result naming the first.
 #[ffi_export]
 pub fn xtce_dyn_validity(
     m: &xtce_dyn_mission,
@@ -5991,8 +6379,9 @@ pub fn xtce_dyn_monitor_free(mon: Option<repr_c::Box<xtce_dyn_monitor>>) {
 /// percentage of a sample of 0, which can't be judged under the resolve
 /// argument "percent-change-baseline-zero:error". `f` is still called
 /// for every value: that one with no level, its sample recorded but not
-/// counted, and the others with their levels. When more than one
-/// value can't be judged, the result names the first.
+/// counted, and the others with their levels. A custom algorithm that
+/// fails, as `xtce_dyn_alarms` says, is such an error too. When more than
+/// one value can't be judged, the result names the first.
 #[ffi_export]
 pub fn xtce_dyn_monitor_alarms(
     m: &xtce_dyn_mission,
@@ -6033,7 +6422,12 @@ pub fn xtce_dyn_monitor_alarms(
 ///
 /// # Returns
 ///
-/// Success, or a failure's result.
+/// Success, or a failure's result: a packet error of kind CriterionFailed,
+/// naming the algorithm, when, under the resolve argument "validity-
+/// effect:withhold", the function of a custom algorithm in the
+/// ValidityCondition of a value an algorithm reads can't say whether it
+/// holds: that output is given as absent, and the others are still given, the
+/// result naming the first.
 #[ffi_export]
 pub fn xtce_dyn_derived(
     m: &xtce_dyn_mission,
@@ -6151,23 +6545,83 @@ pub fn xtce_dyn_deframer_free(d: Option<repr_c::Box<xtce_dyn_deframer>>) {
 pub type xtce_dyn_frame_fn =
     extern "C" fn(ctx: *mut c_void, frame: *const u8, len: usize);
 
+/// The message of an error of a stream, written as it is shown.
+struct StreamMessage<'a> {
+    /// The stream.
+    d: &'a xtce_dyn_deframer,
+    /// The error.
+    e: StreamError,
+}
+
+impl fmt::Display for StreamMessage<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.d.d.write_error(&self.e, Spelling::C, f)
+    }
+}
+
 /// Takes a stream's next bytes, calling a function with each frame they
-/// complete.
+/// complete.  It allocates nothing.
 ///
 /// # Arguments
 ///
-/// * `d`    - The stream.
-/// * `data` - The bytes, in the order they arrive.
-/// * `f`    - Called with each frame.
-/// * `ctx`  - What `f` is given first.
+/// * `d`       - The stream.
+/// * `data`    - The bytes, in the order they arrive.
+/// * `f`       - Called with each frame.
+/// * `ctx`     - What `f` is given first.
+/// * `why`     - Where the whole message goes on failure, naming the
+///               stream and its InvertAlgorithm.
+/// * `why_len` - Where the bytes the message takes go, or NULL.
+///
+/// # Returns
+///
+/// Success, or `XTCE_DYN_STATUS_PACKET` with `XTCE_DYN_ERROR_INVERT`
+/// when the InvertAlgorithm of the stream, or of one its input comes
+/// from, gives no answer, or one that is neither 0 nor 1, or with
+/// `XTCE_DYN_ERROR_DECODE` when the DecodingAlgorithm of such a
+/// CustomStream returns false; either stops it: the rest of the bytes
+/// are not taken.
 #[ffi_export]
 pub fn xtce_dyn_deframer_push(
     d: &mut xtce_dyn_deframer,
     data: c_slice::Ref<'_, u8>,
     f: xtce_dyn_frame_fn,
     ctx: *mut c_void,
-) {
-    d.d.push(data.as_slice(), |fr| f(ctx, fr.as_ptr(), fr.len()));
+    why: c_slice::Mut<'_, u8>,
+    why_len: Option<&mut usize>,
+) -> xtce_dyn_result {
+    let got =
+        d.d.push(data.as_slice(), |fr| f(ctx, fr.as_ptr(), fr.len()));
+    let told = Told::new(why, why_len);
+    match got {
+        Ok(()) => {
+            tell_bytes(told, b"");
+            OK
+        }
+        Err(e) => {
+            tell(told, &StreamMessage { d, e });
+            let (given, answer) = e.why.numbers();
+            let (packet, error) = match e.why {
+                StreamFault::Invert(InvertError::Failed { .. }) => {
+                    (pk::XTCE_PK_INVERT_FAILED, XTCE_DYN_ERROR_INVERT)
+                }
+                StreamFault::Invert(_) => {
+                    (pk::XTCE_PK_INVERT_ANSWER, XTCE_DYN_ERROR_INVERT)
+                }
+                // StreamFault::Decode: the one other kind StreamFault,
+                // non_exhaustive for later kinds, has in the tcsxtce-parse
+                // this bridge is built with.
+                _ => (pk::XTCE_PK_DECODE_FAILED, XTCE_DYN_ERROR_DECODE),
+            };
+
+            xtce_dyn_result {
+                packet,
+                at: e.depth,
+                n: given,
+                got_i: i64::try_from(answer).unwrap_or(i64::MAX),
+                ..fail(XTCE_DYN_STATUS_PACKET, error)
+            }
+        }
+    }
 }
 
 /// Gives where the synchronizer of a stream, or of one its input comes
@@ -6662,6 +7116,20 @@ mod tests {
         assert_eq!((o.present, o.error), (false, pk::XTCE_PK_UNDEFINED));
         let o = xtce_dyn_output::of(Derived::Absent);
         assert_eq!((o.present, o.error), (false, 0));
+    }
+
+    #[test]
+    fn a_parameter_held_twice_is_described_without_a_mission_too() {
+        // Without the mission the slot's name can't be given; the reason
+        // and the readings that relax it still are.
+        let r = xtce_dyn_result {
+            mission: 1,
+            at: 0,
+            ..fail(XTCE_DYN_STATUS_SET, XTCE_DYN_ERROR_SET_HELD_TWICE)
+        };
+        let mut text = String::new();
+        describe(&r, None, None, &mut text).unwrap();
+        assert_eq!(text, SetError::HELD_TWICE);
     }
 
     #[test]

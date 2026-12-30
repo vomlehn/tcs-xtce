@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A mission whose conditions read the current value table (CVT), for
+     the tests of the table's C, C++ and Python interfaces:
+     cpp/tests/cvt_test.c, cpp/tests/cvt_test.cpp and
+     python/tests/test_cvt.py. It is read with the resolve-open
+     readings no-value-yet-decode:false, so a condition reading a value
+     the table has none of yet is false (undefined 129), and
+     string-fixed-padding:keep-padding, so T is its whole 4 bytes
+     (contradictory 73).
+
+     A holds Q, N and T, a string of 4 bytes.  B holds X, then Y only
+     when Q, which B doesn't hold, is 1 in the table.  H holds X, then Y
+     only when the value of N before its latest is 1, which keeps one
+     earlier value of N.  R is marked readOnly; S has the initialValue 5;
+     V has persistence false; W is an integer of 128 bits.  None of R, S, V
+     and W is in a container. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Cvt">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="U128" signed="false"
+          sizeInBits="128">
+        <IntegerDataEncoding sizeInBits="128"/>
+      </IntegerParameterType>
+      <StringParameterType name="Str">
+        <StringDataEncoding>
+          <SizeInBits>
+            <Fixed>
+              <FixedValue>32</FixedValue>
+            </Fixed>
+          </SizeInBits>
+        </StringDataEncoding>
+      </StringParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="N" parameterTypeRef="U8"/>
+      <Parameter name="Q" parameterTypeRef="U8"/>
+      <Parameter name="R" parameterTypeRef="U8">
+        <ParameterProperties readOnly="true"/>
+      </Parameter>
+      <Parameter name="S" parameterTypeRef="U8" initialValue="5"/>
+      <Parameter name="T" parameterTypeRef="Str"/>
+      <Parameter name="V" parameterTypeRef="U8">
+        <ParameterProperties persistence="false"/>
+      </Parameter>
+      <Parameter name="W" parameterTypeRef="U128"/>
+      <Parameter name="X" parameterTypeRef="U8"/>
+      <Parameter name="Y" parameterTypeRef="U8"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="A">
+        <EntryList>
+          <ParameterRefEntry parameterRef="Q"/>
+          <ParameterRefEntry parameterRef="N"/>
+          <ParameterRefEntry parameterRef="T"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="B">
+        <EntryList>
+          <ParameterRefEntry parameterRef="X"/>
+          <ParameterRefEntry parameterRef="Y">
+            <IncludeCondition>
+              <Comparison parameterRef="Q" value="1"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="H">
+        <EntryList>
+          <ParameterRefEntry parameterRef="X"/>
+          <ParameterRefEntry parameterRef="Y">
+            <IncludeCondition>
+              <Comparison parameterRef="N" instance="-1" value="1"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

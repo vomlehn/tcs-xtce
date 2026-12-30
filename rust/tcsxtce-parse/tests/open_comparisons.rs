@@ -414,13 +414,17 @@ fn a_condition_on_a_value_decoded_after_it_is_an_issue() {
     assert_unsupported(&text, "(contradictory 79)");
     assert_unsupported(&text, "Green Book (5.8.4)");
     assert_rejected(&text, "forward-condition:reject");
-    // One on a value the packet doesn't hold is unsupported, as before.
+    // One on a value the packet doesn't hold at all is undefined 168,
+    // which the Green Book settles, not yet supported.
     let other = text.replace(
         r#"<Comparison parameterRef="B" value="1"/>"#,
         r#"<Comparison parameterRef="Z" value="1"/>"#,
     );
     let got = resolved(&other, "").unwrap_err();
-    assert!(got.contains("which is not decoded before it"), "{got}");
+    assert!(got.contains("which this packet doesn't carry"), "{got}");
+    assert!(got.contains("(undefined 168;"), "{got}");
+    assert!(got.contains("not yet supported"), "{got}");
+    assert!(!got.contains("--resolve-open"), "{got}");
 }
 
 #[test]
@@ -607,9 +611,11 @@ fn the_version_0_pin_refuses_a_comparison_of_two_values_as_it_did() {
     // tcs-xtce 0 read a comparison with a constant as absent-lowest does, but
     // refused a value that may be absent compared with another value. The
     // fixed-size string type C1, which these packets don't use, is read
-    // as tcs-xtce 0 read it, as unused types are checked too.
+    // as tcs-xtce 0 read it, as unused types are checked too; B, which
+    // the packet may leave out, is read as absent, as tcs-xtce 0 read it.
     for pin in [
-        "absent-compare:tcsxtce-0,string-fixed-padding:keep-padding",
+        "absent-compare:tcsxtce-0,string-fixed-padding:keep-padding,\
+         left-out-read:tcsxtce-0",
         "all:tcsxtce-0",
     ] {
         let got =

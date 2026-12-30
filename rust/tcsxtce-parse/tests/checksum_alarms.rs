@@ -83,8 +83,8 @@ fn read(text: &str) -> Mission {
     assert_eq!(m.unsupported(), Vec::<String>::new());
     if m.algorithms().iter().any(|a| a.0 == "Level") {
         let level = |x: &Inputs<'_>| match x.get(0) {
-            Some(Datum::Int(7)) => 2,
-            _ => 0,
+            Some(Datum::Int(7)) => Some(2),
+            _ => Some(0),
         };
         m.set_algorithm("Level", Algorithm::alarm(level)).unwrap();
     }

@@ -73,10 +73,12 @@ pub const XTCE_PK_EXCLUDED: c_int = 21;
 /// missing-terminator:runtime-error`, or a fixed size its terminator
 /// always follows under `string-size-includes:counted-apart`).
 pub const XTCE_PK_UNTERMINATED: c_int = 22;
-/// When decoding, an include condition compares an argument whose entry
-/// comes after it in the command, which decoding hasn't read yet: such a
-/// command can be built but not decoded (`--resolve-open
-/// forward-condition:given-value`).
+/// When decoding, an include condition compares an argument decoding
+/// doesn't hold where the condition is, one whose entry comes after it in
+/// the command (`--resolve-open forward-condition:given-value`) or one no
+/// entry places (`--resolve-open
+/// condition-unplaced-argument:argument-value`): such a command can be
+/// built but not decoded.
 pub const XTCE_PK_UNDECODABLE: c_int = 23;
 /// A value can't be shown as text as its type's NumberFormat asks: under
 /// a `reject` reading of one of the `--resolve-open` settings of
@@ -103,6 +105,58 @@ pub const XTCE_PK_PART_WORD: c_int = 28;
 /// way: a FromBinaryTransformAlgorithm and no ToBinaryTransformAlgorithm
 /// to encode it, or the reverse to decode it.
 pub const XTCE_PK_ONE_WAY: c_int = 29;
+/// When decoding, the value the packet holds of a parameter whose
+/// ParameterProperties give dataSource `constant` isn't its current
+/// value, its initialValue (`--resolve-open
+/// constant-changed:runtime-error`, undefined 176): `detail` is the
+/// canonical text of that value, `found` the start of the packet's.
+pub const XTCE_PK_CHANGED: c_int = 30;
+
+/// The size of [`xtce_pk_error::found`]: the most bytes of a value's text
+/// an error keeps, the `...` that marks a cut, and the NUL after them.
+pub const XTCE_PK_FOUND_SIZE: usize = packet::FOUND_ROOM + 1;
+/// When encoding, an array argument whose size is known only when the
+/// command is sent has too few elements to hold the one an
+/// ArgumentAssignment gives a value, under `--resolve-open
+/// assignment-variable-element:refuse-if-short` (undefined 175): `bits`
+/// gives the element's place, counted from 0, and `word` the elements the
+/// array has.
+pub const XTCE_PK_SHORT_ARRAY: c_int = 31;
+/// When decoding or encoding, a condition reads a parameter from the
+/// current value table, which has no value of it yet, under
+/// `--resolve-open no-value-yet-decode:packet-error` (undefined 129):
+/// `detail` names the parameter. Only the run-time codec gives it.
+pub const XTCE_PK_NO_VALUE_YET: c_int = 32;
+/// When finding a stream's frames, its InvertAlgorithm reported that it
+/// can't say what a bit or level is once AutoInvert has inverted the
+/// stream: `field` names the stream, `detail` the algorithm, and `bits`
+/// the bit or level it was given.
+pub const XTCE_PK_INVERT_FAILED: c_int = 33;
+/// When finding a stream's frames, its InvertAlgorithm answered a value
+/// that is neither 0 nor 1: `field` names the stream, `detail` the
+/// algorithm, `bits` the bit or level it was given and `word` its
+/// answer.
+pub const XTCE_PK_INVERT_ANSWER: c_int = 34;
+/// A custom algorithm in a criterion reported that it can't say whether
+/// the criterion holds (its C function returned false): `field` names the
+/// algorithm.
+pub const XTCE_PK_CRITERION_FAILED: c_int = 35;
+/// A value's custom alarm algorithm reported that it can't give a level
+/// (its C function returned false): `field` names the value and `detail`
+/// the algorithm.
+pub const XTCE_PK_ALARM_FAILED: c_int = 36;
+/// A value's custom alarm algorithm gave a level above 5, severe, which
+/// is no alarm level: `field` names the value, `detail` the algorithm and
+/// `bits` the level it gave.
+pub const XTCE_PK_ALARM_LEVEL: c_int = 37;
+/// A checksum's custom algorithm reported that it can't compute the
+/// checksum (its C function returned false): `field` names the checksum
+/// field and `detail` the algorithm.
+pub const XTCE_PK_CHECKSUM_FAILED: c_int = 38;
+/// A CustomStream's DecodingAlgorithm reported that it can't decode the
+/// bytes it was given (its C function returned false), which stopped the
+/// stream: `field` names the stream and `detail` the algorithm.
+pub const XTCE_PK_DECODE_FAILED: c_int = 39;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out
 /// and reads it.
@@ -116,15 +170,57 @@ pub struct xtce_pk_error {
     pub field: Name,
     /// The criterion of a Mismatch, why an Excluded's field is left
     /// out, the include condition an Undecodable can't test, why an
-    /// Unformattable's value can't be shown, or the operation an Undefined
-    /// applies, a string constant, or NULL.
+    /// Unformattable's value can't be shown, the operation an Undefined
+    /// applies, the canonical text of the value a Changed's field must
+    /// have, the parameter a NoValueYet's condition reads, the
+    /// InvertAlgorithm of an InvertFailed or an InvertAnswer, the custom
+    /// algorithm of an AlarmFailed, an AlarmLevel or a ChecksumFailed, or
+    /// the DecodingAlgorithm of a DecodeFailed, a string constant, or
+    /// NULL.
     pub detail: Name,
-    /// For `XTCE_PK_PART_WORD`, the bits of data the CRC covers; 0 for
-    /// the others.
+    /// For `XTCE_PK_PART_WORD`, the bits of data the CRC covers; for
+    /// `XTCE_PK_SHORT_ARRAY`, the place of the element assigned, counted
+    /// from 0; for `XTCE_PK_INVERT_FAILED` and `XTCE_PK_INVERT_ANSWER`,
+    /// the bit or level the InvertAlgorithm was given; for
+    /// `XTCE_PK_ALARM_LEVEL`, the level the algorithm gave; 0 for the
+    /// others.
     pub bits: usize,
     /// For `XTCE_PK_PART_WORD`, the bits in each word the CRC takes its
-    /// data in; 0 for the others.
+    /// data in; for `XTCE_PK_SHORT_ARRAY`, the elements the array has;
+    /// for `XTCE_PK_INVERT_ANSWER`, the InvertAlgorithm's answer; 0 for
+    /// the others.
     pub word: usize,
+    /// For `XTCE_PK_CHANGED`, the start of the canonical text of the
+    /// value the packet holds, `...` after it where it was cut,
+    /// NUL-terminated; empty for the others.
+    pub found: [u8; XTCE_PK_FOUND_SIZE],
+}
+
+/// Gives the text of the value an error found, as C holds it.
+///
+/// # Arguments
+///
+/// * `found` - The error's `found`.
+///
+/// # Returns
+///
+/// The text, up to its NUL; empty if it isn't UTF-8, which only a caller
+/// that wrote into it itself can make it.
+fn found_text(found: &[u8]) -> &str {
+    let end = found.iter().position(|&b| b == 0).unwrap_or(found.len());
+    core::str::from_utf8(&found[..end]).unwrap_or("")
+}
+
+/// Puts the text of the value an error found where C holds it.
+///
+/// # Arguments
+///
+/// * `found` - The error's `found`.
+/// * `text`  - The text, at most [`packet::FOUND_ROOM`] bytes.
+fn set_found(found: &mut [u8; XTCE_PK_FOUND_SIZE], text: &str) {
+    *found = [0; XTCE_PK_FOUND_SIZE];
+    let n = text.len().min(packet::FOUND_ROOM);
+    found[..n].copy_from_slice(&text.as_bytes()[..n]);
 }
 
 /// Gives the C name of a field name that the Rust runtime chose itself,
@@ -203,8 +299,10 @@ pub fn output_error_code(e: OutputError) -> c_int {
 ///
 /// The code, the field or container the error names, and the criterion
 /// of a Mismatch, why an Excluded's field is left out, the include
-/// condition an Undecodable can't test, or why an Unformattable's value
-/// can't be shown.
+/// condition an Undecodable can't test, why an Unformattable's value
+/// can't be shown, the operation an Undefined applies, the value a
+/// Changed's field must have, or the parameter a NoValueYet's condition
+/// reads.
 pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
     match *e {
         PacketError::Truncated { field } => (XTCE_PK_TRUNCATED, field, None),
@@ -276,6 +374,36 @@ pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
         }
         PacketError::PartWord { field, .. } => (XTCE_PK_PART_WORD, field, None),
         PacketError::OneWay { field } => (XTCE_PK_ONE_WAY, field, None),
+        PacketError::Changed {
+            field, expected, ..
+        } => (XTCE_PK_CHANGED, field, Some(expected)),
+        PacketError::ShortArray { field, .. } => {
+            (XTCE_PK_SHORT_ARRAY, field, None)
+        }
+        PacketError::NoValueYet { field, parameter } => {
+            (XTCE_PK_NO_VALUE_YET, field, Some(parameter))
+        }
+        PacketError::InvertFailed {
+            stream, algorithm, ..
+        } => (XTCE_PK_INVERT_FAILED, stream, Some(algorithm)),
+        PacketError::InvertAnswer {
+            stream, algorithm, ..
+        } => (XTCE_PK_INVERT_ANSWER, stream, Some(algorithm)),
+        PacketError::CriterionFailed { algorithm } => {
+            (XTCE_PK_CRITERION_FAILED, algorithm, None)
+        }
+        PacketError::AlarmFailed { field, algorithm } => {
+            (XTCE_PK_ALARM_FAILED, field, Some(algorithm))
+        }
+        PacketError::AlarmLevel {
+            field, algorithm, ..
+        } => (XTCE_PK_ALARM_LEVEL, field, Some(algorithm)),
+        PacketError::ChecksumFailed { field, algorithm } => {
+            (XTCE_PK_CHECKSUM_FAILED, field, Some(algorithm))
+        }
+        PacketError::DecodeFailed { stream, algorithm } => {
+            (XTCE_PK_DECODE_FAILED, stream, Some(algorithm))
+        }
         // PacketError is non_exhaustive, for crates that may be built
         // with a later tcsxtce, but this bridge is built only with the
         // tcsxtce of its own workspace, whose every kind of error is
@@ -309,6 +437,7 @@ pub fn record(
         err.field = c_name(field, f);
         err.detail = detail.and_then(|d| c_name(d, None));
         (err.bits, err.word) = e.numbers();
+        set_found(&mut err.found, e.found());
     }
     code
 }
@@ -406,6 +535,16 @@ pub fn xtce_pk_error_kind(code: c_int) -> char_p::Ref<'static> {
         XTCE_PK_PERCENT_OF_ZERO => c!("PercentOfZero"),
         XTCE_PK_PART_WORD => c!("PartWord"),
         XTCE_PK_ONE_WAY => c!("OneWay"),
+        XTCE_PK_CHANGED => c!("Changed"),
+        XTCE_PK_SHORT_ARRAY => c!("ShortArray"),
+        XTCE_PK_NO_VALUE_YET => c!("NoValueYet"),
+        XTCE_PK_INVERT_FAILED => c!("InvertFailed"),
+        XTCE_PK_INVERT_ANSWER => c!("InvertAnswer"),
+        XTCE_PK_CRITERION_FAILED => c!("CriterionFailed"),
+        XTCE_PK_ALARM_FAILED => c!("AlarmFailed"),
+        XTCE_PK_ALARM_LEVEL => c!("AlarmLevel"),
+        XTCE_PK_CHECKSUM_FAILED => c!("ChecksumFailed"),
+        XTCE_PK_DECODE_FAILED => c!("DecodeFailed"),
         _ => c!("Unknown"),
     }
 }
@@ -469,6 +608,54 @@ fn rust_error(e: &xtce_pk_error) -> Option<PacketError> {
             word: e.word,
         },
         XTCE_PK_ONE_WAY => PacketError::OneWay { field },
+        XTCE_PK_CHANGED => PacketError::Changed {
+            field,
+            expected: e.detail.map_or("", |d| d.to_str()),
+            found: packet::Found::shown(found_text(&e.found)),
+        },
+        XTCE_PK_SHORT_ARRAY => PacketError::ShortArray {
+            field,
+            index: e.bits,
+            size: e.word,
+        },
+        XTCE_PK_NO_VALUE_YET => PacketError::NoValueYet {
+            field,
+            parameter: e.detail.map_or("", |d| d.to_str()),
+        },
+        // A C error holds the numbers as given; an InvertAlgorithm is
+        // given 0 or 1 and answers a byte.
+        XTCE_PK_INVERT_FAILED => PacketError::InvertFailed {
+            stream: field,
+            algorithm: e.detail.map_or("", |d| d.to_str()),
+            given: u8::try_from(e.bits).unwrap_or(u8::MAX),
+        },
+        XTCE_PK_INVERT_ANSWER => PacketError::InvertAnswer {
+            stream: field,
+            algorithm: e.detail.map_or("", |d| d.to_str()),
+            given: u8::try_from(e.bits).unwrap_or(u8::MAX),
+            answer: u8::try_from(e.word).unwrap_or(u8::MAX),
+        },
+        XTCE_PK_CRITERION_FAILED => {
+            PacketError::CriterionFailed { algorithm: field }
+        }
+        XTCE_PK_ALARM_FAILED => PacketError::AlarmFailed {
+            field,
+            algorithm: e.detail.map_or("", |d| d.to_str()),
+        },
+        // A C alarm function gives a byte.
+        XTCE_PK_ALARM_LEVEL => PacketError::AlarmLevel {
+            field,
+            algorithm: e.detail.map_or("", |d| d.to_str()),
+            level: u8::try_from(e.bits).unwrap_or(u8::MAX),
+        },
+        XTCE_PK_CHECKSUM_FAILED => PacketError::ChecksumFailed {
+            field,
+            algorithm: e.detail.map_or("", |d| d.to_str()),
+        },
+        XTCE_PK_DECODE_FAILED => PacketError::DecodeFailed {
+            stream: field,
+            algorithm: e.detail.map_or("", |d| d.to_str()),
+        },
         _ => return None,
     })
 }
@@ -497,6 +684,40 @@ pub fn xtce_pk_error_message(
         None => write!(t, "unknown error {}", e.code),
     };
     t.len as c_int
+}
+
+/// Records why a stream's InvertAlgorithm's answer can't be used, if
+/// there is a C error to record it in.
+///
+/// # Arguments
+///
+/// * `err`       - The C error, or `None` to record nothing.
+/// * `e`         - Why.
+/// * `stream`    - The stream's name, a string constant, or NULL.
+/// * `algorithm` - The InvertAlgorithm's name, a string constant, or NULL.
+///
+/// # Returns
+///
+/// The error's code: `XTCE_PK_INVERT_FAILED` or
+/// `XTCE_PK_INVERT_ANSWER`.
+pub fn record_invert(
+    err: Option<&mut xtce_pk_error>,
+    e: packet::InvertError,
+    stream: Name,
+    algorithm: Name,
+) -> c_int {
+    let code = match e {
+        packet::InvertError::Failed { .. } => XTCE_PK_INVERT_FAILED,
+        _ => XTCE_PK_INVERT_ANSWER,
+    };
+    if let Some(err) = err {
+        err.code = code;
+        err.field = stream;
+        err.detail = algorithm;
+        (err.bits, err.word) = e.numbers();
+        err.found = [0; XTCE_PK_FOUND_SIZE];
+    }
+    code
 }
 
 /// Records an error and returns its code, for `return xtce_pk_fail(...)`.
@@ -528,8 +749,65 @@ pub fn xtce_pk_fail(
         e.detail = detail;
         e.bits = 0;
         e.word = 0;
+        e.found = [0; XTCE_PK_FOUND_SIZE];
     }
     code
+}
+
+/// Checks, when decoding, that the value a packet holds of a parameter
+/// whose ParameterProperties give dataSource `constant` is its current
+/// value, its initialValue, by their canonical texts, as C code generated
+/// with `--resolve-open constant-changed:runtime-error` does (undefined
+/// 176), and records an error if it isn't.
+///
+/// # Arguments
+///
+/// * `t`        - The canonical text of the packet's value, written into
+///                a buffer with room for more than the expected text and
+///                more than `XTCE_PK_FOUND_MAX` bytes; a text cut short
+///                is longer than the expected one, and so differs.
+/// * `field`    - The parameter's field, a string constant.
+/// * `expected` - The canonical text of its initialValue, a string
+///                constant.
+/// * `e`        - The error to fill in, or NULL to record nothing.
+///
+/// # Returns
+///
+/// `XTCE_PK_OK` if the texts are the same, else `XTCE_PK_CHANGED`.
+#[ffi_export]
+pub fn xtce_pk_constant<'a>(
+    t: &'a crate::text::xtce_pk_text<'a>,
+    field: Name,
+    expected: char_p::Ref<'static>,
+    e: Option<&mut xtce_pk_error>,
+) -> c_int {
+    let held = t.len.min(t.buf.len().saturating_sub(1));
+    let bytes = &t.buf[..held];
+    // A text cut short may end inside a character: what comes before it.
+    let text = match core::str::from_utf8(bytes) {
+        Ok(s) => s,
+        Err(x) => core::str::from_utf8(&bytes[..x.valid_up_to()]).unwrap_or(""),
+    };
+    let mut same = packet::SameText::new(expected.to_str());
+    // Writing to a SameText never fails.
+    let _ = same.write_str(text);
+    if held < t.len {
+        // The buffer has room for all of the expected text, so a text it
+        // couldn't hold is another.
+        same.goes_on();
+    }
+    let Some(found) = same.changed() else {
+        return XTCE_PK_OK;
+    };
+    if let Some(e) = e {
+        e.code = XTCE_PK_CHANGED;
+        e.field = field;
+        e.detail = Some(expected);
+        e.bits = 0;
+        e.word = 0;
+        set_found(&mut e.found, found.as_str());
+    }
+    XTCE_PK_CHANGED
 }
 
 #[cfg(test)]
@@ -540,7 +818,7 @@ mod tests {
     fn every_kind_of_packet_error_has_a_c_code() {
         // The kinds parts() gives a code, in PacketError::KINDS's order: a kind
         // added to the runtime must be added to parts() and here.
-        const MAPPED: [&str; 29] = [
+        const MAPPED: [&str; 39] = [
             "Truncated",
             "BadPosition",
             "NoMatch",
@@ -570,6 +848,16 @@ mod tests {
             "Trailing",
             "PartWord",
             "OneWay",
+            "Changed",
+            "ShortArray",
+            "NoValueYet",
+            "InvertFailed",
+            "InvertAnswer",
+            "CriterionFailed",
+            "AlarmFailed",
+            "AlarmLevel",
+            "ChecksumFailed",
+            "DecodeFailed",
         ];
         assert_eq!(PacketError::KINDS, MAPPED);
     }

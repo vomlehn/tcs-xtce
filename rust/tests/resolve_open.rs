@@ -200,7 +200,7 @@ fn runtime(text: &str, flags: &'static str) -> dynxtce::Mission {
 ///
 /// # Errors
 ///
-/// What decoding says, as text.
+/// What decoding says, or committing the values to a store, as text.
 fn unpacked(
     m: &dynxtce::Mission,
     container: &str,
@@ -213,7 +213,7 @@ fn unpacked(
     m.unpack(node, data, &mut scratch)
         .map_err(|e| m.describe(&e))?;
     let mut store = m.store();
-    store.commit(&scratch).unwrap();
+    store.commit(&scratch).map_err(|e| e.to_string())?;
     Ok(params
         .iter()
         .map(|p| show(&store.get(m.parameter(m.top(), p).unwrap()).unwrap()))
@@ -1884,7 +1884,14 @@ fn idle_pattern_of_a_base_container() {
 fn idle_pattern_must_be_an_integer() {
     for bad in ["0xZZ", "0x", "AA", "1 2", "0b2", "12O"] {
         let why = invalid_under(&idle_gap(bad), "idle-pattern:whole-container");
-        assert!(why.contains("is not an integer as XTCE writes"), "{why}");
+        // The check against the schema refuses it, first.
+        assert!(
+            why.contains(&format!(
+                "attribute idlePattern of <SequenceContainer> is \"{bad}\", \
+                 which isn't a whole number"
+            )),
+            "{why}"
+        );
     }
 }
 
@@ -3148,7 +3155,14 @@ fn instance_past() {
         let u = ["/Sat/U".to_string()];
         for (h, want) in packets.iter().zip(["Float(15.0)", "Float(1.5)"]) {
             let got = unpacked(&m, "/Sat/P", &unhex(h), &u, debug);
-            assert_eq!(got.unwrap(), [want], "{flags}: {h}");
+            if flags.contains("instance-zero:reject") {
+                // A store refuses to choose among M's three values
+                // (contradictory 28; the user, 2026-12-27).
+                let e = got.unwrap_err();
+                assert!(e.contains("more than one value"), "{flags}: {e}");
+            } else {
+                assert_eq!(got.unwrap(), [want], "{flags}: {h}");
+            }
         }
         if let Some(got) = in_python(&doc, flags, &script) {
             assert_eq!(got, ["15.0", "1.5"], "{flags}");
@@ -6894,6 +6908,191 @@ for t in range(2):
     }
 }
 
+/// A mission whose alarm on X has a context, M == 1, warning for X from
+/// 10 to 20 with a minConformance of 3, and a default watching X from 0
+/// to 5: incomplete 34's case, where the context has raised the alarm and
+/// a sample in its limits comes.
+///
+/// # Returns
+///
+/// The document.
+fn held_doc() -> String {
+    let warn =
+        context_alarm("==", r#"minConformance="3""#, "WarningRange", 10, 20);
+    let watch = r#"<DefaultAlarm><StaticAlarmRanges rangeForm="inside">
+        <WatchRange minInclusive="0" maxInclusive="5"/>
+        </StaticAlarmRanges></DefaultAlarm>"#;
+    context_doc(&warn, watch)
+}
+
+/// The packets [`held_doc`]'s tests send, each M and X: a warning in the
+/// context, then three samples in its limits that the default watches.
+const HELD_PACKETS: [[u8; 2]; 4] = [[1, 12], [1, 3], [1, 3], [1, 3]];
+
+/// The `--resolve-open` values that reach incomplete 34, with a reading of
+/// it.
+///
+/// # Arguments
+///
+/// * `reading` - The reading of context-held-alarm.
+///
+/// # Returns
+///
+/// The value.
+fn held_flags(reading: &str) -> &'static str {
+    Box::leak(
+        format!(
+            "context-alarms:fall-through,alarm-context-count:one-count,\
+             context-held-alarm:{reading}"
+        )
+        .into(),
+    )
+}
+
+#[test]
+fn context_held_alarm_reject_refuses_where_the_readings_differ() {
+    // Incomplete 34: refused by default, and by tcsxtce-0, which tcs-xtce
+    // 0 had no fall-through to differ on.
+    let doc = held_doc();
+    for flags in [
+        "context-alarms:fall-through,alarm-context-count:one-count",
+        held_flags("reject"),
+        held_flags("tcsxtce-0"),
+    ] {
+        let why = refused(&doc, flags);
+        assert!(why.contains("(incomplete 34)"), "{flags}: {why}");
+        assert!(why.contains("context alarm 1"), "{flags}: {why}");
+        assert!(why.contains(r#"minConformance="3""#), "{flags}: {why}");
+        assert!(why.contains("context-held-alarm:reject"), "{flags}: {why}");
+    }
+    let why = refused(&doc, held_flags("reject"));
+    let msg = "one of its other resolutions, sample, alarm-state";
+    assert!(why.contains(msg), "{why}");
+    // The readings agree where a context can't hold the alarm past one
+    // sample in limits, where nothing follows it, and where contexts
+    // don't fall through.
+    let once =
+        context_alarm("==", r#"minConformance="1""#, "WarningRange", 10, 20);
+    let last =
+        context_alarm("==", r#"minConformance="3""#, "WarningRange", 10, 20);
+    let off = context_alarm(
+        "==",
+        r#"minConformance="3" disabled="true""#,
+        "WarningRange",
+        10,
+        20,
+    );
+    for doc in [context_doc(&once, WARN_0_5), context_doc(&last, "")] {
+        generated(&doc, held_flags("reject"));
+    }
+    generated(
+        &context_doc(&off, WARN_0_5),
+        "context-alarms:fall-through,alarm-context-count:one-count,\
+         alarm-disabled:chosen,context-held-alarm:reject",
+    );
+    let first = "context-alarms:first-active,alarm-context-count:one-count";
+    generated(&doc, first);
+    // A later context counts as following it, as a default does.
+    let two = last.clone() + &context_alarm("!=", "", "WatchRange", 0, 5);
+    let why = refused(&context_doc(&two, ""), held_flags("reject"));
+    assert!(why.contains("(incomplete 34)"), "{why}");
+}
+
+#[test]
+fn context_held_alarm_readings_in_the_run_time_codec() {
+    // Under sample, each in-limits sample falls through to the default's
+    // watch; under alarm-state the context's warning stands until its
+    // third sample in limits, which then falls through. Unmonitored, a
+    // sample's own level is the same under both.
+    let doc = held_doc();
+    for (reading, want) in [
+        ("sample", ["Warning", "Watch", "Watch", "Watch"]),
+        ("alarm-state", ["Warning", "Warning", "Warning", "Watch"]),
+    ] {
+        let flags = held_flags(reading);
+        let m = runtime(&doc, flags);
+        let want: Vec<String> =
+            want.iter().map(|w| format!("Some({w})")).collect();
+        assert_eq!(context_levels(&m, &HELD_PACKETS, true), want, "{flags}");
+        let own =
+            ["Some(Warning)", "Some(Watch)", "Some(Watch)", "Some(Watch)"];
+        assert_eq!(context_levels(&m, &HELD_PACKETS, false), own, "{flags}");
+    }
+    // A sample out of the context's limits while it holds the alarm
+    // falls through under neither reading, and the context's level is
+    // the sample's own: a sample out of every range clears it at once
+    // under sample, and only after three under alarm-state.
+    let packets = [[1, 12], [1, 8], [1, 8], [1, 8]];
+    for (reading, want) in [
+        ("sample", ["Warning", "Normal", "Normal", "Normal"]),
+        ("alarm-state", ["Warning", "Warning", "Warning", "Normal"]),
+    ] {
+        let flags = held_flags(reading);
+        let m = runtime(&doc, flags);
+        let want: Vec<String> =
+            want.iter().map(|w| format!("Some({w})")).collect();
+        assert_eq!(context_levels(&m, &packets, true), want, "{flags}");
+    }
+    // Held only while the context's criteria hold: with M != 1 the
+    // default judges the sample whatever the context raised.
+    let packets = [[1, 12], [0, 3]];
+    let m = runtime(&doc, held_flags("alarm-state"));
+    let want = ["Some(Warning)", "Some(Watch)"];
+    assert_eq!(context_levels(&m, &packets, true), want);
+}
+
+#[test]
+fn context_held_alarm_readings_in_generated_code() {
+    let doc = held_doc();
+    let script = r#"m = sat.AlarmMonitor()
+for t, (mm, x) in enumerate(((1, 12), (1, 3), (1, 3), (1, 3))):
+    (_, level), = sat.P.decode(bytes([mm, x])).monitor(m, float(t))
+    print(level.name)
+"#;
+    let main = r#"#include <stdio.h>
+
+static const char* const names[] = {
+	"NORMAL", "WATCH", "WARNING", "DISTRESS", "CRITICAL", "SEVERE"
+};
+
+int main(void) {
+	static const sat_P ps[] = {{1, 12}, {1, 3}, {1, 3}, {1, 3}};
+	sat_AlarmMonitor m;
+	sat_AlarmMonitor_init(&m);
+	for (size_t i = 0; i < sizeof ps / sizeof ps[0]; i++) {
+		xtce_pk_alarm out[sat_P_ALARMS];
+		xtce_pk_error err;
+		size_t n = 0;
+		if (sat_P_monitor(&ps[i], &m, (double)i, out, &n, &err) != 0)
+			return 1;
+		printf("%s\n", names[out[0].level]);
+	}
+	return 0;
+}
+"#;
+    for (reading, want) in [
+        ("sample", ["WARNING", "WATCH", "WATCH", "WATCH"]),
+        ("alarm-state", ["WARNING", "WARNING", "WARNING", "WATCH"]),
+    ] {
+        let flags = held_flags(reading);
+        if let Some(got) = in_python(&doc, flags, script) {
+            assert_eq!(got, want, "{flags}");
+        }
+        let g = generated(&doc, flags);
+        let held = reading == "alarm-state";
+        let rs = rust::emit(&g, "test.xtce", true);
+        assert_eq!(rs.contains("stop = s.holds(0, 3);"), held, "{flags}");
+        assert_eq!(rs.contains("s.update_from(lv, mv, mc, arm)"), held);
+        let cs = c::emit(&g, "test.xtce", None).unwrap();
+        let hold = "stop = xtce_pk_alarm_holds(s, 0, 3);";
+        assert_eq!(cs.contains(hold), held, "{flags}");
+        if let Some(out) = run_c(&cs, main) {
+            let got: Vec<&str> = out.lines().collect();
+            assert_eq!(got, want, "{flags}");
+        }
+    }
+}
+
 /// A DefaultAlarm raising a warning for X from 0 to 5.
 const WARN_0_5: &str = r#"<DefaultAlarm><StaticAlarmRanges rangeForm="inside">
     <WarningRange minInclusive="0" maxInclusive="5"/>
@@ -6994,7 +7193,9 @@ int main(void) {{
 	static const sat_P ps[] = {{{}}};
 	for (size_t i = 0; i < sizeof ps / sizeof ps[0]; i++) {{
 		xtce_pk_alarm out[sat_P_ALARMS];
-		sat_P_alarms(&ps[i], out);
+		size_t n = 0;
+		if (sat_P_alarms(&ps[i], out, &n, NULL) != 0 || n != 1)
+			return 1;
 		printf("%s\n", names[out[0].level]);
 	}}
 	return 0;
@@ -8055,6 +8256,138 @@ fn spline_point_order() {
     }
 }
 
+#[test]
+fn spline_point_order_step_above() {
+    // Undefined 118 under step-above, Yamcs's reading: of points at one
+    // raw value, the earlier in the document gives the value there and the
+    // later applies only above it. --match-implementation
+    // spline-point-order:yamcs gives the same.
+    for flags in [
+        "spline-point-order:step-above",
+        "spline-point-order:yamcs",
+        "spline-point-order:step-above,spline-point-order:yamcs",
+    ] {
+        // Out of order alone: sorted, as sort and step do.
+        let back = point_order_doc("", &[(10, 20), (0, 0)]);
+        spline_values(&back, flags, &[0, 5, 10], &["0.0", "10.0", "20.0"]);
+        // Two at raw value 10, linear: the earlier at 10, the later above.
+        let pts = [(0, 0), (10, 5), (10, 20), (20, 30)];
+        let step = point_order_doc("", &pts);
+        spline_values(
+            &step,
+            flags,
+            &[5, 9, 10, 11, 15, 20],
+            &["2.5", "4.5", "5.0", "21.0", "25.0", "30.0"],
+        );
+        // Flat, of order 0: the earlier's value at 10 alone.
+        let flat = point_order_doc(r#"order="0""#, &pts);
+        spline_values(
+            &flat,
+            flags,
+            &[5, 10, 11, 20],
+            &["0.0", "5.0", "20.0", "30.0"],
+        );
+        // The earlier in the document, even when the points are out of
+        // order too.
+        let mixed = point_order_doc("", &[(10, 20), (0, 0), (10, 5), (20, 30)]);
+        spline_values(&mixed, flags, &[5, 10, 15], &["10.0", "20.0", "17.5"]);
+        // A step can't be inverted, so encoding is refused.
+        let script = "print(attempt(lambda: sat.P(v=25.0).to_bytes().hex()))\n";
+        if let Some(got) = in_python(&step, flags, script) {
+            assert_eq!(got, ["error NotInvertible"], "{flags}");
+        }
+        // Two at the highest raw value, with no value above them: the
+        // earlier at 10, and nothing above.
+        let end = point_order_doc("", &[(0, 0), (10, 5), (10, 20)]);
+        spline_values(&end, flags, &[5, 10], &["2.5", "5.0"]);
+        let script = "print(attempt(lambda: sat.P.decode(bytes([11])).v))\n";
+        if let Some(got) = in_python(&end, flags, script) {
+            assert_eq!(got, ["error Calibration"], "{flags}");
+        }
+    }
+    let flags = "spline-point-order:step-above";
+    // step's limits: orders that differ, and a value outside the points
+    // at an end where two share a raw value.
+    let pts = [(0, 0), (10, 5), (10, 20), (20, 30)];
+    let orders = point_order_doc("", &pts).replace(
+        r#"raw="10" calibrated="20""#,
+        r#"raw="10" calibrated="20" order="0""#,
+    );
+    let why = refused(
+        &orders,
+        "spline-point-order:step-above,spline-order:per-segment",
+    );
+    assert!(why.contains("spline-point-order:step-above only"), "{why}");
+    assert!(why.contains("all of order 0 or all of order 1"), "{why}");
+    let end =
+        point_order_doc(r#"extrapolate="true""#, &[(0, 0), (10, 5), (10, 20)]);
+    let why = refused(
+        &end,
+        "spline-point-order:step-above,spline-extrapolate:end-segment",
+    );
+    assert!(why.contains("at an end of the spline"), "{why}");
+    let end = point_order_doc("", &[(0, 0), (10, 5), (10, 20)]);
+    let why =
+        refused(&end, "spline-point-order:step-above,spline-outside:clamp");
+    assert!(why.contains("at an end of the spline"), "{why}");
+    // Two at the lowest raw value, where Yamcs gives NaN: refused even
+    // with no value outside the points, naming the setting given and step.
+    let low = point_order_doc("", &[(10, 5), (10, 20), (20, 30)]);
+    let why = refused(&low, flags);
+    assert!(why.contains("two lowest SplinePoints"), "{why}");
+    assert!(why.contains("raw value 10"), "{why}");
+    assert!(
+        why.contains("--resolve-open spline-point-order:step-above doesn't"),
+        "{why}"
+    );
+    assert!(why.contains("spline-point-order:step,"), "{why}");
+    assert!(why.contains("(undefined 118)"), "{why}");
+    let why = refused(&low, "spline-point-order:yamcs");
+    assert!(
+        why.contains("--match-implementation spline-point-order:yamcs"),
+        "{why}"
+    );
+    // step reads it.
+    spline_values(
+        &low,
+        "spline-point-order:step",
+        &[10, 15],
+        &["20.0", "25.0"],
+    );
+    // The default's refusal names both settings.
+    let step = point_order_doc("", &pts);
+    let why = refused(&step, "spline-point-order:reject");
+    assert!(why.contains("step-above"), "{why}");
+    assert!(
+        why.contains("--match-implementation spline-point-order:yamcs"),
+        "{why}"
+    );
+}
+
+#[test]
+fn spline_point_order_match_agrees_only_with_step_above() {
+    // --match-implementation spline-point-order:yamcs may be given with
+    // --resolve-open spline-point-order:step-above, which agrees with it,
+    // and with no other reading.
+    let both = |flag: &str| {
+        let mut r = Resolutions::parse([flag]).unwrap();
+        r.match_implementations(["spline-point-order:yamcs"])
+            .map_err(|e| e.render(Spelling::CommandLine))
+    };
+    both("spline-point-order:step-above").unwrap();
+    for other in ["reject", "sort", "step"] {
+        let got = both(&format!("spline-point-order:{other}")).unwrap_err();
+        assert!(
+            got.contains("given to --resolve-open too"),
+            "{other}: {got}"
+        );
+    }
+    let mut r = Resolutions::default();
+    r.match_implementations(["spline-point-order:yamcs"])
+        .unwrap();
+    assert_eq!(r.departs("spline-point-order"), Some("step-above"));
+}
+
 /// Builds a document whose container P holds V, an 8-bit raw value
 /// calibrated by a polynomial whose terms are given as written.
 ///
@@ -8146,6 +8479,43 @@ fn polynomial_terms() {
         "(1.0, 1), (2.0, 0), (3.0, 1)",
     );
     rust_terms(&twice, "polynomial-terms:override", "(2.0, 0), (3.0, 1)");
+    // The refusal names the departure that copies Yamcs too.
+    let why = refused(&twice, "polynomial-terms:reject");
+    assert!(
+        why.contains("--match-implementation polynomial-terms:yamcs"),
+        "{why}"
+    );
+    // --match-implementation polynomial-terms:yamcs reads them as
+    // override, as Yamcs 5.14.2 does, alone or with override, which
+    // agrees with it.
+    for flags in [
+        "polynomial-terms:yamcs",
+        "polynomial-terms:override,polynomial-terms:yamcs",
+    ] {
+        spline_values(&twice, flags, &[0, 2], &["2.0", "8.0"]);
+        rust_terms(&twice, flags, "(2.0, 0), (3.0, 1)");
+    }
+    // It takes precedence over all:tcsxtce-0, which pins every issue at
+    // once, but a resolution given to polynomial-terms itself that
+    // disagrees with it is refused as giving the issue twice.
+    spline_values(
+        &twice,
+        "all:tcsxtce-0,polynomial-terms:yamcs",
+        &[0, 2],
+        &["2.0", "8.0"],
+    );
+    for flag in [
+        "polynomial-terms:reject",
+        "polynomial-terms:accumulate",
+        "polynomial-terms:tcsxtce-0",
+    ] {
+        let mut r = Resolutions::parse([flag]).unwrap();
+        let got = r
+            .match_implementations(["polynomial-terms:yamcs"])
+            .unwrap_err()
+            .render(Spelling::CommandLine);
+        assert!(got.contains("given to --resolve-open too"), "{flag}: {got}");
+    }
     // Each reading inverts its own line in encoding, where
     // calibrator-inverse:invert inverts it (undefined 158).
     for (flags, v) in [
@@ -8227,7 +8597,8 @@ fn validity_effect() {
 		xtce_pk_alarm out[sat_P_ALARMS];
 		if (sat_P_decode(&p, ps[i], sizeof a, NULL) != 0)
 			return 1;
-		if (sat_P_alarms(&p, out) != 1)
+		size_t n = 0;
+		if (sat_P_alarms(&p, out, &n, NULL) != 0 || n != 1)
 			return 2;
 		int none = out[0].level == XTCE_PK_ABSENT;
 		printf("%s\n", none ? "none" : "level");
@@ -8266,7 +8637,7 @@ fn validity_effect() {
             assert_eq!(got, format!("level\n{c_second}\n"), "{flags}");
         }
         let rs = rust::emit(&g, "test.xtce", true);
-        let checks = rs.contains("let valid = self.valid_x() != Some(false);");
+        let checks = rs.contains("let valid = match self.valid_x() {");
         assert_eq!(checks, second == "None", "{flags}");
     }
     // Without an alarm on X, the readings agree, and reject reads it.
@@ -8492,7 +8863,7 @@ fn custom_alarm_level() {
     ] {
         // The hook gives level 3, Distress, for every value.
         let mut m = runtime(&doc, flags);
-        m.set_algorithm("Level", dynxtce::Algorithm::alarm(|_| 3))
+        m.set_algorithm("Level", dynxtce::Algorithm::alarm(|_| Some(3)))
             .unwrap();
         let p = m.container(m.top(), "/Sat/P").unwrap();
         let mut scratch = m.scratch();
@@ -8509,7 +8880,7 @@ fn custom_alarm_level() {
         }
         let g = generated(&doc, flags);
         let rs = rust::emit(&g, "test.xtce", true);
-        assert!(rs.contains("fn(&LevelInputs) -> u8"), "{flags}");
+        assert!(rs.contains("fn(&LevelInputs) -> Option<u8>"), "{flags}");
         let code = c::emit(&g, "test.xtce", None).unwrap();
         if have_cc() {
             assert_compiles(&code, &["c", "c++"]);

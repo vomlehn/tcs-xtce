@@ -34,7 +34,8 @@ pub struct Issue {
 /// only a value a program gives or a packet holds relies on them, never a
 /// document, so refusing the document would refuse every one that could
 /// meet them. Their default refuses that value at run time.
-pub const NO_REJECT: [&str; 5] = [
+pub const NO_REJECT: [&str; 6] = [
+    "constant-changed",
     "excluded-value",
     "missing-terminator",
     "spline-outside",
@@ -75,6 +76,13 @@ pub const NOT_IMPLEMENTED: &[(&str, &str, &str)] = &[
         "a change over spanOfInterestInSeconds needs every sample of the \
          last spanOfInterestInSeconds kept, a number nothing in the \
          document bounds, so the alarm monitor would allocate as it runs",
+    ),
+    (
+        "derivation-order",
+        "*",
+        "the run-time codec runs no algorithms, so neither order of the \
+         algorithms and the alarms and ValidityConditions that read their \
+         outputs can be followed: both wait for a processor of the data",
     ),
     (
         "no-value-yet-alarm",
@@ -148,11 +156,28 @@ pub fn not_implemented(tag: &str, resolution: &str) -> Option<&'static str> {
 /// error that says so, naming what it waits for.
 const NOT_BUILT: &[(&str, &str, &str)] = &[
     (
+        "character-width-12",
+        "limit",
+        "it needs the run-time codec and the generated code to refuse a \
+         value holding a character beyond a string type's characterWidth, \
+         which XTCE 1.3, into which tcs-xtce converts an XTCE 1.2 \
+         document, has no way to say (undefined 180)",
+    ),
+    (
         "context-run",
         "*",
         "it reads a run of alarm samples counted for each context apart, \
          which only alarm-context-count:count-per-context, not implemented \
          yet, counts (undefined 89)",
+    ),
+    (
+        "raw-of-unencoded",
+        "encode",
+        "it needs the run-time codec to work out, as the current value \
+         table is read, the raw value of a value no packet gave, through \
+         the inverse of its type's calibrator and its encoding, refusing \
+         one that doesn't come back exactly, and that path isn't built \
+         (incomplete 35)",
     ),
     (
         "restricted-stage-empty",
@@ -162,6 +187,14 @@ const NOT_BUILT: &[(&str, &str, &str)] = &[
          saying how a wait for a stage ends when every verifier of it \
          leaves out the values sent, and that field isn't designed yet \
          (undefined 157)",
+    ),
+    (
+        "withheld-across-packets",
+        "last-valid",
+        "it needs a second value kept beside each such parameter's latest, \
+         and two questions of its own settled first: whether a value \
+         recorded unjudged, as a setter's is, counts as valid, and what an \
+         earlier instance reads (undefined 119)",
     ),
 ];
 
@@ -299,6 +332,16 @@ pub const ISSUES: &[Issue] = &[
     // did, as the schema says one is never instantiated; or a packet of
     // its own entries, as the Green Book's inheritance example makes one.
     issue("abstract-packet", &["reject", "pack"]),
+    // A check of an abstract container that abstract-packet:pack makes a
+    // packet of its own, whose field only the containers derived from it
+    // place (undefined 178): refused; a packet that is the container alone
+    // failing to decode or encode, naming the check and its field; or such
+    // a packet read and written without the check, with a warning, as
+    // check-location:ignore reads a check that names no field.
+    issue(
+        "abstract-packet-check",
+        &["reject", "runtime-error", "ignore"],
+    ),
     // An aggregate's member of an array type, which the schema allows
     // and MemberType's documentation says is "not supported"
     // (contradictory 77): refused, as tcs-xtce 0 did, or laid out packed,
@@ -429,6 +472,47 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "assignment-wins"],
         &["assignment-wins"],
     ),
+    // Parts of one argument assigned in more than one meta-command of an
+    // inheritance chain, or the argument whole in one and by parts in
+    // another (undefined 174; the user, 2026-12-26): refused, as tcs-xtce 0
+    // refused it as not yet supported; each part from the nearest
+    // meta-command that assigns it; or a derived meta-command's
+    // assignments to the argument replacing every one of its bases'.
+    issue(
+        "assignment-parts-inherited",
+        &["reject", "merge-parts", "derived-replaces-argument"],
+    ),
+    // An ArgumentAssignmentList of a BaseMetaCommand that assigns one
+    // argument, or one element or member of one, more than once (undefined
+    // 172; the user, 2026-12-26): refused, or the last assignment taking
+    // effect, as tcs-xtce 0 read it.
+    was(
+        "assignment-repeated",
+        &["reject", "last-wins"],
+        &["last-wins"],
+    ),
+    // An ArgumentAssignment to an element of an array argument whose size
+    // is known only when the command is sent (undefined 175; the user,
+    // 2026-12-26): refused, as tcs-xtce 0 refused it as not yet supported,
+    // or accepted, with an array too short to hold the element a run-time
+    // error when the command is sent.
+    issue(
+        "assignment-variable-element",
+        &["reject", "refuse-if-short"],
+    ),
+    // An ArgumentAssignmentList that assigns an argument whole and an
+    // element or member of it (undefined 173; the user, 2026-12-26):
+    // refused, as tcs-xtce 0 refused it as not yet supported, or the whole
+    // value with each part assigned replacing its piece of it.
+    // `--match-implementation assignment-whole-and-part:yamcs` takes the
+    // whole value and leaves the parts out, as Yamcs does.
+    issue("assignment-whole-and-part", &["reject", "part-overrides"]),
+    // An ArgumentAssignment whose argumentValue gives the whole value of an
+    // array or an aggregate argument, a form XTCE gives only for an
+    // initialValue (undefined 179; the user, 2026-12-26): refused, as
+    // tcs-xtce 0 refused it as invalid, or read as JSON, as an
+    // initialValue is, with every element and member given.
+    issue("assignment-whole-value", &["reject", "json"]),
     // What an AutoInvert's badFramesToAutoInvert counts (ambiguous 114):
     // refused wherever a stream has an AutoInvert, frames' worth of bits
     // searched without finding the sync pattern, as tcs-xtce 0 counted, or
@@ -574,13 +658,23 @@ pub const ISSUES: &[Issue] = &[
     // it back through its type's calibrator to the raw value (undefined
     // 158; the user, 2026-12-24, Q436): refused at run time, where a
     // calibrator the document gives would be inverted, or inverted, as
-    // tcs-xtce 0 did, which the pin gives. No document is refused, as only
-    // packing meets it. A command's type is read by command-calibrator.
+    // tcs-xtce 0 did, which the pin gives. A document is refused only
+    // where constant-changed:runtime-error would invert a calibrator to
+    // compare a constant's float or integer initialValue with a packet's
+    // value (the user, 2026-12-28). A command's type is read by
+    // command-calibrator.
     was("calibrator-inverse", &["reject", "invert"], &["invert"]),
     // A MathOperationCalibrator's ThisParameterOperand (ambiguous 5):
-    // refused, or the raw value, the calibrator's input, as tcs-xtce 0
-    // read it; the calibrated value would be circular.
-    was("calibrator-this", &["reject", "raw"], &["raw"]),
+    // refused; the raw value, the calibrator's input, as tcs-xtce 0 read
+    // it; or the calibrated value, which in a calibrator is refused as a
+    // loop, as the calibrator computes it, and which an XTCE 1.2
+    // ParameterToSet's Derivation keeps as XTCE 1.3 reads it, the
+    // target's calibrated value (1213-105; the user, 2026-12-28).
+    was(
+        "calibrator-this",
+        &["reject", "raw", "calibrated"],
+        &["raw"],
+    ),
     // The order of a change alarm's ranges in the inside form
     // (incomplete 29), which ChangeAlarmRangesType gives for the outside
     // form only: refused where an inside one has more than one range, or
@@ -638,6 +732,13 @@ pub const ISSUES: &[Issue] = &[
         "change-unjudged",
         &["reject", "normal", "no-level", "carry-previous"],
     ),
+    // An XTCE 1.2 string type's characterWidth (undefined 180; the user,
+    // 2026-12-23, Q323, Q353 and Q354), where its encoding can code a
+    // character whose code point needs more bits than the width: refused;
+    // a hint about the engineering value's size, limiting nothing, as
+    // XTCE 1.3 reads it; or a limit on the characters a value may hold,
+    // which is not built yet. tcs-xtce 0 didn't read XTCE 1.2.
+    issue("character-width-12", &["reject", "hint", "limit"]),
     // A character set's own byte order against byteOrder, written or
     // the schema's default (contradictory 1): refused, the character
     // set's, as tcs-xtce 0 read it, byteOrder's, or a written byteOrder's
@@ -801,6 +902,39 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "bitwise", "logical"],
         &["bitwise"],
     ),
+    // A command's condition that compares, by ArgumentInstanceRef, an
+    // argument no entry of the command places (undefined 171; the user,
+    // 2026-12-26): refused, as tcs-xtce 0 refused it as unsupported; or
+    // the value the program gives the argument when it builds the command,
+    // which decoding can't know, for an entry's IncludeCondition.
+    // `--match-implementation condition-unplaced-argument:yamcs` includes
+    // the entry always, as Yamcs skips the IncludeCondition.
+    issue("condition-unplaced-argument", &["reject", "argument-value"]),
+    // A packet whose value of a parameter whose ParameterProperties give
+    // dataSource constant differs from its current value, its
+    // initialValue until a current value table keeps another (undefined
+    // 176; the user, 2026-12-26): decoding fails, or the packet's value
+    // is delivered, as tcs-xtce 0, which never read dataSource, did.
+    // `--match-implementation constant-changed:yamcs` delivers it but
+    // keeps the first value as the current one, as Yamcs does.
+    was(
+        "constant-changed",
+        &["runtime-error", "update"],
+        &["update"],
+    ),
+    // A parameter whose ParameterProperties give dataSource constant with
+    // no initialValue, under constant-changed:runtime-error (undefined
+    // 176; the user, 2026-12-26): it has no current value to compare a
+    // packet's with until a current value table keeps one, so the
+    // document is refused, or the packet's value is delivered unchecked.
+    // A `first-packet` reading, checking each packet's value against the
+    // first one's, waits for the current value table. tcs-xtce 0, which
+    // never read dataSource, checked nothing.
+    was(
+        "constant-no-initial",
+        &["reject", "unchecked"],
+        &["unchecked"],
+    ),
     // Which way a meta-command's TransmissionConstraint works
     // (contradictory 64): refused; the command held while its condition is
     // true, as the specification and the schema say; or held until it is
@@ -814,6 +948,10 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "block-when-true", "send-when-true"],
         &["send-when-true"],
     ),
+    // An XTCE 1.2 container's own bit or byte order, which the documents
+    // disagree on (contradictory 2): refused, or of no effect, each entry
+    // using its own, as the Green Book says.
+    issue("container-order", &["reject", "ignore"]),
     // Which bits of a container its ContainerSegmentRefEntry segments
     // hold when they add up to more than the container (ambiguous 20):
     // refused, or laid from the container's start, the last segment short,
@@ -832,6 +970,13 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "first-active", "most-severe", "fall-through"],
         &["first-active"],
     ),
+    // Under context-alarms:fall-through, an in-limits sample while a
+    // context whose criteria hold has raised the alarm and waits for its
+    // own minConformance samples in limits (incomplete 34): refused where
+    // such a context has a minConformance above 1 and another definition
+    // follows it; the sample falls through on its own level, as every
+    // sample does; or the context, its alarm still raised, judges it.
+    issue("context-held-alarm", &["reject", "sample", "alarm-state"]),
     // An encoding with context calibrators and no DefaultCalibrator, where
     // no context matches (undefined 94): refused unless the contexts
     // always match, the raw value as the engineering value, as tcs-xtce 0
@@ -874,6 +1019,14 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "hook-level"],
         &["hook-level"],
     ),
+    // A CustomStream whose pcmType isn't NRZL or whose inverted is true
+    // (undefined 187; the user, Q-349-1): XTCE doesn't say whether they
+    // describe the stream's input, before its DecodingAlgorithm, or its
+    // output, and no reading has yet been found reasonable, so refused, the
+    // only resolution. tcs-xtce 0 ignored them, passing the bytes to the
+    // DecodingAlgorithm as they came, which no reading gives, so tcsxtce-0
+    // refuses too.
+    issue("custom-stream-line-code", &["reject"]),
     // What a CRC's reflectData="true" does to its data (ambiguous 11):
     // refused, the bits of each byte reflected, as the usual model of
     // CRCs and tcs-xtce 0 read it, or the data taken as little-endian
@@ -899,6 +1052,17 @@ pub const ISSUES: &[Issue] = &[
     // order (incomplete 23): refused, the CRC's width, or the whole of
     // the data covered.
     issue("data-reflect-word", &["reject", "crc-width", "whole-data"]),
+    // An alarm or ValidityCondition of a packet's parameter that reads,
+    // from the current value table, a parameter an algorithm computes
+    // (undefined 185; docs/cvt-design.rst, O6): refused; the algorithms
+    // run first and their outputs judged with the packet's values; or
+    // judged with the outputs earlier packets gave, the algorithms run
+    // after, as Yamcs orders it. Only reject is implemented: the others
+    // need a processor that runs algorithms.
+    issue(
+        "derivation-order",
+        &["reject", "after-derivation", "before-derivation"],
+    ),
     // What a derived container's own ErrorDetectCorrect covers where the
     // container has no transform algorithms of its own and inherits at
     // least one entry (undefined 159; the user, 2026-12-25): refused, or
@@ -950,11 +1114,21 @@ pub const ISSUES: &[Issue] = &[
     // hold, or every derived container whose criteria hold, laid over one
     // another; the abstract container alone where none does.
     issue("dynamic-match", &["reject", "first", "overlay"]),
+    // An XTCE 1.2 ContextAlarm that defines no alarm, in a type whose
+    // DefaultAlarm defines one, which 1.3 reads as no alarm where its
+    // context matches and 1.2 doesn't say of (see docs/xtce-version-
+    // differences.rst, 1213-141, 1213-148 and 1213-157): refused, no alarm,
+    // or the DefaultAlarm's.
+    issue(
+        "empty-context-alarm",
+        &["reject", "no-alarm", "default-alarm"],
+    ),
     // A CRC, checksum or XOR ErrorDetectCorrect in a data encoding
     // (undefined 63): refused, the only reading.
     issue("encoding-check", &["reject"]),
     // A type with a data encoding of another kind, such as an integer
-    // with a FloatDataEncoding (undefined 65): refused, the only reading.
+    // with a FloatDataEncoding and no calibrator (undefined 65): refused,
+    // the only reading.
     issue("encoding-kind", &["reject"]),
     // A Parity ErrorDetectCorrect in a data encoding (contradictory
     // 14): refused, the only reading.
@@ -993,6 +1167,12 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "zero-extend"],
         &["zero-extend"],
     ),
+    // A VariableFrameStream's flag (undefined 29; the user, Q-349-2):
+    // refused, or flagSizeInBits ones (or zeros) with a bit of the other
+    // kind on each side, and a bit of the other kind stuffed after
+    // flagSizeInBits - 1 in a row, as HDLC's is and as tcs-xtce 0 read it,
+    // the only reading found reasonable.
+    was("flag-pattern", &["reject", "hdlc"], &["hdlc"]),
     was(
         "float-compare",
         &["reject", "double", "encoded"],
@@ -1085,6 +1265,12 @@ pub const ISSUES: &[Issue] = &[
     // 1): refused, or fitted to the size that value has when the initial
     // values are set, or kept whole where encoding computes the size.
     issue("initial-binary-size", &["reject", "current"]),
+    // Whether a parameter's initialValue is one of the values a negative
+    // instance read from the current value table counts back over
+    // (undefined 37; docs/cvt-design.rst, O4): refused; the first value
+    // recorded, as Yamcs reads it; or not counted, only values recorded
+    // after the table is made counting.
+    issue("initial-in-history", &["reject", "counts", "not-counted"]),
     // A ParameterInstanceRef's negative instance (undefined 90), an
     // earlier value of the parameter in the same packet: refused where the
     // readings pick different values; counted back from the latest value
@@ -1102,13 +1288,20 @@ pub const ISSUES: &[Issue] = &[
         &["last"],
     ),
     // An integer constant with a 0x, 0o or 0b prefix (contradictory 46),
-    // which XTCE 1.1 and 1.2 allow and XTCE 1.3, "base 10 form", doesn't:
+    // which XTCE 1.2 allows and XTCE 1.3, "base 10 form", doesn't:
     // refused, or read in the prefix's base, as tcs-xtce 0 read it.
     was("integer-prefix", &["reject", "prefixed"], &["prefixed"]),
     // Which SpaceSystem an inherited Interlock without scopeToSpaceSystem
     // holds back (undefined 58): refused where the base is in another
     // SpaceSystem, or the base's or the derived command's.
     issue("interlock-scope", &["reject", "defining", "issuing"]),
+    // What a stream's inverted and its AutoInvert invert (undefined 29;
+    // the user, Q192): refused where the readings differ, a line code
+    // that decodes a bit from a change of level with inverted="true" or
+    // an AutoInvert; the levels before decoding; or the decoded bits.
+    // tcs-xtce 0 inverted the levels for inverted and the bits for
+    // AutoInvert, a mix no reading names, so tcsxtce-0 takes reject.
+    issue("invert-target", &["reject", "levels", "decoded-bits"]),
     // How the JSON initialValue of an array of several dimensions is
     // laid out (ambiguous 18): refused, or arrays inside arrays, the
     // first dimension outermost, as Yamcs reads it.
@@ -1123,6 +1316,17 @@ pub const ISSUES: &[Issue] = &[
     // lastEntryForThisArrayInstance="true" on a command's array entry
     // (undefined 68), which the schema gives no meaning: refused.
     issue("last-array-entry", &["reject"]),
+    // A condition on a parameter that an entry before it holds, which
+    // the packet leaves out, such as an entry whose IncludeCondition
+    // doesn't hold (undefined 37; docs/cvt-design.rst, O7): refused; the
+    // packet's value absent, which absent-compare reads, as tcs-xtce 0
+    // read it; or the current value table's, the value from the last
+    // packet that held it, as Yamcs reads it.
+    was(
+        "left-out-read",
+        &["reject", "absent", "last-value"],
+        &["absent"],
+    ),
     // A value taken through a MathOperationCalibrator the other way, from
     // its engineering value to its raw value, as encoding a telemetry
     // value does (undefined 151): refused at run time, the only reading
@@ -1130,6 +1334,11 @@ pub const ISSUES: &[Issue] = &[
     // refused, as only packing a value from its engineering value meets
     // it.
     issue("math-calibrator-inverse", &["reject"]),
+    // An initialValue on a member of an XTCE 1.2 argument's aggregate type,
+    // where 1.2 says a member's initialValue gives parameters' initial
+    // values (undefined 181; the user, 2026-12-22, Q214): refused, or the
+    // argument's initial value, as for a parameter, as XTCE 1.3 says.
+    issue("member-initial-argument-12", &["reject", "applied"]),
     // A message whose container has a BaseContainer (contradictory 60):
     // refused where the readings differ, or with the base's entries, as
     // tcs-xtce 0 read it.
@@ -1249,9 +1458,33 @@ pub const ISSUES: &[Issue] = &[
         "no-value-yet-constraint",
         &["reject", "not-evaluated", "false", "true", "wait"],
     ),
+    // A parameter read before any value of it has been received
+    // (undefined 129), by an alarm's ContextMatch that reads it from the
+    // current value table (undefined 168; docs/cvt-design.rst, O2): a
+    // parameter with no initialValue that no packet has given yet.
+    // Refused; no alarm context judged, so the sample has no alarm level;
+    // the ContextMatch not holding; or holding. A wait doesn't fit, as
+    // the sample's level can't wait for a later packet.
+    issue(
+        "no-value-yet-context",
+        &["reject", "not-evaluated", "false", "true"],
+    ),
     issue(
         "no-value-yet-criterion",
         &["reject", "not-evaluated", "false", "true", "wait"],
+    ),
+    // A parameter read before any value of it has been received
+    // (undefined 129), by a condition read as a packet is decoded or
+    // encoded -- an entry's IncludeCondition, a RestrictionCriteria, a
+    // context calibrator's ContextMatch or a DiscreteLookup's criteria --
+    // that reads it from the current value table (undefined 168;
+    // docs/cvt-design.rst, O2). Refused; the comparison not holding, as
+    // Yamcs reads it; holding; or the packet failing, naming the
+    // parameter. A wait doesn't fit: decoding can't wait for a later
+    // packet.
+    issue(
+        "no-value-yet-decode",
+        &["reject", "false", "true", "packet-error"],
     ),
     issue(
         "no-value-yet-input",
@@ -1264,6 +1497,15 @@ pub const ISSUES: &[Issue] = &[
     issue(
         "no-value-yet-time",
         &["reject", "not-evaluated", "false", "true", "wait"],
+    ),
+    // A parameter read before any value of it has been received
+    // (undefined 129), by a parameter's ValidityCondition that reads it
+    // from the current value table (undefined 168): refused; the
+    // validity left unjudged; the condition not holding, so the value is
+    // invalid; or holding, so it is valid.
+    issue(
+        "no-value-yet-validity",
+        &["reject", "not-evaluated", "false", "true"],
     ),
     // A container that isn't abstract and that another derives from,
     // whose criteria may match a packet too (ambiguous 24): refused; the
@@ -1357,6 +1599,18 @@ pub const ISSUES: &[Issue] = &[
         "overlap",
         &["reject", "overwrite", "runtime-error"],
         &["overwrite"],
+    ),
+    // A container entry that places a parameter whose ParameterProperties
+    // give dataSource derived, local or ground (undefined 170; the user,
+    // 2026-12-26): refused, or decoded and encoded from the packet as a
+    // telemetered parameter is, as tcs-xtce 0, which never read
+    // dataSource, did. A constant is telemetered, as the Green Book says,
+    // and no part of it. `--match-implementation packet-data-source:yamcs`
+    // takes a ground parameter as telemetered, as Yamcs does.
+    was(
+        "packet-data-source",
+        &["reject", "decode-as-telemetered"],
+        &["decode-as-telemetered"],
     ),
     // A ParameterSet's ParameterRef, which includes a parameter defined
     // in another SpaceSystem (undefined 69): refused where a name finds a
@@ -1466,6 +1720,13 @@ pub const ISSUES: &[Issue] = &[
     // encoding (incomplete 31): refused, or its calibrated value compared
     // as its raw value, since without an encoding nothing converts it.
     issue("raw-no-encoding", &["reject", "calibrated-as-raw"]),
+    // A comparison that reads, from the current value table, the raw
+    // value of a parameter whose raw value differs from its value, which
+    // a value no packet gave has none of until something encodes it
+    // (incomplete 35; docs/cvt-design.rst, O5): refused; worked out as
+    // packing would; or read as no value yet, which the condition's
+    // no-value-yet- point decides, as Yamcs comes out.
+    issue("raw-of-unencoded", &["reject", "encode", "no-value"]),
     // A comparison of the raw value of a number held as text
     // (undefined 19): refused, or the raw value read as the number.
     issue("raw-text", &["reject", "number"]),
@@ -1485,6 +1746,16 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "bit-reflect", "byte-swap"],
         &["bit-reflect"],
     ),
+    // Which copy of an entry with a RepeatEntry a location back from its
+    // container's end or from the next entry places (undefined 177):
+    // refused where the count can be above 1; the last, the copies with
+    // the gaps between them ending there, as tcs-xtce 0 read it; or the
+    // first, the others following it.
+    was(
+        "repeat-back-location",
+        &["reject", "last-copy", "first-copy"],
+        &["last-copy"],
+    ),
     was(
         "repeat-count",
         &["reject", "count-all", "count-extra"],
@@ -1503,6 +1774,10 @@ pub const ISSUES: &[Issue] = &[
     // repeated included container's values (undefined 64): refused, or
     // every copy starting with them.
     issue("repeat-initial", &["reject", "each"]),
+    // An XTCE 1.2 RepeatEntry with no Offset, to which 1.2 gives no
+    // default (undefined 182; the user, 2026-12-22, Q214): refused, or the
+    // copies with no gap between them, XTCE 1.3's default of 0.
+    issue("repeat-offset-12", &["reject", "contiguous"]),
     // A check in a repeated container (undefined 31): refused, or each
     // copy's check covering that copy.
     issue("repeated-check", &["reject", "each-copy"]),
@@ -1573,6 +1848,13 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "inherit", "base-first"],
         &["inherit"],
     ),
+    // An XTCE 1.2 ParameterToSet's Derivation, which 1.2 can give only as
+    // a TriggeredMathOperationType, with a TriggerSet and an
+    // outputParameterRef that mean nothing there (undefined 183; the
+    // user, 2026-12-23, Q370): refused, or the expression evaluated when
+    // the ParameterToSet is made and set into its parameter alone, the
+    // two ignored.
+    issue("set-derivation-12", &["reject", "ignore-trigger"]),
     // When a ParameterToSet with setOnVerification "failed" is made
     // (undefined 154; the user, 2026-12-22, Q208, and 2026-12-24, Q417):
     // refused, or made only when the command's FailedVerifier passes.
@@ -1616,6 +1898,16 @@ pub const ISSUES: &[Issue] = &[
     // 72): refused, or decoding and encoding failing with Missing when the
     // value is absent.
     issue("size-absent", &["reject", "runtime-error"]),
+    // Entries that may run past a container's BinaryEncoding/SizeInBits
+    // (incomplete 36; the user's decision Q-178-1, 2026-12-30): refused
+    // where they may, or decoding and encoding failing with BadSize
+    // where they do, as tcs-xtce 0 did, or the size a floor that longer
+    // entries extend.
+    was(
+        "size-overrun",
+        &["reject", "runtime-error", "entries-win"],
+        &["runtime-error"],
+    ),
     issue("size-range", &["reject", "characters"]),
     // Whether a string's byteOrder lays out its size tag (undefined 4):
     // refused for a tag of more than a byte with leastSignificantByteFirst,
@@ -1666,8 +1958,14 @@ pub const ISSUES: &[Issue] = &[
     // (undefined 118): refused; sorted by raw value, each point's order
     // moving with it, two at one raw value refused, as tcs-xtce 0 read
     // it; or sorted so, the later of two at one raw value applying from
-    // that value on.
-    was("spline-point-order", &["reject", "sort", "step"], &["sort"]),
+    // that value on (step), or applying only above it, the earlier giving
+    // the value at it (step-above), which --match-implementation
+    // spline-point-order:yamcs gives too.
+    was(
+        "spline-point-order",
+        &["reject", "sort", "step", "step-above"],
+        &["sort"],
+    ),
     // A MathOperation that leaves more than one value on its stack
     // (undefined 131): refused, or the value on top. One that leaves none,
     // or whose operator finds too few operands, is invalid.
@@ -1681,6 +1979,23 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "assumed"],
         &["assumed"],
     ),
+    // Whether an NRZ-M or NRZ-S stream whose levels are inverted, by its
+    // inverted or its AutoInvert under invert-target:levels, inverts its
+    // starting level too (undefined 184; the user, Q-337-2): refused, the
+    // starting level 0 after the inversion, or 0 as the line gives it,
+    // inverted with the other levels. tcs-xtce 0 inverted the levels for
+    // inverted from a start of 0 after the inversion, so tcsxtce-0 takes
+    // after-inversion; it also takes invert-target:reject, which refuses
+    // such a stream first.
+    was(
+        "start-level",
+        &["reject", "after-inversion", "before-inversion"],
+        &["after-inversion"],
+    ),
+    // The level an NRZ-M or NRZ-S stream's first bit is decoded against
+    // (undefined 29; the user, Q-349-2): refused, 0, as tcs-xtce 0 read
+    // it, or 1. Whether inverting the levels inverts it is start-level's.
+    was("start-level-value", &["reject", "zero", "one"], &["zero"]),
     // An array type's Dimension whose StartingIndex isn't 0 (ambiguous
     // 7): refused, or an offset into the array, the dimension holding
     // EndingIndex - StartingIndex + 1 elements, as tcs-xtce 0 read it.
@@ -1880,6 +2195,51 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "follow-byte-order", "always-big-endian"],
         &["follow-byte-order"],
     ),
+    // An XTCE 1.2 Argument's initialValue where its type is an
+    // array or aggregate type, for which 1.2 lists no form (see docs/xtce-
+    // version-differences.rst, 1213-093): refused, or read as 1.3's JSON.
+    issue("v12-argument-initial-value", &["reject", "json"]),
+    // An XTCE 1.2 argument reference that is a path, in an
+    // ArgumentAssignment's argumentName or an ArgumentRefEntry's or
+    // ArrayArgumentRefEntry's argumentRef, which 1.2 allows without saying
+    // what a path to an argument names (see docs/xtce-version-
+    // differences.rst, 1213-091 and 1213-094): refused, the only reading.
+    issue("v12-argument-path", &["reject"]),
+    // An XTCE 1.2 algorithm's Constant with no constantName, which 1.3
+    // requires and 1.2 never says how an unnamed constant reaches the
+    // algorithm (see docs/xtce-version-differences.rst, 1213-006): refused,
+    // the only reading.
+    issue("v12-constant-name", &["reject"]),
+    // An XTCE 1.2 CRC with no bitsFromReference, to which 1.2 gives no
+    // default (see docs/xtce-version-differences.rst, 1213-022): refused,
+    // or read as starting at the reference point itself, 1.3's default
+    // of 0.
+    issue("v12-crc-offset", &["reject", "zero-offset"]),
+    // An XTCE 1.2 CRC with no width, which 1.3 requires and 1.2 gives no
+    // rule for (see docs/xtce-version-differences.rst, 1213-029): refused,
+    // or 8 bits for each byte of the polynomial, which is wrong for a width
+    // that isn't a multiple of 8.
+    issue("v12-crc-width", &["reject", "from-polynomial"]),
+    // An XTCE 1.2 LinearAdjustment with no slope, to which 1.2 gives no
+    // default (see docs/xtce-version-differences.rst, 1213-049): refused,
+    // or read as slope 1, 1.3's default.
+    issue("v12-linear-slope", &["reject", "slope-1"]),
+    // An XTCE 1.2 DiscreteLookupList with no defaultValue, which 1.3
+    // requires, and 1.2 doesn't say what happens when no lookup matches (see
+    // docs/xtce-version-differences.rst, 1213-047): refused; the reading
+    // that fails the decoding or encoding then can't be written in 1.3 and
+    // isn't available yet.
+    issue("v12-lookup-default", &["reject"]),
+    // An XTCE 1.2 ServiceRef whose text names another service than its
+    // serviceRef attribute, which 1.3 keeps alone (see docs/xtce-version-
+    // differences.rst, 1213-175): refused, or the attribute's service, the
+    // text dropped. A matching text is read under both.
+    issue("v12-service-ref", &["reject", "attribute-wins"]),
+    // An XTCE 1.2 variable-size string with neither a LeadingSize nor a
+    // TerminationChar, which 1.2 doesn't say how to end (see docs/xtce-
+    // version-differences.rst, 1213-053): refused, or ended at a 00
+    // terminator.
+    issue("v12-variable-string", &["reject", "terminator-00"]),
     was(
         "valid-range",
         &["reject", "runtime-error", "accept"],
@@ -1919,6 +2279,14 @@ pub const ISSUES: &[Issue] = &[
         ],
         &["no-alarm"],
     ),
+    // An AutoInvert in a VariableFrameStream's SyncStrategy (undefined
+    // 186; the user, Q-349-1): XTCE counts badFramesToAutoInvert in
+    // frames while searching for a sync marker, and a variable stream has
+    // no frame length, no sync marker and no Verify state, and no reading
+    // has yet been found reasonable, so refused, the only resolution.
+    // tcs-xtce 0 ignored it, which no reading gives, so tcsxtce-0 refuses
+    // too.
+    issue("variable-stream-auto-invert", &["reject"]),
     // How a meta-command's Complete and Execution verifiers combine with
     // its base's (contradictory 66): refused where both give some of
     // one, or as the schema, the specification or the Green Book says.
@@ -1945,6 +2313,16 @@ pub const ISSUES: &[Issue] = &[
     // A calibrated integer type of more than 64 bits (undefined 22):
     // refused, or calibrated in doubles and rounded to the type.
     issue("wide-calibration", &["reject", "double"]),
+    // A condition that reads, from the current value table, a parameter
+    // whose ValidityCondition withholds its value under --resolve-open
+    // validity-effect:withhold or withhold-calibration (undefined 119;
+    // docs/cvt-design.rst, O3): refused; read as no value, which the
+    // condition's no-value-yet- point decides; or the latest value that
+    // was valid.
+    issue(
+        "withheld-across-packets",
+        &["reject", "no-value", "last-valid"],
+    ),
     // What an algorithm does with an input withheld under
     // --resolve-open validity-effect:withhold or withhold-calibration
     // (undefined 119): refused where one may be; run without it, as when
@@ -1972,13 +2350,14 @@ pub struct Departure {
     /// The implementations that depart so, each with what it does: a
     /// tag may be given several implementations that do the same.
     pub implementations: &'static [(&'static str, &'static str)],
-    /// The statement it departs from.
+    /// The statement it departs from; for a departure that is also an
+    /// issue XTCE leaves open (one of [`ISSUES`]), what XTCE leaves open.
     pub statement: &'static str,
 }
 
 /// Each departure `--match-implementation` can copy, in the order the
 /// manual lists them.
-pub const DEPARTURES: [Departure; 12] = [
+pub const DEPARTURES: [Departure; 19] = [
     Departure {
         tag: "element-namespace",
         implementations: &[("yamcs", "any")],
@@ -2051,13 +2430,79 @@ pub const DEPARTURES: [Departure; 12] = [
                     its base type's, as every --resolve-open \
                     base-type-merge reading has it",
     },
+    // The Green Book reads an IncludeCondition's reference that no entry
+    // of the packet answers as the parameter's last recorded value
+    // (undefined 168); Yamcs finds it undefined, includes the entry only
+    // where the condition holds, and so leaves it out.
+    Departure {
+        tag: "include-condition-outside-packet",
+        implementations: &[("yamcs", "skip-entry")],
+        statement: "an IncludeCondition's reference that no entry of the \
+                    packet answers is the parameter's last recorded value, \
+                    as the Green Book's 3.4.4, 5.8.3 and 5.8.4 say",
+    },
+    // Yamcs takes a ground parameter for a telemetered one (undefined
+    // 170): its DataSource.java treats GROUND as TELEMETERED.
+    Departure {
+        tag: "packet-data-source",
+        implementations: &[("yamcs", "ground-telemetered")],
+        statement: "XTCE doesn't say what a container entry that places a \
+                    parameter whose dataSource is derived, local or \
+                    ground means (undefined 170)",
+    },
+    // Yamcs never reads an ArgumentRefEntry's IncludeCondition (undefined
+    // 171): its XtceStaxReader skips it, so the entry is always there.
+    Departure {
+        tag: "condition-unplaced-argument",
+        implementations: &[("yamcs", "include-entry")],
+        statement: "XTCE doesn't say what a command entry's \
+                    IncludeCondition on an argument no entry places \
+                    compares (undefined 171)",
+    },
+    // Yamcs keeps a constant parameter's initial value as its current
+    // value whatever a packet holds (undefined 176): its LastValueCache
+    // gives a constant's initial value always.
+    Departure {
+        tag: "constant-changed",
+        implementations: &[("yamcs", "keep-first")],
+        statement: "XTCE doesn't say what a packet that holds a value of a \
+                    constant parameter other than its current value means \
+                    (undefined 176)",
+    },
+    // Yamcs matches an ArgumentAssignment to an argument by its whole name
+    // only (undefined 173): its MetaCommandProcessor takes the whole
+    // argument's value, and an assignment to an element or member of it
+    // names no argument, and does nothing.
+    Departure {
+        tag: "assignment-whole-and-part",
+        implementations: &[("yamcs", "whole-only")],
+        statement: "XTCE doesn't say what an ArgumentAssignmentList that \
+                    assigns an argument whole and a part of it gives the \
+                    part (undefined 173)",
+    },
+    Departure {
+        tag: "polynomial-terms",
+        implementations: &[("yamcs", "override")],
+        statement: "nothing: what two terms of one exponent in a \
+                    polynomial mean is left open (contradictory 86), and \
+                    this copies the reading Yamcs takes",
+    },
+    Departure {
+        tag: "spline-point-order",
+        implementations: &[("yamcs", "step-above")],
+        statement: "XTCE doesn't say which of two spline points at one \
+                    raw value applies there (undefined 118)",
+    },
 ];
 
 /// The issues whose resolution does what a departure's implementation
 /// does, so that `--resolve-open` and `--match-implementation` may both
 /// give them: each the tag, the resolution and the implementation.
-const AGREEING: [(&str, &str, &str); 1] =
-    [("aggregate-array", "allow", "yamcs")];
+const AGREEING: [(&str, &str, &str); 3] = [
+    ("aggregate-array", "allow", "yamcs"),
+    ("polynomial-terms", "override", "yamcs"),
+    ("spline-point-order", "step-above", "yamcs"),
+];
 
 /// Splits a flag's value into its comma-separated items, refusing an empty
 /// value, an empty item (two commas in a row, a comma first or last) and
@@ -2224,8 +2669,29 @@ fn invalid(text: String) -> Error {
 /// # Panics
 ///
 /// If the issue is unknown.
-pub(crate) fn rejection(tag: &str, where_: &str, what: &str) -> String {
+pub fn rejection(tag: &str, where_: &str, what: &str) -> String {
     rejection_as(tag, where_, what, false)
+}
+
+/// Words the refusal of an issue's `reject` resolution where no
+/// resolution of the issue reads the construct, as [`rejected_only`]
+/// does: the message says tcs-xtce has no reading of it, and offers none.
+///
+/// # Arguments
+///
+/// * `tag`    - The issue's tag, one of [`ISSUES`].
+/// * `where_` - What has the construct, for the message.
+/// * `what`   - The construct, and why no reading is reasonable.
+///
+/// # Returns
+///
+/// The message, naming the issue.
+///
+/// # Panics
+///
+/// If the issue is unknown.
+pub fn rejection_only(tag: &str, where_: &str, what: &str) -> String {
+    worded(tag, where_, what, false, &[])
 }
 
 /// Words the refusal of an issue's `reject` resolution, or of its
@@ -2416,7 +2882,7 @@ pub fn rejected_only<T>(
     where_: &str,
     what: &str,
 ) -> Result<T, Error> {
-    crate::model::unsupported(worded(tag, where_, what, false, &[]))
+    crate::model::unsupported(rejection_only(tag, where_, what))
 }
 
 /// Refuses a construct as unsupported, as [`rejected`] does, where only
@@ -2550,6 +3016,12 @@ pub struct Resolutions {
     /// The implementations `--match-implementation` named for each
     /// departure, in the order of [`DEPARTURES`], as given.
     matched: [Vec<&'static str>; DEPARTURES.len()],
+    /// The directory OMG's XTCE schemas are looked for in first, as
+    /// `--schema-dir` gives it; `None` to look only in the user's data
+    /// directory and a checkout's `references/`. It changes nothing a
+    /// document means, only where the schema it is checked against is
+    /// found.
+    schema_dir: Option<std::path::PathBuf>,
 }
 
 impl Default for Resolutions {
@@ -2564,11 +3036,34 @@ impl Default for Resolutions {
             pinned: [None; ISSUES.len()],
             given: [false; ISSUES.len()],
             matched: Default::default(),
+            schema_dir: None,
         }
     }
 }
 
 impl Resolutions {
+    /// Sets the directory OMG's XTCE schemas are looked for in first,
+    /// before the user's data directory and a checkout's `references/`:
+    /// what `--schema-dir` gives. Each version's schema is looked for
+    /// there as `xtce-<version>.xsd`, such as `xtce-1.3.xsd`.
+    ///
+    /// # Arguments
+    ///
+    /// * `dir` - The directory, or `None` to look only in the others.
+    pub fn set_schema_dir(&mut self, dir: Option<std::path::PathBuf>) {
+        self.schema_dir = dir;
+    }
+
+    /// Gives the directory OMG's XTCE schemas are looked for in first.
+    ///
+    /// # Returns
+    ///
+    /// The directory, as [`Resolutions::set_schema_dir`] set it, or
+    /// `None`.
+    pub fn schema_dir(&self) -> Option<&std::path::Path> {
+        self.schema_dir.as_deref()
+    }
+
     /// Parses `--resolve-open` values: each a comma-separated list of
     /// `issue:resolution`, `issue:tcsxtce-<major>` or
     /// `all:tcsxtce-<major>`. The values accumulate, read in the order
@@ -3477,6 +3972,7 @@ mod tests {
         ("argument-no-value", "zero"),
         ("array-order", "row-major"),
         ("assignment-initial", "assignment-wins"),
+        ("assignment-repeated", "last-wins"),
         ("auto-invert-count", "bits-searched"),
         ("auto-invert-lock-loss", "keep"),
         ("base-assignments", "optional"),
@@ -3515,6 +4011,8 @@ mod tests {
         ("command-container-base", "no-extend"),
         ("command-criteria", "checked"),
         ("complement", "bitwise"),
+        ("constant-changed", "update"),
+        ("constant-no-initial", "unchecked"),
         ("constraint-sense", "send-when-true"),
         ("context-alarms", "first-active"),
         ("context-no-match", "raw"),
@@ -3530,6 +4028,7 @@ mod tests {
         ("enum-number", "label-first"),
         ("fixed-value-check", "ignore"),
         ("fixed-value-short", "zero-extend"),
+        ("flag-pattern", "hdlc"),
         ("float-compare", "double"),
         ("float-overflow", "ieee-overflow"),
         ("float-type-size", "encoding-size"),
@@ -3539,6 +4038,7 @@ mod tests {
         ("instance-zero", "last"),
         ("integer-prefix", "prefixed"),
         ("json-initial", "strict"),
+        ("left-out-read", "absent"),
         ("message-container", "with-base"),
         ("message-match-layout", "each-candidate"),
         ("meta-command-ref", "alias"),
@@ -3554,6 +4054,7 @@ mod tests {
         ("non-abstract-base", "derived"),
         ("nul-width", "whole-character"),
         ("overlap", "overwrite"),
+        ("packet-data-source", "decode-as-telemetered"),
         ("parameter-set-ref", "ignore"),
         ("path-scope", "exact"),
         ("path-short-name", "any-name"),
@@ -3563,6 +4064,7 @@ mod tests {
         ("progress-stage", "as-given"),
         ("range-form", "outside"),
         ("remainder-reflect", "bit-reflect"),
+        ("repeat-back-location", "last-copy"),
         ("repeat-count", "count-all"),
         ("repeat-encode", "each-copy"),
         ("restriction-encode", "fill-missing"),
@@ -3570,12 +4072,15 @@ mod tests {
         ("segment-repeat-order", "count-up"),
         ("sending-inheritance", "inherit"),
         ("signed-encoding", "keep-raw"),
+        ("size-overrun", "runtime-error"),
         ("size-tag-byte-order", "most-significant-first"),
         ("size-tag-unit", "bytes"),
         ("spline-extrapolate", "end-segment"),
         ("spline-order", "per-segment"),
         ("spline-point-order", "sort"),
         ("stage-without-verifier", "assumed"),
+        ("start-level", "after-inversion"),
+        ("start-level-value", "zero"),
         ("starting-index", "offset"),
         ("string-bit-order", "per-byte"),
         ("string-fixed-padding", "keep-padding"),

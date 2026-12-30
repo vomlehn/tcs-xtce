@@ -17,15 +17,20 @@ use std::thread::LocalKey;
 use crate::dynxtce::Inputs;
 use crate::packet as pk;
 
-/// A custom algorithm in a criterion: whether it holds, from its inputs.
-pub type CriterionFn = dyn Fn(&Inputs<'_>) -> bool + Send + Sync;
+/// A custom algorithm in a criterion: whether it holds, from its inputs,
+/// or `None` if it can't say, which fails the packet with a
+/// `CriterionFailed`.
+pub type CriterionFn = dyn Fn(&Inputs<'_>) -> Option<bool> + Send + Sync;
 /// A CustomAlgorithm's outputs, from its inputs, into the slice given;
 /// false if it gives none.
 pub type OutputsFn = dyn Fn(&Inputs<'_>, &mut [f64]) -> bool + Send + Sync;
-/// A custom alarm's level, 0 (normal) to 5 (severe), from its inputs.
-pub type AlarmFn = dyn Fn(&Inputs<'_>) -> u8 + Send + Sync;
-/// A checksum of the bits from `start` to `end` of the data.
-pub type ChecksumFn = dyn Fn(&[u8], usize, usize) -> u64 + Send + Sync;
+/// A custom alarm's level, 0 (normal) to 5 (severe), from its inputs, or
+/// `None` if it can't give one: `None` is an `AlarmFailed`, and a level
+/// above 5 an `AlarmLevel`.
+pub type AlarmFn = dyn Fn(&Inputs<'_>) -> Option<u8> + Send + Sync;
+/// A checksum of the bits from `start` to `end` of the data, or `None` if
+/// it can't compute one, which fails the packet with a `ChecksumFailed`.
+pub type ChecksumFn = dyn Fn(&[u8], usize, usize) -> Option<u64> + Send + Sync;
 /// Decodes a value's bytes into the slice given: the bytes it took and
 /// those it made, or the room it needs.
 pub type BinaryFromFn =
@@ -39,14 +44,24 @@ pub type TimeFromFn = dyn Fn(&[u8]) -> Option<(usize, f64)> + Send + Sync;
 /// needs.
 pub type TimeToFn = dyn Fn(f64, &mut [u8]) -> Option<usize> + Send + Sync;
 /// A CustomStream's DecodingAlgorithm: gives the function given the bytes
-/// it decodes from those it is given.
-pub type StreamDecodeFn = dyn Fn(&[u8], &mut dyn FnMut(&[u8])) + Send + Sync;
-/// A stream's InvertAlgorithm: what a bit is once AutoInvert has inverted
-/// the stream.
-pub type BitInvertFn = dyn Fn(u8) -> u8 + Send + Sync;
+/// it decodes from those it is given, and returns true, or returns false
+/// if it can't decode them, which stops the stream with a
+/// [`StreamError`].
+///
+/// [`StreamError`]: crate::dynxtce::StreamError
+pub type StreamDecodeFn =
+    dyn Fn(&[u8], &mut dyn FnMut(&[u8])) -> bool + Send + Sync;
+/// A stream's InvertAlgorithm: once AutoInvert has inverted the stream,
+/// what a decoded bit is under `--resolve-open invert-target:decoded-bits`,
+/// or what a level of the line is, before the levels are decoded, under
+/// `levels`: 0 or 1, or `None` if it can't say.  `None`, or an answer
+/// that is neither 0 nor 1, stops the stream with a [`StreamError`].
+///
+/// [`StreamError`]: crate::dynxtce::StreamError
+pub type BitInvertFn = dyn Fn(u8) -> Option<u8> + Send + Sync;
 /// A [`ChecksumFn`] whose algorithm has inputs, given them first.
 pub type ChecksumInFn =
-    dyn Fn(&Inputs<'_>, &[u8], usize, usize) -> u64 + Send + Sync;
+    dyn Fn(&Inputs<'_>, &[u8], usize, usize) -> Option<u64> + Send + Sync;
 /// A [`BinaryFromFn`] whose algorithm has inputs, given them first.
 pub type BinaryFromInFn =
     dyn Fn(&Inputs<'_>, &[u8], &mut [u8]) -> Took + Send + Sync;
@@ -64,9 +79,9 @@ pub type TimeToInFn =
     dyn Fn(&Inputs<'_>, f64, &mut [u8]) -> Option<usize> + Send + Sync;
 /// A [`StreamDecodeFn`] whose algorithm has Constants, given them first.
 pub type StreamDecodeInFn =
-    dyn Fn(&Inputs<'_>, &[u8], &mut dyn FnMut(&[u8])) + Send + Sync;
+    dyn Fn(&Inputs<'_>, &[u8], &mut dyn FnMut(&[u8])) -> bool + Send + Sync;
 /// A [`BitInvertFn`] whose algorithm has Constants, given them first.
-pub type BitInvertInFn = dyn Fn(&Inputs<'_>, u8) -> u8 + Send + Sync;
+pub type BitInvertInFn = dyn Fn(&Inputs<'_>, u8) -> Option<u8> + Send + Sync;
 
 /// A function the application supplies for one of a mission's
 /// algorithms, of the kind the algorithm's use needs: the same as the
@@ -123,13 +138,14 @@ impl Algorithm {
     ///
     /// # Arguments
     ///
-    /// * `f` - Whether it holds, from its inputs.
+    /// * `f` - Whether it holds, from its inputs, or `None` if it can't
+    ///         say, as [`CriterionFn`] says.
     ///
     /// # Returns
     ///
     /// The algorithm.
     pub fn criterion(
-        f: impl Fn(&Inputs<'_>) -> bool + Send + Sync + 'static,
+        f: impl Fn(&Inputs<'_>) -> Option<bool> + Send + Sync + 'static,
     ) -> Self {
         Algorithm::Criterion(Arc::new(f))
     }
@@ -153,13 +169,14 @@ impl Algorithm {
     ///
     /// # Arguments
     ///
-    /// * `f` - Its level from its inputs.
+    /// * `f` - Its level from its inputs, or `None` if it can't give one,
+    ///         as [`AlarmFn`] says.
     ///
     /// # Returns
     ///
     /// The algorithm.
     pub fn alarm(
-        f: impl Fn(&Inputs<'_>) -> u8 + Send + Sync + 'static,
+        f: impl Fn(&Inputs<'_>) -> Option<u8> + Send + Sync + 'static,
     ) -> Self {
         Algorithm::Alarm(Arc::new(f))
     }
@@ -168,13 +185,14 @@ impl Algorithm {
     ///
     /// # Arguments
     ///
-    /// * `f` - The checksum of the bits from `start` to `end` of the data.
+    /// * `f` - The checksum of the bits from `start` to `end` of the data,
+    ///         or `None` if it can't compute one.
     ///
     /// # Returns
     ///
     /// The algorithm.
     pub fn checksum(
-        f: impl Fn(&[u8], usize, usize) -> u64 + Send + Sync + 'static,
+        f: impl Fn(&[u8], usize, usize) -> Option<u64> + Send + Sync + 'static,
     ) -> Self {
         Algorithm::Checksum(Arc::new(f))
     }
@@ -247,14 +265,15 @@ impl Algorithm {
     /// # Arguments
     ///
     /// * `f` - Gives its function the bytes it decodes from those it is
-    ///         given.
+    ///         given, and returns true, or false if it can't decode them.
     ///
     /// # Returns
     ///
     /// The algorithm.
-    pub fn stream_decode(
-        f: impl Fn(&[u8], &mut dyn FnMut(&[u8])) + Send + Sync + 'static,
-    ) -> Self {
+    pub fn stream_decode<F>(f: F) -> Self
+    where
+        F: Fn(&[u8], &mut dyn FnMut(&[u8])) -> bool + Send + Sync + 'static,
+    {
         Algorithm::StreamDecode(Arc::new(f))
     }
 
@@ -262,12 +281,15 @@ impl Algorithm {
     ///
     /// # Arguments
     ///
-    /// * `f` - What a bit is once AutoInvert has inverted the stream.
+    /// * `f` - What a bit or a level is once AutoInvert has inverted the
+    ///         stream, as [`BitInvertFn`] says.
     ///
     /// # Returns
     ///
     /// The algorithm.
-    pub fn bit_invert(f: impl Fn(u8) -> u8 + Send + Sync + 'static) -> Self {
+    pub fn bit_invert(
+        f: impl Fn(u8) -> Option<u8> + Send + Sync + 'static,
+    ) -> Self {
         Algorithm::BitInvert(Arc::new(f))
     }
 
@@ -276,14 +298,18 @@ impl Algorithm {
     /// # Arguments
     ///
     /// * `f` - The checksum of the bits from `start` to `end` of the
-    ///         data, given the inputs first.
+    ///         data, given the inputs first, or `None` if it can't compute
+    ///         one.
     ///
     /// # Returns
     ///
     /// The algorithm.
     pub fn checksum_in<F>(f: F) -> Self
     where
-        F: Fn(&Inputs<'_>, &[u8], usize, usize) -> u64 + Send + Sync + 'static,
+        F: Fn(&Inputs<'_>, &[u8], usize, usize) -> Option<u64>
+            + Send
+            + Sync
+            + 'static,
     {
         Algorithm::ChecksumIn(Arc::new(f))
     }
@@ -367,13 +393,14 @@ impl Algorithm {
     /// # Arguments
     ///
     /// * `f` - Gives its function the bytes it decodes from those it is
-    ///         given, given the Constants first.
+    ///         given, given the Constants first, and returns true, or
+    ///         false if it can't decode them.
     ///
     /// # Returns
     ///
     /// The algorithm.
     pub fn stream_decode_in(
-        f: impl Fn(&Inputs<'_>, &[u8], &mut dyn FnMut(&[u8]))
+        f: impl Fn(&Inputs<'_>, &[u8], &mut dyn FnMut(&[u8])) -> bool
             + Send
             + Sync
             + 'static,
@@ -385,14 +412,14 @@ impl Algorithm {
     ///
     /// # Arguments
     ///
-    /// * `f` - What a bit is once AutoInvert has inverted the stream,
-    ///         given the Constants first.
+    /// * `f` - What a bit or a level is once AutoInvert has inverted the
+    ///         stream, as [`BitInvertFn`] says, given the Constants first.
     ///
     /// # Returns
     ///
     /// The algorithm.
     pub fn bit_invert_in(
-        f: impl Fn(&Inputs<'_>, u8) -> u8 + Send + Sync + 'static,
+        f: impl Fn(&Inputs<'_>, u8) -> Option<u8> + Send + Sync + 'static,
     ) -> Self {
         Algorithm::BitInvertIn(Arc::new(f))
     }
@@ -568,9 +595,10 @@ thread_local! {
 ///
 /// # Returns
 ///
-/// What the installed checksum gives, or 0 if none is.
-fn checksum_adapter(d: &[u8], start: usize, end: usize) -> u64 {
-    call(&CHECKSUM, |f| f(d, start, end)).unwrap_or(0)
+/// What the installed checksum gives, or `None`, which fails the packet,
+/// if none is.
+fn checksum_adapter(d: &[u8], start: usize, end: usize) -> Option<u64> {
+    call(&CHECKSUM, |f| f(d, start, end)).flatten()
 }
 
 /// The adapter for a transform's decoding.
@@ -640,9 +668,10 @@ pub(crate) const BIT_INVERT_ADAPTER: pk::BitInvert = bit_invert_adapter;
 ///
 /// # Returns
 ///
-/// What the installed function gives, or the complement if none is.
-fn bit_invert_adapter(bit: u8) -> u8 {
-    call(&BIT_INVERT, |f| f(bit)).unwrap_or(bit ^ 1)
+/// What the installed function gives, or `None`, which stops the
+/// stream, if none is.
+fn bit_invert_adapter(bit: u8) -> Option<u8> {
+    call(&BIT_INVERT, |f| f(bit)).flatten()
 }
 
 /// A plain function for the runtime, and the closure it calls installed
@@ -685,7 +714,7 @@ adapt!(
     checksum,
     CHECKSUM,
     ChecksumFn,
-    fn(&[u8], usize, usize) -> u64,
+    fn(&[u8], usize, usize) -> Option<u64>,
     checksum_adapter
 );
 adapt!(

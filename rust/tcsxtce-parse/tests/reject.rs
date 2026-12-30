@@ -533,6 +533,50 @@ fn segment_order_rejects_a_value_in_segments() {
 }
 
 #[test]
+fn segment_order_rejects_a_value_in_repeated_segments() {
+    // A segment entry's copies are segments of the value too, however
+    // many there are and whether or not they are put together: copies a
+    // value counts, copies with an Offset between them, and the segments
+    // of entries under IncludeConditions, which stay fields of their own.
+    let rep = |count: &str, offset: &str, cond: &str| {
+        let offset = if offset.is_empty() {
+            String::new()
+        } else {
+            format!("<Offset><FixedValue>{offset}</FixedValue></Offset>")
+        };
+        format!(
+            r#"<ParameterSegmentRefEntry parameterRef="W" sizeInBits="8">
+            <RepeatEntry><Count>{count}</Count>{offset}</RepeatEntry>{cond}
+            </ParameterSegmentRefEntry>"#
+        )
+    };
+    let by_k = r#"<DynamicValue><ParameterInstanceRef parameterRef="K"/>
+        </DynamicValue>"#;
+    let two = "<FixedValue>2</FixedValue>";
+    let one = "<FixedValue>1</FixedValue>";
+    let cond = r#"<IncludeCondition><Comparison parameterRef="K"
+        value="1"/></IncludeCondition>"#;
+    let k = entry("K", "", 0);
+    // Copies a value counts are refused anyway, as not yet supported,
+    // where segment-order has another reading; reject refuses them first.
+    let bad = packet(UINTS, PARAMS, &format!("{k}{}", rep(by_k, "", "")), "");
+    let got = resolved(&bad, "segment-order:reject").unwrap_err();
+    assert!(got.contains("segment-order:reject rejects it"), "{got}");
+    for (bad, fine) in [
+        (rep(two, "4", ""), rep(one, "4", "")),
+        (rep(two, "", ""), rep(one, "", "")),
+        (rep(two, "", cond), rep(one, "", cond)),
+        (rep(one, "", cond) + &rep(one, "", cond), rep(one, "", cond)),
+    ] {
+        assert_rejects(
+            &packet(UINTS, PARAMS, &format!("{k}{bad}"), ""),
+            &packet(UINTS, PARAMS, &format!("{k}{fine}"), ""),
+            "segment-order:reject",
+        );
+    }
+}
+
+#[test]
 fn enum_number_rejects_a_number_the_readings_read_apart() {
     // A label or a value (contradictory 10): alike for a number that is
     // a label of that value.
@@ -681,7 +725,13 @@ fn included_assignment_rejects_a_value_fixed_in_a_conditional_copy() {
         got.contains("meta-command /Asg/SetLimits: a value"),
         "{got}"
     );
-    assert_rejected(include_str!("../../../tests/mission/demo.xtce"), reject);
+    // demo needs check-field:raw-bits besides tcs-xtce 0's readings, for
+    // its checksum fields not of whole bytes, so here too only the
+    // refusal is checked.
+    let demo = include_str!("../../../tests/mission/demo.xtce");
+    let got = resolved(demo, "check-field:raw-bits,included-assignment:reject")
+        .unwrap_err();
+    assert!(got.contains(&format!("{reject} rejects it")), "{got}");
     let plain = packet(UINTS, PARAMS, &entry("A", "", 0), "");
     assert_eq!(resolved(&plain, reject), Ok(()));
 }

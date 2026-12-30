@@ -883,7 +883,19 @@ entries being placed. The exception is the packet itself, whose end
 decoding knows before it reads anything; a <tt class="docutils literal">TailSeek</tt> moves there, and
 encoding, which makes the end, places the entry so that the packet ends
 on a byte boundary the offset after it, as decoding will find it. That
-only works for the packet's last entry, so <tt class="docutils literal">check_tail</tt> insists on it.</p>
+only works for the packet's last entry, so <tt class="docutils literal">check_tail</tt> insists on it,
+unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">end-not-last:fit</span></tt> lets entries follow it: a
+<tt class="docutils literal">Mark</tt> after the entry and a <tt class="docutils literal">Fill</tt> to the offset from it, at the end
+of the entry list, make the entries after it fit in the offset, and
+<tt class="docutils literal">check_tail</tt> follows the entry to its <tt class="docutils literal">Fill</tt>. A <tt class="docutils literal">TailSeek</tt> is
+<tt class="docutils literal">ahead</tt> under <tt class="docutils literal"><span class="pre">overlap:runtime-error</span></tt>, where a value gives its
+distance or the entry's size (which <tt class="docutils literal">overlap</tt> doesn't cover: the
+user's decision, 2026-12-27), and where it only checks that an entry
+already read ended in time; otherwise the runtimes'
+<tt class="docutils literal">seek_end_back</tt> moves back over bits already read, as
+<tt class="docutils literal">overlap:overwrite</tt> reads them, and <tt class="docutils literal">may_overlap</tt> takes any such
+<tt class="docutils literal">TailSeek</tt> with bits placed before it as one that may overlap, since
+only the packet says where its end is.</p>
 <p>In a container whose <tt class="docutils literal">SizeInBits</tt> another value gives, <tt class="docutils literal">end_seek</tt>
 binds that value and makes the entry a <tt class="docutils literal">Seek</tt> from the container's
 start of that size less <tt class="docutils literal">back</tt>, the entry's own bits and its offset.
@@ -906,8 +918,9 @@ terminated string, say -- still can't be placed from an end: its start
 would depend on itself.</p>
 <p>A <tt class="docutils literal">nextEntry</tt> location is an <tt class="docutils literal">EndSeek</tt> in the other direction: the
 parser holds a <tt class="docutils literal">NextSeek</tt> until the next entry's location is known,
-then makes it a place back from that entry's container-start location, or
-the gap before an entry that follows on. An entry whose size values give
+then makes it a place back from that entry's container-start or
+container-end location; an entry that follows on, with no fixed address,
+is refused (660.1-G-2 5.3.2.2.5). An entry whose size values give
 goes back by a <tt class="docutils literal">Seek.span</tt>, as one placed from an end does; one whose
 size only decoding tells, under <tt class="docutils literal"><span class="pre">next-self-sized:after-previous</span></tt>,
 stays where it is, and the next entry's <tt class="docutils literal">Seek</tt> is made <tt class="docutils literal">ahead</tt>, so
@@ -1854,8 +1867,8 @@ wrong.</p>
 <ul>
 <li><p class="first"><strong>XML binding:</strong></p>
 <ul class="simple">
-<li>The binding is strict XTCE 1.3. Supporting 1.1/1.2 would need a
-version-tolerant reading mode or one binding per schema version.</li>
+<li>The binding is strict XTCE 1.3. An XTCE 1.2 document is converted to
+1.3 before the binding reads it; XTCE 1.1 isn't read.</li>
 <li>Namespace URIs aren't checked.</li>
 <li>Facet and <tt class="docutils literal">xs:key</tt> constraints are left to <tt class="docutils literal">xmllint</tt>.</li>
 </ul>

@@ -15,9 +15,12 @@ jobs:
       run:
         working-directory: tcs-xtce
     steps:
+      # The whole history, so that make changelog-check finds the merge
+      # base with main.
       - uses: actions/checkout@v7
         with:
           path: tcs-xtce
+          fetch-depth: 0
       - uses: actions/checkout@v7
         with:
           repository: vomlehn/tcs-helpers
@@ -31,8 +34,15 @@ jobs:
 
       # make xref-check imports docutils, which setup-python's interpreter
       # lacks: the apt package below installs it for the system Python only.
-      - name: Install docutils for the Python above
-        run: python -m pip install docutils
+      # Docutils needs Pygments too, to read the code-block directives in
+      # the manuals; without it every one is a "Pygments package not found"
+      # error. Both are pinned to the versions the committed pages were
+      # built with: html-check rebuilds every page and compares its bytes,
+      # and another version writes different HTML (docutils 0.23.2 and
+      # Pygments 2.21.1 changed every page). Move these with the versions
+      # the pages are made with.
+      - name: Install docutils and Pygments for the Python above
+        run: python -m pip install docutils==0.22.4 pygments==2.19.2
 
       # What building and testing need, as a developer installs it.
       - name: Install tools
@@ -57,6 +67,14 @@ jobs:
       - name: Build and test
         run: make
 
+      # A change to a public API must add its line under Unreleased in
+      # CHANGELOG.md. cargo-public-api, which install-tools installed,
+      # reads rustdoc's JSON, which only a nightly toolchain writes.
+      - name: Check that API changes are in the change log
+        run: |
+          rustup toolchain install nightly --profile minimal
+          make changelog-check
+
       - name: Check public XTCE documents
         run: make samples-check
 
@@ -74,4 +92,5 @@ jobs:
       - name: Check that the Rust crates package and build
         run: >-
           cd rust && cargo publish --dry-run --allow-dirty
-          -p tcsxtce -p tcsxtce-parse -p tcs-xtce-format -p tcs-xtce
+          -p tcsxtce -p tcsxtce-validate -p tcsxtce-parse -p tcs-xtce-format
+          -p tcs-xtce-schema -p tcs-xtce

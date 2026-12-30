@@ -37,6 +37,3 @@ Locations:
 
 tcs-xtce's reading: `undefined 16 in the manual
 <tcs-xtce.html#reading-undefined-16>`__.
-
-Differences between XTCE versions that bear on it: `1112-312
-<xtce-version-differences.html#v1112-312>`__.

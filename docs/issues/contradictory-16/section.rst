@@ -37,7 +37,5 @@ states, 0, with no space reserved after the last repeat (lines 5551 and 5561);
 the ``offsetSizeInBits`` with a default of 1 that the Element Description
 describes is XTCE 1.1's, and matters only for XTCE 1.1 documents.
 
-Differences between XTCE versions that bear on it: `1112-410
-<xtce-version-differences.html#v1112-410>`__, `1112-412
-<xtce-version-differences.html#v1112-412>`__, `1213-082
+Differences between XTCE versions that bear on it: `1213-082
 <xtce-version-differences.html#v1213-082>`__.

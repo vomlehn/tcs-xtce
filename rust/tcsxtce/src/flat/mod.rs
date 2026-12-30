@@ -126,7 +126,8 @@ pub fn word_at(data: &[u8], q: usize, end: usize, width: u32) -> (u64, u32) {
 ///
 /// # Arguments
 ///
-/// * `f`     - The function, given the packet and the bits it covers.
+/// * `f`     - The function, given the packet and the bits it covers:
+///             the checksum, or `None` if it can't compute it.
 /// * `data`  - The packet.
 /// * `start` - The first bit the checksum covers.
 /// * `end`   - The bit past the last it covers.
@@ -134,9 +135,14 @@ pub fn word_at(data: &[u8], q: usize, end: usize, width: u32) -> (u64, u32) {
 /// # Returns
 ///
 /// What `f` gives.
-pub fn custom_checksum<F>(f: F, data: &[u8], start: usize, end: usize) -> u64
+pub fn custom_checksum<F>(
+    f: F,
+    data: &[u8],
+    start: usize,
+    end: usize,
+) -> Option<u64>
 where
-    F: FnOnce(&[u8], usize, usize) -> u64,
+    F: FnOnce(&[u8], usize, usize) -> Option<u64>,
 {
     f(data, start, end.max(start))
 }

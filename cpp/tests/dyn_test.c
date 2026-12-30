@@ -156,6 +156,23 @@ static char *readings_of(const char *dir, const char *name)
 	return out;
 }
 
+/** Joins more --resolve-open readings to some, after a comma, in room
+ * sized from both: the demo's readings grow as issues are added, and
+ * outgrew the fixed buffers that once held them.
+ *
+ * @param readings  The readings.
+ * @param more      The readings to add.
+ * @return          The joined readings, to free, or NULL. */
+static char *readings_with(const char *readings, const char *more)
+{
+	size_t n = strlen(readings) + 1 + strlen(more) + 1;
+	char *out = malloc(n);
+
+	if (out != NULL)
+		snprintf(out, n, "%s,%s", readings, more);
+	return out;
+}
+
 /** Reads hexadecimal.
  *
  * @param h    The digits, ended by a space, a NUL or a newline.
@@ -270,15 +287,17 @@ static void check_inputs(const xtce_dyn_inputs *in)
  *
  * @param ctx  Unused.
  * @param in   The inputs.
- * @return     Whether it is. */
-static bool is_even(void *ctx, const xtce_dyn_inputs *in)
+ * @param out  Receives whether it is.
+ * @return     True: it can always say. */
+static bool is_even(void *ctx, const xtce_dyn_inputs *in, bool *out)
 {
 	(void)ctx;
 	if (!inputs_checked) {
 		inputs_checked = 1;
 		check_inputs(in);
 	}
-	return (long long)number(in, 0) % 2 == 0;
+	*out = (long long)number(in, 0) % 2 == 0;
+	return true;
 }
 
 /** Whether MinMax has been called, and its inputs checked. */
@@ -429,11 +448,13 @@ static bool total(void *ctx, const xtce_dyn_inputs *in, double *out,
  *
  * @param ctx  Unused.
  * @param in   The inputs.
- * @return     The level. */
-static uint8_t bands(void *ctx, const xtce_dyn_inputs *in)
+ * @param out  Receives the level.
+ * @return     True: it can always give one. */
+static bool bands(void *ctx, const xtce_dyn_inputs *in, uint8_t *out)
 {
 	(void)ctx;
-	return (uint8_t)(number(in, 0) / 50.0);
+	*out = (uint8_t)(number(in, 0) / 50.0);
+	return true;
 }
 
 /** Twice the sum of the bytes covered.
@@ -443,9 +464,10 @@ static uint8_t bands(void *ctx, const xtce_dyn_inputs *in)
  * @param len    Its bytes.
  * @param start  The first bit covered.
  * @param end    The bit after the last.
- * @return       The checksum. */
-static uint64_t twice(void *ctx, const uint8_t *d, size_t len, size_t start,
-		      size_t end)
+ * @param out    Receives the checksum.
+ * @return       True: it can always compute it. */
+static bool twice(void *ctx, const uint8_t *d, size_t len, size_t start,
+		  size_t end, uint64_t *out)
 {
 	uint64_t s = 0;
 	size_t i;
@@ -454,7 +476,8 @@ static uint64_t twice(void *ctx, const uint8_t *d, size_t len, size_t start,
 	(void)len;
 	for (i = start / 8; i < end / 8; i++)
 		s += d[i];
-	return 2 * s;
+	*out = 2 * s;
+	return true;
 }
 
 /** Doubles every byte.
@@ -748,22 +771,26 @@ static void xor_pieces(uint8_t key, const uint8_t *b, size_t n)
  *
  * @param ctx  Unused.
  * @param b    The bytes.
- * @param n    How many. */
-static void descramble(void *ctx, const uint8_t *b, size_t n)
+ * @param n    How many.
+ * @return     True: it can always descramble. */
+static bool descramble(void *ctx, const uint8_t *b, size_t n)
 {
 	(void)ctx;
 	xor_pieces(0x55, b, n);
+	return true;
 }
 
 /** Flips a bit.
  *
  * @param ctx  Unused.
  * @param bit  The bit.
- * @return     The other bit. */
-static uint8_t invert(void *ctx, uint8_t bit)
+ * @param out  Where the other bit goes.
+ * @return     True: it always answers. */
+static bool invert(void *ctx, uint8_t bit, uint8_t *out)
 {
 	(void)ctx;
-	return bit ^ 1;
+	*out = bit ^ 1;
+	return true;
 }
 
 /** XORs each byte with the Constant mask it is given, 0x0F, giving the
@@ -772,12 +799,14 @@ static uint8_t invert(void *ctx, uint8_t bit)
  * @param ctx  Unused.
  * @param in   Its Constants: the mask.
  * @param b    The bytes.
- * @param n    How many. */
-static void unveil(void *ctx, const xtce_dyn_inputs *in, const uint8_t *b,
+ * @param n    How many.
+ * @return     True: it can always unveil. */
+static bool unveil(void *ctx, const xtce_dyn_inputs *in, const uint8_t *b,
 		   size_t n)
 {
 	(void)ctx;
 	xor_pieces((uint8_t)number(in, 0), b, n);
+	return true;
 }
 
 /** XORs a bit with the Constant ones it is given, 1: the demo's Turn.
@@ -785,11 +814,14 @@ static void unveil(void *ctx, const xtce_dyn_inputs *in, const uint8_t *b,
  * @param ctx  Unused.
  * @param in   Its Constants: ones.
  * @param bit  The bit.
- * @return     The bit once inverted. */
-static uint8_t turn(void *ctx, const xtce_dyn_inputs *in, uint8_t bit)
+ * @param out  Where the bit once inverted goes.
+ * @return     True: it always answers. */
+static bool turn(void *ctx, const xtce_dyn_inputs *in, uint8_t bit,
+		 uint8_t *out)
 {
 	(void)ctx;
-	return bit ^ (uint8_t)number(in, 0);
+	*out = bit ^ (uint8_t)number(in, 0);
+	return true;
 }
 
 /** Counts the contexts freed. */
@@ -879,7 +911,7 @@ static void run_unlisted(xtce_dyn_document *docs, const char *readings)
 	static const char *hex =
 		"0904c02a001c0064ff9c02102616c70686100000affec34f2800ffff"
 		"00010f0007fff9";
-	char accept[2048];
+	char *accept;
 	const char *flags[2];
 	unsigned char data[64];
 	size_t n = unhex(hex, data, sizeof data);
@@ -888,9 +920,11 @@ static void run_unlisted(xtce_dyn_document *docs, const char *readings)
 	/* The mission's alarms on enumerations whose encodings hold values
 	 * no label lists take defaultAlarmLevel, as tcs-xtce 0 read them
 	 * (undefined 46). */
-	snprintf(accept, sizeof accept,
-		"%s,unlisted-enum:accept,unlisted-enum-alarm:default-level",
-		readings);
+	accept = readings_with(readings,
+		"unlisted-enum:accept,unlisted-enum-alarm:default-level");
+	check(accept != NULL, "room for the readings that accept");
+	if (accept == NULL)
+		return;
 	flags[0] = readings;
 	flags[1] = accept;
 
@@ -921,6 +955,7 @@ static void run_unlisted(xtce_dyn_document *docs, const char *readings)
 		xtce_dyn_scratch_free(scratch);
 		xtce_dyn_mission_free(m);
 	}
+	free(accept);
 }
 
 /** Shows values as their types' NumberFormats ask (incomplete 11): Volts,
@@ -3326,8 +3361,9 @@ static void run_constants(xtce_dyn_mission *m)
 
 	if (ok(xtce_dyn_stream(m, "/Demo/Veiled", &d, NULL, 0, NULL), m,
 	       "Veiled")) {
-		xtce_dyn_deframer_push(d, veiled, sizeof veiled, keep_frame,
-				       &f);
+		ok(xtce_dyn_deframer_push(d, veiled, sizeof veiled,
+					  keep_frame, &f, NULL, 0, NULL),
+		   m, "Veiled's push");
 		check(f.count == 1 && f.first_len == sizeof clear
 		      && memcmp(f.first, clear, sizeof clear) == 0,
 		      "Veiled's bytes unveiled with the mask");
@@ -3339,7 +3375,9 @@ static void run_constants(xtce_dyn_mission *m)
 	memset(&f, 0, sizeof f);
 	if (ok(xtce_dyn_stream(m, "/Demo/Unveiled", &d, NULL, 0, NULL), m,
 	       "Unveiled")) {
-		xtce_dyn_deframer_push(d, data, n, keep_frame, &f);
+		ok(xtce_dyn_deframer_push(d, data, n, keep_frame, &f, NULL, 0,
+					  NULL),
+		   m, "Unveiled's push");
 		check(f.count == 3 && f.first_len == sizeof found
 		      && memcmp(f.first, found, sizeof found) == 0,
 		      "Unveiled's frames found once Turn inverts");
@@ -3353,6 +3391,138 @@ static void run_constants(xtce_dyn_mission *m)
 		      "no synchronizer status past Unveiled's");
 		xtce_dyn_deframer_free(d);
 	}
+}
+
+/** An InvertAlgorithm that can't say what a bit is once inverted.
+ *
+ * @param ctx  Unused.
+ * @param bit  The bit.
+ * @param out  Left alone.
+ * @return     False. */
+static bool invert_fails(void *ctx, uint8_t bit, uint8_t *out)
+{
+	(void)ctx;
+	(void)bit;
+	(void)out;
+	return false;
+}
+
+/** An InvertAlgorithm with inputs that answers 2, which is no bit.
+ *
+ * @param ctx  Unused.
+ * @param in   Unused.
+ * @param bit  The bit.
+ * @param out  Where 2 goes.
+ * @return     True. */
+static bool turn_two(void *ctx, const xtce_dyn_inputs *in, uint8_t bit,
+		     uint8_t *out)
+{
+	(void)ctx;
+	(void)in;
+	(void)bit;
+	*out = 2;
+	return true;
+}
+
+/** A DecodingAlgorithm that can't decode what it is given.
+ *
+ * @param ctx  Unused.
+ * @param b    The bytes.
+ * @param n    How many.
+ * @return     False. */
+static bool descramble_fails(void *ctx, const uint8_t *b, size_t n)
+{
+	(void)ctx;
+	(void)b;
+	(void)n;
+	return false;
+}
+
+/** Pushes bytes into a stream of the mission, which must fail as an
+ * InvertAlgorithm or a DecodingAlgorithm fails.
+ *
+ * @param m       The mission.
+ * @param path    The stream.
+ * @param hex     The bytes, in hex.
+ * @param packet  The XTCE_PK_ code expected: XTCE_PK_DECODE_FAILED for
+ *                a DecodingAlgorithm, and otherwise an InvertAlgorithm's.
+ * @param depth   Which stream's algorithm fails: 0 for the one pushed to.
+ * @param named   The stream the message must name, whose algorithm fails.
+ * @param words   Text the message must hold.
+ * @param what    What is checked, to report. */
+static void push_fails(xtce_dyn_mission *m, const char *path,
+		       const char *hex, int packet, size_t depth,
+		       const char *named, const char *words, const char *what)
+{
+	bool decode = packet == XTCE_PK_DECODE_FAILED;
+	uint8_t data[128];
+	size_t n = unhex(hex, data, sizeof data), len = 0;
+	char why[512] = "", msg[512] = "";
+	xtce_dyn_deframer *d = NULL;
+	struct frames f = {0};
+	xtce_dyn_result r;
+
+	if (!ok(xtce_dyn_stream(m, path, &d, NULL, 0, NULL), m, path))
+		return;
+	r = xtce_dyn_deframer_push(d, data, n, keep_frame, &f, why,
+				   sizeof why, &len);
+	xtce_dyn_describe(&r, m, msg, sizeof msg);
+	check(r.status == XTCE_DYN_STATUS_PACKET
+	      && r.error == (decode ? XTCE_DYN_ERROR_DECODE
+				    : XTCE_DYN_ERROR_INVERT)
+	      && r.packet == packet && r.at == depth && len == strlen(why)
+	      && strstr(why, named) != NULL && strstr(why, words) != NULL
+	      && strstr(msg, decode ? "DecodingAlgorithm" : "InvertAlgorithm")
+			 != NULL,
+	      what);
+	if (packet == XTCE_PK_INVERT_ANSWER)
+		check(r.got_i == 2 && strstr(why, "answered 2") != NULL,
+		      "the answer 2 is named");
+	xtce_dyn_deframer_free(d);
+}
+
+/** Checks that an InvertAlgorithm that can't answer, or answers neither
+ * 0 nor 1, stops its stream with an error naming the stream and the
+ * algorithm, rather than the stream going on with the bit's complement,
+ * as does a DecodingAlgorithm that can't decode its bytes, rather than
+ * the stream going on without them, and then sets the demo's own
+ * functions back.
+ *
+ * @param m  The demo mission, its algorithms set and no stream made. */
+static void run_invert_failures(xtce_dyn_mission *m)
+{
+	static const char *clear =
+		"690f3cf07ee0f295690f3cf0baaa0565690f3cf0f6496c55"
+		"690f3cf0197f0a2b690f3cf0e2bf319f690f3cf083583ecc";
+	static const char *unveiled =
+		"335566aa24baa8cf335566aae0f05f3f335566aaac13360f"
+		"335566aa43255071335566aab8e56bc5335566aad9026496";
+
+	ok(xtce_dyn_set_bit_invert(m, "Invert", invert_fails, NULL, NULL,
+				   NULL, 0, NULL), m, "Invert failing");
+	push_fails(m, "/Demo/Clear", clear, XTCE_PK_INVERT_FAILED, 0,
+		   "/Demo/Clear", "InvertAlgorithm Invert",
+		   "Invert's false stops Clear");
+	push_fails(m, "/Demo/Nested", clear, XTCE_PK_INVERT_FAILED, 1,
+		   "/Demo/Clear", "InvertAlgorithm Invert",
+		   "Invert's false stops Nested, a stream deep");
+	ok(xtce_dyn_set_bit_invert(m, "Invert", invert, NULL, NULL,
+				   NULL, 0, NULL), m, "Invert");
+	ok(xtce_dyn_set_bit_invert_in(m, "Turn", turn_two, NULL, NULL,
+				      NULL, 0, NULL), m, "Turn answering 2");
+	push_fails(m, "/Demo/Unveiled", unveiled, XTCE_PK_INVERT_ANSWER, 0,
+		   "/Demo/Unveiled", "InvertAlgorithm Turn",
+		   "Turn's answer of 2 is refused");
+	ok(xtce_dyn_set_bit_invert_in(m, "Turn", turn, NULL, NULL,
+				      NULL, 0, NULL), m, "Turn");
+	ok(xtce_dyn_set_stream_decode(m, "Descramble", descramble_fails, NULL,
+				      NULL, NULL, 0, NULL),
+	   m, "Descramble failing");
+	push_fails(m, "/Demo/Scrambled", clear, XTCE_PK_DECODE_FAILED, 0,
+		   "/Demo/Scrambled", "Descramble",
+		   "Descramble's false stops Scrambled");
+	ok(xtce_dyn_set_stream_decode(m, "Descramble", descramble, NULL, NULL,
+				      NULL, 0, NULL), m, "Descramble");
 }
 
 /** Gives the first input of a custom algorithm as a byte, the key the
@@ -3456,10 +3626,11 @@ static bool clock_(void *ctx, const xtce_dyn_inputs *in, double s,
  * @param len    Its bytes.
  * @param start  The first bit covered.
  * @param end    The bit after the last.
- * @return       The sum. */
-static uint64_t key_sum(void *ctx, const xtce_dyn_inputs *in,
-			const uint8_t *data, size_t len, size_t start,
-			size_t end)
+ * @param out    Receives the sum.
+ * @return       True: it can always compute it. */
+static bool key_sum(void *ctx, const xtce_dyn_inputs *in,
+		    const uint8_t *data, size_t len, size_t start,
+		    size_t end, uint64_t *out)
 {
 	uint64_t sum = key_of(in) + (uint64_t)number(in, 1);
 	size_t i;
@@ -3467,7 +3638,8 @@ static uint64_t key_sum(void *ctx, const xtce_dyn_inputs *in,
 	(void)ctx;
 	for (i = start / 8; i < end / 8 && i < len; i++)
 		sum += data[i];
-	return sum;
+	*out = sum;
+	return true;
 }
 
 /** Reads the assigned demo mission with the options
@@ -3646,9 +3818,11 @@ static double peeked_f;
  * @param len    Its bytes.
  * @param start  The first bit covered.
  * @param end    The bit after the last.
- * @return       7. */
-static uint64_t peek(void *ctx, const xtce_dyn_inputs *in,
-		     const uint8_t *data, size_t len, size_t start, size_t end)
+ * @param out    Receives 7.
+ * @return       True: it can always give it. */
+static bool peek(void *ctx, const xtce_dyn_inputs *in,
+		 const uint8_t *data, size_t len, size_t start, size_t end,
+		 uint64_t *out)
 {
 	xtce_dyn_input at = xtce_dyn_input_at(0);
 	xtce_dyn_datum d;
@@ -3666,7 +3840,8 @@ static uint64_t peek(void *ctx, const xtce_dyn_inputs *in,
 		peeked_kind = (int)d.kind;
 		peeked_f = d.f;
 	}
-	return 7;
+	*out = 7;
+	return true;
 }
 
 /** Says whether a datum is the wide integer 2^127 + 5: its bytes, least
@@ -4328,8 +4503,9 @@ static void run_interface(xtce_dyn_mission *m)
 	xtce_dyn_scratch_free(scratch);
 	xtce_dyn_mission_free(m);
 	for (int i = 0; i < 3; i++)
-		xtce_dyn_deframer_push(dl, frame, sizeof frame, count_frame,
-				       &frames);
+		ok(xtce_dyn_deframer_push(dl, frame, sizeof frame,
+					  count_frame, &frames, NULL, 0, NULL),
+		   NULL, "Downlink's push");
 	check(frames > 0, "frames from Downlink");
 	xtce_dyn_deframer_free(dl);
 	check(freed == 1, "IsEven's context is freed with the mission");
@@ -5070,17 +5246,14 @@ static void check_algorithm_inputs(const xtce_dyn_mission *m,
  * @param cmd  The meta-command. */
 static void check_significance(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 {
-	static const xtce_dyn_level levels[3] = {
-		XTCE_DYN_LEVEL_NORMAL, XTCE_DYN_LEVEL_CRITICAL,
-		XTCE_DYN_LEVEL_VITAL
+	/* Its own default and its ContextSignificance: Base's default,
+	 * which its own overrides, isn't in force, and so isn't given. */
+	static const xtce_dyn_level levels[2] = {
+		XTCE_DYN_LEVEL_NORMAL, XTCE_DYN_LEVEL_CRITICAL
 	};
-	static const char *const by[3] = {
-		"/Sat/Sub/Cmd", "/Sat/Sub/Cmd", "/Sat/Base"
-	};
-	static const char *const reasons[3] = { "own", "", "base" };
-	static const char *const at_risk[3] = {
-		"/Sat/Sub", "/Sat/Sub", "/Sat"
-	};
+	static const char *const by[2] = { "/Sat/Sub/Cmd", "/Sat/Sub/Cmd" };
+	static const char *const reasons[2] = { "own", "" };
+	static const char *const at_risk[2] = { "/Sat/Sub", "/Sat/Sub" };
 	xtce_dyn_significance_info s;
 	xtce_dyn_condition_info c;
 	xtce_dyn_node ping;
@@ -5089,8 +5262,8 @@ static void check_significance(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	bool has = false;
 	xtce_dyn_result r;
 
-	check(xtce_dyn_significance_count(m, cmd) == 3, "three significances");
-	for (i = 0; i < 3; i++) {
+	check(xtce_dyn_significance_count(m, cmd) == 2, "two significances");
+	for (i = 0; i < 2; i++) {
 		int texts =
 			says(m, cmd, SIGNIFICANCE, i, 0, XTCE_DYN_TEXT_BY,
 			     by[i])
@@ -5128,7 +5301,7 @@ static void check_significance(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	      "T == 4");
 	check(xtce_dyn_significance_condition(m, cmd, 0, 0, &c).error
 	      == XTCE_DYN_ERROR_NO_CONDITION, "a default has no condition");
-	check(xtce_dyn_significance(m, cmd, 3, &s).error
+	check(xtce_dyn_significance(m, cmd, 2, &s).error
 	      == XTCE_DYN_ERROR_NO_SIGNIFICANCE,
 	      "past the last significance");
 	check(xtce_dyn_significance_text(m, cmd, 0, XTCE_DYN_TEXT_NAME, NULL,
@@ -5761,6 +5934,56 @@ static void run_set_on_failed(const char *dir)
 	free(doc);
 }
 
+/** Checks --resolve-open stage-without-verifier (incomplete 12) on
+ * interlock-no-verifier.xtce, whose meta-command Hold has no verifiers
+ * and an Interlock waiting for complete: reject, the default, refuses it,
+ * naming the Interlock and the setting; assumed reads the Interlock as
+ * given.
+ *
+ * @param dir  The directory of the demo mission's files. */
+static void run_interlock_no_verifier(const char *dir)
+{
+	char path[4096];
+	size_t len;
+	unsigned char *doc;
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_read_error *err = NULL;
+	xtce_dyn_node cmd;
+	xtce_dyn_interlock_info il;
+	bool has = false;
+	bool said;
+	xtce_dyn_result r;
+
+	snprintf(path, sizeof path, "%s/interlock-no-verifier.xtce", dir);
+	doc = slurp(path, &len);
+	check(doc != NULL, path);
+	if (doc == NULL)
+		return;
+	docs[0] = XTCE_DYN_DOC(NULL, doc, len);
+	r = xtce_dyn_mission_read(docs, 1, &m, &err);
+	said = read_error_says(err, "its Interlock (given by /Sat/Hold) "
+				    "waits for the stage "
+				    "verificationToWaitFor=\"complete\"");
+	check(r.status == XTCE_DYN_STATUS_READ && m == NULL && said,
+	      "stage-without-verifier:reject refuses an Interlock of a "
+	      "command without verifiers");
+	if (ok(xtce_dyn_mission_read_resolved(docs, 1,
+					      "stage-without-verifier:assumed",
+					      &m, NULL),
+	       NULL, "stage-without-verifier:assumed")) {
+		check(ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Hold",
+					       &cmd, NULL, 0, NULL),
+			 m, "/Sat/Hold")
+		      && ok(xtce_dyn_interlock(m, cmd, &il, &has), m,
+			    "the Interlock")
+		      && has && il.wait_for == XTCE_DYN_VERIFICATION_COMPLETE,
+		      "stage-without-verifier:assumed reads the Interlock");
+		xtce_dyn_mission_free(m);
+	}
+	free(doc);
+}
+
 /* The levels of X and Y in one packet of percent-change-baseline.xtce. */
 typedef int level_pair[2];
 
@@ -6058,6 +6281,46 @@ static void run_percent_change_baseline(const char *dir)
 						      : "a value is empty"),
 		      "an empty --resolve-open value or item");
 	}
+	{
+		/* A schema directory without the schema leaves it to be
+		 * found where it is otherwise, as --schema-dir does. */
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_read_error *why = NULL;
+		xtce_dyn_result r = xtce_dyn_mission_read_schema(
+			docs, 1,
+			"change-too-few:normal,change-sign:signed,"
+			"percent-change-baseline-zero:infinite,"
+			"percent-change-baseline-negative:absolute",
+			NULL, "all", 0, NULL, "/nonexistent/tcs-xtce-schemas",
+			&m, &why);
+
+		check(r.status == XTCE_DYN_STATUS_OK && m != NULL
+		      && why == NULL,
+		      "a schema directory without the schema");
+		xtce_dyn_mission_free(m);
+	}
+	{
+		/* A document the XTCE 1.3 schema refuses is refused as it is
+		 * read, saying where; read_error_says frees the error. */
+		static const char bad[] =
+			"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/"
+			"20250214\" name=\"S\"><TelemetryMetaData>"
+			"<ParameterTypeSet><IntegerParameterType name=\"T\">"
+			"<IntegerDataEncoding sizeInBits=\"0\"/>"
+			"</IntegerParameterType></ParameterTypeSet>"
+			"</TelemetryMetaData></SpaceSystem>";
+		xtce_dyn_document one[1];
+		xtce_dyn_mission *m = NULL;
+		xtce_dyn_read_error *why = NULL;
+		xtce_dyn_result r;
+
+		one[0] = XTCE_DYN_DOC("bad.xtce", bad, sizeof bad - 1);
+		r = xtce_dyn_mission_read_schema(one, 1, NULL, NULL, NULL, 0,
+						 NULL, NULL, &m, &why);
+		check(r.status == XTCE_DYN_STATUS_READ && m == NULL
+		      && read_error_says(why, "less than 1"),
+		      "a document the schema refuses");
+	}
 	free(doc);
 }
 
@@ -6116,14 +6379,16 @@ int main(int argc, char **argv)
 		/* --resolve-open values, known and not; a later one for an
 		 * issue wins. */
 		xtce_dyn_mission *rm = NULL;
-		char later[2048];
+		char *later = readings_with(readings, "overlap:runtime-error");
 
-		snprintf(later, sizeof later, "%s,overlap:runtime-error",
-			 readings);
+		check(later != NULL, "room for the later readings");
+		if (later == NULL)
+			return 1;
 		check(ok(xtce_dyn_mission_read_resolved(
 				 docs, 1, later, &rm, NULL),
 			 NULL, "read resolved")
 		      && rm != NULL, "a mission");
+		free(later);
 		xtce_dyn_mission_free(rm);
 		rm = NULL;
 		r = xtce_dyn_mission_read_resolved(docs, 1, "overlap:maybe",
@@ -6206,6 +6471,7 @@ int main(int argc, char **argv)
 	run_values(m);
 	run_copies(m);
 	run_constants(m);
+	run_invert_failures(m);
 	run_given(argv[1]);
 	run_raw_u128();
 	run_raw_input_refused();
@@ -6216,6 +6482,7 @@ int main(int argc, char **argv)
 	run_interface(m);
 	run_commanding(argv[1]);
 	run_set_on_failed(argv[1]);
+	run_interlock_no_verifier(argv[1]);
 	if (failures != 0) {
 		fprintf(stderr, "dyn_test: %d checks failed\n", failures);
 		return 1;

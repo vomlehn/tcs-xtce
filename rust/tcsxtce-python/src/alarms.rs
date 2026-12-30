@@ -10,7 +10,7 @@ use tcsxtce::flat::algorithm;
 use tcsxtce::packet as pk;
 
 use crate::numbers::{number, rounding};
-use crate::{bytes_of, raise};
+use crate::{bytes_of, hook_byte, packet_error, raise};
 
 /// Gives a Python integer as an `i128`.
 ///
@@ -259,6 +259,56 @@ impl AlarmState {
         min_conformance: u32,
     ) -> u8 {
         self.s.update(level, min_violations, min_conformance)
+    }
+
+    /// Gives the level to report for a sample, as `update` does, and
+    /// remembers which of the alarm's definitions gave the sample its
+    /// level when it is in alarm and the level reported is raised, for
+    /// `--resolve-open context-held-alarm:alarm-state`.
+    ///
+    /// # Arguments
+    ///
+    /// * `level`           - The sample's own level, 0 for none.
+    /// * `min_violations`  - The samples in alarm in a row that raise it.
+    /// * `min_conformance` - The samples out of alarm in a row that clear
+    ///                       it.
+    /// * `arm`             - The definition that gave the sample its
+    ///                       level: a ContextAlarm's place among the
+    ///                       alarm's, from 0, or their count for the
+    ///                       DefaultAlarm.
+    ///
+    /// # Returns
+    ///
+    /// The level to report.
+    fn update_from(
+        &mut self,
+        level: u8,
+        min_violations: u32,
+        min_conformance: u32,
+        arm: u32,
+    ) -> u8 {
+        self.s
+            .update_from(level, min_violations, min_conformance, arm)
+    }
+
+    /// Says whether a definition of the alarm holds the alarm raised and
+    /// still waits for in-limits samples: the level reported is raised,
+    /// the last sample that set it came from that definition, and a
+    /// sample in limits now would leave the run of samples out of alarm
+    /// short of its minConformance.
+    ///
+    /// # Arguments
+    ///
+    /// * `arm`             - The definition: a ContextAlarm's place among
+    ///                       the alarm's, from 0, or their count for the
+    ///                       DefaultAlarm.
+    /// * `min_conformance` - Its minConformance.
+    ///
+    /// # Returns
+    ///
+    /// Whether it holds the alarm.
+    fn holds(&self, arm: u32, min_conformance: u32) -> bool {
+        self.s.holds(arm, min_conformance)
     }
 
     /// Works out how much a sample changed, for a change range.
@@ -728,6 +778,50 @@ fn describe_enum(
     crate::scan::describe_enum(&v, labels)
 }
 
+/// Checks what the function of a custom alarm algorithm gave, through
+/// the runtime's checks, `pk::hook_byte` and `pk::alarm_level`.
+///
+/// # Arguments
+///
+/// * `field`     - The name of the value whose alarm it is, a Python
+///                 string.
+/// * `algorithm` - The algorithm's name, a Python string.
+/// * `answer`    - What the function gave: a level, or None if it can't
+///                 give one.
+///
+/// # Returns
+///
+/// The level, 0 (normal) to 5 (severe).
+///
+/// # Errors
+///
+/// `PacketError` `AlarmFailed`, naming the value and the algorithm, for
+/// None, and `AlarmLevel`, naming them and the level, for a level above
+/// 5; `ValueError` for an integer below 0 or above 255, and the
+/// conversion's error for an answer that isn't an integer.
+#[pyfunction]
+fn custom_alarm_level(
+    field: &Bound<'_, PyAny>,
+    algorithm: &Bound<'_, PyAny>,
+    answer: &Bound<'_, PyAny>,
+) -> PyResult<u8> {
+    let py = field.py();
+    if answer.is_none() {
+        let what = [field.clone(), algorithm.clone()];
+        return Err(packet_error(py, "AlarmFailed", &what));
+    }
+    let level = hook_byte(pk::HookAnswer::AlarmLevel, answer.extract()?)?;
+    // The names are given to the exception; the runtime's are unused.
+    pk::alarm_level("", "", level).map_err(|e| {
+        let what = [
+            field.clone(),
+            algorithm.clone(),
+            PyInt::new(py, level).into_any(),
+        ];
+        packet_error(py, e.kind(), &what)
+    })
+}
+
 /// Adds the functions and classes to the module.
 ///
 /// # Arguments
@@ -752,6 +846,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("DELTA_SKIP", algorithm::DELTA_SKIP)?;
     m.add("DELTA_PERCENT_OF_ZERO", algorithm::DELTA_PERCENT_OF_ZERO)?;
     m.add_function(wrap_pyfunction!(in_band, m)?)?;
+    m.add_function(wrap_pyfunction!(custom_alarm_level, m)?)?;
     m.add_function(wrap_pyfunction!(enum_alarm, m)?)?;
     m.add_function(wrap_pyfunction!(dfa_match, m)?)?;
     m.add_function(wrap_pyfunction!(pattern_alarm, m)?)?;

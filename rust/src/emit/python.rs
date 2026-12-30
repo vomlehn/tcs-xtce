@@ -18,7 +18,8 @@ use tcsxtce_parse::packet::{PercentZero, SpanUse};
 use tcsxtce_parse::pyfmt;
 
 use super::alarm_plan::{
-    context_steps, raises, site_plan, ContextMode, Raise, Step, Walk,
+    context_steps, raises, site_plan, tracks_arm, ContextMode, Raise, Step,
+    Walk,
 };
 use super::codec_plan::{
     element_is, guarded, may_be_missing, walk_read, walk_write, Alternative,
@@ -30,18 +31,18 @@ use super::common::{
     bound_check, check_fields, check_fixed, check_unused, checks_hooks,
     checks_range, checksum_mask, copy_struct, doc_header, empty, eng_bounds,
     field_comment, field_range, fixed_array, flt, format_fields, header_lines,
-    hook_doc, ident, ignores_trailing, inputs, int_role, invertible,
-    items_hooks, late_requires, le, lit_f64, lit_repr, lit_truth, lsb_bytes,
-    mark, mask_hex, member_sources, monitor_summary, notes, num_str, outward,
-    patched_at, pattern_name, pick_words, post_place, py_opt, raw_call,
-    raw_what, raws_field, raws_read, record_raws, refuses_excluded,
+    hook_doc, ident, ignores_trailing, inputs, int_role, invert_gives,
+    invertible, items_hooks, late_requires, le, lit_f64, lit_repr, lit_truth,
+    lsb_bytes, mark, mask_hex, member_sources, monitor_summary, notes, num_str,
+    outward, patched_at, pattern_name, pick_words, post_place, py_opt,
+    raw_call, raw_what, raws_field, raws_read, record_raws, refuses_excluded,
     refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
     seek_call, site_alarm_summary, site_level_summary, site_state, size_args,
     skipped_by, starts_full, stream_doc, stream_fn, stream_inputs, string_spec,
     terms_hooks, unscaled_time, used_checked_name, validity_inputs,
     validity_of, withholds, Doc, FormatValue, IntRole, Lang, Place, RawCall,
-    RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding, MONITOR_FAILS_PY,
-    MONITOR_PARAMS, MONITOR_SITE_RETURNS,
+    RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_FAIL_PY,
+    CRITERIA_FAIL, MONITOR_FAILS_PY, MONITOR_PARAMS, MONITOR_SITE_RETURNS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -705,12 +706,18 @@ fn refusal(
 /// # Returns
 ///
 /// The tuple, as Python's `repr` writes it; for a custom checksum, whose
-/// function is the application's, its entry in `HOOKS`.
+/// function is the application's, its entry in `HOOKS` and the
+/// algorithm's name.
 fn pspec(spec: &Spec, recs: &Records) -> String {
     let s = |t: &str| pyfmt::repr(t);
     match spec {
         Spec::Custom(h) => {
-            format!("(\"custom\", HOOKS.get({}))", pstr(&h.get(recs).ident))
+            let h = h.get(recs);
+            format!(
+                "(\"custom\", HOOKS.get({}), {})",
+                pstr(&h.ident),
+                pstr(&h.name)
+            )
         }
         Spec::Crc(w, p, i, x, rd, rr, sr, le) => {
             let mut parts = vec![
@@ -758,6 +765,42 @@ impl RegionSyntax for PyRegion {
     fn pick(&self, pos: &str, start: &str, end: &str) -> String {
         format!("{pos} if {pos} >= {start} else {end}")
     }
+}
+
+/// Says what a generated stream's `push` raises.
+///
+/// # Arguments
+///
+/// * `st`     - The stream.
+/// * `feeder` - Whether its input is what another stream gives.
+///
+/// # Returns
+///
+/// The text.
+fn stream_push_raises(st: &Stream, feeder: bool) -> String {
+    let own = if st.custom {
+        format!(
+            "``DecodeFailed``, naming the stream and its DecodingAlgorithm, \
+             when ``{}`` returns None, saying it can't decode the bytes it \
+             is given; ",
+            st.decoder
+        )
+    } else if !st.inverter.is_empty() {
+        "``InvertFailed`` or ``InvertAnswer`` when its InvertAlgorithm \
+         returns None or answers neither 0 nor 1; "
+            .into()
+    } else {
+        String::new()
+    };
+    let from = if feeder {
+        " or what the stream its input comes from raises"
+    } else {
+        ""
+    };
+    format!(
+        "{own}what a function it is given raises{from}. What the call found \
+         before the failure is not returned."
+    )
 }
 
 /// Gives a transform hook, or `None` for a way the document doesn't give.
@@ -1269,7 +1312,13 @@ impl<'m> Cx<'m> {
                     )
                 };
                 let x = self.raw_checked(vt, &self.keep_float(x), f, false);
-                self.apply_cal(vt.calibrator.as_ref(), &x, f, r.place)
+                let y = self.apply_cal(vt.calibrator.as_ref(), &x, f, r.place);
+                // A calibrated integer type in a float encoding (undefined
+                // 65): rounded as one in an integer encoding is.
+                if vt.kind == "int" {
+                    return self.rounded(vt, &y, f);
+                }
+                y
             }
             Encoding::Xform(e) => {
                 let h = self.bound_hook(
@@ -1411,6 +1460,27 @@ impl<'m> Cx<'m> {
         format!("{}({})", ident(vt), parts.join(", "))
     }
 
+    /// Gives the expression that rounds a calibrated integer's
+    /// engineering value to the integer its type holds, as
+    /// `--resolve-open calibrated-rounding` says (undefined 14).
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The integer's type.
+    /// * `y`  - The expression for the engineering value, a float.
+    /// * `f`  - The field's name, as a Python string literal, for errors.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    fn rounded(&self, vt: &VType, y: &str, f: &str) -> String {
+        let (lo, lim) = eng_bounds(Lang::Python, vt);
+        format!(
+            "pk.round_to_int({y}, {lo}, {lim}, {f}, {})",
+            self.round_mode(vt)
+        )
+    }
+
     /// Gives the expression reading a value with an integer encoding.
     ///
     /// # Arguments
@@ -1456,11 +1526,7 @@ impl<'m> Cx<'m> {
                     f,
                     r.place,
                 );
-                let (lo, lim) = eng_bounds(Lang::Python, vt);
-                format!(
-                    "pk.round_to_int({y}, {lo}, {lim}, {f}, {})",
-                    self.round_mode(vt)
-                )
+                self.rounded(vt, &y, f)
             }
             IntRole::Signed | IntRole::Unsigned => signed(raw),
             IntRole::Enum => {
@@ -1574,19 +1640,9 @@ impl<'m> Cx<'m> {
                         if !invertible(vt) {
                             return not_inv();
                         }
-                        // Python's int holds any value; one the field's
-                        // type doesn't hold, such as a negative value of
-                        // an unsigned type, would be written as a raw value
-                        // that decodes to another.
-                        let (lo, lim) =
-                            tcsxtce_parse::compile::types::eng_limits(vt);
-                        let eng = format!(
-                            "float((_eng := {x}, pk.allowed(_eng, {lo} <= \
-                             _eng < {lim}, \"OutOfRange\", {f}))[1])"
-                        );
                         let y = self.invert_cal(
                             vt.calibrator.as_ref(),
-                            &eng,
+                            &allowed_eng(vt, x, f),
                             f,
                             r.place,
                             vt.refuse_inverse,
@@ -1640,9 +1696,16 @@ impl<'m> Cx<'m> {
                 if !invertible(vt) {
                     return not_inv();
                 }
+                // A calibrated integer type in a float encoding (undefined
+                // 65), checked and taken back as a float.
+                let v = if vt.kind == "int" {
+                    allowed_eng(vt, x, f)
+                } else {
+                    x.to_string()
+                };
                 let y = self.invert_cal(
                     vt.calibrator.as_ref(),
-                    x,
+                    &v,
                     f,
                     r.place,
                     vt.refuse_inverse,
@@ -1785,9 +1848,10 @@ impl<'m> Cx<'m> {
     fn check_spec(&self, c: &Check, place: Place<'_>) -> String {
         match bound_check(c, self.recs) {
             Some(b) => format!(
-                "(\"custom\", pk.bound_hook(HOOKS.get({}), {}))",
+                "(\"custom\", pk.bound_hook(HOOKS.get({}), {}), {})",
                 pstr(&b.hook.ident),
-                self.hook_inputs(b.hook, b.inputs, place)
+                self.hook_inputs(b.hook, b.inputs, place),
+                pstr(&b.hook.name)
             ),
             None => pspec(&c.spec, self.recs),
         }
@@ -1965,7 +2029,15 @@ impl<'m> Cx<'m> {
             // reads the value received, which the record keeps.
             return format!("raw{}", self.local(lc).id);
         }
-        literal(self.local(lc).vt(), n.fixed.get(lc).expect("a fixed value"))
+        let vt = self.local(lc).vt();
+        match n.fixed.get(lc).expect("a fixed value") {
+            // An array or aggregate that argument assignments to its parts
+            // fix: a new list or object, as its field would hold.
+            v @ (Lit::Array(_) | Lit::Aggregate(_)) => {
+                start_value(vt, Some(v), false)
+            }
+            v => literal(vt, v),
+        }
     }
 
     /// Gives the start and end of the bits a check covers.
@@ -2168,13 +2240,31 @@ impl Exprs for Cx<'_> {
         }
     }
 
+    fn truth(&self, b: bool) -> &'static str {
+        pb(b)
+    }
+
     fn custom(&self, c: &Custom, place: Place<'_>) -> String {
         let h = c.hook.get(self.recs);
         format!(
-            "pk.criterion_hook(HOOKS, {}, {})",
+            "pk.criterion_hook(HOOKS, {}, {}, {})",
             pstr(&h.ident),
-            self.hook_inputs(h, &c.inputs, place)
+            self.hook_inputs(h, &c.inputs, place),
+            pstr(&h.name)
         )
+    }
+
+    fn held(&self, lc: &Shared<Local>, place: Place<'_>) -> String {
+        let p = place(lc);
+        if self.absent_able(lc) && !is_literal(&p) {
+            format!("({p} is not None)")
+        } else {
+            "True".into()
+        }
+    }
+
+    fn either(&self, cond: &str, a: &str, b: &str) -> String {
+        format!("(({a}) if {cond} else ({b}))")
     }
 
     fn criterion(&self, c: &Criterion, place: Place<'_>) -> String {
@@ -2560,15 +2650,19 @@ impl<'m> PythonEmitter<'m> {
                         format!(
                             "The DecodingAlgorithm ``{}`` of stream ``{}``, \
                              which gives the bytes it decodes from those it \
-                             is given.",
+                             is given, or None if it can't decode them, \
+                             which stops the stream, raised from ``push``.",
                             x.decoder, x.key
                         )
                     } else {
                         format!(
                             "The InvertAlgorithm ``{}`` of stream ``{}``: \
-                             what a bit is once AutoInvert has inverted the \
-                             stream.",
-                            x.inverter, x.key
+                             {}, 0 or 1, or None if it can't say. None, \
+                             any other answer, or an exception it raises \
+                             stops the stream, raised from ``push``.",
+                            x.inverter,
+                            x.key,
+                            invert_gives(x)
                         )
                     };
                     (stream_fn(k, x), text)
@@ -2608,7 +2702,7 @@ impl<'m> PythonEmitter<'m> {
             self.line(
                 &format!(
                     "super().__init__({}, 0x{:x}, 0x{:x}, {}, {}, {}, {}, {}, \
-                     {}, {}, {}, {}, {}, {})",
+                     {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {})",
                     st.frame_bits,
                     st.pattern,
                     st.mask,
@@ -2622,19 +2716,27 @@ impl<'m> PythonEmitter<'m> {
                     pstr(&st.pcm),
                     pb(st.inverted),
                     st.invert_fails,
-                    pb(st.invert_revert)
+                    pb(st.invert_revert),
+                    pb(st.invert_bits),
+                    pb(st.invert_start),
+                    pb(st.start_one),
+                    pstr(&st.key),
+                    pstr(&st.inverter)
                 ),
                 2,
             );
         } else {
             self.line(
                 &format!(
-                    "super().__init__({}, {}, {}, {}, {})",
+                    "super().__init__({}, {}, {}, {}, {}, {}, {}, {})",
                     st.flag_bits,
                     pb(st.flag_ones),
                     st.max_bits,
                     pstr(&st.pcm),
-                    pb(st.inverted)
+                    pb(st.inverted),
+                    pb(st.invert_bits),
+                    pb(st.invert_start),
+                    pb(st.start_one)
                 ),
                 2,
             );
@@ -2661,6 +2763,7 @@ impl<'m> PythonEmitter<'m> {
         }
         self.blank();
         self.line("def push(self, data) -> list:", 1);
+        let raises = stream_push_raises(st, feeder.is_some());
         let returns = if st.custom {
             format!(
                 "The pieces of the bytes that ``{}`` decodes from them.",
@@ -2684,6 +2787,7 @@ impl<'m> PythonEmitter<'m> {
                     "The stream's next bytes, in the order they arrive.",
                 )],
                 returns: Some(&returns),
+                raises: &[("pk.PacketError", &raises)],
                 ..Doc::default()
             },
         );
@@ -2695,7 +2799,10 @@ impl<'m> PythonEmitter<'m> {
         if st.custom {
             self.line(
                 &format!(
-                    "return [y for y in (self._decode(x) for x in {ins}) if y]"
+                    "return [y for y in (pk.decoded(self._decode(x), {}, {}) \
+                     for x in {ins}) if y]",
+                    pstr(&st.key),
+                    pstr(&st.decoder)
                 ),
                 2,
             );
@@ -2749,6 +2856,34 @@ impl<'m> PythonEmitter<'m> {
             self.line(line.trim_end(), depth + 1);
         }
         self.line("),", depth);
+    }
+
+    /// Writes, at the start of a decoder, the failure that decoding a
+    /// meta-command meets where it has an argument the program gives that
+    /// no entry places but an IncludeCondition compares (undefined 171):
+    /// the packet never holds its value. Decoding fails first, as the
+    /// run-time codec's does, before an assignment's criterion or a
+    /// derived packet would read it.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`     - The node decoded, or the root of the kind decoded.
+    /// * `key`   - The node's key, named as the container in the error.
+    /// * `depth` - The indentation of the statements.
+    fn given_bindings(&mut self, n: &Shared<Node>, key: &str, depth: usize) {
+        let cx = self.cx;
+        if let Some((_, text)) =
+            super::codec_plan::given_undecodable(n, cx.recs).first()
+        {
+            self.line(
+                &format!(
+                    "raise pk.PacketError(\"Undecodable\", {}, {})",
+                    pstr(key),
+                    pstr(text)
+                ),
+                depth,
+            );
+        }
     }
 
     /// Writes the statement raising NoAlgorithm unless each of some hooks is
@@ -3251,7 +3386,8 @@ impl<'m> PythonEmitter<'m> {
     }
 
     /// Writes the statements padding to the end of a container with a size;
-    /// they raise BadSize if the container's entries go past it.
+    /// they raise BadSize if the container's entries go past it, unless the
+    /// size is only the least it takes (`size-overrun:entries-win`).
     ///
     /// # Arguments
     ///
@@ -3264,15 +3400,23 @@ impl<'m> PythonEmitter<'m> {
         let f = pstr(&it.container);
         let n = self.cx.amount(&Amount::count(&it.size), r, &f, false);
         self.line(&format!("e = {} + {n}", mark(it.start)), depth);
-        self.line(&format!("if {rw}.pos > e:"), depth);
-        self.line(
-            &format!("raise pk.PacketError(\"BadSize\", {f})"),
-            depth + 1,
-        );
-        if rw == "r" {
-            self.line(&format!("r.pad(e - r.pos, {f})"), depth);
+        let step = if rw == "r" {
+            format!("r.pad(e - r.pos, {f})")
         } else {
-            self.line("w.zeros(e - w.pos)", depth);
+            "w.zeros(e - w.pos)".to_string()
+        };
+        if it.floor {
+            // The size is only the least the container takes
+            // (size-overrun:entries-win): pad only up to it.
+            self.line(&format!("if {rw}.pos < e:"), depth);
+            self.line(&step, depth + 1);
+        } else {
+            self.line(&format!("if {rw}.pos > e:"), depth);
+            self.line(
+                &format!("raise pk.PacketError(\"BadSize\", {f})"),
+                depth + 1,
+            );
+            self.line(&step, depth);
         }
     }
 
@@ -3842,6 +3986,7 @@ impl<'m> PythonEmitter<'m> {
             },
         );
         self.need_hooks(&n.hooks, 2);
+        self.given_bindings(ns, &n.key, 2);
         self.line("r = pk.BitReader(data)", 2);
         if check_unused(cx.m) {
             self.line("r.set_check_unused(True)", 2);
@@ -3962,15 +4107,37 @@ impl<'m> PythonEmitter<'m> {
                 3,
             );
         }
+        // An element of an array sized when it is sent that an assignment
+        // gives a value must be there before a criterion reads it
+        // (undefined 175).
+        for (lc, at) in &n.assigned_elements {
+            if let Some(name) = names.get(lc) {
+                self.line(
+                    &format!(
+                        "pk.assigned_element(self.{name}, {at}, {})",
+                        cx.name(lc)
+                    ),
+                    2,
+                );
+            }
+        }
         let place = |lc: &Shared<Local>| cx.place(n, lc, &names);
         // Criteria on raw values once the values are written, and on
-        // checksum fields once the checks are.
+        // checksum fields once the checks are. The packet's own criteria,
+        // assignments a derived command replaces, read a field only where
+        // the assignment leaves part of an argument to the program.
         let mut after = Vec::new();
         let mut checked: Vec<(Vec<Term>, &str)> = Vec::new();
-        for node in &chain {
-            let node = node.get(recs);
-            let mine: Vec<Term> = node
-                .criteria
+        let own = (&n.own_criteria, &n.key);
+        let all = chain
+            .iter()
+            .map(|node| {
+                let node = node.get(recs);
+                (&node.criteria, &node.key)
+            })
+            .chain(std::iter::once(own));
+        for (criteria, key) in all {
+            let mine: Vec<Term> = criteria
                 .iter()
                 .filter(|c| {
                     !c.reads_check(recs)
@@ -3980,17 +4147,16 @@ impl<'m> PythonEmitter<'m> {
                 })
                 .cloned()
                 .collect();
-            let reads: Vec<Term> = node
-                .criteria
+            let reads: Vec<Term> = criteria
                 .iter()
                 .filter(|c| c.reads_check(recs))
                 .cloned()
                 .collect();
-            checked.push((reads, &node.key));
+            checked.push((reads, key));
             let (late, now): (Vec<Term>, Vec<Term>) =
                 mine.into_iter().partition(|c| c.checked_after(recs));
-            self.mismatch(&now, &node.key, &place, 2);
-            after.push((late, &node.key));
+            self.mismatch(&now, key, &place, 2);
+            after.push((late, key));
         }
         for node in &chain {
             let node = node.get(recs);
@@ -4040,7 +4206,7 @@ impl<'m> PythonEmitter<'m> {
         let hplace =
             |lc: &Shared<Local>| post_place(&hx, n, &place, lc, &invalid);
         self.cx = hx;
-        self.alarms(n, &hplace);
+        self.alarms(n, &place);
         self.validity(n, &place);
         self.algorithms(n, &place, &hplace);
         self.cx = cx;
@@ -4198,7 +4364,9 @@ impl<'m> PythonEmitter<'m> {
     /// # Arguments
     ///
     /// * `n`     - The packet.
-    /// * `place` - Gives the expression for a Local.
+    /// * `place` - Gives the expression for a Local as decoded; the
+    ///             alarms read it as the context in `self.cx` withholds
+    ///             it, but for the value whose alarm it is.
     fn alarms(&mut self, n: &'m Node, place: Place<'_>) {
         let cx = self.cx;
         let returns = format!(
@@ -4213,14 +4381,16 @@ impl<'m> PythonEmitter<'m> {
             Doc {
                 summary: &alarms_summary(Lang::Python, &n.key),
                 returns: Some(&returns),
+                raises: &[("PacketError", ALARMS_FAIL_PY)],
                 ..Doc::default()
             },
         );
-        self.line("out: list = []", 2);
-        for a in &n.alarms {
-            self.line(&format!("self._alarm_{}(out)", a.name), 2);
-        }
-        self.line("return out", 2);
+        let calls: Vec<String> = n
+            .alarms
+            .iter()
+            .map(|a| format!("self._alarm_{}(out)", a.name))
+            .collect();
+        self.judge_all(&calls);
         self.blank();
         self.line(
             "def monitor(self, m: AlarmMonitor, t: float = 0.0) -> list:",
@@ -4236,46 +4406,67 @@ impl<'m> PythonEmitter<'m> {
                 ..Doc::default()
             },
         );
-        self.line("out: list = []", 2);
-        // A value that can't be judged doesn't stop the others: the first
-        // such error is raised once all are judged, carrying the levels.
-        let live = n.alarms.iter().any(|a| site_state(cx.m, a).is_some());
-        if live {
-            self.line("failed = None", 2);
-        }
-        for a in &n.alarms {
-            if site_state(cx.m, a).is_some() {
-                self.line(
-                    &format!("e = self._monitor_{}(m, t, out)", a.name),
-                    2,
-                );
-                self.line("if failed is None:", 2);
-                self.line("failed = e", 3);
-            } else {
-                self.line(&format!("self._alarm_{}(out)", a.name), 2);
-            }
-        }
-        if live {
-            self.line("if failed is not None:", 2);
-            self.line("failed.levels = out", 3);
-            self.line("raise failed", 3);
-        }
-        self.line("return out", 2);
+        let calls: Vec<String> = n
+            .alarms
+            .iter()
+            .map(|a| {
+                if site_state(cx.m, a).is_some() {
+                    format!("self._monitor_{}(m, t, out)", a.name)
+                } else {
+                    format!("self._alarm_{}(out)", a.name)
+                }
+            })
+            .collect();
+        self.judge_all(&calls);
         self.blank();
         let raws = record_raws(n, cx.recs);
         let rn = raws_field(n);
+        let invalid = |f: &str| format!("self._valid_{f}() is False");
         for a in &n.alarms {
             let mut paths = Vec::new();
             a.raw_paths(cx.recs, &mut paths);
             let read = raws_read(&raws, &paths);
             let kept = (&read[..], rn.as_str());
-            self.site_walk(n, a, place, false);
-            self.site_level(a, place, false, kept);
+            // A value's alarm reads the value itself as it is, which its
+            // own ValidityCondition mutes rather than withholds.
+            let sx = cx.holding(cx.held, Some(a.local));
+            let splace =
+                |lc: &Shared<Local>| post_place(&sx, n, place, lc, &invalid);
+            self.cx = sx;
+            self.site_walk(n, a, &splace, false);
+            self.site_level(a, &splace, false, kept);
             if site_state(cx.m, a).is_some() {
-                self.site_walk(n, a, place, true);
-                self.site_level(a, place, true, kept);
+                self.site_walk(n, a, &splace, true);
+                self.site_level(a, &splace, true, kept);
             }
+            self.cx = cx;
         }
+    }
+
+    /// Writes the body of `alarms()` or `monitor()`: each site's method
+    /// called in turn, a value that can't be judged stopping none of the
+    /// others, then the first such error raised, carrying the levels.
+    ///
+    /// # Arguments
+    ///
+    /// * `calls` - Each site's call, which adds its levels to `out` and
+    ///             returns its error or None.
+    fn judge_all(&mut self, calls: &[String]) {
+        self.line("out: list = []", 2);
+        if calls.is_empty() {
+            self.line("return out", 2);
+            return;
+        }
+        self.line("failed = None", 2);
+        for call in calls {
+            self.line(&format!("e = {call}"), 2);
+            self.line("if failed is None:", 2);
+            self.line("failed = e", 3);
+        }
+        self.line("if failed is not None:", 2);
+        self.line("failed.levels = out", 3);
+        self.line("raise failed", 3);
+        self.line("return out", 2);
     }
 
     /// Writes the method that adds the alarms of one value with an alarm
@@ -4308,7 +4499,10 @@ impl<'m> PythonEmitter<'m> {
             );
         } else {
             self.line(
-                &format!("def _alarm_{}(self, out: list) -> None:", a.name),
+                &format!(
+                    "def _alarm_{}(self, out: list) -> pk.PacketError | None:",
+                    a.name
+                ),
                 1,
             );
         }
@@ -4321,26 +4515,37 @@ impl<'m> PythonEmitter<'m> {
             Doc {
                 summary: &summary,
                 params: if live { &params } else { &params[2..] },
-                returns: live.then_some(MONITOR_SITE_RETURNS),
+                returns: Some(MONITOR_SITE_RETURNS),
                 ..Doc::default()
             },
         );
-        let valid = match validity_of(n, a) {
-            Some(v) => format!("self._valid_{v}() is not False"),
-            None => "True".into(),
-        };
-        self.line(&format!("valid = {valid}"), 2);
-        let pat = pstr(&a.pattern);
-        if live {
-            self.line("failed = None", 2);
+        self.line("failed = None", 2);
+        match validity_of(n, a) {
+            // A ValidityCondition that can't be evaluated leaves the value
+            // with no level, as one that doesn't hold does, and is the
+            // error.
+            Some(v) => {
+                self.line("try:", 2);
+                self.line(
+                    &format!("valid = self._valid_{v}() is not False"),
+                    3,
+                );
+                self.line("except pk.PacketError as e:", 2);
+                self.line("if e.kind != \"CriterionFailed\":", 3);
+                self.line("raise", 4);
+                self.line("valid = False", 3);
+                self.line("failed = e", 3);
+            }
+            None => self.line("valid = True", 2),
         }
+        let pat = pstr(&a.pattern);
         self.line(&format!("v0 = {}", place(&a.local)), 2);
         if l.optional {
             self.line("if v0 is None:", 2);
             if !a.in_array() {
                 self.line(&format!("out.append(({pat}, None))"), 3);
             }
-            self.line(if live { "return None" } else { "return" }, 3);
+            self.line("return failed", 3);
         }
         let plan = site_plan(l.vt(), a);
         let mut depth = 2usize;
@@ -4412,24 +4617,17 @@ impl<'m> PythonEmitter<'m> {
         } else {
             pat
         };
-        if live {
-            // One that can't be judged has no level.
-            self.line("try:", depth);
-            self.line(&format!("lv = {call} if valid else None"), depth + 1);
-            self.line("except pk.PacketError as e:", depth);
-            self.line("if e.kind != \"PercentOfZero\":", depth + 1);
-            self.line("raise", depth + 2);
-            self.line("lv = None", depth + 1);
-            self.line("if failed is None:", depth + 1);
-            self.line("failed = e", depth + 2);
-            self.line(&format!("out.append(({name}, lv))"), depth);
-            self.line("return failed", 2);
-        } else {
-            self.line(
-                &format!("out.append(({name}, {call} if valid else None))"),
-                depth,
-            );
-        }
+        // One that can't be judged has no level.
+        self.line("try:", depth);
+        self.line(&format!("lv = {call} if valid else None"), depth + 1);
+        self.line("except pk.PacketError as e:", depth);
+        self.line("if e.kind not in pk.UNJUDGED:", depth + 1);
+        self.line("raise", depth + 2);
+        self.line("lv = None", depth + 1);
+        self.line("if failed is None:", depth + 1);
+        self.line("failed = e", depth + 2);
+        self.line(&format!("out.append(({name}, lv))"), depth);
+        self.line("return failed", 2);
         self.blank();
     }
 
@@ -4514,7 +4712,8 @@ impl<'m> PythonEmitter<'m> {
             self.line("carry = False", 2);
         }
         let mut depth = 2;
-        for step in context_steps(al, ContextMode::of(cx.m), live) {
+        let mode = ContextMode::of(cx.m);
+        for step in context_steps(al, mode, live) {
             let cond = |t: &[Term]| {
                 let t: Vec<String> =
                     t.iter().map(|c| cx.term(c, place)).collect();
@@ -4537,6 +4736,31 @@ impl<'m> PythonEmitter<'m> {
                     };
                     self.line(&format!("if {c}:"), depth);
                     depth += 1;
+                }
+                Step::DeclareArm { stop } => {
+                    self.line("arm = 0", depth);
+                    if stop {
+                        self.line("stop = False", depth);
+                    }
+                }
+                Step::IfOpen(t) => {
+                    let c = match t {
+                        Some(t) => {
+                            format!("lv == 0 and not stop and ({})", cond(t))
+                        }
+                        None => "lv == 0 and not stop".into(),
+                    };
+                    self.line(&format!("if {c}:"), depth);
+                    depth += 1;
+                }
+                Step::Arm { index, hold } => {
+                    self.line(&format!("arm = {index}"), depth);
+                    if let Some(mc) = hold {
+                        self.line(
+                            &format!("stop = s.holds({index}, {mc})"),
+                            depth,
+                        );
+                    }
                 }
                 Step::IfNoHit => {
                     self.line("if not hit:", depth);
@@ -4564,7 +4788,9 @@ impl<'m> PythonEmitter<'m> {
                 }
                 Step::Hit => self.line("hit = True", depth),
                 Step::ResetPersist => self.line("mv, mc = 1, 1", depth),
-                Step::Def(ad) => self.alarm_def(ad, kind, place, depth, live),
+                Step::Def(ad) => {
+                    self.alarm_def(ad, kind, place, depth, live, &a.pattern)
+                }
                 Step::Off => {
                     if live {
                         self.line(
@@ -4606,7 +4832,14 @@ impl<'m> PythonEmitter<'m> {
                 self.line("if carry:", 2);
                 self.line("return pk.AlarmLevel(s.level)", 3);
             }
-            self.line("return pk.AlarmLevel(s.update(lv, mv, mc))", 2);
+            if tracks_arm(al, mode, live) {
+                self.line(
+                    "return pk.AlarmLevel(s.update_from(lv, mv, mc, arm))",
+                    2,
+                );
+            } else {
+                self.line("return pk.AlarmLevel(s.update(lv, mv, mc))", 2);
+            }
         } else {
             self.line("return pk.AlarmLevel(lv)", 2);
         }
@@ -4638,6 +4871,7 @@ impl<'m> PythonEmitter<'m> {
                      condition holds, None when the field or a value the \
                      condition reads is absent.",
                 ),
+                raises: &[("PacketError", CRITERIA_FAIL)],
                 ..Doc::default()
             },
         );
@@ -4671,6 +4905,7 @@ impl<'m> PythonEmitter<'m> {
                         "Whether it holds, None when the field or a value it \
                          reads is absent.",
                     ),
+                    raises: &[("PacketError", CRITERIA_FAIL)],
                     ..Doc::default()
                 },
             );
@@ -4740,6 +4975,7 @@ impl<'m> PythonEmitter<'m> {
                      algorithm-output-value:raw, that its calibrator gives \
                      no value for.",
                 ),
+                raises: &[("PacketError", CRITERIA_FAIL)],
                 ..Doc::default()
             },
         );
@@ -4835,6 +5071,8 @@ impl<'m> PythonEmitter<'m> {
     /// * `live`    - Whether to apply its change ranges (on AlarmState `s`,
     ///               at time `t`) and set `mv` and `mc` to its
     ///               minViolations and minConformance.
+    /// * `field`   - The name of the value whose alarm it is, as its
+    ///               levels are given, for errors.
     fn alarm_def(
         &mut self,
         ad: &'m AlarmDef,
@@ -4842,6 +5080,7 @@ impl<'m> PythonEmitter<'m> {
         place: Place<'_>,
         depth: usize,
         live: bool,
+        field: &str,
     ) {
         let start = self.out.len();
         for r in raises(ad, kind, live) {
@@ -4954,15 +5193,15 @@ impl<'m> PythonEmitter<'m> {
                     );
                 }
                 Raise::Custom(h, ins) => {
+                    let h = h.get(self.cx.recs);
                     self.line(
                         &format!(
-                            "lv = max(lv, pk.alarm_hook(HOOKS, {}, {}))",
-                            pstr(&h.get(self.cx.recs).ident),
-                            self.cx.hook_inputs(
-                                h.get(self.cx.recs),
-                                ins,
-                                place
-                            )
+                            "lv = max(lv, pk.alarm_hook(HOOKS, {}, {}, {}, \
+                             {}))",
+                            pstr(&h.ident),
+                            self.cx.hook_inputs(h, ins, place),
+                            pstr(field),
+                            pstr(&h.name)
                         ),
                         depth,
                     );
@@ -5066,6 +5305,7 @@ impl<'m> PythonEmitter<'m> {
             },
         );
         self.need_hooks(&items_hooks(&root.items, recs), 2);
+        self.given_bindings(&k.root, &root.key, 2);
         self.line("r = pk.BitReader(data)", 2);
         if check_unused(cx.m) {
             self.line("r.set_check_unused(True)", 2);
@@ -5324,7 +5564,10 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
         let cx = self.cx;
         let w = pstr(at.where_);
         let back = cx.with_read(|r| cx.amount(&Amount::tail(t), r, &w, false));
-        self.line(&format!("r.seek_end({back}, {w})"), at.depth);
+        // Back over bits already read, unless the TailSeek may only go
+        // ahead.
+        let op = if t.ahead { "seek_end" } else { "seek_end_back" };
+        self.line(&format!("r.{op}({back}, {w})"), at.depth);
     }
 
     fn read_tail_pad(&mut self, at: &At<'_>, bits: &'m Count) {
@@ -5429,6 +5672,31 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
         self.line(&format!("v{id} = {expr}"), depth);
         if p.assembled.is_some() {
             self.line(&format!("r = r{id}"), depth);
+        }
+        for c in &lc.constant {
+            // A constant's value, or each member of it its initialValue
+            // gives, must be what its current value, its initialValue,
+            // gives it (constant-changed:runtime-error, undefined 176).
+            let want = pstr(&c.expected);
+            let part = c
+                .idents(lc.vt())
+                .iter()
+                .fold(format!("v{id}"), |at, m| format!("{at}.{m}"));
+            self.line(
+                &format!(
+                    "c{id} = pk.changed_text({want}, ({})({part}))",
+                    describer(c.part_type(lc.vt()))
+                ),
+                depth,
+            );
+            self.line(&format!("if c{id} is not None:"), depth);
+            self.line(
+                &format!(
+                    "raise pk.PacketError(\"Changed\", {}, {want}, c{id})",
+                    pstr(&c.name)
+                ),
+                depth + 1,
+            );
         }
     }
 
@@ -6010,4 +6278,27 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
             self.copied.remove(&en.local);
         }
     }
+}
+
+/// Gives the expression for a calibrated integer's value as a float, to
+/// be taken back through its calibrator, refusing a value its type
+/// doesn't hold: Python's int holds any value, and one the type doesn't
+/// hold, such as a negative value of an unsigned type, would be written
+/// as a raw value that decodes to another.
+///
+/// # Arguments
+///
+/// * `vt` - The integer's type.
+/// * `x`  - The expression for the value.
+/// * `f`  - The field's name, as a Python string literal, for errors.
+///
+/// # Returns
+///
+/// The expression.
+fn allowed_eng(vt: &VType, x: &str, f: &str) -> String {
+    let (lo, lim) = tcsxtce_parse::compile::types::eng_limits(vt);
+    format!(
+        "float((_eng := {x}, pk.allowed(_eng, {lo} <= _eng < {lim}, \
+         \"OutOfRange\", {f}))[1])"
+    )
 }

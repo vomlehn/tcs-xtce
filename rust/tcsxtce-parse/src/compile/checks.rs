@@ -18,8 +18,8 @@ use super::{qname, AlgorithmDef, Bin, Compiler};
 use crate::dump::{Mut, Shared};
 use crate::model::Records;
 use crate::model::{
-    invalid, unsupported, walk, walk_copies, Check, CheckPart, Encoding, Input,
-    IntEnc, Item, Key, Local, Mark, Node, Require, Result, Spec, Term,
+    invalid, unsupported, walk, walk_copies, AnyOf, Check, CheckPart, Encoding,
+    Input, IntEnc, Item, Key, Local, Mark, Node, Require, Result, Spec, Term,
     Transform, VType,
 };
 use std::sync::Arc;
@@ -35,7 +35,7 @@ use std::sync::Arc;
 /// # Returns
 ///
 /// Each, with its element name.
-pub fn edc_items(
+pub(crate) fn edc_items(
     be: Bin<'_>,
 ) -> Vec<(&'static str, &x::ErrorDetectCorrectChoice)> {
     let Some(edc) = be.and_then(|b| b.error_detect_correct.as_ref()) else {
@@ -73,21 +73,38 @@ fn unplaced_checks(be: Bin<'_>) -> Vec<String> {
     use x::ErrorDetectCorrectChoice as E;
     edc.items
         .iter()
-        .filter_map(|ch| match ch {
-            E::Checksum(c) if c.parameter_ref.is_none() => {
-                Some(format!("Checksum {}", c.name))
-            }
-            E::CRC(c) if c.parameter_ref.is_none() => {
-                Some(format!("{}-bit CRC", c.width))
-            }
-            E::XOR(c) if c.parameter_ref.is_none() => Some("XOR".to_string()),
-            E::Parity(c) if c.parameter_ref.is_none() => {
-                Some("Parity".to_string())
-            }
-            _ => None,
+        .filter(|ch| match ch {
+            E::Checksum(c) => c.parameter_ref.is_none(),
+            E::CRC(c) => c.parameter_ref.is_none(),
+            E::XOR(c) => c.parameter_ref.is_none(),
+            E::Parity(c) => c.parameter_ref.is_none(),
         })
+        .map(check_label)
         .collect()
 }
+
+/// Names an ErrorDetectCorrect item as messages name it.
+///
+/// # Arguments
+///
+/// * `ch` - The item.
+///
+/// # Returns
+///
+/// Its name, such as `Checksum sum8`, `16-bit CRC`, `XOR` or `Parity`.
+fn check_label(ch: &x::ErrorDetectCorrectChoice) -> String {
+    use x::ErrorDetectCorrectChoice as E;
+    match ch {
+        E::Checksum(c) => format!("Checksum {}", c.name),
+        E::CRC(c) => format!("{}-bit CRC", c.width),
+        E::XOR(_) => "XOR".to_string(),
+        E::Parity(_) => "Parity".to_string(),
+    }
+}
+
+/// The `--resolve-open` tag of a check that an abstract container packed
+/// as a packet of its own doesn't place (undefined 178).
+const ABSTRACT_CHECK: &str = "abstract-packet-check";
 
 /// Refuses a check from outside a transformed container, on a field
 /// inside it, whose bits cover the container's bytes, as `--resolve-open
@@ -510,7 +527,11 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Unsupported under `reject`, naming the first such item.
-    pub fn check_locations(&mut self, be: Bin<'_>, where_: &str) -> Result<()> {
+    pub(crate) fn check_locations(
+        &mut self,
+        be: Bin<'_>,
+        where_: &str,
+    ) -> Result<()> {
         for what in unplaced_checks(be) {
             let has = format!(
                 "the ErrorDetectCorrect of its BinaryEncoding has a {what} \
@@ -524,8 +545,8 @@ impl<'a> Compiler<'a> {
                     &format!(
                         "{has}; to have it made and checked, add a \
                          parameterRef naming the field that holds the \
-                         value (XTCE 1.1 and 1.2 had no parameterRef, so a \
-                         document converted from them needs one added)"
+                         value (XTCE 1.2 had no parameterRef, so a \
+                         document converted from it needs one added)"
                     ),
                 );
             }
@@ -569,7 +590,7 @@ impl<'a> Compiler<'a> {
     /// a CRC isn't 1 to 64 bits, or a custom checksum checked where a
     /// container ends has inputs.
     #[allow(clippy::too_many_arguments)] // a check and where it applies
-    pub fn check(
+    pub(crate) fn check(
         &mut self,
         name: &str,
         v: &x::ErrorDetectCorrectChoice,
@@ -622,9 +643,12 @@ impl<'a> Compiler<'a> {
                 ),
             );
         }
+        // The field tcs-xtce holds a check in without a reading of
+        // undefined 75, which includes being in whole bytes.
         let plain = matches!(&vt.enc, Encoding::Int(e)
             if vt.kind == "int" && !e.signed() && !e.bcd()
-                && vt.calibrator.is_none() && plain_order(e));
+                && vt.calibrator.is_none() && plain_order(e)
+                && e.bits % 8 == 0);
         if !plain {
             vt = self.raw_check_field(&vt, &lname, where_)?;
             local.get_mut(&mut self.recs).vtype = Some(vt.clone());
@@ -1035,10 +1059,10 @@ impl<'a> Compiler<'a> {
     }
 
     /// Reads a checksum field that isn't an uncalibrated unsigned binary
-    /// integer, most significant bit first, as `--resolve-open
-    /// check-field:raw-bits` asks: as its raw bits, an unsigned integer of its
-    /// size in its byte order, its calibrator, signedness and kind left
-    /// aside (undefined 75).
+    /// integer in whole bytes, most significant bit first, as
+    /// `--resolve-open check-field:raw-bits` asks: as its raw bits, an
+    /// unsigned integer of its size in its byte order, its calibrator,
+    /// signedness and kind left aside (undefined 75).
     ///
     /// # Arguments
     ///
@@ -1126,7 +1150,7 @@ impl<'a> Compiler<'a> {
     /// Unsupported, if a checksum field is in transformed data and its
     /// check covers bytes that can't be computed first, or a criterion or
     /// assignment is on one.
-    pub fn node_checks(
+    pub(crate) fn node_checks(
         &mut self,
         node: &Shared<Node>,
         where_: &str,
@@ -1156,6 +1180,9 @@ impl<'a> Compiler<'a> {
             let key = n.get(&self.recs).key.clone();
             let mut group = Vec::new();
             for (name, v) in edc_items(sc) {
+                if !self.alone_check(node, v, &path, &below, where_)? {
+                    continue;
+                }
                 let c = self.check(
                     name, v, &path, &below, 0, None, &key, where_, true,
                 )?;
@@ -1329,6 +1356,113 @@ impl<'a> Compiler<'a> {
             }
         }
         Ok(out)
+    }
+
+    /// Settles a check of a container in the inheritance chain of an
+    /// abstract container or meta-command that `--resolve-open
+    /// abstract-packet:pack` makes a packet of its own (contradictory 61),
+    /// whose field it doesn't place, as only those derived from it may
+    /// (undefined 178): `--resolve-open abstract-packet-check:reject`
+    /// refuses it; `runtime-error` makes decoding or encoding a packet
+    /// that is that container alone fail, naming the check and its field,
+    /// with a Require that never holds among the items it has only as the
+    /// packet; and `ignore` reads and writes such a packet without the
+    /// check, with a warning, as `check-location:ignore` does a check
+    /// that names no field (undefined 104).
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The packet whose checks are being compiled.
+    /// * `v`      - The check.
+    /// * `path`   - The key of the SpaceSystem it is written in.
+    /// * `scope`  - The values its field may be among.
+    /// * `where_` - What the packet is, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// Whether the check is made in the packet: false where its field
+    /// isn't there and a reading other than `reject` leaves it out.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `abstract-packet-check:reject`; or if the
+    /// field's reference doesn't resolve.
+    fn alone_check(
+        &mut self,
+        node: &Shared<Node>,
+        v: &x::ErrorDetectCorrectChoice,
+        path: &Key,
+        scope: &[Shared<Local>],
+        where_: &str,
+    ) -> Result<bool> {
+        if !node.get(&self.recs).abstract_packet {
+            return Ok(true);
+        }
+        use x::ErrorDetectCorrectChoice as E;
+        let pref = match v {
+            E::Checksum(c) => &c.parameter_ref,
+            E::CRC(c) => &c.parameter_ref,
+            E::XOR(c) => &c.parameter_ref,
+            E::Parity(c) => &c.parameter_ref,
+        };
+        let pk =
+            self.resolve_param(pref.as_deref().expect("a parameter"), path)?;
+        let pkey = qname(&pk);
+        if scope.iter().any(|l| l.get(&self.recs).key == pkey) {
+            return Ok(true);
+        }
+        let what = format!(
+            "its {} has its value in parameter {pkey}, which only the \
+             containers derived from it may hold",
+            check_label(v)
+        );
+        if self.resolve.is(ABSTRACT_CHECK, "reject") {
+            return crate::resolve::rejected(
+                ABSTRACT_CHECK,
+                where_,
+                &format!(
+                    "{what}, and \x02--resolve-open abstract-packet:pack \
+                     makes it a packet of its own entries, without that \
+                     field; XTCE doesn't say what such a packet does with \
+                     the check (undefined 178)"
+                ),
+            );
+        }
+        if self.resolve.is(ABSTRACT_CHECK, "ignore") {
+            self.warn(format!(
+                "{where_}: {what}; under \x02--resolve-open \
+                 abstract-packet-check:ignore a packet that is this \
+                 container alone is read and written without the check, \
+                 which is neither computed nor verified"
+            ));
+            return Ok(false);
+        }
+        // runtime-error: a packet that is it alone can't be checked.
+        let key = node.get(&self.recs).key.clone();
+        let never = Shared::new(
+            &mut self.recs,
+            AnyOf {
+                terms: Vec::new(),
+                text: String::new(),
+            },
+        );
+        let fail = Item::Require(Require {
+            criteria: vec![Term::AnyOf(never)],
+            container: key,
+            text: format!(
+                "the field {pkey} of its {}, which only the containers \
+                 derived from it hold, so that a packet that is it alone \
+                 can't be checked (\x02--resolve-open \
+                 abstract-packet-check:runtime-error)",
+                check_label(v)
+            ),
+            fixes: false,
+            late: false,
+            in_command_metadata: false,
+            assigned: Vec::new(),
+        });
+        node.get_mut(&mut self.recs).own_items.insert(0, fail);
+        Ok(false)
     }
 
     /// Binds the inputs of a custom checksum checked when the packet ends
@@ -1916,7 +2050,7 @@ impl<'a> Compiler<'a> {
             (c.local, c.start, c.end, c.skip, c.from_end)
         };
         let (flat, at, stop) = self.field_place(node, c)?;
-        let after = max_bits(&flat[(at + 1).min(stop)..stop], &self.recs);
+        let after = bits_after(&flat, at, stop, &self.recs);
         // A packet's end is its last byte's: bits that don't fill it are
         // followed by padding.
         let padded = end.is_none()
@@ -2593,7 +2727,11 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if such a container isn't last.
-    pub fn check_rest(&self, node: &Shared<Node>, where_: &str) -> Result<()> {
+    pub(crate) fn check_rest(
+        &self,
+        node: &Shared<Node>,
+        where_: &str,
+    ) -> Result<()> {
         let top = node.all_items(&self.recs);
         let items = walk(&top, false, &self.recs);
         for (i, it) in items.iter().enumerate() {
@@ -2845,4 +2983,39 @@ fn computed_inputs(
         }
     }
     Ok(None)
+}
+
+/// Gives the most bits that may follow a check's field in what the check
+/// covers. Where they end with a Fill counting from a Mark before the
+/// field, as `--resolve-open end-not-last:fit` makes the entries after an
+/// entry located from the packet's end fit in its distance from the end,
+/// the Fill takes only what the entries between leave of that distance,
+/// which is found from the Mark when their sizes are fixed; otherwise
+/// every bit the items after the field may take is counted.
+///
+/// # Arguments
+///
+/// * `flat` - The packet's items, copies laid out.
+/// * `at`   - Where the field is in them.
+/// * `stop` - Where what the check covers ends in them.
+/// * `recs` - The records of the model.
+///
+/// # Returns
+///
+/// The bits.
+fn bits_after(flat: &[Item], at: usize, stop: usize, recs: &Records) -> i64 {
+    let rest = &flat[(at + 1).min(stop)..stop];
+    let fitted = rest.iter().find_map(|it| match it {
+        Item::Fill(f) => flat[..=at]
+            .iter()
+            .rposition(|m| matches!(m, Item::Mark(m) if m.id == f.start))
+            .map(|i| (i, f.start)),
+        _ => None,
+    });
+    let measured = fitted.and_then(|(i, id)| {
+        let (field_end, _) = static_end(&flat[i + 1..=at], id, recs)?;
+        let (pos, extent) = static_end(&flat[i + 1..stop], id, recs)?;
+        Some(pos.max(extent) - field_end)
+    });
+    measured.unwrap_or_else(|| max_bits(rest, recs))
 }

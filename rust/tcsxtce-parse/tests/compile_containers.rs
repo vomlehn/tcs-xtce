@@ -472,12 +472,12 @@ fn containers_rejected() {
         (
             size(8) + &entries(&[&a, &plain("B")]),
             String::new(),
-            "entries take 12 bits, more than the container size 8",
+            "its entries take 12 bits in every packet, and its SizeInBits \
+             is 8",
         ),
     ];
     for (record, entry, why) in cases {
-        let wrong = why.starts_with("entries take");
-        assert_refused_as(&container_mission(&record, &entry), why, wrong);
+        assert_refused_as(&container_mission(&record, &entry), why, false);
     }
 }
 
@@ -641,17 +641,18 @@ fn located(refs: &[String], record: &str) -> Result<Vec<Item>, Error> {
 }
 
 #[test]
-fn next_entry_follows() {
-    // A ends 4 bits before B starts.
-    let items = located(&[entry("A", "nextEntry:4"), plain("B")], "").unwrap();
-    let kinds: Vec<_> = items.iter().map(kind).collect();
-    assert_eq!(kinds, ["Value", "Value", "Seek", "Value"]);
-    match &items[2] {
-        Item::Seek(s) => {
-            assert_eq!(s.from_start, None);
-            assert!(matches!(s.offset, Count::Int(4)), "{:?}", s.offset);
-        }
-        _ => unreachable!(),
+fn next_entry_follows_refused() {
+    // B follows A with no location of its own, so A's location has no
+    // fixed address to count back from: refused, as 660.1-G-2 5.3.2.2.5
+    // requires one (the user's decision Q215). tcs-xtce read the distance
+    // as the gap between them before.
+    match located(&[entry("A", "nextEntry:4"), plain("B")], "") {
+        Err(Error::Invalid(e)) => assert!(
+            e.contains("has no fixed address of its own")
+                && e.contains("5.3.2.2.5"),
+            "{e}"
+        ),
+        r => panic!("not refused as invalid: {r:?}"),
     }
 }
 
@@ -755,8 +756,7 @@ fn locations_rejected() {
         (
             vec![entry("A", "nextEntry:4"), entry("B", "previousEntry:3")],
             String::new(),
-            "an entry located 4 bits before the next one, which says \
-             otherwise",
+            "has no fixed address of its own",
         ),
         (
             vec![plain("A"), entry("B", "nextEntry:4")],
@@ -790,8 +790,8 @@ fn locations_rejected() {
     for (refs, record, why) in cases {
         // Locations that contradict each other or name nothing are
         // issues; the rest, what tcs-xtce can't do.
-        let wrong =
-            why.contains("says otherwise") || why.contains("without one after");
+        let wrong = why.contains("no fixed address")
+            || why.contains("without one after");
         match located(&refs, &record) {
             Err(Error::Invalid(e)) if wrong => {
                 assert!(e.contains(why), "{e:?} does not say {why:?}")
@@ -1118,6 +1118,27 @@ fn count_from_a_lookup() {
     assert_eq!(got, [(Some(int(1)), 2), (Some(int(2)), 5)]);
     // EndingIndex 5 is 6 elements
     assert_eq!((d.default, d.intercept, d.max), (-1, 1.0, 6));
+}
+
+#[test]
+fn a_lookup_on_a_value_not_carried_is_not_yet_supported() {
+    // N isn't in the packet: the Green Book reads its last recorded
+    // value, which tcs-xtce doesn't keep yet (undefined 168).
+    let text = array_mission(
+        &dim(&fixed(0), &lookup(&[("1", 2), ("2", 5)], -1)),
+        r#"<ParameterRefEntry parameterRef="Arr"/>"#,
+        "U8",
+        "U16",
+    );
+    for part in [
+        "a DiscreteLookup tests parameter N (/Sat/N), which is not decoded \
+         before it in this packet",
+        "not yet supported",
+        "the document is valid",
+        "(undefined 168;",
+    ] {
+        assert_unsupported(&text, part);
+    }
 }
 
 #[test]

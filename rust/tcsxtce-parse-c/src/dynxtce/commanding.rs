@@ -1777,9 +1777,10 @@ pub fn xtce_dyn_verifier_window_input_text(
     )
 }
 
-/// Gives how many significances a meta-command has: its own
-/// DefaultSignificance and ContextSignificances, then each base's in
-/// turn.
+/// Gives how many significances a meta-command has in force, as the
+/// Element Description's Table 4-20 gives them: its DefaultSignificance,
+/// else its nearest base's, then each ContextSignificance, its own and
+/// then each base's in turn.
 ///
 /// # Arguments
 ///
@@ -2082,7 +2083,7 @@ pub fn xtce_dyn_default_significance_count(
 
 /// Gives one of the significances a meta-command has when no context's
 /// holds, as `xtce_dyn_default_significance_count` counts them, by its
-/// place among `xtce_dyn_significance`'s, own first.
+/// place among `xtce_dyn_significance`'s.
 ///
 /// # Arguments
 ///

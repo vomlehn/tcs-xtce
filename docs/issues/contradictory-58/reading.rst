@@ -7,4 +7,5 @@
     Why no option: the XTCE 1.3 schema requires the type's ``DimensionList``
     (line 890) and lets an entry's only take a subset of it (lines 414 and 416),
     and the Element Description's own 2.3.2 (p. 2-2) lists the change; its
-    description is XTCE 1.1's, which matters only for XTCE 1.1 documents.
+    description is XTCE 1.1's, which matters only for XTCE 1.1 documents,
+    which tcs-xtce doesn't read.

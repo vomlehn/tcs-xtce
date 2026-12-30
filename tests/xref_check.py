@@ -72,7 +72,7 @@ KINDS = ("undefined", "incomplete", "ambiguous", "contradictory")
 # An issue's anchor in the issue list, such as undefined-59.
 ISSUE_ID = re.compile(r"(%s)-(\d+)" % "|".join(KINDS))
 
-# The anchor of an entry in the version-differences list, such as v1112-002.
+# The anchor of an entry in the version-differences list, such as v1213-002.
 VERSION_ID = re.compile(r"v\d{4}-\d{3}")
 
 # Directories whose pages are made by a build and never committed, which

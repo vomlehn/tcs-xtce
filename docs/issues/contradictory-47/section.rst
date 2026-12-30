@@ -57,6 +57,3 @@ and the XTCE 1.3 schema's enumeration (line 4175) has the names tcs-xtce reads;
 the text's ``twosCompliment`` and the Element Description's ``signedMagnitude``
 would make a document invalid, and XTCE 1.1's spellings matter only for XTCE 1.1
 documents.
-
-Differences between XTCE versions that bear on it: `1112-193
-<xtce-version-differences.html#v1112-193>`__.

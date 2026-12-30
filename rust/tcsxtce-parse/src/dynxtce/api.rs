@@ -30,8 +30,8 @@ use crate::dynxtce::interp::{
     self, assign, CodecError, Look, Val, Values, Workspace,
 };
 use crate::dynxtce::{
-    alarms, wide::WideInt, AlarmLevel, Mission, Monitor, NodeId, SlotId, Slots,
-    Unit, View,
+    alarms, cvt::CvtLook, cvt::Validity, wide::WideInt, AlarmLevel, Mission,
+    Monitor, NodeId, SlotId, Slots, Unit, View,
 };
 
 /// A value of a slot, as a program gives and reads it: an engineering
@@ -640,19 +640,57 @@ impl Mission {
                     (PacketError::Mismatch { .. }, Some((n, t))) => {
                         write!(f, "{n} requires {t}")
                     }
-                    // Why the value is left out, or the condition that
-                    // can't be tested, is a name of its own.
+                    // Why the value is left out, the condition that
+                    // can't be tested, the value a constant must have or
+                    // the parameter the current value table has no value
+                    // of is a name of its own; the value a constant was
+                    // found to have is the error's own.
                     (
                         PacketError::Excluded { .. }
-                        | PacketError::Undecodable { .. },
+                        | PacketError::Undecodable { .. }
+                        | PacketError::Changed { .. }
+                        | PacketError::NoValueYet { .. },
                         _,
                     ) => {
                         let why = self.plan.name(c.detail);
+                        let found = c.error.found();
                         crate::packet::write_error_message_as(
                             c.error.kind(),
                             name,
                             why,
+                            [&found, &0],
+                            spelling,
+                            f,
+                        )
+                        .unwrap_or(Ok(()))
+                    }
+                    // A custom algorithm that failed is named by the
+                    // detail; a criterion's is the message's subject.
+                    (PacketError::CriterionFailed { .. }, _) => {
+                        let alg = self.plan.name(c.detail);
+                        crate::packet::write_error_message_as(
+                            c.error.kind(),
+                            alg,
+                            "",
                             [&0, &0],
+                            spelling,
+                            f,
+                        )
+                        .unwrap_or(Ok(()))
+                    }
+                    (
+                        PacketError::AlarmFailed { .. }
+                        | PacketError::AlarmLevel { .. }
+                        | PacketError::ChecksumFailed { .. },
+                        _,
+                    ) => {
+                        let alg = self.plan.name(c.detail);
+                        let (bits, word) = c.error.numbers();
+                        crate::packet::write_error_message_as(
+                            c.error.kind(),
+                            name,
+                            alg,
+                            [&bits, &word],
                             spelling,
                             f,
                         )
@@ -1267,6 +1305,15 @@ pub enum SetError {
         /// What limits the value.
         of: RangeOf,
     },
+    /// The packet committed holds more than one value of a parameter,
+    /// and under `--resolve-open instance-zero:reject`, the default,
+    /// which of them is the parameter's current value is refused
+    /// (contradictory 28; the user, 2026-12-27): `instance-zero:last`
+    /// keeps the last, `first-in-packet` the first.
+    HeldTwice {
+        /// The parameter's first slot.
+        slot: SlotId,
+    },
 }
 
 /// What limits the values a [`SetError::Range`] is about, in the order
@@ -1493,6 +1540,16 @@ impl SetError {
         "aggregate",
         "another kind",
     ];
+
+    /// What a [`SetError::HeldTwice`] says, which the bridges put after
+    /// the parameter's path.
+    pub const HELD_TWICE: &'static str =
+        "the packet holds more than one value of the parameter, and which \
+         of them the store keeps is refused, as XTCE's schema makes \
+         instance 0 the first in a packet and its Element Description the \
+         last decoded (contradictory 28): give --resolve-open \
+         instance-zero:last to keep the last, or \
+         instance-zero:first-in-packet to keep the first";
 }
 
 impl fmt::Display for SetError {
@@ -1517,6 +1574,7 @@ impl fmt::Display for SetError {
             SetError::Range { given, bits, of } => {
                 write_range(f, given, *bits, *of)
             }
+            SetError::HeldTwice { .. } => f.write_str(SetError::HELD_TWICE),
         }
     }
 }
@@ -1625,17 +1683,17 @@ impl std::error::Error for SetError {}
 #[derive(Debug)]
 pub struct Store {
     /// The number of the mission it belongs to.
-    mission: u64,
+    pub(super) mission: u64,
     /// Each slot's type.
-    types: Arc<Vec<Arc<VType>>>,
+    pub(super) types: Arc<Vec<Arc<VType>>>,
     /// Each slot's raw type.
     raw_types: Arc<Vec<Arc<VType>>>,
     /// The most bytes each string or binary slot holds.
-    caps: Arc<Vec<usize>>,
+    pub(super) caps: Arc<Vec<usize>>,
     /// Each slot's value.
-    values: Values,
+    pub(super) values: Values,
     /// Each slot's raw value, where unpacking or `set_raw` gave one.
-    raws: Values,
+    pub(super) raws: Values,
     /// Whether each slot's raw value is to be packed as it is, because
     /// `set_raw` gave it.
     raw_set: Vec<bool>,
@@ -1646,7 +1704,7 @@ pub struct Store {
     program_set: Vec<bool>,
     /// Whether each slot holds the initialValue a new store gives it,
     /// nothing having set, unpacked or cleared it since.
-    from_initial: Vec<bool>,
+    pub(super) from_initial: Vec<bool>,
     /// The storage packing reuses, locked for the length of one packing so
     /// that a store shared between threads packs from one at a time.
     work: Mutex<Workspace>,
@@ -1670,7 +1728,7 @@ pub struct Store {
 #[derive(Debug)]
 pub struct Scratch {
     /// The number of the mission it belongs to.
-    mission: u64,
+    pub(super) mission: u64,
     /// The storage decoding reuses.
     work: Workspace,
     /// The value of each slot the packet sets.
@@ -1678,16 +1736,37 @@ pub struct Scratch {
     /// The raw value of each such slot.
     raws: Values,
     /// The slots the packet sets, in order.
-    touched: Vec<usize>,
+    pub(super) touched: Vec<usize>,
+    /// What [`Mission::judge`] found of the validity of each slot's
+    /// value, by the slot's place: `Unjudged` for every slot until it is
+    /// called after an unpacking, which a current value table's commit
+    /// records.
+    pub(super) judged: Vec<Validity>,
     /// The place among the mission's nodes of the container or
     /// meta-command of the packet last unpacked, or `None` if the last
     /// failed: a number, so that unpacking changes no reference count
     /// that other threads share.
-    last: Option<usize>,
+    pub(super) last: Option<usize>,
     /// The whole value of each field that has no slots.
     wholes: Values,
     /// The whole values the packet sets.
     touched_wholes: Vec<usize>,
+    /// Under `--resolve-open instance-zero:last`, the value of the first
+    /// copy of each parameter that conditions read from the current value
+    /// table and that the packet holds more than once, by slot, which a
+    /// table's commit records in the slot's ring of earlier values before
+    /// the last copy, which a [`Store`] keeps.
+    copies: Values,
+    /// The raw values of those copies.
+    copies_raw: Values,
+    /// The slots `copies` sets, each with how many copies of its value
+    /// the packet holds beyond the first, which a table's commit counts
+    /// in the slot's sequence.
+    pub(super) copied: Vec<(usize, u64)>,
+    /// The first slot of a parameter the packet holds more than one
+    /// value of, under `--resolve-open instance-zero:reject`, which
+    /// committing then refuses; `None` for none.
+    pub(super) twice: Option<usize>,
     /// Room for a CustomAlgorithm's outputs, as many as the mission's
     /// largest gives, made with the scratch so that evaluating them
     /// allocates nothing; locked while one is evaluated, as
@@ -1861,7 +1940,7 @@ fn constants<'r>(
             crate::model::Term::Criterion(c) => {
                 let c = c.get(recs);
                 match (&c.value, &c.other) {
-                    (Some(v), None) if c.op == "==" && !c.raw => {
+                    (Some(v), None) if c.op == "==" && !c.raw && !c.picks() => {
                         Some((&c.local, c.path.as_slice(), v))
                     }
                     _ => None,
@@ -2198,6 +2277,34 @@ fn gather_inside(
         *used += 1;
     }
     Gathered::Whole
+}
+
+/// A parameter that conditions read from the current value table and
+/// that a packet holds, as [`Mission::find_held_twice`] gathers it: its
+/// key; its first slot and how many it has, if it has slots of its own;
+/// for each copy, in the packet's order, whether it can hold the slots
+/// and whether it can be kept whole and copied into them; and the number
+/// and type of the Local of each copy, in the same order.
+type Held<'a> = (
+    &'a str,
+    Option<(usize, usize)>,
+    Vec<(bool, bool)>,
+    Vec<(i64, Arc<VType>)>,
+);
+
+/// A parameter that conditions read from the current value table and
+/// that a packet holds more than once, under `--resolve-open
+/// instance-zero:last`, whose first copy a table's commit records among
+/// its earlier values before the last.
+#[derive(Debug, Clone)]
+pub(crate) struct LastCopies {
+    /// The parameter's first slot.
+    first: usize,
+    /// How many slots it has.
+    count: usize,
+    /// The number and type of the Local of each copy, in the packet's
+    /// order.
+    copies: Vec<(i64, Arc<VType>)>,
 }
 
 /// Where a field's value is among the slots.
@@ -2728,6 +2835,65 @@ pub(crate) fn put_datum(
     Ok(())
 }
 
+/// Gives a value's raw value, as [`Store::get_raw`] gives a slot's, from
+/// storage that holds values and raw values side by side: a store's, or
+/// a current value table's ring of earlier values.
+///
+/// # Arguments
+///
+/// * `values` - The values.
+/// * `raws`   - The raw values, where unpacking or `set_raw` gave one.
+/// * `id`     - Where the value is in both.
+/// * `vt`     - Its type.
+///
+/// # Returns
+///
+/// The raw value; `NotYetEncoded` for a value whose raw value only
+/// encoding works out; `Unset` for no value.
+pub(super) fn raw_at<'v>(
+    values: &'v Values,
+    raws: &'v Values,
+    id: i64,
+    vt: &'v VType,
+) -> RawValue<'v> {
+    let not_yet = raws.val(id).is_none()
+        && values.val(id).is_some()
+        && interp::keeps_raw(vt);
+    if not_yet {
+        return RawValue::NotYetEncoded;
+    }
+    match given_raw_at(values, raws, id, vt) {
+        Some(d) => RawValue::Value(d),
+        None => RawValue::Unset,
+    }
+}
+
+/// Gives a value's raw value as the program gave it, or as unpacking kept
+/// it, as [`Store::given_raw`] gives a slot's, from storage that holds
+/// values and raw values side by side.
+///
+/// # Arguments
+///
+/// * `values` - The values.
+/// * `raws`   - The raw values, where unpacking or `set_raw` gave one.
+/// * `id`     - Where the value is in both.
+/// * `vt`     - Its type.
+///
+/// # Returns
+///
+/// The value, or `None` if there is none.
+fn given_raw_at<'v>(
+    values: &'v Values,
+    raws: &'v Values,
+    id: i64,
+    vt: &'v VType,
+) -> Option<Datum<'v>> {
+    match raws.val(id) {
+        Some(v) => Some(to_datum(v)),
+        None => Some(interp::raw_view(values.val(id)?, vt)),
+    }
+}
+
 impl Store {
     /// Gives a slot's current value.
     ///
@@ -2766,6 +2932,25 @@ impl Store {
         for s in slots.iter() {
             f(s, self.get(s));
         }
+    }
+
+    /// Gives a slot the value an ArgumentAssignment fixes, as though the
+    /// program had set it, for a block's step that overrides part of the
+    /// argument (undefined 60); the value is the mission's own, already
+    /// checked when the mission was read.
+    ///
+    /// # Arguments
+    ///
+    /// * `slot`  - The slot's place.
+    /// * `value` - The value.
+    pub(crate) fn put_fixed(&mut self, slot: usize, value: &interp::Val) {
+        let mut x = self.values.take(slot as i64);
+        x.clone_from(value);
+        self.values.put(slot as i64, x);
+        self.raws.absent(slot as i64);
+        self.raw_set[slot] = false;
+        self.program_set[slot] = true;
+        self.from_initial[slot] = false;
     }
 
     /// Gives a slot a value, checked against its type as encoding checks
@@ -2871,16 +3056,7 @@ impl Store {
             return RawValue::Unset;
         }
         let i = slot.index;
-        let not_yet = self.raws.val(i as i64).is_none()
-            && self.values.val(i as i64).is_some()
-            && interp::keeps_raw(&self.types[i]);
-        if not_yet {
-            return RawValue::NotYetEncoded;
-        }
-        match self.given_raw(i) {
-            Some(d) => RawValue::Value(d),
-            None => RawValue::Unset,
-        }
+        raw_at(&self.values, &self.raws, i as i64, &self.types[i])
     }
 
     /// Gives a slot's raw value as the program gave it, or as unpacking
@@ -2898,13 +3074,7 @@ impl Store {
     ///
     /// The value, or `None` if nothing has set it.
     fn given_raw(&self, i: usize) -> Option<Datum<'_>> {
-        match self.raws.val(i as i64) {
-            Some(v) => Some(to_datum(v)),
-            None => {
-                let v = self.values.val(i as i64)?;
-                Some(interp::raw_view(v, &self.types[i]))
-            }
-        }
+        given_raw_at(&self.values, &self.raws, i as i64, &self.types[i])
     }
 
     /// Gives a slot a raw value, which packing writes as it is: it is not
@@ -2971,6 +3141,47 @@ impl Store {
         self.program_set[i] = true;
         self.from_initial[i] = false;
         Ok(())
+    }
+
+    /// Gives a slot a value restored from a save of a current value
+    /// table, with the raw value saved with it, if one was: as
+    /// [`Store::set`] gives a value, checked as it checks one, but
+    /// recorded as unpacking records one, not as the program's.
+    ///
+    /// # Arguments
+    ///
+    /// * `slot`  - The slot, which must be this store's mission's.
+    /// * `value` - The value.
+    /// * `raw`   - Its raw value, if the save holds one apart from it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Store::set`]'s, for the value; for the raw value, Kind or
+    /// OutOfRange, as putting it in the slot's raw storage refuses it.
+    pub(super) fn restore_slot(
+        &mut self,
+        slot: SlotId,
+        value: Datum<'_>,
+        raw: Option<Datum<'_>>,
+    ) -> Result<(), SetError> {
+        self.set(slot, value)?;
+        let i = slot.index;
+        self.program_set[i] = false;
+        let Some(raw) = raw else {
+            return Ok(());
+        };
+        let rt = self.raw_types[i].clone();
+        let mut x = self.raws.take(i as i64);
+        match put_datum(&rt, self.caps[i], &mut x, raw) {
+            Ok(()) => {
+                self.raws.put(i as i64, x);
+                Ok(())
+            }
+            Err(e) => {
+                self.raws.restore(i as i64, x);
+                Err(e)
+            }
+        }
     }
 
     /// Checks a value as [`Store::set`] or [`Store::set_raw`] checks it,
@@ -3108,10 +3319,20 @@ impl Store {
     ///
     /// # Errors
     ///
-    /// Foreign, if the scratch is another mission's.
+    /// Foreign, if the scratch is another mission's; HeldTwice, leaving
+    /// the store as it was, if the packet holds more than one value of
+    /// a parameter under `--resolve-open instance-zero:reject`.
     pub fn commit(&mut self, scratch: &Scratch) -> Result<(), SetError> {
         if scratch.mission != self.mission {
             return Err(SetError::Foreign);
+        }
+        if let Some(index) = scratch.twice {
+            return Err(SetError::HeldTwice {
+                slot: SlotId {
+                    mission: self.mission,
+                    index,
+                },
+            });
         }
         for &i in &scratch.touched {
             let id = i as i64;
@@ -3144,6 +3365,51 @@ impl Store {
             }
         }
         Ok(())
+    }
+
+    /// Records, for a current value table's commit, the first copy of
+    /// each parameter that conditions read from the table and that the
+    /// scratch's packet holds more than once, under `--resolve-open
+    /// instance-zero:last` (see [`Scratch::copied`]), for the table to
+    /// keep among its earlier values before [`Store::commit`] records the
+    /// last copy.
+    ///
+    /// # Arguments
+    ///
+    /// * `scratch` - The scratch, not yet committed, of this store's
+    ///               mission.
+    pub(super) fn commit_copies(&mut self, scratch: &Scratch) {
+        for &(i, _) in &scratch.copied {
+            let id = i as i64;
+            for (dst, src) in [
+                (&mut self.values, &scratch.copies),
+                (&mut self.raws, &scratch.copies_raw),
+            ] {
+                match src.val(id) {
+                    Some(v) => {
+                        let mut x = dst.take(id);
+                        assign(&mut x, v);
+                        dst.put(id, x);
+                    }
+                    None => dst.absent(id),
+                }
+            }
+        }
+    }
+}
+
+impl Scratch {
+    /// Forgets the packet it holds, before another is measured or
+    /// unpacked into it: no slot set, no validity judged, no packet.
+    fn forget(&mut self) {
+        for &i in &self.touched {
+            self.judged[i] = Validity::Unjudged;
+        }
+        self.touched.clear();
+        self.touched_wholes.clear();
+        self.copied.clear();
+        self.twice = None;
+        self.last = None;
     }
 }
 
@@ -3219,9 +3485,14 @@ impl Mission {
             values: Values::like(&self.slot_templates),
             raws: Values::like(&self.slot_raw_templates),
             touched: Vec::with_capacity(self.slots.len()),
+            judged: vec![Validity::Unjudged; self.slots.len()],
             last: None,
             wholes: Values::like(&self.whole_templates),
             touched_wholes: Vec::with_capacity(self.whole_templates.len()),
+            copies: Values::like(&self.slot_templates),
+            copies_raw: Values::like(&self.slot_raw_templates),
+            copied: Vec::with_capacity(self.slots.len()),
+            twice: None,
             outputs: Mutex::new(vec![0.0; self.most_outputs]),
         }
     }
@@ -3300,29 +3571,92 @@ impl Mission {
         bytes: &[u8],
         scratch: &mut Scratch,
     ) -> Result<Measured, RunError> {
+        self.measure_in(node, bytes, None, scratch)
+    }
+
+    /// Measures a packet from its first bytes, as [`Mission::measure`]
+    /// does, reading what its conditions read from the current value
+    /// table (CVT) from a table: see [`Mission::unpack_with`].
+    ///
+    /// # Arguments
+    ///
+    /// * `node`    - The container or meta-command.
+    /// * `bytes`   - The bytes so far.
+    /// * `cvt`     - The table, read through a guard held for the call.
+    /// * `scratch` - Storage for decoding; what it held is cleared.
+    ///
+    /// # Returns
+    ///
+    /// As [`Mission::measure`]'s.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::measure`]'s; Foreign for a table of another mission;
+    /// Packet, with NoValueYet naming the parameter, if a condition reads
+    /// a value the table has none of yet, under `--resolve-open
+    /// no-value-yet-decode:packet-error` (undefined 129).
+    pub fn measure_with(
+        &self,
+        node: NodeId,
+        bytes: &[u8],
+        cvt: &impl CvtLook,
+        scratch: &mut Scratch,
+    ) -> Result<Measured, RunError> {
+        self.measure_in(node, bytes, Some(cvt), scratch)
+    }
+
+    /// Measures a packet, for [`Mission::measure`] and
+    /// [`Mission::measure_with`].
+    ///
+    /// # Arguments
+    ///
+    /// * `node`    - The container or meta-command.
+    /// * `bytes`   - The bytes so far.
+    /// * `table`   - The values of the current value table, if given.
+    /// * `scratch` - Storage for decoding.
+    ///
+    /// # Returns
+    ///
+    /// As [`Mission::measure`]'s.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::measure_with`]'s; Unsupported, without a table, for
+    /// a packet whose conditions read one.
+    fn measure_in(
+        &self,
+        node: NodeId,
+        bytes: &[u8],
+        table: Option<&dyn CvtLook>,
+        scratch: &mut Scratch,
+    ) -> Result<Measured, RunError> {
         if node.mission != self.id || scratch.mission != self.id {
             return Err(RunError::Foreign);
         }
-        scratch.touched.clear();
-        scratch.touched_wholes.clear();
-        scratch.last = None;
+        scratch.forget();
         if let Some(w) = self.unsupported_reason(node, false) {
             return Err(RunError::Unsupported(w));
         }
         let n = &self.nodes[node.index].node;
-        let got = if n.get(self.plan.recs()).declared_abstract() {
-            match interp::classify(n, bytes, &self.plan, &mut scratch.work) {
-                Ok(d) => d,
-                Err(w) => return Err(RunError::Unsupported(w)),
-            }
+        let classifying = n.get(self.plan.recs()).declared_abstract();
+        self.feed(node, classifying, table, &mut scratch.work)?;
+        let got = if classifying {
+            interp::classify(n, bytes, &self.plan, &mut scratch.work)
         } else {
-            interp::decode(n, bytes, &self.plan, &mut scratch.work)
+            Ok(interp::decode(n, bytes, &self.plan, &mut scratch.work))
         };
+        scratch.work.fed = false;
+        let got = got.map_err(RunError::Unsupported)?;
         Ok(match got {
             Ok(d) => Measured::Length(d.used),
             // Such a packet may start there, but can't be decoded.
             Err(e) if e.kind() == "Undecodable" => {
                 return Err(RunError::Packet(e));
+            }
+            // So may one whose condition reads a value the current value
+            // table has none of, under no-value-yet-decode:packet-error.
+            Err(e) if e.kind() == "NoValueYet" => {
+                return Err(self.codec_error(e, &scratch.work));
             }
             Err(e) if e.kind() == "Truncated" => Measured::Need(
                 scratch.work.wanted.saturating_sub(bytes.len()).max(1),
@@ -3358,7 +3692,51 @@ impl Mission {
         bytes: &[u8],
         scratch: &mut Scratch,
     ) -> Result<NodeId, RunError> {
-        self.unpack_as(node, bytes, scratch, false)
+        self.unpack_as(node, bytes, None, scratch, false)
+    }
+
+    /// Unpacks a packet as [`Mission::unpack`] does, reading each value
+    /// a condition reads that the packet doesn't carry -- an
+    /// IncludeCondition's, a RestrictionCriteria's, a context
+    /// calibrator's, a DiscreteLookup's, and those of the packet's alarms
+    /// and ValidityConditions -- from a current value table (CVT), as the
+    /// parameter's last recorded value, as the Green Book reads such a
+    /// reference (CCSDS 660.1-G-2, 3.4.4, p. 3-18; undefined 168). The
+    /// values are copied from the table as the packet is unpacked, so
+    /// that every condition of the packet, those that [`Mission::judge`],
+    /// [`Mission::validity`], [`Mission::alarms`] and
+    /// [`Mission::monitor_alarms`] evaluate afterwards too, reads one
+    /// state of the table; commit the scratch to the table afterwards,
+    /// once the guard is dropped. Nothing allocates.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`    - The container or meta-command.
+    /// * `bytes`   - The packet.
+    /// * `cvt`     - The table, read through a guard held for the call,
+    ///               such as [`Cvt::read`] gives.
+    /// * `scratch` - Where its values go; what it held before is replaced.
+    ///
+    /// # Returns
+    ///
+    /// The concrete container or meta-command it is.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::unpack`]'s; Foreign for a table of another mission;
+    /// Packet, with NoValueYet naming the parameter, if a condition reads
+    /// a value the table has none of yet, under `--resolve-open
+    /// no-value-yet-decode:packet-error` (undefined 129).
+    ///
+    /// [`Cvt::read`]: crate::dynxtce::Cvt::read
+    pub fn unpack_with(
+        &self,
+        node: NodeId,
+        bytes: &[u8],
+        cvt: &impl CvtLook,
+        scratch: &mut Scratch,
+    ) -> Result<NodeId, RunError> {
+        self.unpack_as(node, bytes, Some(cvt), scratch, false)
     }
 
     /// Recognises and unpacks a packet from a container or meta-command,
@@ -3390,16 +3768,191 @@ impl Mission {
         bytes: &[u8],
         scratch: &mut Scratch,
     ) -> Result<NodeId, RunError> {
-        self.unpack_as(node, bytes, scratch, true)
+        self.unpack_as(node, bytes, None, scratch, true)
     }
 
-    /// Unpacks a packet into a scratch, for [`Mission::unpack`] and
-    /// [`Mission::classify`].
+    /// Recognises and unpacks a packet as [`Mission::classify`] does,
+    /// reading what its conditions read that the packet doesn't carry
+    /// from a current value table (CVT), as [`Mission::unpack_with`]
+    /// does.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`    - The container or meta-command to start from.
+    /// * `bytes`   - The packet.
+    /// * `cvt`     - The table, read through a guard held for the call.
+    /// * `scratch` - Where its values go; what it held before is replaced.
+    ///
+    /// # Returns
+    ///
+    /// The concrete container or meta-command it is.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::unpack_with`]'s.
+    pub fn classify_with(
+        &self,
+        node: NodeId,
+        bytes: &[u8],
+        cvt: &impl CvtLook,
+        scratch: &mut Scratch,
+    ) -> Result<NodeId, RunError> {
+        self.unpack_as(node, bytes, Some(cvt), scratch, true)
+    }
+
+    /// Copies the values that a packet's conditions read from the current
+    /// value table (CVT) into a workspace, before it is decoded or
+    /// encoded, and marks them for decoding to keep; or, given no table,
+    /// refuses a packet whose conditions read one. Copying allocates
+    /// nothing: each value's storage has its slot's room.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`     - The container or meta-command.
+    /// * `classify` - Whether the packet is classified among the
+    ///                containers derived from it, whose conditions are
+    ///                read too.
+    /// * `table`    - The table's values, if given.
+    /// * `ws`       - The workspace.
+    ///
+    /// # Errors
+    ///
+    /// Foreign, for a table of another mission; Unsupported, without a
+    /// table, for a packet whose conditions read one, naming the
+    /// functions that take one.
+    fn feed(
+        &self,
+        node: NodeId,
+        classify: bool,
+        table: Option<&dyn CvtLook>,
+        ws: &mut Workspace,
+    ) -> Result<(), RunError> {
+        let Some(cvt) = table else {
+            let e = &self.nodes[node.index];
+            let needs = if classify { e.table_below } else { e.table };
+            return match needs {
+                Some(w) => Err(RunError::Unsupported(w)),
+                None => Ok(()),
+            };
+        };
+        let store = cvt.store();
+        if store.mission != self.id {
+            return Err(RunError::Foreign);
+        }
+        for t in &self.table_slots {
+            let id = t.id;
+            let slot = SlotId {
+                mission: self.id,
+                index: t.slot,
+            };
+            if t.back > 0 {
+                // An earlier value, from the slot's ring. A table of this
+                // mission keeps every ring its references reach, so only
+                // another mission's refuses.
+                let entry =
+                    cvt.earlier(slot, t.back).map_err(|_| RunError::Foreign)?;
+                let value = match entry.value {
+                    // Withheld, under withheld-across-packets:no-value.
+                    Some(_)
+                        if t.withheld
+                            && entry.validity == Validity::Invalid =>
+                    {
+                        None
+                    }
+                    v => v,
+                };
+                match value {
+                    Some(d) => {
+                        let mut v = ws.vals.take(id);
+                        let vt = &self.slot_types[t.slot];
+                        // The ring holds values of the slot's type, in its
+                        // room: one it can't hold comes only from another
+                        // mission's table.
+                        if put_datum(vt, self.slot_caps[t.slot], &mut v, d)
+                            .is_err()
+                        {
+                            ws.vals.restore(id, v);
+                            return Err(RunError::Foreign);
+                        }
+                        ws.vals.put(id, v);
+                        if t.raw && !self.feed_raw(t, entry.raw, ws)? {
+                            ws.vals.absent(id);
+                        }
+                    }
+                    None => ws.vals.absent(id),
+                }
+                continue;
+            }
+            let withheld = t.withheld
+                && cvt.entry(slot).map_err(|_| RunError::Foreign)?.validity
+                    == Validity::Invalid;
+            match store.values.val(t.slot as i64) {
+                Some(x) if !withheld => {
+                    let mut v = ws.vals.take(id);
+                    assign(&mut v, x);
+                    ws.vals.put(id, v);
+                    if t.raw && !self.feed_raw(t, store.get_raw(slot), ws)? {
+                        ws.vals.absent(id);
+                    }
+                }
+                _ => ws.vals.absent(id),
+            }
+        }
+        ws.fed = true;
+        Ok(())
+    }
+
+    /// Copies the raw value of a value read from the current value table
+    /// in beside it, for a condition that compares the raw value.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`   - The value read, and the slot it is read from.
+    /// * `raw` - The raw value the table holds of it.
+    /// * `ws`  - The workspace, holding the value already.
+    ///
+    /// # Returns
+    ///
+    /// Whether it has one: a value no packet gave has none until
+    /// something encodes it, which `--resolve-open
+    /// raw-of-unencoded:no-value` reads as no value (incomplete 35).
+    ///
+    /// # Errors
+    ///
+    /// Foreign, for a raw value the slot's raw type can't hold, which only
+    /// another mission's table gives.
+    fn feed_raw(
+        &self,
+        t: &crate::dynxtce::TableSlot,
+        raw: RawValue<'_>,
+        ws: &mut Workspace,
+    ) -> Result<bool, RunError> {
+        let RawValue::Value(d) = raw else {
+            return Ok(false);
+        };
+        let rt = &self.slot_raw_types[t.slot];
+        let cap = match rt.kind.as_str() {
+            "string" => interp::str_cap(rt),
+            "binary" => interp::bytes_cap(rt),
+            _ => 0,
+        };
+        let mut k = ws.vals.take_kept(t.id);
+        let got = put_datum(rt, cap, &mut k, d);
+        ws.vals.put_kept(t.id, k);
+        got.map_err(|_| RunError::Foreign)?;
+        Ok(true)
+    }
+
+    /// Unpacks a packet into a scratch, for [`Mission::unpack`],
+    /// [`Mission::classify`] and their `_with` forms.
     ///
     /// # Arguments
     ///
     /// * `node`     - The container or meta-command.
     /// * `bytes`    - The packet.
+    /// * `table`    - The values of the current value table its
+    ///                conditions read, if given; without one, a packet
+    ///                that reads it is refused.
     /// * `scratch`  - Where its values go.
     /// * `classify` - Whether a node that isn't abstract is classified
     ///                among those derived from it, as an abstract one
@@ -3416,27 +3969,27 @@ impl Mission {
         &self,
         node: NodeId,
         bytes: &[u8],
+        table: Option<&dyn CvtLook>,
         scratch: &mut Scratch,
         classify: bool,
     ) -> Result<NodeId, RunError> {
         if node.mission != self.id || scratch.mission != self.id {
             return Err(RunError::Foreign);
         }
-        scratch.touched.clear();
-        scratch.touched_wholes.clear();
-        scratch.last = None;
+        scratch.forget();
         if let Some(w) = self.unsupported_reason(node, false) {
             return Err(RunError::Unsupported(w));
         }
         let n = &self.nodes[node.index].node;
-        let got = if classify || n.get(self.plan.recs()).declared_abstract() {
-            match interp::classify(n, bytes, &self.plan, &mut scratch.work) {
-                Ok(d) => d,
-                Err(w) => return Err(RunError::Unsupported(w)),
-            }
+        let classify = classify || n.get(self.plan.recs()).declared_abstract();
+        self.feed(node, classify, table, &mut scratch.work)?;
+        let got = if classify {
+            interp::classify(n, bytes, &self.plan, &mut scratch.work)
         } else {
-            interp::decode(n, bytes, &self.plan, &mut scratch.work)
+            Ok(interp::decode(n, bytes, &self.plan, &mut scratch.work))
         };
+        scratch.work.fed = false;
+        let got = got.map_err(RunError::Unsupported)?;
         let d = got.map_err(|e| self.codec_error(e, &scratch.work))?;
         // The bytes are the packet: any after it are refused unless
         // trailing-data:ignore-trailing (undefined 92).
@@ -3448,6 +4001,15 @@ impl Mission {
         let dn = d.node.get(self.plan.recs());
         for (_, l) in &dn.fields {
             self.keep(l.get(self.plan.recs()), scratch);
+        }
+        // instance 0 is a parameter's: a meta-command's arguments have
+        // no instances.
+        let pick =
+            (dn.kind == "tm").then(|| self.resolve.is("instance-zero", "last"));
+        self.keep_unheld(&dn.fields, pick, scratch);
+        self.keep_first_copies(id.index, scratch);
+        if dn.kind == "tm" && self.resolve.is("instance-zero", "reject") {
+            scratch.twice = self.held_twice(&dn.fields, scratch);
         }
         // The values packing computes, packet lengths and checksums, and
         // those its inheritance fixes, which a program may still read.
@@ -3482,6 +4044,103 @@ impl Mission {
             mission: self.id,
             index,
         })
+    }
+
+    /// Gives a parameter's or argument's slots the value of the field of
+    /// it that instance 0 is in a container's packet just decoded, among
+    /// the fields of the slots' shape the packet holds (contradictory 28;
+    /// the user, 2026-12-26 and 2026-12-27): the first, or the last under
+    /// `--resolve-open instance-zero:last`, whichever field holds the
+    /// slots, an entry an IndirectParameterRefEntry chose among them. In
+    /// a meta-command's, whose arguments have no instances, the field
+    /// holding the slots gives them their value, or where it is absent
+    /// the first other field of it the packet holds.
+    ///
+    /// # Arguments
+    ///
+    /// * `fields`  - The packet's fields, in order.
+    /// * `pick`    - In a container, whether instance 0 is the last value
+    ///               (`Some(true)`) or the first (`Some(false)`); `None`
+    ///               in a meta-command.
+    /// * `scratch` - The scratch, which decoding filled.
+    fn keep_unheld(
+        &self,
+        fields: &[(String, Shared<Local>)],
+        pick: Option<bool>,
+        scratch: &mut Scratch,
+    ) {
+        let recs = self.plan.recs();
+        let there = |l: &Local, scratch: &Scratch| {
+            scratch.work.vals.val(l.id).is_some()
+        };
+        for (i, (_, f)) in fields.iter().enumerate() {
+            let l = f.get(recs);
+            // The field holding the slots has given them its value.
+            if self.whole_of(l).is_none() || !there(l, scratch) {
+                continue;
+            }
+            let Some(run) = self.param_run(l) else {
+                continue;
+            };
+            // Given instead by a field nearer the end instance 0 counts
+            // from, or, in a meta-command, by the field holding the
+            // slots.
+            let given = fields.iter().enumerate().any(|(j, (_, g))| {
+                let g = g.get(recs);
+                let nearer = match pick {
+                    Some(true) => j > i,
+                    Some(false) => j < i,
+                    None => j < i || self.whole_of(g).is_none(),
+                };
+                g.key == l.key
+                    && nearer
+                    && self.param_run(g) == Some(run)
+                    && there(g, scratch)
+            });
+            if !given {
+                self.keep_slots(l, run, scratch);
+            }
+        }
+    }
+
+    /// Finds a parameter of which a container's packet just decoded
+    /// holds more than one value of the parameter's own shape, as
+    /// `--resolve-open instance-zero:reject` refuses to choose which the
+    /// store keeps (contradictory 28; the user, 2026-12-27). An entry
+    /// that holds only some of an array's elements, and one the packet
+    /// leaves out, don't count.
+    ///
+    /// # Arguments
+    ///
+    /// * `fields`  - The packet's fields, in order.
+    /// * `scratch` - The scratch, which decoding filled.
+    ///
+    /// # Returns
+    ///
+    /// The parameter's first slot, or `None` if there is none such.
+    fn held_twice(
+        &self,
+        fields: &[(String, Shared<Local>)],
+        scratch: &Scratch,
+    ) -> Option<usize> {
+        let recs = self.plan.recs();
+        let present = |l: &Local| {
+            scratch.work.vals.val(l.id).is_some() && self.param_run(l).is_some()
+        };
+        for (i, (_, f)) in fields.iter().enumerate() {
+            let l = f.get(recs);
+            if !present(l) {
+                continue;
+            }
+            let again = fields[i + 1..].iter().any(|(_, g)| {
+                let g = g.get(recs);
+                g.key == l.key && present(g)
+            });
+            if again {
+                return self.param_run(l).map(|(first, _)| first);
+            }
+        }
+        None
     }
 
     /// Keeps a value a packet just decoded in a scratch, in its slots, or
@@ -3521,6 +4180,71 @@ impl Mission {
             }
             None => return,
         };
+        self.keep_slots(l, run, scratch);
+    }
+
+    /// Keeps, under `--resolve-open instance-zero:last`, the first copy
+    /// of each parameter that conditions read from the current value
+    /// table and that a packet just decoded holds more than once, for a
+    /// table's commit to record among the earlier values before the last
+    /// copy, which the scratch's slots hold (see [`Scratch::copies`]). A
+    /// parameter the packet holds only one copy of this time keeps
+    /// nothing here.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`    - The place of the packet's node among the nodes.
+    /// * `scratch` - The scratch, which decoding filled.
+    fn keep_first_copies(&self, node: usize, scratch: &mut Scratch) {
+        for c in &self.last_copies[node] {
+            let (first, count) = (&c.first, &c.count);
+            let vals = &scratch.work.vals;
+            let mut held =
+                c.copies.iter().filter(|(id, _)| vals.val(*id).is_some());
+            let Some((id, vt)) = held.next() else {
+                continue;
+            };
+            let (id, more) = (*id, held.count() as u64);
+            // One copy alone is the value the slots hold, and no earlier.
+            if more == 0 {
+                continue;
+            }
+            let mut at = *first;
+            let v = scratch.work.vals.val(id);
+            scatter(vt, v, &mut scratch.copies, &mut at);
+            let mut at = *first;
+            match scratch.work.raws.val(id) {
+                Some(r) => {
+                    let rt = self.plan.raw_type(id).expect("a raw type");
+                    scatter(rt, Some(r), &mut scratch.copies_raw, &mut at);
+                }
+                None => {
+                    for i in *first..first + count {
+                        scratch.copies_raw.absent(i as i64);
+                    }
+                }
+            }
+            scratch
+                .copied
+                .extend((*first..first + count).map(|i| (i, more)));
+        }
+    }
+
+    /// Keeps a value a packet just decoded in a scratch in a run of
+    /// slots; an absent value leaves them as they were.
+    ///
+    /// # Arguments
+    ///
+    /// * `l`       - The value's local.
+    /// * `run`     - The first slot and how many, of the value's shape.
+    /// * `scratch` - The scratch, which decoding filled.
+    fn keep_slots(
+        &self,
+        l: &Local,
+        run: (usize, usize),
+        scratch: &mut Scratch,
+    ) {
+        let vt = l.vt();
         let (first, count) = run;
         // Absent: it keeps the value it had.
         let Some(v) = scratch.work.vals.val(l.id) else {
@@ -3553,7 +4277,11 @@ impl Mission {
         let mut by_id = std::collections::HashMap::new();
         let mut templates = Vec::new();
         for n in &self.nodes {
-            let mut seen = std::collections::HashSet::new();
+            let holders = super::slot_holders(
+                &n.node,
+                &self.model.recs,
+                self.resolve.is("instance-zero", "last"),
+            );
             for (_, l) in &n.node.get(&self.model.recs).fields {
                 let l = l.get(&self.model.recs);
                 // An entry that holds part of its argument reads the
@@ -3567,7 +4295,7 @@ impl Mission {
                 // another share its slots, as decoding refuses them where
                 // they differ.
                 let shared = later || self.plan.twin(l.id);
-                if !seen.insert(l.key.clone())
+                if !holders.contains(&l.id)
                     && !(shared && self.slot_run(l).is_some())
                 {
                     // A second copy of the same value in one packet with no
@@ -3701,6 +4429,25 @@ impl Mission {
                             mb.in_command_metadata,
                         ));
                     }
+                    // An assignment to every part of an argument, whose
+                    // comparisons fix it together.
+                    if let crate::model::Term::AllOf(a) = t {
+                        let parts = &a.get(recs).terms;
+                        let assigned = parts.iter().all(|p| {
+                            matches!(p, crate::model::Term::Criterion(c)
+                                if self.all_assignment_criteria
+                                    .contains(&c.index()))
+                        });
+                        for p in parts.iter().filter(|_| assigned) {
+                            if let crate::model::Term::Criterion(c) = p {
+                                whose.push((
+                                    mb.key.as_str(),
+                                    c,
+                                    mb.in_command_metadata,
+                                ));
+                            }
+                        }
+                    }
                 }
             }
             let items = crate::model::walk(&n.node.all_items(recs), true, recs);
@@ -3713,6 +4460,18 @@ impl Mission {
                                 c,
                                 r.in_command_metadata,
                             ));
+                        }
+                        // An assignment to every part of an argument.
+                        if let crate::model::Term::AllOf(a) = t {
+                            for p in &a.get(recs).terms {
+                                if let crate::model::Term::Criterion(c) = p {
+                                    whose.push((
+                                        r.container.as_str(),
+                                        c,
+                                        r.in_command_metadata,
+                                    ));
+                                }
+                            }
                         }
                     }
                 }
@@ -3727,33 +4486,62 @@ impl Mission {
             let mut by_assignment = Vec::new();
             let mut by_restriction = Vec::new();
             for (l, lit) in &nb.fixed.0 {
-                let Some((slot, 1)) = self.slot_run(l.get(recs)) else {
+                let Some((first, count)) = self.slot_run(l.get(recs)) else {
                     continue;
                 };
-                if read.iter().any(|&(f, k)| (f..f + k).contains(&slot)) {
-                    continue;
+                // Each slot checked, with the criterion that fixes it and
+                // the value: the whole value's one slot; or, for an array
+                // or aggregate that an assignment to every part of it
+                // fixes, each part's slot, with its comparison.
+                let mut fixing = Vec::new();
+                let parts = matches!(lit, Lit::Array(_) | Lit::Aggregate(_));
+                if count == 1 && !parts {
+                    if let Some(w) =
+                        whose.iter().find(|(_, c, _)| c.get(recs).local.same(l))
+                    {
+                        fixing.push((first, w, lit));
+                    }
+                } else {
+                    for w in &whose {
+                        let c = w.1.get(recs);
+                        let (false, Some(value)) =
+                            (c.path.is_empty(), c.value.as_ref())
+                        else {
+                            continue;
+                        };
+                        if !c.local.same(l) {
+                            continue;
+                        }
+                        let vt = l.get(recs).vt();
+                        match slot_offset(vt, &c.path) {
+                            Some(at) if at < count => {
+                                fixing.push((first + at, w, value));
+                            }
+                            _ => {}
+                        }
+                    }
                 }
-                let Some((container, cs, in_commands)) =
-                    whose.iter().find(|(_, c, _)| c.get(recs).local.same(l))
-                else {
-                    continue;
-                };
-                let c = cs.get(recs);
-                self.plan.register(container);
-                let id = self.plan.register_mismatch(container, &c.text);
-                let mut v = self.slot_templates[slot].clone();
-                interp::lit_assign(&mut v, &self.slot_types[slot], lit);
-                checks.push((slot, v, id));
-                by_assignment
-                    .push(self.assignment_criteria.contains(&cs.index()));
-                // A RestrictionCriteria in CommandMetaData is an assertion
-                // whose values the system finds, as the Element
-                // Description says, so it is filled in under every
-                // reading; only telemetry's is left to restriction-encode.
-                by_restriction.push(
-                    !self.all_assignment_criteria.contains(&cs.index())
-                        && !in_commands,
-                );
+                for (slot, (container, cs, in_commands), lit) in fixing {
+                    if read.iter().any(|&(f, k)| (f..f + k).contains(&slot)) {
+                        continue;
+                    }
+                    let c = cs.get(recs);
+                    self.plan.register(container);
+                    let id = self.plan.register_mismatch(container, &c.text);
+                    let mut v = self.slot_templates[slot].clone();
+                    interp::lit_assign(&mut v, &self.slot_types[slot], lit);
+                    checks.push((slot, v, id));
+                    by_assignment
+                        .push(self.assignment_criteria.contains(&cs.index()));
+                    // A RestrictionCriteria in CommandMetaData is an assertion
+                    // whose values the system finds, as the Element
+                    // Description says, so it is filled in under every
+                    // reading; only telemetry's is left to restriction-encode.
+                    by_restriction.push(
+                        !self.all_assignment_criteria.contains(&cs.index())
+                            && !*in_commands,
+                    );
+                }
             }
             fixed_checks.push(checks);
             fixed_by_assignment.push(by_assignment);
@@ -3861,6 +4649,119 @@ impl Mission {
         self.whole_by_id.get(&l.id).copied()
     }
 
+    /// Finds, for each container and meta-command, the parameters that
+    /// conditions read from the current value table (CVT) and that a
+    /// packet of it holds more than once: which copy the table records is
+    /// `instance-zero`'s point (contradictory 28; `docs/cvt-design.rst`,
+    /// O1). Under `reject`, a commit of a packet that holds two copies is
+    /// refused, as [`Store::commit`] refuses it; under
+    /// `first-in-packet` the first copy is recorded, as a [`Store`]
+    /// records it; under `last` each copy is, so that the last is the
+    /// entry's value. A packet that holds such a parameter in an entry
+    /// with slots of its own, such as a repeated one, or of another shape
+    /// than the parameter's, is refused under every reading: recording
+    /// its values is not yet supported; and so is one that holds it more
+    /// than twice under `last` where the table keeps earlier values of it.
+    pub(crate) fn find_held_twice(&mut self) {
+        let recs = &self.model.recs;
+        let keys: std::collections::HashSet<&str> = self
+            .model
+            .table_reads
+            .iter()
+            .map(|t| t.local.get(recs).key.as_str())
+            .collect();
+        let zero = self.resolve.get("instance-zero");
+        let mut out = vec![None; self.nodes.len()];
+        let mut copies = vec![Vec::new(); self.nodes.len()];
+        for (i, n) in self.nodes.iter().enumerate() {
+            if keys.is_empty() {
+                break;
+            }
+            // Each such parameter's slots, whether its copies can all
+            // be recorded in them, and its copies' Locals, in order.
+            let mut held: Vec<Held<'_>> = Vec::new();
+            for (_, f) in &n.node.get(recs).fields {
+                let l = f.get(recs);
+                if !keys.contains(l.key.as_str()) {
+                    continue;
+                }
+                // The parameter's slots, whatever the copy's shape.
+                let own = self.owner_slots.get(l.key.as_str()).copied();
+                let i = match held.iter().position(|h| h.0 == l.key) {
+                    Some(i) => i,
+                    None => {
+                        held.push((&l.key, own, Vec::new(), Vec::new()));
+                        held.len() - 1
+                    }
+                };
+                let h = &mut held[i];
+                // The copy instance 0 is fills the parameter's slots;
+                // another of the same shape, kept whole, can be copied
+                // into them.
+                let holds = self.whole_of(l).is_none()
+                    && self.param_run(l) == own
+                    && matches!(
+                        self.field_run(l),
+                        Some(Run::Slots(f, c)) if Some((f, c)) == own
+                    );
+                let whole = own.is_some_and(|(_, c)| {
+                    slot_count(l.vt()) == c
+                        && !self.entry_by_id.contains_key(&l.id)
+                        && !self.views.contains_key(&l.id)
+                });
+                h.2.push((holds, whole));
+                h.3.push((l.id, l.vt().clone()));
+            }
+            for (_, own, kinds, ids) in held {
+                let Some((first, count)) = own else {
+                    continue;
+                };
+                // Instance 0, which holds the slots, is the last copy
+                // under instance-zero:last and the first otherwise.
+                let zeroth = match zero {
+                    "last" => kinds.len() - 1,
+                    _ => 0,
+                };
+                let fits = kinds.iter().enumerate().all(|(j, &(h, w))| {
+                    if j == zeroth {
+                        h
+                    } else {
+                        w
+                    }
+                });
+                if !fits {
+                    out[i] = Some((first, true));
+                    break;
+                }
+                if ids.len() < 2 {
+                    continue;
+                }
+                // The table's ring of earlier values records the first
+                // copy before the last; one between them, which the
+                // scratch doesn't keep, it can't record yet.
+                let ringed = self.ring_depth[first..first + count]
+                    .iter()
+                    .any(|&d| d > 0);
+                if zero == "last" && ringed && ids.len() > 2 {
+                    out[i] = Some((first, true));
+                    break;
+                }
+                // Under first-in-packet the store records the first copy,
+                // and under reject a packet that holds two is refused
+                // when it is committed, as the store refuses it.
+                if zero == "last" {
+                    copies[i].push(LastCopies {
+                        first,
+                        count,
+                        copies: ids,
+                    });
+                }
+            }
+        }
+        self.held_twice = Arc::new(out);
+        self.last_copies = copies;
+    }
+
     /// Gives where a field's value is among the slots: a run of them, as
     /// [`Mission::slot_run`] gives it, or, for an array entry that holds
     /// part of its argument, the argument's slots of its elements.
@@ -3896,6 +4797,21 @@ impl Mission {
             let s = self.entries[e].slots.as_ref().ok()?;
             return Some((*s.first()?, s.len()));
         }
+        self.param_run(l)
+    }
+
+    /// Gives the slots of a field's parameter or argument, where they are
+    /// of the field's shape.
+    ///
+    /// # Arguments
+    ///
+    /// * `l` - The field's Local.
+    ///
+    /// # Returns
+    ///
+    /// The first slot and how many; `None` if the parameter or argument
+    /// has no slots, or slots of another shape than the field's.
+    fn param_run(&self, l: &Local) -> Option<(usize, usize)> {
         let &(first, count) = self.owner_slots.get(l.key.as_str())?;
         (slot_count(l.vt()) == count).then_some((first, count))
     }
@@ -3920,12 +4836,18 @@ impl Mission {
     ///               document gives it, not generated code's identifier),
     ///               in order, and whether its condition holds: `None`
     ///               when the field or a value the condition reads is
-    ///               absent. Nothing is called if the last unpacking
+    ///               absent, or when the condition can't be evaluated (see
+    ///               Errors). Nothing is called if the last unpacking
     ///               failed.
     ///
     /// # Errors
     ///
-    /// Foreign, if the scratch is another mission's.
+    /// Foreign, if the scratch is another mission's; Packet, with the
+    /// error `CriterionFailed` naming the field and the algorithm, when a
+    /// custom algorithm in a field's condition, or in the condition of a
+    /// field it withholds, reports that it can't say whether its criterion
+    /// holds: that field is given `None`, and the others are still
+    /// evaluated and given, the error naming the first.
     pub fn validity(
         &self,
         scratch: &Scratch,
@@ -3940,8 +4862,63 @@ impl Mission {
                 n.get(self.plan.recs()),
                 &scratch.work.vals,
                 &mut f,
-            );
+            )
+            .map_err(|e| self.fault_error(e))?;
         }
+        Ok(())
+    }
+
+    /// Judges the ValidityCondition of each field of the packet last
+    /// unpacked into a scratch whose parameter has one, as
+    /// [`Mission::validity`] evaluates them, and keeps the outcome in the
+    /// scratch for each of the field's slots, for [`Cvt::commit`] to
+    /// record: `Valid` where the condition holds, `Invalid` where it
+    /// doesn't, and `Unjudged` where a value it reads is absent or the
+    /// field has none. Nothing is judged if the last unpacking failed.
+    ///
+    /// [`Cvt::commit`]: crate::dynxtce::Cvt::commit
+    ///
+    /// # Arguments
+    ///
+    /// * `scratch` - What unpacking gave.
+    ///
+    /// # Errors
+    ///
+    /// Foreign, if the scratch is another mission's; Packet, as
+    /// [`Mission::validity`] says, when a custom algorithm in a condition
+    /// can't say whether it holds: that field is `Unjudged`.
+    pub fn judge(&self, scratch: &mut Scratch) -> Result<(), RunError> {
+        if scratch.mission != self.id {
+            return Err(RunError::Foreign);
+        }
+        let Some(i) = scratch.last else {
+            return Ok(());
+        };
+        let n = &self.nodes[i].node;
+        let Scratch { work, judged, .. } = scratch;
+        alarms::validity_each(
+            n.get(self.plan.recs()),
+            &work.vals,
+            &mut |l, holds| {
+                let v = match holds {
+                    Some(true) => Validity::Valid,
+                    Some(false) => Validity::Invalid,
+                    None => Validity::Unjudged,
+                };
+                match self.field_run(l) {
+                    Some(Run::Slots(first, count)) => {
+                        judged[first..first + count].fill(v);
+                    }
+                    Some(Run::View(view)) => {
+                        for &f in &view.elems {
+                            judged[f..f + view.each].fill(v);
+                        }
+                    }
+                    None => {}
+                }
+            },
+        )
+        .map_err(|e| self.fault_error(e))?;
         Ok(())
     }
 
@@ -3995,7 +4972,16 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// Foreign, if the scratch is another mission's.
+    /// Foreign, if the scratch is another mission's; Packet, naming the
+    /// first value that can't be judged, when a custom algorithm fails. A
+    /// value whose custom alarm algorithm's function gives no level
+    /// (`AlarmFailed`) or one above 5, severe (`AlarmLevel`), or one of
+    /// whose criteria (an alarm context's or condition's, or a
+    /// ValidityCondition) has a custom algorithm that can't say whether
+    /// it holds (`CriterionFailed`), is given to `f` with no level, and
+    /// the error, naming the value and the algorithm, is returned once
+    /// the others are judged and given; a custom alarm whose function
+    /// isn't set gives level 0, normal.
     pub fn alarms(
         &self,
         scratch: &Scratch,
@@ -4006,17 +4992,36 @@ impl Mission {
         }
         if let Some(i) = scratch.last {
             let n = &self.nodes[i].node;
-            // Without a monitor, no change range is judged, so none
-            // fails.
-            let _ = alarms::levels(
+            // Without a monitor, no change range is judged; a custom
+            // algorithm may fail.
+            alarms::levels(
                 n.get(self.plan.recs()),
                 &scratch.work.vals,
                 None,
                 false,
                 &mut f,
-            );
+            )
+            .map_err(|e| self.fault_error(e))?;
         }
         Ok(())
+    }
+
+    /// Gives the error of a value whose alarm level or validity can't be
+    /// given, naming the value and any custom algorithm that failed.
+    ///
+    /// # Arguments
+    ///
+    /// * `e` - Why it can't be given.
+    ///
+    /// # Returns
+    ///
+    /// The error.
+    fn fault_error(&self, e: alarms::Fault<'_>) -> RunError {
+        RunError::Packet(CodecError {
+            error: e.error,
+            field: self.plan.name_id(e.name),
+            detail: e.hook.map_or(interp::NO_DETAIL, |h| self.plan.hook_id(h)),
+        })
     }
 
     /// Evaluates the alarms of the values of the packet last unpacked into
@@ -4048,8 +5053,10 @@ impl Mission {
     /// percent-change-baseline-zero:error`. That value is given to `f`
     /// with no level; its sample is recorded but not counted toward
     /// minViolations; and the packet's other values are still judged and
-    /// given to `f` with their levels. When more than one
-    /// value can't be judged, the error names the first.
+    /// given to `f` with their levels; and as [`Mission::alarms`] says,
+    /// when a custom algorithm fails, the sample then neither recorded
+    /// nor counted. When more than one value can't be judged, the error
+    /// names the first.
     pub fn monitor_alarms(
         &self,
         scratch: &Scratch,
@@ -4070,13 +5077,7 @@ impl Mission {
                 false,
                 &mut f,
             );
-            if let Err(name) = got {
-                return Err(RunError::Packet(CodecError {
-                    error: PacketError::PercentOfZero { field: "field" },
-                    field: self.plan.name_id(name),
-                    detail: interp::NO_DETAIL,
-                }));
-            }
+            got.map_err(|e| self.fault_error(e))?;
         }
         Ok(())
     }
@@ -4124,15 +5125,10 @@ impl Mission {
         let n = &self.nodes[node.index].node;
         let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());
         self.gather_fields(n, values, &mut ws, &[])?;
-        // Without a monitor, no change range is judged, so none fails.
-        let _ = alarms::levels(
-            n.get(self.plan.recs()),
-            &ws.vals,
-            None,
-            true,
-            &mut f,
-        );
-        Ok(())
+        // Without a monitor, no change range is judged; a custom
+        // algorithm may fail.
+        alarms::levels(n.get(self.plan.recs()), &ws.vals, None, true, &mut f)
+            .map_err(|e| self.fault_error(e))
     }
 
     /// Evaluates the MathAlgorithms and CustomAlgorithms the packet last
@@ -4147,14 +5143,21 @@ impl Mission {
     ///               absent, or a custom algorithm's function isn't set
     ///               or gives none, or, under `--resolve-open
     ///               withheld-input:skip`, an input is withheld (see
-    ///               `validity-effect:withhold`); a value of the
+    ///               `validity-effect:withhold`), or whether an input is
+    ///               withheld can't be said (see Errors); a value of the
     ///               output parameter's type, or `Failed`, under
     ///               `--resolve-open algorithm-output:typed`. Nothing is
     ///               called if the last unpacking failed.
     ///
     /// # Errors
     ///
-    /// Foreign, if the scratch is another mission's.
+    /// Foreign, if the scratch is another mission's; Packet, with the
+    /// error `CriterionFailed` naming the output and the algorithm, when,
+    /// under `--resolve-open validity-effect:withhold`, a custom algorithm
+    /// in the ValidityCondition of a value an algorithm reads reports that
+    /// it can't say whether its criterion holds: that output is given as
+    /// `Absent`, and the others are still given, the error naming the
+    /// first.
     pub fn derived(
         &self,
         scratch: &Scratch,
@@ -4170,7 +5173,8 @@ impl Mission {
                 &scratch.work.vals,
                 &scratch.outputs,
                 &mut f,
-            );
+            )
+            .map_err(|e| self.fault_error(e))?;
         }
         Ok(())
     }
@@ -4281,7 +5285,39 @@ impl Mission {
         values: &Store,
         out: &'b mut Buffer,
     ) -> Result<&'b [u8], RunError> {
-        self.pack_waiving(node, values, out, &[])
+        self.pack_waiving(node, values, None, out, &[])
+    }
+
+    /// Packs a packet as [`Mission::pack`] does, reading each value a
+    /// condition of it reads that the packet doesn't carry, such as a
+    /// command container entry's IncludeCondition on a parameter, from a
+    /// current value table (CVT), as [`Mission::unpack_with`] does.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The container or meta-command.
+    /// * `values` - The current values of its fields.
+    /// * `cvt`    - The table, read through a guard held for the call.
+    /// * `out`    - The buffer the bytes go to.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::pack`]'s; Foreign for a table of another mission;
+    /// Packet, with NoValueYet naming the parameter, if a condition reads
+    /// a value the table has none of yet, under `--resolve-open
+    /// no-value-yet-decode:packet-error` (undefined 129).
+    pub fn pack_with<'b>(
+        &self,
+        node: NodeId,
+        values: &Store,
+        cvt: &impl CvtLook,
+        out: &'b mut Buffer,
+    ) -> Result<&'b [u8], RunError> {
+        self.pack_waiving(node, values, Some(cvt), out, &[])
     }
 
     /// Packs a packet as [`Mission::pack`] does, but for the criteria it
@@ -4294,6 +5330,9 @@ impl Mission {
     ///
     /// * `node`   - The container or meta-command.
     /// * `values` - The current values.
+    /// * `table`  - The values of the current value table its conditions
+    ///              read, if given; without one, a packet that reads it
+    ///              is refused.
     /// * `out`    - The buffer the bytes go to.
     /// * `waived` - The waived criteria, as [`Mission::step_waivers`]
     ///              gives them.
@@ -4309,6 +5348,7 @@ impl Mission {
         &self,
         node: NodeId,
         values: &Store,
+        table: Option<&dyn CvtLook>,
         out: &'b mut Buffer,
         waived: &[interp::Waiver],
     ) -> Result<&'b [u8], RunError> {
@@ -4318,23 +5358,104 @@ impl Mission {
         if let Some(w) = self.unsupported_reason(node, true) {
             return Err(RunError::Unsupported(w));
         }
-        let n = &self.nodes[node.index].node;
         let mut ws = values.work.lock().unwrap_or_else(|e| e.into_inner());
-        self.gather_fields(n, values, &mut ws, waived)?;
+        let got = self.pack_fed(node, values, table, &mut ws, out, waived);
+        ws.fed = false;
+        got
+    }
+
+    /// Packs a packet, for [`Mission::pack_waiving`], copying in the
+    /// values its conditions read from a current value table once its
+    /// fields' values are gathered.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`   - The container or meta-command.
+    /// * `values` - The current values of its fields.
+    /// * `table`  - The values of the current value table, if given.
+    /// * `ws`     - The store's workspace, locked.
+    /// * `out`    - The buffer the bytes go to.
+    /// * `waived` - The waived criteria.
+    ///
+    /// # Returns
+    ///
+    /// The bytes.
+    ///
+    /// # Errors
+    ///
+    /// As [`Mission::pack_with`]'s.
+    fn pack_fed<'b>(
+        &self,
+        node: NodeId,
+        values: &Store,
+        table: Option<&dyn CvtLook>,
+        ws: &mut Workspace,
+        out: &'b mut Buffer,
+        waived: &[interp::Waiver],
+    ) -> Result<&'b [u8], RunError> {
+        let n = &self.nodes[node.index].node;
+        self.gather_fields(n, values, ws, waived)?;
+        // Gathering makes every other value absent.
+        self.feed(node, false, table, ws)?;
+        self.check_assigned_elements(n, ws)?;
         self.check_fixed(node.index, values, &ws.vals, waived)?;
-        self.check_entries(node.index, n, values, &ws)?;
-        let bytes = match interp::encode(n, &self.plan, &mut ws, out) {
+        self.check_entries(node.index, n, values, ws)?;
+        let bytes = match interp::encode(n, &self.plan, ws, out) {
             Ok(b) => b,
-            Err(e) => return Err(self.codec_error(e, &ws)),
+            Err(e) => return Err(self.codec_error(e, ws)),
         };
-        self.check_worked_out(n, values, &ws)?;
-        self.check_computed(node.index, n, values, &mut ws, bytes)?;
+        self.check_worked_out(n, values, ws)?;
+        self.check_computed(node.index, n, values, ws, bytes)?;
         Ok(bytes)
+    }
+
+    /// Checks, before packing a command, that each array argument whose
+    /// size is known only when the command is sent holds every element an
+    /// ArgumentAssignment gives a value, under `--resolve-open
+    /// assignment-variable-element:refuse-if-short` (undefined 175); the
+    /// assignment's criterion then checks the element's value.
+    ///
+    /// # Arguments
+    ///
+    /// * `n`  - The command's node.
+    /// * `ws` - The workspace, its values gathered.
+    ///
+    /// # Errors
+    ///
+    /// Packet, with ShortArray naming the array, the element's place and
+    /// the elements the array has, for one too short.
+    fn check_assigned_elements(
+        &self,
+        n: &Shared<Node>,
+        ws: &Workspace,
+    ) -> Result<(), RunError> {
+        let recs = self.plan.recs();
+        for (lc, at) in &n.get(recs).assigned_elements {
+            let l = lc.get(recs);
+            let size = match ws.vals.val(l.id) {
+                Some(Val::Arr(_, used)) => *used,
+                _ => 0,
+            };
+            if *at >= size {
+                return Err(RunError::Packet(CodecError {
+                    error: PacketError::ShortArray {
+                        field: "field",
+                        index: *at,
+                        size,
+                    },
+                    field: self.plan.name_id(&l.name),
+                    detail: interp::NO_DETAIL,
+                }));
+            }
+        }
+        Ok(())
     }
 
     /// Gives the error of a decoding or encoding that failed: a RawInput
     /// about an algorithm input refused, if that stopped it, a Requires
-    /// about the value a criterion read, if one failed, else the codec's.
+    /// about the value a criterion read, if one failed, else the codec's,
+    /// a NoValueYet naming the slot of the value the current value table
+    /// had none of.
     ///
     /// # Arguments
     ///
@@ -4345,6 +5466,26 @@ impl Mission {
     ///
     /// The error.
     fn codec_error(&self, e: CodecError, ws: &Workspace) -> RunError {
+        // A criterion's custom algorithm that can't say is named by the
+        // note its failure left.
+        if let (PacketError::CriterionFailed { .. }, Some(h)) =
+            (&e.error, ws.vals.failed_hook())
+        {
+            return RunError::Packet(CodecError {
+                detail: self.plan.hook_id(h),
+                ..e
+            });
+        }
+        if let (PacketError::NoValueYet { .. }, Some(id)) =
+            (&e.error, ws.vals.unset_read())
+        {
+            if let Some(t) = self.table_slots.iter().find(|t| t.id == id) {
+                return RunError::Packet(CodecError {
+                    detail: t.name,
+                    ..e
+                });
+            }
+        }
         // An input refused, if that is what stopped packing: one whose
         // refusal something else swallowed, such as an alarm, isn't.
         if let Some(r) = ws.vals.refused().filter(|r| r.why == e.error) {

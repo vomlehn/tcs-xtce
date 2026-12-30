@@ -169,7 +169,7 @@ fn the_run_time_codec_inverts_as_its_readings_say() {
         );
         for (data, inverted, locks) in cases(count, loss) {
             let mut s = m.stream("/Inv/Inv").unwrap();
-            s.push(&data, |_| {});
+            s.push(&data, |_| {}).unwrap();
             let st = s.sync_status(0).unwrap();
             assert_eq!((st.inverted, st.entered[2]), (inverted, locks), "{f}");
         }
@@ -181,7 +181,7 @@ fn the_generated_rust_inverts_as_its_readings_say() {
     for (data, inverted, locks) in cases("failed-verify", "revert") {
         let mut s = inv::InvStream::new();
         let mut frames = 0;
-        s.push(&data, |_| frames += 1);
+        s.push(&data, |_| frames += 1).unwrap();
         let st = s.status();
         assert_eq!((st.inverted, st.entered[2]), (inverted, locks));
         // Locked, it gives the frame before the one that lost the lock.
@@ -205,7 +205,7 @@ fn the_generated_c_inverts_as_its_readings_say() {
             main.push_str(&format!(
                 "\t{{\n\t\tstatic const uint8_t d[] = {{{}}};\n\
                  \t\tsat_InvStream s;\n\t\tsat_InvStream_init(&s);\n\
-                 \t\tsat_InvStream_push(&s, d, sizeof d, skip, NULL);\n\
+                 \t\tsat_InvStream_push(&s, d, sizeof d, skip, NULL, NULL);\n\
                  \t\txtce_pk_sync_status st = \
                  xtce_pk_frame_sync_status(&s.sync);\n\
                  \t\tprintf(\"%d %llu\\n\", st.inverted ? 1 : 0, \

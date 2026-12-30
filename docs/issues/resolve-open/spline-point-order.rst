@@ -15,3 +15,10 @@
     the document applies from that value on, in a spline of order 0 or
     1 throughout, not at an end where a value outside the points is
     given. Source: tcs-xtce's own.
+* -
+  - ``step-above``
+  - The points are sorted so, and of two at one raw value the earlier
+    in the document gives the value at it, the later applying only
+    above it, with ``step``'s limits; two at the lowest raw value are
+    refused as unsupported. ``--match-implementation
+    spline-point-order:yamcs`` gives it too. Source: Yamcs.

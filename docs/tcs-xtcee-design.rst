@@ -156,10 +156,10 @@ under the same names:
    missions, which the parser builds.
 
 ``convert``
-   A version at a time.  The rules were made by comparing the three
-   schemas element by element and attribute by attribute -- 1,330
-   differences between 1.1 and 1.2, 377 between 1.2 and 1.3, most of
-   them type names that never appear in a document -- and reading the
+   Between XTCE 1.2 and 1.3, either way.  The rules were made by
+   comparing the two schemas element by element and attribute by
+   attribute -- 377 differences, most of them type names that never
+   appear in a document -- and reading the
    schemas' own annotations, the only place the changes are explained:
    the specifications have no history of changes.  A rename or a rewrite
    the schemas show is a rule; what the older version cannot say is

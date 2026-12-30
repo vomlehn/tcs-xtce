@@ -44,3 +44,11 @@
     refused too. The reading of tcs-xtce 0 is
     ``context-alarms:first-active``, which ``context-alarms:tcsxtce-0``
     and ``all:tcsxtce-0`` give too.
+
+    An XTCE 1.2 ``ContextAlarm`` that defines no alarm, in a type whose
+    ``DefaultAlarm`` defines one, is refused as unsupported by default
+    (``--resolve-open empty-context-alarm:reject``; see `Reading XTCE
+    1.2`_), as XTCE 1.2 doesn't say what it gives when its context
+    matches. ``empty-context-alarm:no-alarm`` gives no alarm there, as
+    XTCE 1.3 says; ``empty-context-alarm:default-alarm`` gives what the
+    ``DefaultAlarm`` gives. Under either, later contexts aren't consulted.

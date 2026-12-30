@@ -40,6 +40,5 @@ zero is refused, as only there do the readings differ), the default,
 ``direct-register`` (the direct algorithm, tcs-xtce 0's reading) and
 ``augmented-register`` (the augmented algorithm).
 
-Differences between XTCE versions that bear on it: `1112-102
-<xtce-version-differences.html#v1112-102>`__, `1213-032
+Differences between XTCE versions that bear on it: `1213-032
 <xtce-version-differences.html#v1213-032>`__.

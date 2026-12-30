@@ -89,8 +89,13 @@ static void decode(const uint8_t* data, size_t len, probe_StatusKind* k) {
 		fail("decoding %s: %s", hex(data, len, h, sizeof h), msg);
 	}
 	probe_StatusKind_describe(k, t, sizeof t);
-	xtce_pk_describe_alarms(alarms, probe_StatusKind_alarms(k, alarms), a,
-				sizeof a);
+	size_t n = 0;
+	if (probe_StatusKind_alarms(k, alarms, &n, &err)) {
+		example_error_text(&err, msg, sizeof msg);
+		fail("judging the alarms of %s: %s",
+		     hex(data, len, h, sizeof h), msg);
+	}
+	xtce_pk_describe_alarms(alarms, n, a, sizeof a);
 	printf("decode %s -> %s | alarms: %s\n", hex(data, len, h, sizeof h),
 	       t, a);
 }

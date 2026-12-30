@@ -6,8 +6,10 @@ Undefined 65: A type with another kind's data encoding
 ``BaseDataType`` lets every type of a value -- integer, float,
 enumeration, boolean, string and binary -- take any of the four data
 encodings, but nothing says how a value converts to and from most of the
-pairs that aren't its own kind: an integer held as a float or as binary
-data, a float held as binary data, an enumeration held as a float, a
+pairs that aren't its own kind: an integer held as a float without a
+calibrator (the Element Description gives one with a calibrator the
+calibrator to convert it), or held as binary data, a float held as
+binary data, an enumeration held as a float, a
 string or binary data, a boolean held as a float or binary data, a string
 held as an integer or a float, and binary data held as an integer, a
 float or a string. Only the binary encoding is described as a "pass
@@ -40,7 +42,11 @@ Locations:
 * 660.1-G-2: 4.3.2.4.4.5, "IntegerDataEncoding Element", p. 4-86:
   "BinaryDataEncoding is also an option. StringDataEncoding and
   FloatDataEncoding are undefined for IntegerParameterType, and their use
-  would be user dependent"; 4.3.2.4.2.7.1, "General" (of
+  would be user dependent"; 4.3.2.2.6.1, p. 4-39: the calibrators of a
+  ``FloatDataEncoding`` and an ``IntegerDataEncoding`` "are used for
+  FloatParameterType and IntegerParameterType", which gives an integer
+  type held as a float a calibrator to convert it, though not what it is
+  without one; 4.3.2.4.2.7.1, "General" (of
   "StringDataEncoding Element"), p. 4-69: "If the StringDataEncoding
   element cannot describe the string encoding properly,
   BinaryDataEncoding can be used. FloatDataEncoding and

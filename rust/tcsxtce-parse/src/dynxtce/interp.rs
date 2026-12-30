@@ -9,7 +9,6 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::fmt::Write as _;
 use std::sync::Arc;
 
 use crate::buffer::Buffer;
@@ -17,10 +16,10 @@ use crate::compile::layout::most_overlay_bytes;
 use crate::dump::Shared;
 use crate::model::{
     and_text, copy_parts, walk, AggregateEnc, ArrayEnc, CalCase, Calibrator,
-    Check, Choice, Cond, CopyBody, CopyField, Count, Criterion, DerivedPick,
-    DynSize, Encoding, Expr, Fixed, Hook, Input, Item, Lit, Local, Member,
-    Mission, Node, Num, Order, PathStep, RawInput, Records, Require, Spec,
-    Term, Transform, TrialError, VType, TRIAL_ERROR,
+    Check, Choice, Cond, ConstantCheck, CopyBody, CopyField, Count, Criterion,
+    DerivedPick, DynSize, Encoding, Expr, Fixed, Hook, Input, Item, Lit, Local,
+    Member, Mission, Node, Num, Order, PathStep, RawInput, Records, Require,
+    Spec, Term, Transform, TrialError, Unset, VType, TRIAL_ERROR,
 };
 use crate::packet::{
     self as pk, BitReader, BitWriter, ByteOrder, Charset, FloatFormat,
@@ -255,6 +254,40 @@ fn at<'a>(
         error,
         field: plan.name_id(field),
         detail: NO_DETAIL,
+    }
+}
+
+/// Names the field of a runtime error, by its number in the plan, and,
+/// when the error is a custom algorithm's failure, the algorithm.
+///
+/// # Arguments
+///
+/// * `plan`  - The plan, which numbers the names.
+/// * `field` - The field or container.
+/// * `hook`  - The custom algorithm the call ran, or `None`.
+///
+/// # Returns
+///
+/// What makes the error.
+fn at_hook<'a>(
+    plan: &'a Plan,
+    field: &'a str,
+    hook: Option<Shared<Hook>>,
+) -> impl Fn(PacketError) -> CodecError + 'a {
+    move |error| {
+        let detail = match (&error, hook) {
+            (
+                PacketError::ChecksumFailed { .. }
+                | PacketError::CriterionFailed { .. },
+                Some(h),
+            ) => plan.hook_id(h.index()),
+            _ => NO_DETAIL,
+        };
+        CodecError {
+            error,
+            field: plan.name_id(field),
+            detail,
+        }
     }
 }
 
@@ -1154,8 +1187,12 @@ pub(crate) fn apply(
             // spline-outside:clamp (undefined 96), a value outside the
             // points takes the nearer end point's value.
             let x = s.clamp_range().map_or(x, |(lo, hi)| x.clamp(lo, hi));
-            if s.orders.is_empty() {
-                pk::spline(x, &s.points, s.order as u32, s.extrapolate, F)?
+            let order = s.order as u32;
+            if s.earlier_at_shared {
+                // spline-point-order:step-above (undefined 118).
+                pk::spline_step_above(x, &s.points, order, s.extrapolate, F)?
+            } else if s.orders.is_empty() {
+                pk::spline(x, &s.points, order, s.extrapolate, F)?
             } else {
                 spline_orders(s, x)?
             }
@@ -1821,6 +1858,11 @@ pub struct Rules {
     /// context whose criteria hold, and then to its default, as
     /// `context-alarms:fall-through` asks.
     pub fall_through_contexts: bool,
+    /// Whether, under `fall_through_contexts`, a context whose criteria
+    /// hold and that holds the alarm raised, waiting for its own
+    /// minConformance samples in limits, judges the sample itself, as
+    /// `context-held-alarm:alarm-state` asks (incomplete 34).
+    pub held_contexts: bool,
     /// Whether a finite value too large for an IEEE 754 encoding is
     /// encoded as an infinity, as `float-overflow:ieee-overflow` asks,
     /// rather than refused as out of range (undefined 98).
@@ -1837,6 +1879,36 @@ pub struct Rules {
     /// setting, which packing copies here; the check against the
     /// encoding is made all the same.
     pub skip_raw_range: bool,
+}
+
+impl Rules {
+    /// Gives the rules a mission's `--resolve-open` readings ask for; the
+    /// store's own setting, `skip_raw_range`, is false.
+    ///
+    /// # Arguments
+    ///
+    /// * `r` - The readings.
+    ///
+    /// # Returns
+    ///
+    /// The rules.
+    pub(crate) fn of(r: &crate::resolve::Resolutions) -> Self {
+        Rules {
+            round_all: crate::resolve::round_all(r.get("calibrated-rounding")),
+            accept_out_of_range: r.is("valid-range", "accept"),
+            accept_unlisted: r.is("unlisted-enum", "accept"),
+            correctly_rounded: r
+                .is("calibration-precision", "correctly-rounded"),
+            absent_false: r.is("absent-compare", "false"),
+            most_severe_contexts: r.is("context-alarms", "most-severe"),
+            fall_through_contexts: r.is("context-alarms", "fall-through"),
+            held_contexts: r.is("context-held-alarm", "alarm-state"),
+            ieee_overflow: r.is("float-overflow", "ieee-overflow"),
+            float_result: r.is("undefined-arithmetic", "float-result"),
+            // A store's setting, not the mission's: packing copies it.
+            skip_raw_range: false,
+        }
+    }
 }
 
 /// Storage a decoding reuses: a string's bytes as they are on the wire,
@@ -2071,7 +2143,13 @@ fn read_plain(
         Encoding::Float(e) => {
             let raw = raw_read(r, e.bits, &e.order, e.lsb)?;
             let x = float_value(e, raw)?;
-            *dst = Val::Float(calibrate(vt, x, vals)?);
+            let y = calibrate(vt, x, vals)?;
+            // A calibrated integer type in a float encoding (undefined
+            // 65): rounded as one in an integer encoding is.
+            if vt.kind == "int" {
+                return put_rounded(vt, y, dst, vals);
+            }
+            *dst = Val::Float(y);
             Ok(())
         }
         Encoding::Binary(e) => {
@@ -2645,6 +2723,30 @@ pub trait Look {
         let _ = f;
     }
 
+    /// Notes the first value read from the current value table that the
+    /// table had no value of, where a comparison of it fails the packet
+    /// (`--resolve-open no-value-yet-decode:packet-error`), so that the
+    /// error can name its parameter; values that keep no such note
+    /// forget it.
+    ///
+    /// # Arguments
+    ///
+    /// * `id` - The number of its Local.
+    fn note_unset(&self, id: i64) {
+        let _ = id;
+    }
+
+    /// Notes the first custom algorithm whose function reported that it
+    /// can't answer (a criterion's, giving a `CriterionFailed`), so that
+    /// the error can name it; values that keep no such note forget it.
+    ///
+    /// # Arguments
+    ///
+    /// * `hook` - The index of its hook among the model's hooks.
+    fn note_hook(&self, hook: usize) {
+        let _ = hook;
+    }
+
     /// Says whether packing waives a criterion: an ArgumentAssignment's,
     /// whose argument a block's step gives a value of its own under
     /// `--resolve-open block-step-override:step` (undefined 60). A waived
@@ -2728,6 +2830,15 @@ pub struct Values {
     /// notes it; set once, from a shared reference, and so a OnceLock,
     /// which can be shared between threads.
     refused: std::sync::OnceLock<RawFault>,
+    /// The number of the Local of the first value read from the current
+    /// value table that the table had no value of, where a comparison
+    /// of it fails the packet, as [`Look::note_unset`] notes it; set
+    /// once, from a shared reference, and so a OnceLock.
+    unset: std::sync::OnceLock<i64>,
+    /// The index of the hook of the first custom algorithm whose function
+    /// reported that it can't answer, as [`Look::note_hook`] notes it;
+    /// set once, from a shared reference, and so a OnceLock.
+    failed_hook: std::sync::OnceLock<usize>,
     /// The criteria packing waives, as [`Look::waived`] says: empty but
     /// while a block's step is packed.
     waived: Vec<Waiver>,
@@ -2949,6 +3060,8 @@ impl Values {
             hooks: HookTable::default(),
             rules: Rules::default(),
             refused: std::sync::OnceLock::new(),
+            unset: std::sync::OnceLock::new(),
+            failed_hook: std::sync::OnceLock::new(),
             waived: Vec::new(),
         }
     }
@@ -2967,6 +3080,8 @@ impl Values {
         self.hooks.copy(h);
         self.rules = rules;
         self.refused.take();
+        self.unset.take();
+        self.failed_hook.take();
     }
 
     /// Sets the criteria packing waives (see [`Look::waived`]), replacing
@@ -3002,6 +3117,28 @@ impl Values {
     /// What was refused, or `None` if nothing was.
     pub(crate) fn refused(&self) -> Option<&RawFault> {
         self.refused.get()
+    }
+
+    /// Gives the first value read from the current value table that the
+    /// table had no value of, where a comparison of it failed the packet,
+    /// since the values were last readied.
+    ///
+    /// # Returns
+    ///
+    /// The number of its Local, or `None` if there was none.
+    pub(crate) fn unset_read(&self) -> Option<i64> {
+        self.unset.get().copied()
+    }
+
+    /// Gives the first custom algorithm whose function reported that it
+    /// can't answer since the values were last readied.
+    ///
+    /// # Returns
+    ///
+    /// The index of its hook among the model's hooks, or `None` if there
+    /// was none.
+    pub(crate) fn failed_hook(&self) -> Option<usize> {
+        self.failed_hook.get().copied()
     }
 
     /// Takes a value's storage out, to fill it in place.
@@ -3054,6 +3191,22 @@ impl Values {
     pub fn clear(&mut self) {
         self.here.fill(false);
         self.has_raw.fill(false);
+    }
+
+    /// Makes every value absent but some, keeping their storage.
+    ///
+    /// # Arguments
+    ///
+    /// * `keep` - Whether each value, by the number of its Local, is
+    ///            kept as it is.
+    pub fn clear_but(&mut self, keep: &[bool]) {
+        for ((h, r), k) in self.here.iter_mut().zip(&mut self.has_raw).zip(keep)
+        {
+            if !k {
+                *h = false;
+                *r = false;
+            }
+        }
     }
 
     /// Keeps a value's raw value beside it, for a comparison with
@@ -3189,6 +3342,16 @@ impl Look for Values {
         let _ = self.refused.set(f);
     }
 
+    fn note_unset(&self, id: i64) {
+        // Only the first is kept: it stopped the packet.
+        let _ = self.unset.set(id);
+    }
+
+    fn note_hook(&self, hook: usize) {
+        // Only the first is kept: it stopped the packet.
+        let _ = self.failed_hook.set(hook);
+    }
+
     fn waived(&self, criterion: usize) -> bool {
         self.waived.iter().any(|w| w.criterion == criterion)
     }
@@ -3234,6 +3397,14 @@ impl Look for With<'_> {
 
     fn refuse(&self, f: RawFault) {
         self.base.refuse(f)
+    }
+
+    fn note_unset(&self, id: i64) {
+        self.base.note_unset(id)
+    }
+
+    fn note_hook(&self, hook: usize) {
+        self.base.note_hook(hook)
     }
 
     fn waived(&self, criterion: usize) -> bool {
@@ -3607,16 +3778,81 @@ pub(crate) fn term(t: &Term, vals: &dyn Look) -> pk::Result<bool> {
             let c = c.get(vals.recs());
             let f = vals.hooks().get(c.hook.get(vals.recs()))?;
             match f {
+                // One that can't say fails, naming the algorithm.
                 Algorithm::Criterion(f) => {
-                    with_inputs(&c.hook, &c.inputs, vals, |x| f(x))
+                    with_inputs(&c.hook, &c.inputs, vals, |x| f(x))?.ok_or_else(
+                        || {
+                            vals.note_hook(c.hook.index());
+                            PacketError::CriterionFailed { algorithm: F }
+                        },
+                    )
                 }
                 _ => Err(PacketError::NoAlgorithm { name: F }),
             }
         }
         // One a block's step overrides holds: the step's value is sent.
         Term::Criterion(c) if vals.waived(c.index()) => Ok(true),
-        Term::Criterion(c) => criterion(c.get(vals.recs()), vals),
+        Term::Criterion(c) => {
+            let c = c.get(vals.recs());
+            let l = picked(c.tried(false), vals);
+            let o = c.other.map(|_| picked(c.tried(true), vals));
+            criterion(c, l, o, vals)
+        }
     }
+}
+
+/// Gives the path into the value a side of a criterion reads: its own,
+/// where the criterion's `copy_paths` give one, else the side's.
+///
+/// # Arguments
+///
+/// * `c`     - The criterion.
+/// * `l`     - The value, as [`picked`] found it.
+/// * `other` - Whether it is the other value's side.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// The path.
+fn path_for<'c>(
+    c: &'c Criterion,
+    l: &Local,
+    other: bool,
+    recs: &Records,
+) -> &'c [PathStep] {
+    match c.copy_paths.iter().find(|(x, _)| x.get(recs).id == l.id) {
+        Some((_, p)) => p,
+        None if other => &c.other_path,
+        None => &c.path,
+    }
+}
+
+/// Finds the value a side of a criterion reads: the first of its values
+/// that the packet holds, or, where it holds none, the last, read as
+/// absent (see [`Criterion::fallback`]).
+///
+/// # Arguments
+///
+/// * `tried` - The side's values, in the order they are tried.
+/// * `vals`  - The values of the packet so far.
+///
+/// # Returns
+///
+/// The value's Local.
+fn picked(
+    tried: impl Iterator<Item = Shared<Local>>,
+    vals: &dyn Look,
+) -> &Local {
+    let fz = vals.recs();
+    let mut last = None;
+    for l in tried {
+        let l = l.get(fz);
+        if vals.val(l.id).is_some() {
+            return l;
+        }
+        last = Some(l);
+    }
+    last.expect("a criterion's side has a value")
 }
 
 /// Finds what one side of a criterion compares: the value, or the raw
@@ -3659,6 +3895,8 @@ pub(crate) fn compared<'v, 't>(
 /// # Arguments
 ///
 /// * `c`    - The criterion.
+/// * `l`    - The value it reads: its Local, or one read in its place.
+/// * `o`    - The other value it reads, for a comparison of two.
 /// * `vals` - The values of the packet so far.
 ///
 /// # Returns
@@ -3668,9 +3906,12 @@ pub(crate) fn compared<'v, 't>(
 /// # Errors
 ///
 /// BadSize, if it reads an element that isn't there.
-fn criterion(c: &Criterion, vals: &dyn Look) -> pk::Result<bool> {
-    let fz = vals.recs();
-    let l = c.local.get(fz);
+fn criterion(
+    c: &Criterion,
+    l: &Local,
+    o: Option<&Local>,
+    vals: &dyn Look,
+) -> pk::Result<bool> {
     // The value, or the raw value it keeps, and its type.
     let side = |l: &Local, raw: bool, target: &Option<Arc<VType>>| {
         if raw {
@@ -3681,8 +3922,28 @@ fn criterion(c: &Criterion, vals: &dyn Look) -> pk::Result<bool> {
         }
     };
     let (v, vt) = side(l, c.raw, &c.target);
-    if let Some(o) = &c.other {
-        let o = o.get(fz);
+    // A value read from the current value table, which has none of it
+    // yet: what the condition's no-value-yet point reads it as.
+    let unset = |l: &Local, v: Option<&Val>| match (&l.table, v) {
+        (Some(t), None) => Some((l.id, t.unset)),
+        _ => None,
+    };
+    let first = unset(l, v).or_else(|| {
+        o.and_then(|o| unset(o, side(o, c.other_raw, &c.other_target).0))
+    });
+    match first {
+        Some((_, Unset::False)) => return Ok(false),
+        Some((_, Unset::True)) => return Ok(true),
+        Some((id, Unset::Error)) => {
+            vals.note_unset(id);
+            return Err(PacketError::NoValueYet {
+                field: F,
+                parameter: F,
+            });
+        }
+        Some((_, Unset::Absent)) | None => {}
+    }
+    if let Some(o) = o {
         let (w, ovt) = side(o, c.other_raw, &c.other_target);
         let (Some(v), Some(w)) = (v, w) else {
             // Absent: false, as absent-compare:false asks, or less than
@@ -3694,8 +3955,10 @@ fn criterion(c: &Criterion, vals: &dyn Look) -> pk::Result<bool> {
             }
             return Ok(holds(&c.op, Some(v.is_some().cmp(&w.is_some()))));
         };
-        let (x, xvt) = compared(v, l.vt(), &vt, c.raw, &c.path)?;
-        let (y, yvt) = compared(w, o.vt(), &ovt, c.other_raw, &c.other_path)?;
+        let lp = path_for(c, l, false, vals.recs());
+        let op = path_for(c, o, true, vals.recs());
+        let (x, xvt) = compared(v, l.vt(), &vt, c.raw, lp)?;
+        let (y, yvt) = compared(w, o.vt(), &ovt, c.other_raw, op)?;
         // A raw value a program gave reads as its engineering value,
         // unless the raw value is what is compared.
         let x = if c.raw {
@@ -3715,7 +3978,8 @@ fn criterion(c: &Criterion, vals: &dyn Look) -> pk::Result<bool> {
         return Ok(!vals.rules().absent_false
             && matches!(c.op.as_str(), "!=" | "<" | "<="));
     };
-    let (x, xvt) = compared(v, l.vt(), &vt, c.raw, &c.path)?;
+    let lp = path_for(c, l, false, vals.recs());
+    let (x, xvt) = compared(v, l.vt(), &vt, c.raw, lp)?;
     let x = if c.raw {
         Cow::Borrowed(x)
     } else {
@@ -3848,7 +4112,8 @@ fn checksum_spec(
             Spec::Custom(h) => match vals.hooks().get(h.get(vals.recs()))? {
                 Algorithm::Checksum(f) => {
                     let a = funcs::checksum(Some(f));
-                    return Ok((C::Custom(a.f.expect("an adapter")), Some(a)));
+                    let f = a.f.expect("an adapter");
+                    return Ok((C::Custom(f, F), Some(a)));
                 }
                 _ => return Err(PacketError::NoAlgorithm { name: F }),
             },
@@ -3858,7 +4123,7 @@ fn checksum_spec(
 }
 
 /// The plain function the runtime takes for a custom checksum.
-type CustomSum = fn(&[u8], usize, usize) -> u64;
+type CustomSum = fn(&[u8], usize, usize) -> Option<u64>;
 
 /// Gives the hook of a check's custom checksum, which [`call_hook`]
 /// calls.
@@ -4101,6 +4366,9 @@ pub struct Plan {
     /// `input NAME of the algorithm ALGORITHM`, in order, by the index of
     /// its hook among the model's hooks, for a refused input.
     input_ids: HashMap<usize, Vec<u32>>,
+    /// The number of the name of each custom algorithm, by the index of
+    /// its hook among the model's hooks, for an error naming it.
+    hook_ids: HashMap<usize, u32>,
     /// Whether decoding checks that the bits no entry occupies are zero,
     /// as `--resolve-open unused-bits:must-be-zero` asks.
     pub check_unused: bool,
@@ -4155,6 +4423,11 @@ pub struct Plan {
     /// group, then each value's parameter and local, in the order the
     /// alternatives are found.
     arms: Vec<(i64, Vec<(String, i64)>)>,
+    /// Whether each Local, by its number, is a value conditions read from
+    /// the current value table (CVT), which the codec copies from the
+    /// table before decoding starts and decoding keeps (see
+    /// [`Workspace::fed`]).
+    table: Vec<bool>,
 }
 
 /// What the interpreter knows of a node.
@@ -4177,6 +4450,12 @@ struct NodeInfo {
     /// bits after its last entry are the byte's most significant ones,
     /// which `unused-bits:must-be-zero` checks (see `layout::tail_fill`).
     tail_fill: bool,
+    /// The first argument the program gives that no entry of its packet
+    /// places but an IncludeCondition compares, under `--resolve-open
+    /// condition-unplaced-argument:argument-value` (undefined 171), as
+    /// the node's `never_held` lists them, found once here so that decoding
+    /// allocates nothing to find it; `None` where there is none.
+    never_held: Option<Shared<Local>>,
 }
 
 /// Calls a function on each Value item among some items, those inside
@@ -4303,6 +4582,7 @@ impl Plan {
             forward_ids: HashMap::new(),
             group_ids: HashMap::new(),
             input_ids: HashMap::new(),
+            hook_ids: HashMap::new(),
             check_unused: false,
             check_fixed: false,
             check_excluded: true,
@@ -4324,10 +4604,12 @@ impl Plan {
             overlay: 0,
             twins: HashMap::new(),
             arms: Vec::new(),
+            table: vec![false; size],
         };
         for h in hooks {
             let hk = h.get(recs);
-            p.register(&hk.name);
+            let id = p.register(&hk.name);
+            p.hook_ids.insert(h.index(), id);
             let ids = hk
                 .inputs
                 .iter()
@@ -4354,6 +4636,7 @@ impl Plan {
             // it, not for what its definition says: it isn't placed.
             let at = places.get(&n.index()).map_or("", String::as_str);
             let info = NodeInfo {
+                never_held: n.never_held(recs).first().copied(),
                 crit: m
                     .criteria
                     .iter()
@@ -4373,9 +4656,16 @@ impl Plan {
             };
             p.nodes.insert(n.index(), info);
             p.register_items(&m.items, recs);
-            // A value whose alarm a monitor can't judge is named.
+            // And those it has only as the packet, such as the Require
+            // that fails one that can't be checked alone (undefined 178).
+            p.register_items(&m.own_items, recs);
+            // A value whose alarm a monitor can't judge is named, as is an
+            // output whose inputs can't be told withheld or not.
             for site in &m.alarms {
                 p.register(&site.xtce);
+            }
+            for alg in &m.algorithms {
+                p.register(alg.output_name());
             }
             p.find_arms(&m.items, recs);
             let saved = most_overlay_bytes(&m.items, recs);
@@ -4510,6 +4800,13 @@ impl Plan {
             &mut |l| {
                 let l = l.get(recs);
                 self.register(&l.name);
+                // What a constant's value, or a member of it, must be,
+                // and the member's name, which an error names (undefined
+                // 176).
+                for c in &l.constant {
+                    self.register(&c.name);
+                    self.register(&c.expected);
+                }
                 let vt = l.vt();
                 let id = l.id as usize;
                 self.templates[id] = template(vt);
@@ -4531,6 +4828,33 @@ impl Plan {
             },
             recs,
         );
+    }
+
+    /// Makes the storage of a value that conditions read from the current
+    /// value table (CVT), like the storage of the table's slot it is
+    /// copied from, so that copying it allocates nothing; and marks it as
+    /// one that decoding keeps when the table fed it (see
+    /// [`Workspace::fed`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `id`   - The number of its Local.
+    /// * `like` - The slot's storage, as it starts.
+    /// * `raw`  - Where a condition reads its raw value, the type of the
+    ///            slot's raw value and its storage, as it starts.
+    pub(crate) fn read_from_table(
+        &mut self,
+        id: i64,
+        like: &Val,
+        raw: Option<(Arc<VType>, Val)>,
+    ) {
+        let i = id as usize;
+        self.templates[i] = fresh(like);
+        self.table[i] = true;
+        if let Some((rt, raw_like)) = raw {
+            self.raw_templates[i] = raw_like;
+            self.raw_types[i] = Some(rt);
+        }
     }
 
     /// Numbers a name an error can be about, once.
@@ -4661,6 +4985,21 @@ impl Plan {
             .and_then(|v| v.get(taken))
             .copied()
             .unwrap_or(NO_DETAIL)
+    }
+
+    /// Gives the number of the name of a custom algorithm, as
+    /// [`Plan::name`] gives it.
+    ///
+    /// # Arguments
+    ///
+    /// * `hook` - The index of the algorithm's hook among the model's
+    ///            hooks.
+    ///
+    /// # Returns
+    ///
+    /// The number; 0, which names "?", for an algorithm not known.
+    pub(crate) fn hook_id(&self, hook: usize) -> u32 {
+        self.hook_ids.get(&hook).copied().unwrap_or(0)
     }
 
     /// Gives the number of the name of a custom algorithm's input, as
@@ -5091,6 +5430,12 @@ pub struct Workspace {
     /// its type's valid ranges: false, unless packing from a store that
     /// skips the check sets it (see [`Rules::skip_raw_range`]).
     pub skip_raw_range: bool,
+    /// Whether the values that conditions read from the current value
+    /// table (CVT) have been copied in from a table, so that decoding
+    /// keeps them when it starts rather than making every value absent:
+    /// the codec's `_with` functions set it for one decoding or encoding
+    /// and clear it after.
+    pub fed: bool,
     /// Buffers for strings.
     bufs: Bufs,
     /// The data of each transformed container, by the Mark it starts at.
@@ -5153,16 +5498,17 @@ fn require_fault(plan: &Plan, q: &Require, vals: &Values) -> Option<Fault> {
         return None;
     };
     let c = c.get(recs);
-    let l = c.local.get(recs);
+    let l = picked(c.tried(false), vals);
     let vt = l.vt();
+    let path = path_for(c, l, false, recs);
     Some(Fault {
         field: l.id,
         copy: None,
-        at: crate::dynxtce::api::scalar_offset(vt, &c.path, true)?,
-        slot: crate::dynxtce::api::slot_offset(vt, &c.path),
+        at: crate::dynxtce::api::scalar_offset(vt, path, true)?,
+        slot: crate::dynxtce::api::slot_offset(vt, path),
         criterion: plan.mismatch_id(&q.container, &c.text),
         got: crate::dynxtce::api::shown(
-            vals.val(l.id).and_then(|v| reach_value(v, vt, &c.path)),
+            vals.val(l.id).and_then(|v| reach_value(v, vt, path)),
         ),
     })
 }
@@ -5261,6 +5607,7 @@ impl Workspace {
             given: vec![false; p.size],
             slot: vec![usize::MAX; p.size],
             skip_raw_range: false,
+            fed: false,
             fault: None,
             bufs: Bufs {
                 wire: Vec::with_capacity(4 * wire + 8),
@@ -5336,7 +5683,7 @@ impl Dec<'_, '_, '_> {
             &self.ws.vals,
             &self.r,
             pick!(ChecksumIn),
-            |r, g, i| Ok(r.checksum_by(|d, s, e| g(i, d, s, e), start, end)),
+            |r, g, i| r.checksum_by(|d, s, e| g(i, d, s, e), start, end, F, F),
             |r| {
                 Ok(checksum_spec(&c.spec, &self.ws.vals).and_then(|k| {
                     r.checksum_skip(&k.0, start, end, skip, skip_bits, F)
@@ -5344,7 +5691,7 @@ impl Dec<'_, '_, '_> {
             },
         )
         .and_then(|x| x)
-        .map_err(at(self.plan, &l.name))?;
+        .map_err(at_hook(self.plan, &l.name, sum_hook(c)))?;
         let value = match self.ws.vals.val(l.id) {
             Some(Val::Int(v)) => Some(*v as u64),
             // A wider field holds the value with zeros above it.
@@ -5464,7 +5811,56 @@ impl Dec<'_, '_, '_> {
             }
         }
         ws.vals.put(id, x);
+        for c in &l.constant {
+            self.unchanged(l, c)?;
+        }
         Ok(())
+    }
+
+    /// Checks that the value just read of a parameter whose
+    /// ParameterProperties give dataSource constant, or a member of it
+    /// its initialValue gives, is what its current value, its
+    /// initialValue, gives it, by their canonical texts, under
+    /// `--resolve-open constant-changed:runtime-error` (undefined 176), as
+    /// the generated codecs check it, without allocating.
+    ///
+    /// # Arguments
+    ///
+    /// * `l` - The parameter's Local.
+    /// * `c` - The check: the member, if any, and the canonical text it
+    ///         must have.
+    ///
+    /// # Errors
+    ///
+    /// Changed, naming the parameter or member and that text, and holding
+    /// the start of the text of the packet's value, if they differ.
+    fn unchanged(&self, l: &Local, c: &ConstantCheck) -> CodecResult<()> {
+        let mut same = pk::SameText::new(&c.expected);
+        let part = c.members.iter().try_fold(
+            self.ws.vals.val(l.id),
+            |v, &j| match v? {
+                Val::Agg(ms) => Some(ms.get(j)?.held()),
+                _ => None,
+            },
+        );
+        match part.flatten() {
+            Some(v) => describe(c.part_type(l.vt()), v, &mut same),
+            // Never so, as the value was just read whole: nothing is the
+            // expected text.
+            None => same.goes_on(),
+        }
+        let Some(found) = same.changed() else {
+            return Ok(());
+        };
+        Err(CodecError {
+            error: PacketError::Changed {
+                field: F,
+                expected: F,
+                found,
+            },
+            field: self.plan.name_id(&c.name),
+            detail: self.plan.name_id(&c.expected),
+        })
     }
 
     /// Reads a list of copies of a repeated container, each by the
@@ -5646,12 +6042,15 @@ impl Dec<'_, '_, '_> {
                     let n = count_of(&f.size, &self.ws.vals, OUTER)
                         .map_err(at(self.plan, &f.container))?;
                     let e = self.mark(f.start) + n as usize;
-                    if self.r.position() > e {
+                    // Entries past the size fail, unless the size is only
+                    // the least the container takes (size-overrun:
+                    // entries-win).
+                    if self.r.position() > e && !f.floor {
                         return Err(at(self.plan, &f.container)(
                             PacketError::BadSize { field: F },
                         ));
                     }
-                    let p = e - self.r.position();
+                    let p = e.saturating_sub(self.r.position());
                     self.r.pad(p, F).map_err(at(self.plan, &f.container))?;
                 }
                 Item::Verify(v) => {
@@ -5660,7 +6059,14 @@ impl Dec<'_, '_, '_> {
                 Item::TailSeek(t) => {
                     let back = tail_back(t, &self.ws.vals)
                         .map_err(at(self.plan, where_))?;
-                    self.r.seek_end(back, F).map_err(at(self.plan, where_))?;
+                    // Back over bits already read, unless it may only
+                    // go ahead.
+                    if t.ahead {
+                        self.r.seek_end(back, F)
+                    } else {
+                        self.r.seek_end_back(back, F)
+                    }
+                    .map_err(at(self.plan, where_))?;
                 }
                 // The packet's last bits, which encoding fills with zeros.
                 Item::TailPad(t) => {
@@ -5842,10 +6248,52 @@ impl Dec<'_, '_, '_> {
     ///
     /// BadChecksum, if a check fails.
     fn finish(&self, n: &Shared<Node>) -> CodecResult<()> {
+        self.never_holds(n)?;
         for c in &n.get(self.plan.recs()).checks {
             self.verify(c.get(self.plan.recs()))?;
         }
         Ok(())
+    }
+
+    /// Fails with Undecodable for a meta-command that has an argument the
+    /// program gives that no entry places, which an include condition
+    /// compares, under `--resolve-open
+    /// condition-unplaced-argument:argument-value` (undefined 171):
+    /// decoding never holds its value, even where it never reached the
+    /// condition, as the generated codecs fail too.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The node decoded.
+    ///
+    /// # Errors
+    ///
+    /// Undecodable, naming the condition that compares such an argument.
+    fn never_holds(&self, n: &Shared<Node>) -> CodecResult<()> {
+        let recs = self.plan.recs();
+        let Some(lc) = self.plan.info(n).never_held else {
+            return Ok(());
+        };
+        let key = &n.get(recs).key;
+        // The condition is in the node that has the argument, or in one
+        // derived from it, down to the one decoded.
+        let mut cond = None;
+        let mut d = Some(*n);
+        while let (Some(x), None) = (d, cond) {
+            let xm = x.get(recs);
+            cond = reading_cond(&xm.items, &lc, recs)
+                .or_else(|| reading_cond(&xm.own_items, &lc, recs));
+            d = xm.base;
+        }
+        Err(CodecError {
+            error: PacketError::Undecodable {
+                container: F,
+                condition: F,
+            },
+            field: self.plan.name_id(key),
+            detail: cond
+                .map_or(NO_DETAIL, |c| self.plan.forward_id(&c.criteria)),
+        })
     }
 
     /// Reads the entries of a node's bases and then its own, each node's
@@ -5954,7 +6402,12 @@ fn start<'d, 'w, 'p>(
     plan: &'p Plan,
     ws: &'w mut Workspace,
 ) -> Dec<'d, 'w, 'p> {
-    ws.vals.clear();
+    if ws.fed {
+        // The values read from the table stay, as the table gave them.
+        ws.vals.clear_but(&plan.table);
+    } else {
+        ws.vals.clear();
+    }
     ws.raws.clear();
     ws.fault = None;
     ws.vals.prepare(&plan.hooks, plan.rules);
@@ -7059,6 +7512,44 @@ fn int_bits(
     })
 }
 
+/// Gives the raw value a float encoding holds for a value: a float's,
+/// or a calibrated integer's (undefined 65), taken back through its type's
+/// calibrator, if it has one.
+///
+/// # Arguments
+///
+/// * `vt`   - The value's type.
+/// * `e`    - Its encoding.
+/// * `v`    - The value.
+/// * `vals` - The values of the packet so far, which calibrators read.
+///
+/// # Returns
+///
+/// The raw value.
+///
+/// # Errors
+///
+/// OutOfRange, if the value isn't of its type, or the encoding can't hold
+/// the raw value; NotInvertible, if its calibrator can't be inverted.
+fn float_raw(
+    vt: &VType,
+    e: &crate::model::FloatEnc,
+    v: &Val,
+    vals: &dyn Look,
+) -> pk::Result<f64> {
+    let x = match v {
+        Val::Float(x) => *x,
+        Val::Int(x) if vt.kind == "int" => *x as f64,
+        // A calibrated integer of more than 64 bits
+        // (wide-calibration:double), through a double.
+        Val::Big(x) if vt.kind == "int" => crate::dynxtce::wide::to_f64(x),
+        _ => return Err(PacketError::OutOfRange { field: F }),
+    };
+    let y = uncalibrate(vt, x, vals)?;
+    fit(e, y, vals.rules())?;
+    Ok(y)
+}
+
 /// Gives the bits a float encoding holds for a raw value.
 ///
 /// # Arguments
@@ -7114,6 +7605,124 @@ fn fit(e: &crate::model::FloatEnc, y: f64, rules: Rules) -> pk::Result<()> {
 /// The value held, or None if the encoding's format can't hold it.
 pub(crate) fn float_held(e: &crate::model::FloatEnc, y: f64) -> Option<f64> {
     float_bits(e, y).and_then(|b| float_value(e, b)).ok()
+}
+
+/// No values at all, as a calibrator is evaluated on a value alone, with
+/// the rules of the mission's readings.
+struct Bare {
+    /// The rules.
+    rules: Rules,
+    /// No functions: none is evaluated.
+    hooks: HookTable,
+}
+
+impl Look for Bare {
+    fn val(&self, _id: i64) -> Option<&Val> {
+        None
+    }
+
+    fn raw(&self, _id: i64) -> Option<&Val> {
+        None
+    }
+
+    fn hooks(&self) -> &HookTable {
+        &self.hooks
+    }
+
+    fn rules(&self) -> Rules {
+        self.rules
+    }
+}
+
+/// Gives the engineering value a packet holds for a value of a calibrated
+/// float or integer type: the value taken back through the type's
+/// calibrator to its raw value, the raw value rounded to what the type's
+/// encoding holds, as encoding rounds it, and the result calibrated
+/// again, as decoding calibrates it, and, for an integer type, rounded to
+/// an integer its type holds, as decoding rounds it (the user, 2026-12-26
+/// and 2026-12-28). The calibrator
+/// is inverted as `--resolve-open calibrator-inverse:invert` inverts it
+/// (undefined 158), whatever that point's reading: the caller decides
+/// whether the reading lets it be.
+///
+/// # Arguments
+///
+/// * `vt`    - The type, a float or integer type with a calibrator, and
+///             a float or integer encoding.
+/// * `y`     - The engineering value.
+/// * `rules` - The rules of the mission's readings: how a raw value is
+///             rounded to an integer, and how a polynomial is computed.
+///
+/// # Returns
+///
+/// The engineering value held, or `None` if the type's encoding can't
+/// hold the raw value.
+///
+/// # Errors
+///
+/// NotInvertible, if the calibrator can't be inverted: a polynomial of a
+/// degree other than 1, a spline whose calibrated values don't steadily
+/// rise or fall, or a math operation; the runtime's, if a spline doesn't
+/// cover the value or the raw value; Missing, if a calibrator reads a
+/// value of the packet; OutOfRange, if an integer type's calibrated value,
+/// rounded, is outside what the type holds.
+pub(crate) fn calibrated_held(
+    vt: &VType,
+    y: f64,
+    rules: Rules,
+) -> pk::Result<Option<f64>> {
+    let vals = Bare {
+        rules,
+        hooks: HookTable::default(),
+    };
+    let x = invert(vt.calibrator.as_ref(), y, &vals, false)?;
+    let held = match &vt.enc {
+        Encoding::Float(e) => float_held(e, x),
+        Encoding::Int(_) => int_held(vt, x, round_mode(vt, &vals)),
+        _ => Some(x),
+    };
+    let Some(h) = held else {
+        return Ok(None);
+    };
+    let y = apply(vt.calibrator.as_ref(), h, &vals)?;
+    if vt.kind != "int" {
+        return Ok(Some(y));
+    }
+    let (lo, lim) = rounding_bounds(vt);
+    pk::round_to_int(y, lo, lim, F, round_mode(vt, &vals)).map(Some)
+}
+
+/// Gives the value a packet holds for a float in an integer encoding,
+/// as its raw value: the float rounded to an integer as encoding rounds
+/// it, as decoding gives that integer back.
+///
+/// # Arguments
+///
+/// * `vt`   - The type, whose encoding is an IntegerDataEncoding.
+/// * `y`    - The value.
+/// * `mode` - The rounding, as `--resolve-open calibrated-rounding`
+///            gives it.
+///
+/// # Returns
+///
+/// The value held, or None if the encoding can't hold it, or the type's
+/// encoding isn't an integer one.
+pub(crate) fn int_held(vt: &VType, y: f64, mode: pk::Rounding) -> Option<f64> {
+    let Encoding::Int(e) = &vt.enc else {
+        return None;
+    };
+    if e.bits > 64 {
+        // As wide as an f64 is precise, and wider: the rounded value.
+        let r = pk::rounded(y, mode);
+        return (r.is_finite() && (e.signed() || r >= 0.0)).then_some(r);
+    }
+    let bits = e.bits as u32;
+    let enc = int_enc(vt);
+    let raw = pk::f64_to_int(y, bits, enc, F, mode).ok()?;
+    if let Some(packed) = bcd(&e.encoding) {
+        pk::bcd_encode(raw, bits, packed, F).ok()?;
+    }
+    Some(pk::int_to_f64(raw, bits, enc))
 }
 
 /// Gives the raw value a float encoding's bits hold.
@@ -7286,10 +7895,8 @@ fn kept_raw(vt: &VType, v: &Val, vals: &dyn Look) -> pk::Result<KeptRaw> {
                 },
             )))
         }
-        (Encoding::Float(e), Val::Float(x)) => {
-            let y = uncalibrate(vt, *x, vals)?;
-            fit(e, y, vals.rules())?;
-            let raw = float_bits(e, y)?;
+        (Encoding::Float(e), _) => {
+            let raw = float_bits(e, float_raw(vt, e, v, vals)?)?;
             Ok(KeptRaw::Val(Val::Float(float_value(e, raw)?)))
         }
         _ => Err(PacketError::OutOfRange { field: F }),
@@ -7669,10 +8276,8 @@ fn write_plain(
             raw_write(w, e.bits, &e.order, e.lsb, raw as u128)?;
             Ok(())
         }
-        (Encoding::Float(e), Val::Float(x)) => {
-            let y = uncalibrate(vt, *x, vals)?;
-            fit(e, y, vals.rules())?;
-            let raw = float_bits(e, y)?;
+        (Encoding::Float(e), _) => {
+            let raw = float_bits(e, float_raw(vt, e, v, vals)?)?;
             raw_write(w, e.bits, &e.order, e.lsb, raw)?;
             Ok(())
         }
@@ -8195,7 +8800,7 @@ impl Enc<'_, '_> {
             pick!(ChecksumIn),
             |w, g, i| {
                 let f = |d: &[u8], s, e| g(i, d, s, e);
-                w.patch_checksum_by(f, start, end, at_, bits, le)
+                w.patch_checksum_by(f, start, end, at_, bits, le, F, F)
             },
             |w| {
                 Ok(checksum_spec(&c.spec, vals).and_then(|k| {
@@ -8206,7 +8811,7 @@ impl Enc<'_, '_> {
             },
         )
         .and_then(|x| x)
-        .map_err(at(self.plan, &l.name))
+        .map_err(at_hook(self.plan, &l.name, sum_hook(c)))
     }
 
     /// Puts the checksum of a late check into its transformed data, which
@@ -8432,12 +9037,13 @@ impl Enc<'_, '_> {
                     let n = count_of(&f.size, &self.ws.vals, OUTER)
                         .map_err(at(self.plan, &f.container))?;
                     let e = self.mark(f.start) + n as usize;
-                    if self.w.position() > e {
+                    // As decoding does.
+                    if self.w.position() > e && !f.floor {
                         return Err(at(self.plan, &f.container)(
                             PacketError::BadSize { field: F },
                         ));
                     }
-                    let p = e - self.w.position();
+                    let p = e.saturating_sub(self.w.position());
                     self.w.zeros(p).map_err(at(self.plan, where_))?;
                 }
                 // Only the first alternative of an ordered group whose
@@ -8672,7 +9278,7 @@ fn reads_field(t: &Term, n: &Node, fz: &Records) -> bool {
     match t {
         Term::Criterion(c) => {
             let c = c.get(fz);
-            field(&c.local) || c.other.as_ref().is_some_and(field)
+            c.tried(false).chain(c.tried(true)).any(|l| field(&l))
         }
         Term::Custom(c) => c.get(fz).inputs.iter().any(|i| match i {
             Input::Value(l, ..) => field(l),
@@ -8749,7 +9355,17 @@ fn field_criteria(
     if let Some(b) = &mm.base {
         field_criteria(plan, b, n, vals, after)?;
     }
-    for (i, c) in mm.criteria.iter().enumerate() {
+    // The packet's own criteria, its assignments that a command derived
+    // from it would replace, follow its criteria in the plan's numbering.
+    // Those that read a field are of an argument the assignment leaves
+    // part of to the program, such as an element of an array whose size
+    // is known only when the command is sent (undefined 175).
+    let own: &[Term] = if std::ptr::eq(mm, n) {
+        &mm.own_criteria
+    } else {
+        &[]
+    };
+    for (i, c) in mm.criteria.iter().chain(own).enumerate() {
         if reads_field(c, n, plan.recs())
             && !c.reads_check(plan.recs())
             && c.checked_after(plan.recs()) == after
@@ -8990,34 +9606,38 @@ pub fn lit_assign(dst: &mut Val, vt: &VType, lit: &Lit) {
 ///
 /// * `vt`  - Its type.
 /// * `v`   - The value.
-/// * `out` - Where the text goes.
-pub fn describe(vt: &VType, v: &Val, out: &mut String) {
+/// * `out` - Where the text goes; what writing to it gives is ignored,
+///           as a String and the comparison of a constant's value
+///           (undefined 176) never fail.
+pub fn describe<W: std::fmt::Write + ?Sized>(vt: &VType, v: &Val, out: &mut W) {
     match (&vt.enc, v) {
         (Encoding::Aggregate(e), Val::Agg(ms)) => {
-            out.push('{');
+            let _ = out.write_char('{');
             for (i, (m, x)) in e.members.iter().zip(ms).enumerate() {
                 if i > 0 {
-                    out.push_str(", ");
+                    let _ = out.write_str(", ");
                 }
-                out.push_str(&m.ident);
-                out.push('=');
+                let _ = out.write_str(&m.ident);
+                let _ = out.write_char('=');
                 match x.held() {
                     Some(x) => describe(&m.vtype, x, out),
-                    None => out.push_str("none"),
+                    None => {
+                        let _ = out.write_str("none");
+                    }
                 }
             }
-            out.push('}');
+            let _ = out.write_char('}');
         }
         (Encoding::Array(e), Val::Arr(all, used)) => {
             let es = &all[..*used];
-            out.push('[');
+            let _ = out.write_char('[');
             for (i, x) in es.iter().enumerate() {
                 if i > 0 {
-                    out.push_str(", ");
+                    let _ = out.write_str(", ");
                 }
                 describe(&e.elem, x, out);
             }
-            out.push(']');
+            let _ = out.write_char(']');
         }
         (_, Val::Float(x)) => {
             let _ = pk::describe_f64(*x, out);
@@ -9058,7 +9678,9 @@ pub fn describe(vt: &VType, v: &Val, out: &mut String) {
         (_, Val::RawFloat(x)) => {
             let _ = pk::describe_f64(*x, out);
         }
-        _ => out.push('?'),
+        _ => {
+            let _ = out.write_char('?');
+        }
     }
 }
 
@@ -9090,6 +9712,47 @@ pub fn describe_packet(d: &Decoded, ws: &Workspace) -> String {
     }
     out.push('}');
     out
+}
+
+/// Finds the include condition that a decoder fails with Undecodable on
+/// that compares a value, those inside others and inside transforms too,
+/// for [`Dec::never_holds`].
+///
+/// # Arguments
+///
+/// * `items` - The items.
+/// * `lc`    - The value.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// The first such condition, in packet order, if there is one.
+fn reading_cond<'i>(
+    items: &'i [Item],
+    lc: &Shared<Local>,
+    recs: &'i Records,
+) -> Option<&'i Cond> {
+    for it in items {
+        let found = match it {
+            Item::Cond(c) => {
+                let reads = c.forward
+                    && c.criteria
+                        .iter()
+                        .flat_map(|t| t.locals(recs))
+                        .any(|l| l.same(lc));
+                if reads {
+                    return Some(c);
+                }
+                reading_cond(&c.items, lc, recs)
+            }
+            Item::Transform(t) => reading_cond(&t.get(recs).items, lc, recs),
+            _ => None,
+        };
+        if found.is_some() {
+            return found;
+        }
+    }
+    None
 }
 
 #[cfg(test)]

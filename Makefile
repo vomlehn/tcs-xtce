@@ -102,8 +102,14 @@ CARGO   ?= cargo
 CURL    ?= curl -fsSL --retry 3 --retry-delay 2
 
 XSD     := references/SpaceSystem.xsd
-# Each XTCE version's schema, as the editor and tcs-xtce-schema read it.
-EDITOR_XSD := $(foreach v,1.1 1.2 1.3,references/xtce-$(v).xsd)
+# Each XTCE version's schema, as the editor and tcs-xtce-schema read it;
+# reading an XTCE 1.2 document needs them, and so test-rust fetches them.
+EDITOR_XSD := $(foreach v,1.2 1.3,references/xtce-$(v).xsd)
+# The XTCE 1.3 schema, which tcsxtce-parse checks every document against
+# before reading it, with libxml2, and finds in references/ in a checkout.
+# Everything that runs tcs-xtce or the run-time codec needs it, so it is
+# fetched with $(XSD), which all of them have as a prerequisite.
+PARSER_XSD := references/xtce-1.3.xsd
 RUST_GEN := rust/tcsxtce-parse/src/generated.rs
 # The C binding of the XTCE tree, which libtcsxtce-parse gives C and C++:
 # the Rust of rust/tcsxtce-parse-c that defines it, and its declarations,
@@ -184,8 +190,11 @@ references:
 	$(MAKE) -C references
 
 # Fetch only if nothing has been downloaded yet.
-$(XSD):
+$(XSD): | $(PARSER_XSD)
 	$(MAKE) -C references
+
+$(PARSER_XSD):
+	$(MAKE) -C references xtce-1.3.xsd
 
 .PHONY: generate
 generate: $(RUST_GEN) $(C_GEN) $(PY_GEN) $(PYO3_GEN) $(SAMPLES) $(PKT_GEN) \
@@ -289,7 +298,8 @@ test: test-rust test-debug test-cpp tcsxtce-h-check test-python \
       stream-check digest-check float-check ccsds-check rebuild-check \
       examples \
       test-editor line-width doc-headers html-check doc-check clippy \
-      xref-check operational-names release-set rust-current copy-check
+      xref-check operational-names release-set rust-current copy-check \
+      changelog-union-check
 
 # Every non-trivial function, hand-written or generated, has a header that
 # describes it, its parameters and what it returns.  Last, with line-width,
@@ -306,6 +316,26 @@ doc-headers:
 # name is in a reading, and so on; tests/xref_check.py's head lists every
 # check. xref_check_test.py checks first that each check fails as it
 # should.
+# Fail where a public API -- the published crates' public items,
+# cpp/include/tcsxtce.h, or the Python packages' public names -- differs
+# from the merge base's with origin/main (CHANGELOG_BASE=REF names
+# another) and CHANGELOG.md's Unreleased section doesn't: each such
+# change adds its line there. tests/changelog_check.py's head says what
+# is compared; a change to the Rust code needs a nightly toolchain and
+# cargo-public-api. Not part of make test, since it compares a branch
+# with main: CI and the merge queue run it.
+.PHONY: changelog-check
+changelog-check:
+	$(PYTHON) -I tests/changelog_check_test.py
+	$(PYTHON) -I tests/changelog_check.py
+
+# git merges CHANGELOG.md with its union driver (.gitattributes), so two
+# branches that each add a line under Unreleased merge with no conflict:
+# a merge made in a temporary repository shows it.
+.PHONY: changelog-union-check
+changelog-union-check:
+	sh tests/changelog-union-check.sh
+
 .PHONY: xref-check
 xref-check:
 	$(PYTHON) -I tests/xref_check_test.py
@@ -332,7 +362,7 @@ line-width:
 # Tests that run the C the parser generates link libtcsxtce, which
 # c-runtime builds first.
 .PHONY: test-rust
-test-rust: rust $(SAMPLES) $(RT_NATIVE) c-runtime
+test-rust: rust $(SAMPLES) $(RT_NATIVE) c-runtime $(EDITOR_XSD)
 	cd rust && $(CARGO) test --release
 	cd rust && $(CARGO) test --release -p tcsxtce
 	cd rust && $(CARGO) build --release -p tcsxtce --no-default-features
@@ -391,7 +421,7 @@ tcsxtce-h-check: $(C_GEN)
 # tester runs the Python codecs the parser writes on the tcsxtce package,
 # so they need that package's extension module.
 
-$(EDITOR_XSD):
+$(filter-out $(PARSER_XSD),$(EDITOR_XSD)):
 	$(MAKE) -C references editor
 
 # The editor is built on the Rust binding, so the binding is generated
@@ -502,6 +532,7 @@ screenshots: $(EDITOR_XSD)
 
 .PHONY: test-cpp
 test-cpp: cpp $(SAMPLES)
+	$(PYTHON) -I tests/cpp_target_dir_test.py
 	$(MAKE) -C cpp test
 
 .PHONY: test-python
@@ -689,8 +720,13 @@ size-report: cpp python
 # Hand-written Python in git, laid out by tcs-xtce-format's pyalign, as the
 # generated Python is.
 PYALIGN := $(call release_dir,rust)/pyalign
+# Python programs whose names have no .py.
+PY_EXTRA := examples/to-from/to-from
 PY_FILES = $$(git -C .. ls-files '*.py' | sed 's|^|../|') \
-           ../examples/to-from/to-from
+           $(addprefix ../,$(PY_EXTRA))
+# How python-layout chooses its files: --tracked for every Python file git
+# tracks; tcs-helpers' pre-commit hook gives --staged.
+PYTHON_LAYOUT ?= --tracked
 
 # The examples' Rust code includes their generated codecs, so generate them
 # first.
@@ -738,13 +774,20 @@ fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
 	    $(MAKE) -C $$d generate && \
 	        (cd $$d/rust && $(CARGO) fmt --check) || exit 1; \
 	done
-	cd python && $(abspath $(PYALIGN)) --check $(PY_FILES)
+	$(MAKE) --no-print-directory python-layout PYTHON_LAYOUT=--tracked
+
+# Checks that the hand-written Python is laid out as pyalign lays it out:
+# see bin/python-layout. fmt-check runs it on every file, and the
+# pre-commit hook on the files a commit adds or changes.
+.PHONY: python-layout
+python-layout:
+	sh bin/python-layout $(PYTHON_LAYOUT) $(abspath $(PYALIGN)) $(PY_EXTRA)
 
 # The documents as HTML: docs/ and the examples' READMEs. Committed beside
 # their sources and served by GitHub Pages, so remade before a commit that
 # changes one, and left alone by clean.
 .PHONY: html
-html: index.html README-pypi.html CONTRIBUTING.html
+html: index.html README-pypi.html CONTRIBUTING.html CHANGELOG.html
 	$(MAKE) -C docs html
 	$(MAKE) -C examples html
 	$(MAKE) -C ccsds html
@@ -833,6 +876,13 @@ CONTRIBUTING.html: CONTRIBUTING.md
 	pandoc --standalone --metadata pagetitle="Contributing to tcs-xtce" \
 		--include-in-header=$(PANDOC_HEAD) \
 		CONTRIBUTING.md -o CONTRIBUTING.html
+
+# What each version changed, CHANGELOG.md, as HTML, for the pages that
+# link it.
+CHANGELOG.html: CHANGELOG.md
+	pandoc --standalone --metadata pagetitle="tcs-xtce change log" \
+		--include-in-header=$(PANDOC_HEAD) \
+		CHANGELOG.md -o CHANGELOG.html
 
 # The directories whose make builds the committed pages.
 HTML_DIRS := . docs examples ccsds python ccsds/python rust/tcsxtce-parse
@@ -968,7 +1018,8 @@ PYDIR   ?= $(PREFIX)/lib/python3/site-packages
 # examples are their sources as git has them, without what building them
 # leaves behind; their Makefiles expect to be in the repository, so the
 # installed copies are to read and to build by hand.
-DOCS    := README.md CONTRIBUTING.md LICENSE-APACHE LICENSE-MIT \
+DOCS    := README.md CONTRIBUTING.md CHANGELOG.md LICENSE-APACHE \
+           LICENSE-MIT \
            docs/manual.html docs/tcs-xtce.html docs/tcs-xtcee.html \
            docs/design.html docs/tcs-xtce-design.html \
            docs/tcs-xtcee-design.html docs/tcs-xtcee-change.svg \

@@ -9,4 +9,6 @@
     rather than a boolean, 0 (normal) to 5 (severe), so the application
     that writes the hook chooses the level it means (see Custom
     algorithms); ``custom-alarm-level:tcsxtce-0`` and ``all:tcsxtce-0``
-    give it too.
+    give it too. A level above 5 is the error ``AlarmLevel``, and a hook
+    that can't give one says so, the error ``AlarmFailed``; a hook that
+    isn't set gives 0.

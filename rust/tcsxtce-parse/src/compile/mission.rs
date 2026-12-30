@@ -11,7 +11,8 @@ use std::sync::Arc;
 use crate::generated as x;
 
 use super::criteria::{
-    computed, inputs_of, set_inputs, CritRef, InputRef, XRef,
+    computed, inputs_of, set_inputs, CondOf, CritRef, InputRef, NoValueCtx,
+    XRef,
 };
 use super::layout::{max_bits, tree};
 use super::types::triggered_items;
@@ -37,7 +38,7 @@ use crate::xml::Pos;
 /// Why `included-assignment:reject` rejects a value an argument
 /// assignment fixes in a conditional or repeated copy of an included
 /// container.
-pub const INCLUDED_ASSIGNMENT: &str =
+pub(crate) const INCLUDED_ASSIGNMENT: &str =
     "a value an argument assignment fixes is in a conditional or repeated \
      copy of a container another meta-command includes, where it is a field \
      the codec checks by one reading and written by the codec alone by \
@@ -252,7 +253,7 @@ fn span_dyns(s: &[crate::model::Span]) -> Vec<DynSize> {
 /// # Returns
 ///
 /// The DynSizes.
-pub fn item_dyns(it: &Item, recs: &Records) -> Vec<DynSize> {
+pub(crate) fn item_dyns(it: &Item, recs: &Records) -> Vec<DynSize> {
     let mut dyns: Vec<DynSize> = Vec::new();
     match it {
         Item::Transform(t) => dyns.extend(t.get(recs).dyn_.iter().cloned()),
@@ -350,7 +351,10 @@ pub fn items_hooks(items: &[Item], recs: &Records) -> Vec<Shared<Hook>> {
 /// # Returns
 ///
 /// The Locals.
-fn chosen_locals(items: &[Item], recs: &Records) -> Vec<Shared<Local>> {
+pub(crate) fn chosen_locals(
+    items: &[Item],
+    recs: &Records,
+) -> Vec<Shared<Local>> {
     let mut out = Vec::new();
     for it in items {
         if let Item::Cond(c) = it {
@@ -1155,7 +1159,7 @@ impl<'a> Compiler<'a> {
     /// # Returns
     ///
     /// Their keys, in document order.
-    pub fn tc_only_keys(&self) -> Vec<Key> {
+    pub(crate) fn tc_only_keys(&self) -> Vec<Key> {
         self.tc_containers
             .keys()
             .iter()
@@ -1506,10 +1510,16 @@ impl<'a> Compiler<'a> {
                     .collect()
             })
             .collect();
+        self.refuse_unheld_validity()?;
         for n in &concrete {
             self.fit_initials(n)?;
-            self.bind_alarms(n)?;
-            self.bind_validity(n)?;
+            // A value its alarms and ValidityConditions read from the
+            // table is its.
+            self.table_node = Some(*n);
+            let bound =
+                self.bind_alarms(n).and_then(|()| self.bind_validity(n));
+            self.table_node = None;
+            bound?;
             self.bind_algorithms(n)?;
             self.settle_validity(n)?;
             for site in n.get(&self.recs).alarms.iter() {
@@ -1682,6 +1692,7 @@ impl<'a> Compiler<'a> {
                     self.mc_imports.get(k).map(|t| (k.clone(), t.clone()))
                 })
                 .collect(),
+            table_reads: std::mem::take(&mut self.table_reads),
         })
     }
 
@@ -1792,17 +1803,18 @@ impl<'a> Compiler<'a> {
             return;
         };
         // Each assignment once, by the criterion it makes.
-        let found = a.assigned.iter().find_map(|(akey, _, _)| {
-            let t = a.gate.get(akey).or_else(|| a.own.get(akey))?;
-            let Term::Criterion(c) = t else {
-                return None;
-            };
-            let c = c.get(&self.recs);
-            let want = c.value.as_ref()?;
-            let l = c.local.get(&self.recs);
-            let start = start_at(l.vt(), l.initial.as_ref(), &c.path)?;
-            (!same_lit(&start, want))
-                .then(|| (l.key.clone(), brief_lit(&start), c.text.clone()))
+        // An assignment to parts of an argument makes a comparison for
+        // each element and member, each with its path.
+        let found = a.assigned.iter().find_map(|asg| {
+            let t = a.gate.get(&asg.akey).or_else(|| a.own.get(&asg.akey))?;
+            t.all_criteria(&self.recs).into_iter().find_map(|c| {
+                let c = c.get(&self.recs);
+                let want = c.value.as_ref()?;
+                let l = c.local.get(&self.recs);
+                let start = start_at(l.vt(), l.initial.as_ref(), &c.path)?;
+                (!same_lit(&start, want))
+                    .then(|| (l.key.clone(), brief_lit(&start), c.text.clone()))
+            })
         });
         let Some((akey, start, text)) = found else {
             return;
@@ -2122,15 +2134,28 @@ impl<'a> Compiler<'a> {
             f.0.iter().any(|e| e.0.same(l))
         };
         for c in n.all_criteria(&self.recs) {
+            // An assignment to every part of an argument fixes it whole.
+            if let Term::AllOf(a) = &c {
+                if self.part_assignments.contains(&a.index()) {
+                    if let Some((l, v)) = self.parts_fixed(&c) {
+                        if !has(&fixed, &l) {
+                            fixed.0.push((l, v));
+                        }
+                    }
+                }
+            }
             if let Term::Criterion(c) = c {
                 let c = c.get(&self.recs);
                 // A raw value fixes nothing the packet holds.
                 // Nor does one on a checksum field, which encoding
-                // computes.
+                // computes, or one whose value is read in its place where
+                // the packet leaves it out, as which one it is depends on
+                // what the packet holds.
                 let fixes = c.op == "=="
                     && c.path.is_empty()
                     && c.other.is_none()
                     && !c.raw
+                    && !c.picks()
                     && !c.local.get(&self.recs).computed();
                 if fixes && !has(&fixed, &c.local) {
                     fixed.0.push((c.local, c.value.clone().unwrap()));
@@ -2151,6 +2176,16 @@ impl<'a> Compiler<'a> {
             if let Item::Require(r) = it {
                 if r.fixes {
                     for c in &r.criteria {
+                        // An assignment to every part of an argument.
+                        if let Some((lc, v)) = self.parts_fixed(c) {
+                            let l = lc.get(&self.recs);
+                            if !has(&fixed, &lc)
+                                && (conds || !l.optional)
+                                && !l.computed()
+                            {
+                                fixed.0.push((lc, v));
+                            }
+                        }
                         if let Term::Criterion(c) = c {
                             let c = c.get(&self.recs);
                             let l = c.local.get(&self.recs);
@@ -2170,6 +2205,46 @@ impl<'a> Compiler<'a> {
         fixed
     }
 
+    /// Gives the value that an argument assignment to every part of an
+    /// argument fixes: an AllOf of an `==` comparison of each element and
+    /// member of one value with a constant.
+    ///
+    /// # Arguments
+    ///
+    /// * `t` - The assignment's criterion.
+    ///
+    /// # Returns
+    ///
+    /// The value and what it is fixed at; `None` for any other term, or
+    /// one that leaves a part out, or a checksum's, which encoding
+    /// computes.
+    fn parts_fixed(&self, t: &Term) -> Option<(Shared<Local>, Lit)> {
+        let Term::AllOf(_) = t else {
+            return None;
+        };
+        let all = t.all_criteria(&self.recs);
+        let first = all.first()?.get(&self.recs).local;
+        let mut leaves = Vec::with_capacity(all.len());
+        for c in &all {
+            let c = c.get(&self.recs);
+            if c.op != "=="
+                || c.path.is_empty()
+                || c.other.is_some()
+                || c.raw
+                || !c.local.same(&first)
+            {
+                return None;
+            }
+            leaves.push((c.path.clone(), c.value.clone()?));
+        }
+        let l = first.get(&self.recs);
+        if l.computed() {
+            return None;
+        }
+        let v = super::commands::compose(l.vt(), &leaves, 0)?;
+        Some((first, v))
+    }
+
     /// Completes a concrete packet: the values its inheritance fixes, the
     /// sizes derived from others, its fields and their names, its largest
     /// size and the hooks it calls.
@@ -2183,7 +2258,16 @@ impl<'a> Compiler<'a> {
         let derived = derived_sizes(n, &self.recs);
         n.get_mut(&mut self.recs).derived = derived;
         let all = n.packet_items(&self.recs);
-        let values = set_values(n, &self.recs);
+        let mut values = set_values(n, &self.recs);
+        // The arguments the program gives that no entry places, which a
+        // condition compares (undefined 171): its own and its bases', but
+        // those an ArgumentAssignment fixes.
+        for lc in n.never_held(&self.recs) {
+            let fixed = n.get(&self.recs).fixed.contains_key(&lc);
+            if !fixed && !values.iter().any(|v| v.same(&lc)) {
+                values.push(lc);
+            }
+        }
         // The values an IndirectParameterRefEntry can select are named
         // last, so the packet's own keep their names.
         let chosen = chosen_locals(&all, &self.recs);
@@ -2536,8 +2620,8 @@ impl<'a> Compiler<'a> {
                         CritRef::context(&e.value),
                         &a.path,
                         scope,
-                        known,
                         &w,
+                        judged(NoValueCtx::Context, own.local, &self.recs),
                     )? {
                         Some(t) => t,
                         None => continue,
@@ -2549,7 +2633,7 @@ impl<'a> Compiler<'a> {
                 self.drop_criteria(n, why);
                 continue;
             }
-            self.reject_reevaluation(&terms, own, &w)?;
+            self.reject_reevaluation(&terms, own.local, "an alarm", &w)?;
             let d = self.bound_def(d, a, own, scope, known, where_)?;
             contexts.push((AlarmContext::Bound(terms), d));
         }
@@ -2639,16 +2723,20 @@ impl<'a> Compiler<'a> {
     }
 
     /// Refuses, under `--resolve-open alarm-reevaluation:reject`
-    /// (incomplete 17), criteria of an alarm that read another parameter
-    /// which some packet holds without the alarm's own: there, reading the
-    /// alarm again on each update of a parameter it names would evaluate
-    /// it where its own value isn't, which reading it on its own updates,
-    /// with its own packet's values, doesn't.
+    /// (incomplete 17), criteria of an alarm or a ValidityCondition that
+    /// read another parameter which some packet holds without the value
+    /// judged: there, judging them again on each update of a parameter
+    /// they name would judge them where the value isn't, which judging
+    /// them on the value's own updates, with its own packet's values,
+    /// doesn't. The user ruled on 2026-12-22 (Q186) that the point takes
+    /// in a ValidityCondition.
     ///
     /// # Arguments
     ///
     /// * `terms`  - The criteria, bound.
-    /// * `own`    - The field the alarm's value is in.
+    /// * `own`    - The field the value judged is in.
+    /// * `of`     - What the criteria are of, `an alarm` or
+    ///              `a ValidityCondition`, for messages.
     /// * `where_` - Names the criteria, for messages.
     ///
     /// # Errors
@@ -2657,35 +2745,29 @@ impl<'a> Compiler<'a> {
     fn reject_reevaluation(
         &self,
         terms: &[Term],
-        own: Own<'_>,
+        own: &Shared<Local>,
+        of: &str,
         where_: &str,
     ) -> Result<()> {
         if !self.resolve.is("alarm-reevaluation", "reject") {
             return Ok(());
         }
-        let mine = own.local.get(&self.recs).key.clone();
+        let mine = own.get(&self.recs).key.clone();
         for t in terms {
             for l in t.locals(&self.recs) {
                 let other = l.get(&self.recs).key.clone();
-                if other == mine {
-                    continue;
-                }
-                let apart = self
-                    .packet_values
-                    .iter()
-                    .any(|p| p.contains(&other) && !p.contains(&mine));
-                if apart {
+                if self.apart(&other, &mine) {
                     return crate::resolve::rejected_offering(
                         "alarm-reevaluation",
                         where_,
                         &format!(
                             "they read {}, which comes in a packet without \
-                             {}, and XTCE doesn't say whether such an alarm \
+                             {}, and XTCE doesn't say whether such {of} \
                              is evaluated again only when its own parameter \
                              is updated or also when one it reads is \
                              (incomplete 17)",
                             l.get(&self.recs).name,
-                            own.local.get(&self.recs).name
+                            own.get(&self.recs).name
                         ),
                         &crate::resolve::implemented_others(
                             "alarm-reevaluation",
@@ -2695,6 +2777,28 @@ impl<'a> Compiler<'a> {
             }
         }
         Ok(())
+    }
+
+    /// Says whether a parameter comes in a telemetry packet without
+    /// another, the question `--resolve-open alarm-reevaluation`
+    /// (incomplete 17) asks of a parameter that an alarm or a
+    /// ValidityCondition reads and the parameter judged.
+    ///
+    /// # Arguments
+    ///
+    /// * `other` - The key of the parameter read, as a Local gives it.
+    /// * `mine`  - The key of the parameter judged.
+    ///
+    /// # Returns
+    ///
+    /// Whether some packet holds `other` and not `mine`; false where they
+    /// are one parameter.
+    pub(crate) fn apart(&self, other: &str, mine: &str) -> bool {
+        other != mine
+            && self
+                .packet_values
+                .iter()
+                .any(|p| p.contains(other) && !p.contains(mine))
     }
 
     /// Finds whether criteria of an element's alarm, or of a member's of
@@ -2787,7 +2891,6 @@ impl<'a> Compiler<'a> {
     fn bind_validity(&mut self, n: &Shared<Node>) -> Result<()> {
         let field_list: Vec<(String, Shared<Local>)> =
             n.get(&self.recs).fields.clone();
-        let known = self.known(n);
         let scope = n.scope(&self.recs);
         let nkey = n.get(&self.recs).key.clone();
         for (name, lc) in &field_list {
@@ -2818,9 +2921,20 @@ impl<'a> Compiler<'a> {
                 CritRef::match_criteria(mc),
                 &ppath,
                 &scope,
-                &known,
                 &where_,
+                judged(NoValueCtx::Validity, lc, &self.recs),
             )? {
+                // As an alarm's are, with --skip-unsupported dropping it.
+                let reread = self.reject_reevaluation(
+                    &terms,
+                    lc,
+                    "a ValidityCondition",
+                    &where_,
+                );
+                if let Err(e) = reread {
+                    self.drop_failed(n, e)?;
+                    continue;
+                }
                 n.get_mut(&mut self.recs).validity.push((
                     name.clone(),
                     *lc,
@@ -3380,7 +3494,7 @@ impl<'a> Compiler<'a> {
     ///
     /// The key of the SpaceSystem the parameter is in and its condition,
     /// or None if it has none.
-    fn validity_condition(
+    pub(super) fn validity_condition(
         &self,
         lkey: &str,
     ) -> Option<(Key, &'a x::MatchCriteriaType)> {
@@ -3460,8 +3574,8 @@ impl<'a> Compiler<'a> {
     /// * `mc`     - The XTCE match criteria.
     /// * `path`   - The key of the SpaceSystem they are written in.
     /// * `scope`  - The packet's values.
-    /// * `known`  - The packet's fields and the values it fixes.
     /// * `where_` - What the criteria are of, for error messages.
+    /// * `of`     - What they are, as `judged` gives it.
     ///
     /// # Returns
     ///
@@ -3476,10 +3590,12 @@ impl<'a> Compiler<'a> {
         mc: CritRef<'_>,
         path: &Key,
         scope: &[Shared<Local>],
-        known: &[Shared<Local>],
         where_: &str,
+        of: CondOf,
     ) -> Result<Option<Vec<Term>>> {
-        let terms = self.alarm_terms(mc, path, scope, known, where_);
+        // The packet's fields and the values it fixes.
+        let known = self.known(n);
+        let terms = self.alarm_terms(mc, path, scope, &known, where_, of);
         match terms {
             Ok(terms) => Ok(Some(terms)),
             Err(e) => {
@@ -3499,6 +3615,7 @@ impl<'a> Compiler<'a> {
     /// * `scope`  - The packet's values.
     /// * `known`  - The packet's fields and the values it fixes.
     /// * `where_` - What the criteria are of, for error messages.
+    /// * `of`     - What they are, as `judged` gives it.
     ///
     /// # Returns
     ///
@@ -3514,18 +3631,27 @@ impl<'a> Compiler<'a> {
         scope: &[Shared<Local>],
         known: &[Shared<Local>],
         where_: &str,
+        of: CondOf,
     ) -> Result<Vec<Term>> {
         // A checksum field is read as received, which decoding keeps in
         // the packet's record, as a raw value compared is (see
         // Node::record_raws): it equals the value the check computes, or
         // decoding fails with BadChecksum.
         self.received = true;
+        // One on a parameter the packet doesn't carry is refused as not
+        // yet supported (undefined 168).
+        self.condition = Some(of);
         let ts = self.match_(mc, path, scope, where_, None);
+        self.condition = None;
         self.received = false;
         let ts = ts?;
         for t in &ts {
             for x in t.locals(&self.recs) {
-                if !holds(known, &x) && !x.get(&self.recs).computed() {
+                // A value read from the current value table is no
+                // packet's.
+                let table = x.get(&self.recs).table.is_some();
+                if !holds(known, &x) && !x.get(&self.recs).computed() && !table
+                {
                     let what =
                         format!("criteria on {}", x.get(&self.recs).name);
                     return computed(where_, &what);
@@ -3619,6 +3745,7 @@ impl<'a> Compiler<'a> {
                         scope,
                         known,
                         where_,
+                        judged(NoValueCtx::Alarm, own.local, &self.recs),
                     );
                     terms?
                 }
@@ -3628,7 +3755,7 @@ impl<'a> Compiler<'a> {
             if let Some(why) = self.same_instance(&terms, own, &w) {
                 return unsupported(why);
             }
-            self.reject_reevaluation(&terms, own, &w)?;
+            self.reject_reevaluation(&terms, own.local, "an alarm", &w)?;
             conditions.push((*lv, AlarmCriteria::Bound(terms)));
         }
         Ok(AlarmDef {
@@ -4456,6 +4583,28 @@ fn members_with_keys(vt: &VType, out: &mut Vec<Member>) {
     }
 }
 
+/// Describes an alarm's criteria or a ValidityCondition, for compiling
+/// them: what reads a parameter its packet doesn't carry, in which
+/// context, judging which parameter's value.
+///
+/// # Arguments
+///
+/// * `ctx`  - The context they are read in, for a parameter they read
+///            with no value yet.
+/// * `own`  - The field the value judged is in.
+/// * `recs` - The records the field is in.
+///
+/// # Returns
+///
+/// What they are.
+fn judged(ctx: NoValueCtx, own: &Shared<Local>, recs: &Records) -> CondOf {
+    CondOf::Named {
+        what: "the condition".to_string(),
+        ctx,
+        judged: Some(own.get(recs).key.clone()),
+    }
+}
+
 /// The field a value with an alarm is in.
 #[derive(Clone, Copy)]
 struct Own<'a> {
@@ -4573,7 +4722,7 @@ fn find_sites(vt: &Arc<VType>, at: Found, out: &mut Vec<Found>) {
                 // Only an ArgumentAssignment fixes a member of a copy
                 // (with included-assignment:fixed), so a fixed member is
                 // always an argument, and no XTCE argument type has an
-                // alarm: no *ArgumentType of the 1.1, 1.2 or 1.3 schema
+                // alarm: no *ArgumentType of the 1.2 or 1.3 schema
                 // has DefaultAlarm, ContextAlarmList or any other. It is
                 // no field of the copy either, so it has no site.
                 if m.fixed.is_some() {

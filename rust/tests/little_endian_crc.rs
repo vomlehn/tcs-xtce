@@ -569,8 +569,8 @@ fn crc_width_refuses_a_width_that_isnt_whole_bytes() {
     // 26): CRC-12's polynomial, 80F, and all ones to begin.
     let text = doc("little-endian-tail.xtce")
         .replace(r#"width="16""#, r#"width="12""#)
-        .replace("<Polynomial>1021<", "<Polynomial>80F<")
-        .replace("<InitRemainder>FFFF<", "<InitRemainder>FFF<")
+        .replace("<Polynomial>1021<", "<Polynomial>080F<")
+        .replace("<InitRemainder>FFFF<", "<InitRemainder>0FFF<")
         .replace(
             r#"name="U16" signed="false">
         <IntegerDataEncoding sizeInBits="16""#,
@@ -578,8 +578,9 @@ fn crc_width_refuses_a_width_that_isnt_whole_bytes() {
         <IntegerDataEncoding sizeInBits="12""#,
         );
     // The 12-bit field leaves 4 bits of its last byte unused (undefined
-    // 6).
-    let flags = [TAIL, "unused-bits:unchecked"];
+    // 6), and a check field not in whole bytes needs a reading of
+    // undefined 75 before crc-width is reached.
+    let flags = [TAIL, "unused-bits:unchecked,check-field:raw-bits"];
     let why = match try_compile_with(&[&text], &options(&flags)) {
         Err(e) => e.to_string(),
         Ok(_) => panic!("read a 12-bit CRC under crc-width"),
@@ -592,6 +593,7 @@ fn crc_width_refuses_a_width_that_isnt_whole_bytes() {
     let whole = [
         "data-reflect:little-endian,data-reflect-word:whole-data",
         "unused-bits:unchecked,check-span:to-field",
+        "check-field:raw-bits",
     ];
     runtime(&text, &whole).unwrap();
 }

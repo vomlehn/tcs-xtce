@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tcsxtce_parse::dynxtce::numbered;
 
-use tcsxtce_parse::dynxtce::{Algorithm, Mission};
+use tcsxtce_parse::dynxtce::{Algorithm, Mission, StreamFault};
 
 mod common;
 mod demo;
@@ -85,7 +85,7 @@ fn mission() -> Mission {
     assert!(e.to_string().contains("Descramble"), "{e}");
     // Turn has Constants, so it must be given them.
     let e = m
-        .set_algorithm("Turn", Algorithm::bit_invert(|b| b ^ 1))
+        .set_algorithm("Turn", Algorithm::bit_invert(|b| Some(b ^ 1)))
         .unwrap_err();
     assert!(e.to_string().contains("Algorithm::bit_invert_in"), "{e}");
     common::set_algorithms(&mut m);
@@ -133,7 +133,7 @@ fn streams_find_the_frames_the_generated_code_finds() {
         .iter()
         .map(|n| m.stream(&stream_path(n)).unwrap())
         .collect();
-    check_frames(|i, data, f| streams[i].push(data, f));
+    check_frames(|i, data, f| streams[i].push(data, f).unwrap());
     let dl = m.stream_container("/Demo/Downlink").unwrap().unwrap();
     assert_eq!(m.path_of_node(dl), "/Demo/DlFrame");
     assert_eq!(m.stream_container("/Demo/Scrambled").unwrap(), None);
@@ -148,7 +148,7 @@ fn owned_streams_outlive_the_missions_they_were_made_from() {
         .collect();
     assert!(m.owned_stream("/Demo/NoSuchStream").is_err());
     drop(m);
-    check_frames(|i, data, f| streams[i].push(data, f));
+    check_frames(|i, data, f| streams[i].push(data, f).unwrap());
 }
 
 /// Gives the bytes of each line of `streams.txt` for one stream.
@@ -193,7 +193,7 @@ fn a_streams_sync_status_follows_its_state_machine() {
     let lines = lines_of("downlink");
     assert_eq!(lines.len(), want.len());
     for (data, w) in lines.iter().zip(want) {
-        dl.push(data, |_| {});
+        dl.push(data, |_| {}).unwrap();
         assert_eq!(dl.sync_status(0).unwrap().state, w);
     }
     let end = dl.sync_status(0).unwrap();
@@ -203,14 +203,14 @@ fn a_streams_sync_status_follows_its_state_machine() {
     // An owned stream gives the same.
     let mut owned = m.owned_stream("/Demo/Downlink").unwrap();
     for data in &lines {
-        owned.push(data, |_| {});
+        owned.push(data, |_| {}).unwrap();
     }
     assert_eq!(owned.sync_status(0), Some(end));
     // Nested is a VariableFrameStream, fed by Clear's frames, which
     // AutoInvert finds inverted, fed by the CustomStream Scrambled.
     let mut nested = m.stream("/Demo/Nested").unwrap();
     for data in lines_of("nested") {
-        nested.push(&data, |_| {});
+        nested.push(&data, |_| {}).unwrap();
     }
     assert_eq!(nested.sync_status(0), None);
     let clear = nested.sync_status(1).unwrap();
@@ -218,3 +218,174 @@ fn a_streams_sync_status_follows_its_state_machine() {
     assert_eq!(nested.sync_status(2), None);
     assert_eq!(nested.sync_status(3), None);
 }
+
+/// Pushes every line of `streams.txt` for a stream through it, with an
+/// InvertAlgorithm or DecodingAlgorithm in place of the demo's, until it
+/// fails.
+///
+/// # Arguments
+///
+/// * `path`  - The qualified name of the stream pushed to.
+/// * `lines` - Its name in `streams.txt`.
+/// * `name`  - The algorithm's name, such as `Invert` or `Descramble`.
+/// * `f`     - What it answers.
+///
+/// # Returns
+///
+/// The error, and its message.
+fn hook_failure(
+    path: &str,
+    lines: &str,
+    name: &str,
+    f: Algorithm,
+) -> (tcsxtce_parse::dynxtce::StreamError, String) {
+    let mut m = mission();
+    m.set_algorithm(name, f).unwrap();
+    let m = Arc::new(m);
+    let mut s = m.owned_stream(path).unwrap();
+    for data in lines_of(lines) {
+        if let Err(e) = s.push(&data, |_| {}) {
+            let text =
+                s.describe(&e, tcsxtce_parse::setting::Spelling::Library);
+            return (e, text);
+        }
+    }
+    panic!("{path} never asked {name}");
+}
+
+/// An InvertAlgorithm that can't answer, or answers neither 0 nor 1,
+/// stops its stream with an error that names the stream and the
+/// algorithm, rather than the stream going on with the bit's complement
+/// or the answer as given; in a stream fed by one, the error says how
+/// deep it is.
+#[test]
+fn an_invert_algorithm_that_fails_stops_the_stream() {
+    use tcsxtce_parse::packet::InvertError;
+    let (e, text) = hook_failure(
+        "/Demo/Clear",
+        "clear",
+        "Invert",
+        Algorithm::bit_invert(|_| None),
+    );
+    assert_eq!(e.depth, 0);
+    assert!(
+        matches!(e.why, StreamFault::Invert(InvertError::Failed { .. })),
+        "{e:?}"
+    );
+    assert!(text.contains("stream /Demo/Clear"), "{text}");
+    assert!(text.contains("InvertAlgorithm Invert"), "{text}");
+    let (e, text) = hook_failure(
+        "/Demo/Clear",
+        "clear",
+        "Invert",
+        Algorithm::bit_invert(|_| Some(2)),
+    );
+    assert!(
+        matches!(
+            e.why,
+            StreamFault::Invert(InvertError::NotABit { answer: 2, .. })
+        ),
+        "{e:?}"
+    );
+    assert!(text.contains("answered 2"), "{text}");
+    let (e, text) = hook_failure(
+        "/Demo/Nested",
+        "clear",
+        "Invert",
+        Algorithm::bit_invert(|_| None),
+    );
+    assert_eq!(e.depth, 1);
+    assert!(text.contains("stream /Demo/Clear"), "{text}");
+    let (e, text) = hook_failure(
+        "/Demo/Unveiled",
+        "unveiled",
+        "Turn",
+        Algorithm::bit_invert_in(|_, _| Some(3)),
+    );
+    assert!(
+        matches!(
+            e.why,
+            StreamFault::Invert(InvertError::NotABit { answer: 3, .. })
+        ),
+        "{e:?}"
+    );
+    assert!(text.contains("InvertAlgorithm Turn"), "{text}");
+}
+
+/// A DecodingAlgorithm that can't decode the bytes it is given stops its
+/// CustomStream with an error that names the stream and the algorithm,
+/// rather than the stream going on without them; in a stream fed by one,
+/// the error says how deep it is.
+#[test]
+fn a_decoding_algorithm_that_fails_stops_the_stream() {
+    let (e, text) = hook_failure(
+        "/Demo/Scrambled",
+        "scrambled",
+        "Descramble",
+        Algorithm::stream_decode(|_, _| false),
+    );
+    assert_eq!((e.depth, e.why), (0, StreamFault::Decode));
+    assert_eq!(e.why.kind(), "DecodeFailed");
+    assert!(text.contains("stream /Demo/Scrambled"), "{text}");
+    assert!(text.contains("Descramble"), "{text}");
+    let (e, text) = hook_failure(
+        "/Demo/Nested",
+        "nested",
+        "Descramble",
+        Algorithm::stream_decode(|_, _| false),
+    );
+    assert_eq!((e.depth, e.why), (2, StreamFault::Decode));
+    assert!(text.contains("stream /Demo/Scrambled"), "{text}");
+    // One given Constants.
+    let (e, text) = hook_failure(
+        "/Demo/Veiled",
+        "veiled",
+        "Unveil",
+        Algorithm::stream_decode_in(|_, _, _| false),
+    );
+    assert_eq!((e.depth, e.why), (0, StreamFault::Decode));
+    assert!(text.contains("stream /Demo/Veiled"), "{text}");
+    assert!(text.contains("Unveil"), "{text}");
+}
+
+/// A push that fails, through a function's answer or through something
+/// the front end says failed, leaves the stream as it was before the
+/// call, so that the same bytes pushed again give what a new stream
+/// gives.
+#[test]
+fn push_or_restore_leaves_a_failed_stream_as_it_was() {
+    let data = lines_of("unveiled").concat();
+    let mut m = mission();
+    m.set_algorithm(
+        "Turn",
+        Algorithm::bit_invert_in(|_, b| {
+            if FAIL.load(std::sync::atomic::Ordering::Relaxed) {
+                None
+            } else {
+                Some(b ^ 1)
+            }
+        }),
+    )
+    .unwrap();
+    let m = Arc::new(m);
+    let mut want = Vec::new();
+    let mut fresh = m.owned_stream("/Demo/Unveiled").unwrap();
+    fresh.push(&data, |f| want.push(f.to_vec())).unwrap();
+    assert!(!want.is_empty());
+    let mut s = m.owned_stream("/Demo/Unveiled").unwrap();
+    let before = format!("{:?}", s.sync_status(0));
+    FAIL.store(true, std::sync::atomic::Ordering::Relaxed);
+    assert!(s.push_or_restore(&data, |_| {}, || false).is_err());
+    FAIL.store(false, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(format!("{:?}", s.sync_status(0)), before);
+    assert_eq!(s.push_or_restore(&data, |_| {}, || true), Ok(true));
+    assert_eq!(format!("{:?}", s.sync_status(0)), before);
+    let mut got = Vec::new();
+    s.push_or_restore(&data, |f| got.push(f.to_vec()), || false)
+        .unwrap();
+    assert_eq!(got, want);
+}
+
+/// Whether the test's Turn fails.
+static FAIL: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);

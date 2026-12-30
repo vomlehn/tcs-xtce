@@ -16,10 +16,12 @@ use pyo3::sync::MutexExt;
 use pyo3::types::{PyBytes, PyDict, PyList};
 
 use tcsxtce_parse::dynxtce as xd;
+use tcsxtce_parse::packet::{self, HookAnswer};
 use tcsxtce_parse::setting::{render, Mention, Role, Setting, Spelling};
 use xd::{Algorithm, Datum};
 
 mod commanding;
+mod cvt;
 mod metadata;
 mod node_meta;
 
@@ -347,7 +349,11 @@ fn py_setting(m: Mention<'_>) -> (&'static str, &'static str, Option<String>) {
         Setting::AllowBehaviour { kind } => {
             ("allow_behaviour", kind.map(|k| k.name().to_string()))
         }
+        Setting::DynamicAllocations => ("dynamic_allocations", None),
+        Setting::HistoryDepth => ("history_depth", None),
         Setting::LeapSeconds => ("leap_seconds", None),
+        Setting::SchemaDir => ("schema_dir", None),
+        Setting::SessionRoom => ("session_room", None),
         Setting::MatchImplementation {
             departure,
             implementation,
@@ -550,6 +556,46 @@ pub struct Mission {
 }
 
 impl Mission {
+    /// Unpacks or classifies a packet, reading a current value table.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`     - The container or meta-command.
+    /// * `data`     - The packet.
+    /// * `cvt`      - The table.
+    /// * `scratch`  - Where its values go.
+    /// * `classify` - Whether to classify rather than unpack.
+    ///
+    /// # Returns
+    ///
+    /// The concrete node it is.
+    ///
+    /// # Errors
+    ///
+    /// As `unpack_with`'s and `classify_with`'s.
+    fn decode_with(
+        &self,
+        node: &Node,
+        data: &[u8],
+        cvt: &cvt::Cvt,
+        scratch: &mut Scratch,
+        classify: bool,
+    ) -> PyResult<Node> {
+        let n = self.node(node)?;
+        let read = cvt.t.read().map_err(|e| cvt::cvt_error(&cvt.m, &e))?;
+        let got = if classify {
+            self.m.classify_with(n, data, &read, &mut scratch.s)
+        } else {
+            self.m.unpack_with(n, data, &read, &mut scratch.s)
+        };
+        let got = got.map_err(|e| {
+            let from = xd::Source::Scratch(&scratch.s);
+            run_error_in(&self.m, e, Some(from))
+        })?;
+        raise_kept()?;
+        Ok(py_node(got))
+    }
+
     /// Gives the Rust handle of a SpaceSystem.
     ///
     /// # Arguments
@@ -836,9 +882,10 @@ fn py_input(
 /// `ValueError`, for a kind the codec has none of.
 fn algorithm(kind: &str, f: Py<PyAny>, given: bool) -> PyResult<Algorithm> {
     Ok(match kind {
+        // None, or an exception (kept to raise), is a function that can't
+        // answer: a failure the codec reports, never a false.
         "criterion" => Algorithm::criterion(move |x| {
-            attach(&f, |g| g.call((), Some(&py_inputs(g.py(), x)?))?.extract())
-                .unwrap_or(false)
+            attach(&f, |g| call_opt::<bool>(g, Some(x), ())).flatten()
         }),
         "algorithm" => Algorithm::outputs(move |x, out| {
             let got = attach(&f, |g| {
@@ -859,8 +906,12 @@ fn algorithm(kind: &str, f: Py<PyAny>, given: bool) -> PyResult<Algorithm> {
             }
         }),
         "alarm" => Algorithm::alarm(move |x| {
-            attach(&f, |g| g.call((), Some(&py_inputs(g.py(), x)?))?.extract())
-                .unwrap_or(0)
+            attach(&f, |g| {
+                let got = call_opt::<i64>(g, Some(x), ())?;
+                got.map(|v| hook_byte(HookAnswer::AlarmLevel, v))
+                    .transpose()
+            })
+            .flatten()
         }),
         // The others are given the inputs as keyword arguments too,
         // when their algorithm has some.
@@ -996,19 +1047,19 @@ fn put_made(made: &[u8], out: &mut [u8]) -> usize {
 ///
 /// # Returns
 ///
-/// The checksum, or 0 if the function raised.
+/// The checksum, or `None` if the function returned None, saying it
+/// can't compute it, or raised, its exception kept to raise.
 fn checksum(
     f: &Py<PyAny>,
     x: Option<&xd::Inputs<'_>>,
     d: &[u8],
     s: usize,
     e: usize,
-) -> u64 {
+) -> Option<u64> {
     attach(f, |g| {
-        let b = PyBytes::new(g.py(), d);
-        call_with(g, x, (b, s, e))?.extract()
+        call_opt::<u64>(g, x, (PyBytes::new(g.py(), d), s, e))
     })
-    .unwrap_or(0)
+    .flatten()
 }
 
 /// Calls a Python FromBinaryTransformAlgorithm of binary data.
@@ -1111,25 +1162,34 @@ fn time_to(
 /// * `x`    - Its algorithm's Constants, or `None` for one without.
 /// * `b`    - The bytes to decode.
 /// * `emit` - Given each piece it decodes.
+///
+/// # Returns
+///
+/// True, or false if the function returned None, saying it can't decode
+/// the bytes, or raised, its exception kept to raise from the push.
 fn stream_decode(
     f: &Py<PyAny>,
     x: Option<&xd::Inputs<'_>>,
     b: &[u8],
     emit: &mut dyn FnMut(&[u8]),
-) {
+) -> bool {
     let got = attach(f, |g| {
         let r = call_with(g, x, (PyBytes::new(g.py(), b),))?;
         if r.is_none() {
-            return Ok(Vec::new());
+            return Ok(None);
         }
         if let Ok(one) = r.extract::<Vec<u8>>() {
-            return Ok(vec![one]);
+            return Ok(Some(vec![one]));
         }
-        r.extract::<Vec<Vec<u8>>>()
+        r.extract::<Vec<Vec<u8>>>().map(Some)
     });
-    for piece in got.unwrap_or_default() {
+    let Some(pieces) = got.flatten() else {
+        return false;
+    };
+    for piece in pieces {
         emit(&piece);
     }
+    true
 }
 
 /// Calls a Python InvertAlgorithm.
@@ -1138,13 +1198,50 @@ fn stream_decode(
 ///
 /// * `f`   - The function.
 /// * `x`   - Its algorithm's Constants, or `None` for one without.
-/// * `bit` - The bit.
+/// * `bit` - The decoded bit, under `--resolve-open
+///           invert-target:decoded-bits`, or the level of the line, under
+///           `levels`.
 ///
 /// # Returns
 ///
-/// The bit it stands for; its complement if the function raised.
-fn bit_invert(f: &Py<PyAny>, x: Option<&xd::Inputs<'_>>, bit: u8) -> u8 {
-    attach(f, |g| call_with(g, x, (bit,))?.extract()).unwrap_or(bit ^ 1)
+/// The bit, or the level, it stands for, which the stream refuses if it
+/// is neither 0 nor 1; `None` if the function returned `None`, saying it
+/// can't say, or raised, its exception kept to raise from the push. An
+/// integer too large or too small for a byte is kept as a `ValueError`.
+fn bit_invert(
+    f: &Py<PyAny>,
+    x: Option<&xd::Inputs<'_>>,
+    bit: u8,
+) -> Option<u8> {
+    attach(f, |g| {
+        let got = call_with(g, x, (bit,))?;
+        if got.is_none() {
+            return Ok(None);
+        }
+        hook_byte(HookAnswer::Invert { given: bit }, got.extract()?).map(Some)
+    })
+    .flatten()
+}
+
+/// Takes an integer a Python function answered as the byte the runtime
+/// takes, through the runtime's own check, `packet::hook_byte`.
+///
+/// # Arguments
+///
+/// * `of`     - What the function was asked.
+/// * `answer` - What it answered.
+///
+/// # Returns
+///
+/// The byte.
+///
+/// # Errors
+///
+/// `ValueError`, with the runtime's message, for an answer below 0 or
+/// above 255.
+fn hook_byte(of: HookAnswer, answer: i64) -> PyResult<u8> {
+    packet::hook_byte(of, answer)
+        .map_err(|w| PyValueError::new_err(w.to_string()))
 }
 
 /// Gives a datum as a Python value.
@@ -1404,15 +1501,33 @@ impl Deframer {
     ///
     /// # Errors
     ///
-    /// What a supplied function raised.
+    /// What a supplied function raised; `PacketError`, naming the
+    /// stream and its InvertAlgorithm, when the InvertAlgorithm of the
+    /// stream, or of one its input comes from, returns None or answers
+    /// neither 0 nor 1; or `PacketError` `DecodeFailed`, naming the
+    /// stream and its DecodingAlgorithm, when the DecodingAlgorithm of
+    /// such a CustomStream returns None, saying it can't decode the bytes
+    /// it was given. Each leaves the stream as it was before the call:
+    /// none of the bytes are taken, and they may be pushed again.
     fn push<'py>(
         &mut self,
         py: Python<'py>,
         data: &[u8],
     ) -> PyResult<Bound<'py, PyList>> {
         let mut frames = Vec::new();
-        self.d.push(data, |f| frames.push(f.to_vec()));
+        // A function that raised leaves the stream as it was before the
+        // call, rather than with the state its stand-in left.
+        let got = self.d.push_or_restore(
+            data,
+            |f| frames.push(f.to_vec()),
+            || PENDING.with(|p| p.borrow().is_some()),
+        );
         raise_kept()?;
+        if let Err(e) = got {
+            return Err(PacketError::new_err(
+                self.d.describe(&e, Spelling::Python),
+            ));
+        }
         let list = PyList::empty(py);
         for f in frames {
             list.append(PyBytes::new(py, &f))?;
@@ -1478,6 +1593,31 @@ impl Mission {
     ///                            in the same order, or `None` to name
     ///                            them `document 1` and so on;
     ///                            keyword-only.
+    /// * `schema_dir`           - A directory to look for OMG's XTCE 1.3
+    ///                            schema in first, as `xtce-1.3.xsd`, which
+    ///                            each document is checked against, as
+    ///                            `--schema-dir` names one, or `None` to
+    ///                            look only in the user's data directory
+    ///                            and a checkout's `references/`;
+    ///                            keyword-only.
+    /// * `session_room`         - The room, in bytes, of each session
+    ///                            variable's string or binary value that
+    ///                            its type doesn't bound, a `dict` by its
+    ///                            parameter's path, such as `/S/Name`, or
+    ///                            `None` for none: such a value takes its
+    ///                            room, in order, from its type's
+    ///                            SizeRangeInCharacters `maxInclusive`
+    ///                            under `--resolve-open
+    ///                            size-range:characters`, four bytes a
+    ///                            character; from the room given here; or,
+    ///                            with `dynamic_allocations`, from nothing.
+    ///                            Without any, the mission is refused,
+    ///                            naming each such parameter; keyword-only.
+    /// * `history_depth`        - The most values before the latest a
+    ///                            condition may read from a current value
+    ///                            table by a negative `instance`, 1024 by
+    ///                            default; a document that reaches
+    ///                            further is refused; keyword-only.
     ///
     /// # Returns
     ///
@@ -1495,7 +1635,9 @@ impl Mission {
                         match_implementation = None,
                         allow_behaviour = None,
                         dynamic_allocations = false, leap_seconds = None,
-                        names = None))]
+                        names = None, schema_dir = None,
+                        session_room = None,
+                        history_depth = xd::HISTORY_DEPTH))]
     // Python's keyword arguments, flat: each is part of the Python API.
     #[allow(clippy::too_many_arguments)]
     fn new(
@@ -1507,11 +1649,15 @@ impl Mission {
         dynamic_allocations: bool,
         leap_seconds: Option<String>,
         names: Option<Vec<String>>,
+        schema_dir: Option<std::path::PathBuf>,
+        session_room: Option<std::collections::BTreeMap<String, usize>>,
+        history_depth: u32,
     ) -> PyResult<Self> {
         let mut resolve = xd::Resolutions::parse(
             resolve_open.iter().flatten().map(String::as_str),
         )
         .map_err(|e| PyValueError::new_err(e.render(Spelling::Python)))?;
+        resolve.set_schema_dir(schema_dir);
         resolve
             .match_implementations(
                 match_implementation.iter().flatten().map(String::as_str),
@@ -1547,6 +1693,8 @@ impl Mission {
             // evaluates every kind whatever is allowed; the kinds are
             // kept for a build without it.
             allow_behaviour,
+            session_room: session_room.unwrap_or_default(),
+            history_depth,
         };
         let names: Vec<xd::DocumentName> = match names {
             None => (0..texts.len()).map(xd::DocumentName::numbered).collect(),
@@ -2565,10 +2713,12 @@ impl Mission {
             .collect()
     }
 
-    /// Gives a meta-command's significances, as data: its own
-    /// DefaultSignificance and ContextSignificances, then each base's in
-    /// turn, each marked with the meta-command that gives it. Which holds
-    /// is the application's to decide.
+    /// Gives a meta-command's significances in force, as data, as the
+    /// Element Description's Table 4-20 gives them: its
+    /// DefaultSignificance, else its nearest base's, then each
+    /// ContextSignificance, its own and then each base's in turn, each
+    /// marked with the meta-command that gives it. Which holds is the
+    /// application's to decide.
     ///
     /// # Arguments
     ///
@@ -3252,6 +3402,187 @@ impl Mission {
         Ok(b)
     }
 
+    /// Makes a current value table (CVT) for the mission, with an entry
+    /// for every slot, each holding its initialValue where it has one.
+    ///
+    /// # Returns
+    ///
+    /// The table.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError` for a table the mission can't make.
+    fn cvt(&self) -> PyResult<cvt::Cvt> {
+        let t = self.m.cvt().map_err(|e| cvt::cvt_error(&self.m, &e))?;
+        Ok(cvt::Cvt {
+            t,
+            m: Arc::clone(&self.m),
+        })
+    }
+
+    /// Makes a current value table from a save of one, as `Cvt.save`
+    /// gave it: each saved entry with its value, raw value and record, of
+    /// origin `"restore"`; every other entry as `cvt` makes it.
+    ///
+    /// # Arguments
+    ///
+    /// * `save` - The save.
+    ///
+    /// # Returns
+    ///
+    /// The table.
+    ///
+    /// # Errors
+    ///
+    /// `ValueError` for bytes that aren't a save, a save of another
+    /// version of the format, of another mission, naming both digests,
+    /// or of the mission read with other `--resolve-open` readings,
+    /// naming the point and both readings; `SetError` for a saved value
+    /// its slot refuses.
+    fn cvt_restored(&self, save: &[u8]) -> PyResult<cvt::Cvt> {
+        let t = self
+            .m
+            .cvt_restored(save)
+            .map_err(|e| cvt::cvt_error(&self.m, &e))?;
+        Ok(cvt::Cvt {
+            t,
+            m: Arc::clone(&self.m),
+        })
+    }
+
+    /// Unpacks a packet as `unpack` does, reading each value a condition
+    /// of it reads that the packet doesn't hold from a current value
+    /// table, as one state of the table.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`    - The container or meta-command.
+    /// * `data`    - The packet.
+    /// * `cvt`     - The table.
+    /// * `scratch` - Where its values go.
+    ///
+    /// # Returns
+    ///
+    /// The concrete node it is.
+    ///
+    /// # Errors
+    ///
+    /// As `unpack`'s; `RuntimeError` for a poisoned table.
+    fn unpack_with(
+        &self,
+        node: &Node,
+        data: &[u8],
+        cvt: &cvt::Cvt,
+        scratch: &mut Scratch,
+    ) -> PyResult<Node> {
+        self.decode_with(node, data, cvt, scratch, false)
+    }
+
+    /// Recognises and unpacks a packet as `classify` does, reading each
+    /// value a condition of it reads that the packet doesn't hold from a
+    /// current value table, as one state of the table.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`    - The container or meta-command to start from.
+    /// * `data`    - The packet.
+    /// * `cvt`     - The table.
+    /// * `scratch` - Where its values go.
+    ///
+    /// # Returns
+    ///
+    /// The concrete node it is.
+    ///
+    /// # Errors
+    ///
+    /// As `classify`'s; `RuntimeError` for a poisoned table.
+    fn classify_with(
+        &self,
+        node: &Node,
+        data: &[u8],
+        cvt: &cvt::Cvt,
+        scratch: &mut Scratch,
+    ) -> PyResult<Node> {
+        self.decode_with(node, data, cvt, scratch, true)
+    }
+
+    /// Measures a packet as `measure` does, reading each value a condition
+    /// of it reads that the packet doesn't hold from a current value
+    /// table, as one state of the table.
+    ///
+    /// # Arguments
+    ///
+    /// * `node`    - The container or meta-command.
+    /// * `data`    - The bytes so far.
+    /// * `cvt`     - The table.
+    /// * `scratch` - Storage for decoding; what it held is cleared.
+    ///
+    /// # Returns
+    ///
+    /// As `measure` gives it.
+    ///
+    /// # Errors
+    ///
+    /// As `measure`'s; `RuntimeError` for a poisoned table.
+    fn measure_with(
+        &self,
+        node: &Node,
+        data: &[u8],
+        cvt: &cvt::Cvt,
+        scratch: &mut Scratch,
+    ) -> PyResult<(&'static str, usize)> {
+        let n = self.node(node)?;
+        let read = cvt.t.read().map_err(|e| cvt::cvt_error(&cvt.m, &e))?;
+        let got = self
+            .m
+            .measure_with(n, data, &read, &mut scratch.s)
+            .map_err(|e| run_error(&self.m, e))?;
+        Ok(match got {
+            xd::Measured::Need(k) => ("need", k),
+            xd::Measured::Length(k) => ("length", k),
+            // A measure newer than this interface: none it can give.
+            xd::Measured::Not | _ => ("not", 0),
+        })
+    }
+
+    /// Packs a packet as `pack` does, reading each value a condition of
+    /// it reads that the packet doesn't carry from a current value table,
+    /// as one state of the table.
+    ///
+    /// # Arguments
+    ///
+    /// * `py`    - The Python interpreter.
+    /// * `node`  - The container or meta-command.
+    /// * `store` - The current values.
+    /// * `cvt`   - The table.
+    ///
+    /// # Returns
+    ///
+    /// The packet.
+    ///
+    /// # Errors
+    ///
+    /// As `pack`'s; `RuntimeError` for a poisoned table.
+    fn pack_with<'py>(
+        &self,
+        py: Python<'py>,
+        node: &Node,
+        store: &mut Store,
+        cvt: &cvt::Cvt,
+    ) -> PyResult<Bound<'py, PyBytes>> {
+        let n = self.node(node)?;
+        let read = cvt.t.read().map_err(|e| cvt::cvt_error(&cvt.m, &e))?;
+        let b = self
+            .m
+            .pack_with(n, &store.s, &read, &mut store.out)
+            .map_err(|e| {
+                run_error_in(&self.m, e, Some(xd::Source::Store(&store.s)))
+            })?;
+        let b = PyBytes::new(py, b);
+        raise_kept()?;
+        Ok(b)
+    }
+
     /// Gives the alarm level of each value with an alarm of the packet
     /// last unpacked into a scratch, on that packet alone: one for each
     /// such value in no array, and one for each element decoded of an
@@ -3259,6 +3590,7 @@ impl Mission {
     ///
     /// # Arguments
     ///
+    /// * `py`      - The Python interpreter.
     /// * `scratch` - What unpacking gave.
     ///
     /// # Returns
@@ -3269,19 +3601,26 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// What a supplied function raised.
+    /// What a supplied function raised; `PacketError` when the function
+    /// of a custom alarm algorithm reports that it can't give a level
+    /// (`AlarmFailed`) or gives one above 5 (`AlarmLevel`), or that of a
+    /// custom algorithm in an alarm's context or condition, or in a
+    /// ValidityCondition the alarm reads, can't say whether it holds
+    /// (`CriterionFailed`): the first, when more than one fails. That
+    /// value has no level, while the others are still judged; the
+    /// exception's attribute `levels` holds what would have been
+    /// returned.
     fn alarms(
         &self,
+        py: Python<'_>,
         scratch: &Scratch,
     ) -> PyResult<Vec<(String, Option<&'static str>)>> {
         let mut v = Vec::new();
-        self.m
-            .alarms(&scratch.s, |n, ix, l| {
-                v.push((alarm_name(n, ix), l.map(|l| l.name())))
-            })
-            .map_err(|e| run_error(&self.m, e))?;
+        let got = self.m.alarms(&scratch.s, |n, ix, l| {
+            v.push((alarm_name(n, ix), l.map(|l| l.name())))
+        });
         raise_kept()?;
-        Ok(v)
+        levels_or(py, got, v, |e| run_error(&self.m, e))
     }
 
     /// Gives the alarm level of each value the program has set in a store
@@ -3292,6 +3631,7 @@ impl Mission {
     ///
     /// # Arguments
     ///
+    /// * `py`    - The Python interpreter.
     /// * `node`  - The container or meta-command.
     /// * `store` - The values set.
     ///
@@ -3304,23 +3644,23 @@ impl Mission {
     /// `UnsupportedError` under any other reading of
     /// `command-alarm-check`, naming the reading in force and `on-set`;
     /// `PacketError` if a value set is of another shape than its field;
-    /// what a supplied function raised.
+    /// what a supplied function raised; and the failures of custom
+    /// algorithms' functions, as for `alarms`.
     fn set_alarms(
         &self,
+        py: Python<'_>,
         node: &Node,
         store: &Store,
     ) -> PyResult<Vec<(String, Option<&'static str>)>> {
         let n = self.node(node)?;
         let mut v = Vec::new();
-        self.m
-            .set_alarms(n, &store.s, |name, ix, l| {
-                v.push((alarm_name(name, ix), l.map(|l| l.name())))
-            })
-            .map_err(|e| {
-                run_error_in(&self.m, e, Some(xd::Source::Store(&store.s)))
-            })?;
+        let got = self.m.set_alarms(n, &store.s, |name, ix, l| {
+            v.push((alarm_name(name, ix), l.map(|l| l.name())))
+        });
         raise_kept()?;
-        Ok(v)
+        levels_or(py, got, v, |e| {
+            run_error_in(&self.m, e, Some(xd::Source::Store(&store.s)))
+        })
     }
 
     /// Gives the alarm levels of the packet last unpacked into a scratch,
@@ -3339,10 +3679,12 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// What a supplied function raised; `PacketError` when a change
+    /// What a supplied function raised, which leaves the monitor as it
+    /// was before the call; `PacketError` when a change
     /// range's change is a percentage of a sample of 0, which can't be
     /// judged under `resolve_open=["percent-change-baseline-zero:error"]`,
-    /// naming the value (the first, when more than one can't be judged).
+    /// naming the value (the first, when more than one can't be judged),
+    /// or the failures of custom algorithms' functions, as for `alarms`.
     /// Its attribute `levels` holds what would have been returned: every
     /// value's name and level, `None` for each that can't be judged, the
     /// others judged as ever.
@@ -3354,22 +3696,21 @@ impl Mission {
         t: f64,
     ) -> PyResult<Vec<(String, Option<&'static str>)>> {
         let mut v = Vec::new();
+        // A custom alarm's function that raises leaves the monitor as it
+        // was before the call, rather than with the level 0 that stood in
+        // for its answer counted in its history.
+        let before = monitor.m.clone();
         let got =
             self.m
                 .monitor_alarms(&scratch.s, &mut monitor.m, t, |n, ix, l| {
                     v.push((alarm_name(n, ix), l.map(|l| l.name())))
                 });
         // What a supplied function raised comes first.
-        raise_kept()?;
-        if let Err(e) = got {
-            let packet = matches!(e, xd::RunError::Packet(_));
-            let err = run_error(&self.m, e);
-            if packet {
-                err.value(py).setattr("levels", v)?;
-            }
-            return Err(err);
+        if let Err(e) = raise_kept() {
+            monitor.m = before;
+            return Err(e);
         }
-        Ok(v)
+        levels_or(py, got, v, |e| run_error(&self.m, e))
     }
 
     /// Gives whether the ValidityCondition of each field of the packet
@@ -3388,7 +3729,9 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// What a supplied function raised.
+    /// What a supplied function raised; `PacketError` `CriterionFailed`,
+    /// naming the algorithm, when the function of a custom algorithm in a
+    /// condition returns None, saying it can't say whether it holds.
     fn validity(
         &self,
         scratch: &Scratch,
@@ -3420,7 +3763,11 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// What a supplied function raised.
+    /// What a supplied function raised; `PacketError` `CriterionFailed`,
+    /// naming the algorithm, when, under `validity-effect:withhold`, the
+    /// function of a custom algorithm in the ValidityCondition of a value
+    /// an algorithm reads returns None, saying it can't say whether it
+    /// holds.
     fn derived<'py>(
         &self,
         py: Python<'py>,
@@ -3553,6 +3900,11 @@ fn datum<'a>(
     let int = |v: &Bound<'_, PyAny>| -> PyResult<Result<i128, Vec<u8>>> {
         if let Ok(i) = v.extract::<i128>() {
             return Ok(Ok(i));
+        }
+        // Anything but an int, such as a str, is the wrong kind, not an
+        // int too wide for an i128.
+        if !v.is_instance_of::<pyo3::types::PyInt>() {
+            return Err(PyTypeError::new_err(format!("a {want} value")));
         }
         let bits: usize = v.call_method0("bit_length")?.extract()?;
         let n = bits / 8 + 1;
@@ -3801,15 +4153,24 @@ impl Store {
     ///
     /// # Arguments
     ///
+    /// * `py`      - The Python interpreter.
     /// * `scratch` - What unpacking gave.
     ///
     /// # Errors
     ///
-    /// `ValueError`, for another mission's scratch.
-    fn commit(&mut self, scratch: &Scratch) -> PyResult<()> {
-        self.s
-            .commit(&scratch.s)
-            .map_err(|e| PyValueError::new_err(e.to_string()))
+    /// `ValueError`, for another mission's scratch; `SetError`, naming
+    /// the parameter, where the packet holds more than one value of it
+    /// under `--resolve-open instance-zero:reject`.
+    fn commit(&mut self, py: Python<'_>, scratch: &Scratch) -> PyResult<()> {
+        match self.s.commit(&scratch.s) {
+            Ok(()) => Ok(()),
+            Err(e @ xd::SetError::HeldTwice { slot }) => {
+                let m = self.mission.borrow(py);
+                let at = m.m.path_of_slot(slot);
+                Err(SetError::new_err(format!("{at}: {e}")))
+            }
+            Err(e) => Err(PyValueError::new_err(e.to_string())),
+        }
     }
 }
 
@@ -3830,6 +4191,8 @@ pub fn module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
     let m = PyModule::new(py, "dynxtce")?;
     m.add_class::<Mission>()?;
     m.add_class::<Store>()?;
+    m.add_class::<cvt::Cvt>()?;
+    m.add_class::<cvt::Entry>()?;
     m.add_class::<Scratch>()?;
     m.add_class::<Monitor>()?;
     m.add_class::<Deframer>()?;
@@ -3849,6 +4212,41 @@ pub fn module(py: Python<'_>) -> PyResult<Bound<'_, PyModule>> {
     m.add("InvalidError", py.get_type::<InvalidError>())?;
     m.add("SetError", py.get_type::<SetError>())?;
     Ok(m)
+}
+
+/// Gives the levels an alarm call gave, or its failure, with the
+/// levels on the exception.
+///
+/// # Arguments
+///
+/// * `py`     - The Python interpreter.
+/// * `got`    - What the call returned.
+/// * `levels` - The levels it gave.
+/// * `raised` - Gives the exception of a failure.
+///
+/// # Returns
+///
+/// The levels.
+///
+/// # Errors
+///
+/// The call's failure; a `PacketError` holds the levels in its
+/// attribute `levels`.
+fn levels_or(
+    py: Python<'_>,
+    got: Result<(), xd::RunError>,
+    levels: Vec<(String, Option<&'static str>)>,
+    raised: impl FnOnce(xd::RunError) -> PyErr,
+) -> PyResult<Vec<(String, Option<&'static str>)>> {
+    let Err(e) = got else {
+        return Ok(levels);
+    };
+    let packet = matches!(e, xd::RunError::Packet(_));
+    let err = raised(e);
+    if packet {
+        err.value(py).setattr("levels", levels)?;
+    }
+    Err(err)
 }
 
 /// Writes an alarm's name: its pattern with each `[]` holding the next of

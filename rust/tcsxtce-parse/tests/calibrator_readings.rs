@@ -63,10 +63,35 @@ fn this_in_a_calibrator_follows_calibrator_this() {
     assert_rejects(&text, &fine, "calibrator-this:reject");
     let got = resolved(&text, "calibrator-this:reject").unwrap_err();
     assert!(got.contains("(ambiguous 5)"), "{got}");
-    assert!(got.contains("its other resolution, raw"), "{got}");
+    assert!(
+        got.contains("one of its other resolutions, raw, calibrated"),
+        "{got}"
+    );
     // raw: the operand is the value the calibrator calibrates.
     let m = runtime(&text, "calibrator-this:raw");
     assert_eq!(decoded(&m, &[21]), Ok("Float(42.0)".into()));
+}
+
+#[test]
+fn this_in_a_calibrator_is_a_loop_under_calibrated() {
+    // calibrated: the operand is the value the calibrator computes, which
+    // would depend on itself (the user, 2026-12-28).
+    let text = calibrated(&doubling("<ThisParameterOperand/>"));
+    let got = resolved(&text, "calibrator-this:calibrated").unwrap_err();
+    for part in [
+        "a loop: a MathOperationCalibrator uses a ThisParameterOperand",
+        "calibrator-this:calibrated",
+        "that is the value the calibrator computes",
+        "(ambiguous 5)",
+        "calibrator-this:raw",
+    ] {
+        assert!(got.contains(part), "{part}: {got}");
+    }
+    // A calibrator without the operand is read under it as under the
+    // others.
+    let fine = calibrated(&doubling("<ValueOperand>3</ValueOperand>"));
+    let m = runtime(&fine, "calibrator-this:calibrated");
+    assert_eq!(decoded(&m, &[21]), Ok("Float(6.0)".into()));
 }
 
 /// A SplineCalibrator through (0, 0), (2, 4) and (4, 16).
@@ -160,9 +185,27 @@ fn poly(terms: &[(f64, u32)]) -> String {
 ///
 /// The document.
 fn commanded(kind: &str, cal: &str) -> String {
+    commanded_in(kind, "IntegerDataEncoding sizeInBits=\"8\"", cal)
+}
+
+/// A mission with a meta-command C whose one argument, A, has a data
+/// encoding with a calibrator.
+///
+/// # Arguments
+///
+/// * `kind`     - A's type's kind: `Float`, `Integer` or `RelativeTime`.
+/// * `encoding` - The encoding's element name and attributes, such as
+///                `FloatDataEncoding sizeInBits="32"`.
+/// * `cal`      - The DefaultCalibrator's content.
+///
+/// # Returns
+///
+/// The document.
+fn commanded_in(kind: &str, encoding: &str, cal: &str) -> String {
+    let element = encoding.split(' ').next().unwrap();
     let enc = format!(
-        r#"<IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>{cal}
-           </DefaultCalibrator></IntegerDataEncoding>"#
+        r#"<{encoding}><DefaultCalibrator>{cal}
+           </DefaultCalibrator></{element}>"#
     );
     let enc = if kind == "RelativeTime" {
         format!("<Encoding>{enc}</Encoding>")
@@ -342,6 +385,27 @@ fn a_command_parameter_types_calibrator_follows_command_calibrator() {
     let both = "command-calibrator:direct,calibrator-inverse:invert";
     let m = runtime(&telemetry, both);
     assert_eq!(sent_parameter(&m, 7.0), Ok(vec![3]));
+}
+
+#[test]
+fn a_calibrated_integer_argument_held_as_a_float_follows_command_calibrator() {
+    // Undefined 65, read as an integer argument in an integer encoding
+    // is: its calibrator follows contradictory 57, not undefined 158.
+    let float = r#"FloatDataEncoding sizeInBits="32""#;
+    let linear = poly(&[(1.0, 0), (2.0, 1)]);
+    let text = commanded_in("Integer", float, &linear);
+    let got = resolved(&text, "command-calibrator:reject").unwrap_err();
+    assert!(got.contains("(contradictory 57)"), "{got}");
+    let one = 1f32.to_be_bytes().to_vec();
+    let seven = 7f32.to_be_bytes().to_vec();
+    // invert: 1 + 2 * raw is 3 for raw 1.0.
+    let m = runtime(&text, "command-calibrator:invert");
+    assert_eq!(sent(&m, Datum::Int(3)), Ok(one.clone()));
+    assert_eq!(received(&m, &one), Ok("Int(3)".into()));
+    // direct: raw is 1 + 2 * 3.
+    let m = runtime(&text, "command-calibrator:direct");
+    assert_eq!(sent(&m, Datum::Int(3)), Ok(seven.clone()));
+    assert_eq!(received(&m, &seven), Ok("Int(3)".into()));
 }
 
 #[test]

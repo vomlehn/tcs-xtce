@@ -580,6 +580,8 @@ fn types_with_another_kinds_encoding_are_refused() {
     let labels = r#"<EnumerationList><Enumeration value="0" label="A"/>
         </EnumerationList>"#;
     for (kind, inner, enc) in [
+        // Without a calibrator, which reads one with (see
+        // a_calibrated_integer_held_as_a_float_follows_calibrated_rounding).
         ("Integer", "", float),
         ("Integer", "", bin),
         ("Float", "", bin),
@@ -604,7 +606,119 @@ fn types_with_another_kinds_encoding_are_refused() {
         let got = resolved(&text, "").unwrap_err();
         assert!(got.contains("(undefined 65)"), "{kind}: {got}");
         assert_reject_only(&got, "encoding-kind");
+        let hint = "give the encoding a calibrator";
+        let float_int = kind == "Integer" && enc == float;
+        assert_eq!(got.contains(hint), float_int, "{kind}: {got}");
     }
+}
+
+/// A mission whose parameter X is an integer type held as a 32-bit IEEE
+/// 754 float, with a calibrator, 1 + 2x (undefined 65).
+///
+/// # Arguments
+///
+/// * `size` - The type's sizeInBits and signed attributes.
+///
+/// # Returns
+///
+/// The document.
+fn int_in_float(size: &str) -> String {
+    typed(
+        &format!(
+            r#"<IntegerParameterType name="T" {size}>
+                 <FloatDataEncoding sizeInBits="32"><DefaultCalibrator>
+                   <PolynomialCalibrator>
+                     <Term coefficient="1" exponent="0"/>
+                     <Term coefficient="2" exponent="1"/>
+                   </PolynomialCalibrator>
+                 </DefaultCalibrator></FloatDataEncoding>
+               </IntegerParameterType>"#
+        ),
+        "T",
+    )
+}
+
+/// Reads a document into the run-time codec with this version's
+/// defaults and `--resolve-open` values.
+///
+/// # Arguments
+///
+/// * `text`  - The document.
+/// * `flags` - The values, separated by commas.
+///
+/// # Returns
+///
+/// The mission.
+fn current_runtime(text: &str, flags: &str) -> tcsxtce_parse::dynxtce::Mission {
+    use tcsxtce_parse::dynxtce::{numbered, Mission};
+    let r = Resolutions::parse(flags.split(',')).unwrap();
+    Mission::read_from_with(numbered([text.as_bytes()]), &r)
+        .unwrap_or_else(|e| panic!("{flags}: {e}"))
+}
+
+#[test]
+fn a_calibrated_integer_held_as_a_float_follows_calibrated_rounding() {
+    // Undefined 65, read as an integer in an integer encoding is: the
+    // float calibrated, then rounded (undefined 14). A raw 0.75 is 2.5.
+    let text = int_in_float(r#"sizeInBits="16""#);
+    let got = resolved(&text, "calibrated-rounding:reject").unwrap_err();
+    assert!(
+        got.contains("an integer type held as a float through a calibrator"),
+        "{got}"
+    );
+    assert!(got.contains("(undefined 14)"), "{got}");
+    assert!(!got.contains("undefined 65"), "{got}");
+    for (rounding, want) in [
+        ("half-up", 3),
+        ("half-away", 3),
+        ("half-even", 2),
+        ("toward-zero", 2),
+    ] {
+        let flags = format!("calibrated-rounding:{rounding}");
+        let m = current_runtime(&text, &flags);
+        let got = decoded(&m, &0.75f32.to_be_bytes());
+        assert_eq!(got, Ok(format!("Int({want})")), "{rounding}");
+    }
+}
+
+#[test]
+fn a_calibrated_integer_held_as_a_float_past_its_type_is_refused() {
+    // A raw 200.0 is 401, more than 8 unsigned bits hold.
+    let text = int_in_float(r#"sizeInBits="8" signed="false""#);
+    let m = current_runtime(&text, "calibrated-rounding:half-away");
+    assert_eq!(decoded(&m, &200f32.to_be_bytes()), Err("OutOfRange"));
+    assert_eq!(decoded(&m, &127f32.to_be_bytes()), Ok("Int(255)".into()));
+}
+
+#[test]
+fn an_initial_value_of_a_calibrated_integer_held_as_a_float_is_its_types() {
+    // The initialValue is the integer, which its type's own size bounds,
+    // as the float encoding gives no integer range.
+    let text = int_in_float(r#"sizeInBits="8" signed="false""#);
+    for (v, ok) in [("255", true), ("256", false), ("-1", false)] {
+        let with = text.replace(
+            r#"parameterTypeRef="T"/>"#,
+            &format!(r#"parameterTypeRef="T" initialValue="{v}"/>"#),
+        );
+        assert_ne!(with, text);
+        let got = resolved(&with, "calibrated-rounding:half-away");
+        assert_eq!(got.is_ok(), ok, "{v}: {got:?}");
+    }
+}
+
+#[test]
+fn a_calibrated_integer_held_as_a_float_follows_calibrator_inverse() {
+    // Undefined 158: encoding takes 3 back through 1 + 2x to 1.0, only
+    // under invert.
+    let text = int_in_float(r#"sizeInBits="16""#);
+    let m = current_runtime(&text, "calibrated-rounding:half-away");
+    let got = encoded(&m, Datum::Int(3)).unwrap_err();
+    assert!(got.contains("calibrator-inverse:invert"), "{got}");
+    let m = current_runtime(
+        &text,
+        "calibrated-rounding:half-away,calibrator-inverse:invert",
+    );
+    assert_eq!(encoded(&m, Datum::Int(3)), Ok(1f32.to_be_bytes().to_vec()));
 }
 
 #[test]

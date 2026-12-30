@@ -272,14 +272,18 @@ void xor_into(std::uint8_t k, const std::uint8_t* b, std::size_t n,
 void set_algorithms(tcsxtce::Mission& m, int& calls) {
 	auto none = m.set_criterion(
 		"/Demo/Nothing",
-		[](void*, const xtce_dyn_inputs*) { return true; });
+		[](void*, const xtce_dyn_inputs*, bool* out) {
+			*out = true;
+			return true;
+		});
 	check(!none && none.error().message().find("/Demo/Nothing") !=
 				std::string::npos,
 	      "an algorithm the mission lacks, named in its message");
 	expect(m.set_criterion(
 		      "IsEven",
-		      [](void*, const xtce_dyn_inputs* in) {
-			      return std::fmod(number(in, 0), 2.0) == 0.0;
+		      [](void*, const xtce_dyn_inputs* in, bool* out) {
+			      *out = std::fmod(number(in, 0), 2.0) == 0.0;
+			      return true;
 		      },
 		      nullptr, nullptr),
 	      "IsEven", &m);
@@ -306,19 +310,22 @@ void set_algorithms(tcsxtce::Mission& m, int& calls) {
 	      "Total", &m);
 	expect(m.set_alarm(
 		      "Bands",
-		      [](void*, const xtce_dyn_inputs* in) {
-			      return std::uint8_t(number(in, 0) / 50.0);
+		      [](void*, const xtce_dyn_inputs* in,
+			 std::uint8_t* out) {
+			      *out = std::uint8_t(number(in, 0) / 50.0);
+			      return true;
 		      },
 		      nullptr, nullptr),
 	      "Bands", &m);
 	expect(m.set_checksum(
 		      "Twice",
 		      [](void*, const std::uint8_t* d, std::size_t,
-			 std::size_t s, std::size_t e) {
+			 std::size_t s, std::size_t e, std::uint64_t* out) {
 			      std::uint64_t t = 0;
 			      for (std::size_t i = s / 8; i < e / 8; i++)
 				      t += d[i];
-			      return 2 * t;
+			      *out = 2 * t;
+			      return true;
 		      },
 		      nullptr, nullptr),
 	      "Twice", &m);
@@ -473,12 +480,16 @@ void set_algorithms(tcsxtce::Mission& m, int& calls) {
 		      "Descramble",
 		      [](void*, const std::uint8_t* b, std::size_t n) {
 			      xor_emit(0x55, b, n);
+			      return true;
 		      },
 		      nullptr, nullptr),
 	      "Descramble", &m);
 	expect(m.set_bit_invert(
 		      "Invert",
-		      [](void*, std::uint8_t b) { return std::uint8_t(b ^ 1); },
+		      [](void*, std::uint8_t b, std::uint8_t* out) {
+			      *out = std::uint8_t(b ^ 1);
+			      return true;
+		      },
 		      nullptr, nullptr),
 	      "Invert", &m);
 	// Unveil and Turn have Constants: the mask and ones.
@@ -487,14 +498,17 @@ void set_algorithms(tcsxtce::Mission& m, int& calls) {
 		      [](void*, const xtce_dyn_inputs* in,
 			 const std::uint8_t* b, std::size_t n) {
 			      xor_emit(std::uint8_t(number(in, 0)), b, n);
+			      return true;
 		      },
 		      nullptr, nullptr),
 	      "Unveil", &m);
 	expect(m.set_bit_invert(
 		      "Turn",
-		      [](void*, const xtce_dyn_inputs* in, std::uint8_t b) {
+		      [](void*, const xtce_dyn_inputs* in, std::uint8_t b,
+			 std::uint8_t* out) {
 			      auto ones = std::uint8_t(number(in, 0));
-			      return std::uint8_t(b ^ ones);
+			      *out = std::uint8_t(b ^ ones);
+			      return true;
 		      },
 		      nullptr, nullptr),
 	      "Turn", &m);
@@ -512,10 +526,54 @@ void run_constants(const tcsxtce::Mission& m) {
 	auto d = tcsxtce::Deframer::make(m, "/Demo/Veiled");
 	if (!expect(d, "Veiled", &m)) return;
 	std::vector<std::uint8_t> got;
-	d->push(veiled, [&](std::span<const std::uint8_t> f) {
-		got.insert(got.end(), f.begin(), f.end());
-	});
+	expect(d->push(veiled,
+		       [&](std::span<const std::uint8_t> f) {
+			       got.insert(got.end(), f.begin(), f.end());
+		       }),
+	       "Veiled's push", &m);
 	check(got == clear, "Veiled's bytes unveiled with the mask");
+}
+
+/** Checks that an InvertAlgorithm that can't answer stops its stream:
+ * the push gives the error, naming the stream and the algorithm, and
+ * then sets the demo's own Turn back.
+ *
+ * @param m  The demo mission, its algorithms set and no stream made. */
+void run_invert_failure(tcsxtce::Mission& m) {
+	static const std::uint8_t unveiled[] = {
+		0x33, 0x55, 0x66, 0xaa, 0x24, 0xba, 0xa8, 0xcf,
+		0x33, 0x55, 0x66, 0xaa, 0xe0, 0xf0, 0x5f, 0x3f,
+		0x33, 0x55, 0x66, 0xaa, 0xac, 0x13, 0x36, 0x0f,
+		0x33, 0x55, 0x66, 0xaa, 0x43, 0x25, 0x50, 0x71,
+		0x33, 0x55, 0x66, 0xaa, 0xb8, 0xe5, 0x6b, 0xc5,
+		0x33, 0x55, 0x66, 0xaa, 0xd9, 0x02, 0x64, 0x96};
+	auto fails = [](void*, const xtce_dyn_inputs*, std::uint8_t,
+			std::uint8_t*) { return false; };
+	expect(m.set_bit_invert("Turn", +fails, nullptr, nullptr),
+	       "Turn failing", &m);
+	{
+		auto d = tcsxtce::Deframer::make(m, "/Demo/Unveiled");
+		if (!expect(d, "Unveiled", &m)) return;
+		auto r = d->push(unveiled,
+				 [](std::span<const std::uint8_t>) {});
+		check(!r && r.error().error() == XTCE_DYN_ERROR_INVERT
+		      && r.error().result().packet == XTCE_PK_INVERT_FAILED
+		      && r.error().message().find("/Demo/Unveiled")
+				 != std::string::npos
+		      && r.error().message().find("InvertAlgorithm Turn")
+				 != std::string::npos,
+		      "Turn's failure stops Unveiled");
+	}
+	expect(m.set_bit_invert(
+		      "Turn",
+		      [](void*, const xtce_dyn_inputs* in, std::uint8_t b,
+			 std::uint8_t* out) {
+			      auto ones = std::uint8_t(number(in, 0));
+			      *out = std::uint8_t(b ^ ones);
+			      return true;
+		      },
+		      nullptr, nullptr),
+	       "Turn", &m);
 }
 
 /** Checks that a raw value outside its type's ValidRange, 0 to 100, is
@@ -953,13 +1011,15 @@ void run_given(const std::string& dir) {
 		       "KeySum",
 		       [](void*, const xtce_dyn_inputs* in,
 			  const std::uint8_t* d, std::size_t len,
-			  std::size_t start, std::size_t end) {
+			  std::size_t start, std::size_t end,
+			  std::uint64_t* out) {
 			       auto sum = std::uint64_t(number(in, 0) +
 							number(in, 1));
 			       for (auto i = start / 8; i < end / 8 && i < len;
 				    i++)
 				       sum += d[i];
-			       return sum;
+			       *out = sum;
+			       return true;
 		       }),
 	       "KeySum", &*m);
 	auto keyed = m->container(m->top(), "/Asg/Keyed");
@@ -1552,17 +1612,16 @@ void run_commanding(const std::string& dir) {
 	      "a ComparisonList");
 	auto s = m->significance(*cmd);
 	if (!expect(s, "the significances", &*m)) return;
-	check(s->size() == 3 && (*s)[0].reason == "own" &&
+	// Base's default, which Cmd's own overrides, isn't in force, and so
+	// isn't given.
+	check(s->size() == 2 && (*s)[0].reason == "own" &&
 		      (*s)[0].level == XTCE_DYN_LEVEL_NORMAL &&
 		      (*s)[0].at_risk == "/Sat/Sub" && !(*s)[0].context &&
 		      (*s)[1].level == XTCE_DYN_LEVEL_CRITICAL &&
 		      !(*s)[1].reason &&
 		      (*s)[1].context && (*s)[1].context->value == "4" &&
-		      (*s)[2].by == "/Sat/Base" &&
-		      (*s)[2].level == XTCE_DYN_LEVEL_VITAL &&
-		      (*s)[2].at_risk == "/Sat" &&
-		      !(*s)[0].confirm_required && !(*s)[2].confirm_required,
-	      "the significances, its own first");
+		      !(*s)[0].confirm_required && !(*s)[1].confirm_required,
+	      "the significances in force, the default first");
 	auto d = m->default_significance(*cmd);
 	check(d && *d && (*d)->reason == "own", "its own default");
 	// The nearest alone, as the Element Description says (incomplete 27).
@@ -1850,6 +1909,7 @@ int main(int argc, char** argv) {
 		run_commanding(dir);
 		run_set_on_failed(dir);
 		run_constants(mission);
+		run_invert_failure(mission);
 		run_raw_range();
 		run_format();
 		run_command_alarm_check();

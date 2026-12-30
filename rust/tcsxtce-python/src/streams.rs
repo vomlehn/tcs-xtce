@@ -6,11 +6,11 @@ use std::sync::Mutex;
 
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use pyo3::types::{PyBytes, PyList};
+use pyo3::types::{PyBytes, PyInt, PyList, PyString};
 
 use tcsxtce::packet as pk;
 
-use crate::{bytes_of, Kept};
+use crate::{bytes_of, hook_byte, packet_error, Kept};
 
 /// The sync patterns and masks of the synchronizers made so far, each
 /// kept once for as long as the program runs, so that a synchronizer
@@ -78,6 +78,30 @@ fn pcm_of(pcm: &str) -> PyResult<pk::Pcm> {
     })
 }
 
+/// Calls a Python InvertAlgorithm.
+///
+/// # Arguments
+///
+/// * `f` - The function.
+/// * `b` - The bit, or the level.
+///
+/// # Returns
+///
+/// What it answers, which the synchronizer refuses if it is neither 0
+/// nor 1, or `None` if it returned `None`, saying it can't say.
+///
+/// # Errors
+///
+/// What it raises, and `ValueError` for an integer too large or too
+/// small for a byte.
+fn call_invert(f: &Bound<'_, PyAny>, b: u8) -> PyResult<Option<u8>> {
+    let got = f.call1((b,))?;
+    if got.is_none() {
+        return Ok(None);
+    }
+    hook_byte(pk::HookAnswer::Invert { given: b }, got.extract()?).map(Some)
+}
+
 /// Gives the frames a synchronizer finds as a Python list, running it
 /// with an InvertAlgorithm of Python's.
 ///
@@ -85,6 +109,8 @@ fn pcm_of(pcm: &str) -> PyResult<pk::Pcm> {
 ///
 /// * `py`     - The Python interpreter.
 /// * `invert` - The InvertAlgorithm, or None to complement bits.
+/// * `names`  - The stream's name and its InvertAlgorithm's, for the
+///              error when the algorithm fails.
 /// * `run`    - Runs the synchronizer, with the InvertAlgorithm and what
 ///              takes each frame.
 ///
@@ -94,29 +120,44 @@ fn pcm_of(pcm: &str) -> PyResult<pk::Pcm> {
 ///
 /// # Errors
 ///
-/// What the InvertAlgorithm raises.
+/// What the InvertAlgorithm raises, or `PacketError` of kind
+/// `InvertFailed` or `InvertAnswer` when it returns None or answers
+/// neither 0 nor 1.
 fn frames<'py>(
     py: Python<'py>,
     invert: Option<&Bound<'py, PyAny>>,
-    run: impl FnOnce(Option<&dyn Fn(u8) -> u8>, &mut dyn FnMut(&[u8])),
+    names: (&str, &str),
+    run: impl FnOnce(
+        Option<&dyn Fn(u8) -> Option<u8>>,
+        &mut dyn FnMut(&[u8]),
+    ) -> Result<(), pk::InvertError>,
 ) -> PyResult<Bound<'py, PyList>> {
     let out = PyList::empty(py);
     let mut failed = None;
     // Local to this call: the InvertAlgorithm is called through `Fn`.
     let kept = RefCell::new(Kept::default());
-    let inv = |b: u8| -> u8 {
+    let inv = |b: u8| -> Option<u8> {
         let f = invert.expect("called only with an InvertAlgorithm");
-        let got = f.call1((b,)).and_then(|r| r.extract::<u8>());
-        kept.borrow_mut().keep(got).unwrap_or(b ^ 1)
+        kept.borrow_mut().keep(call_invert(f, b)).flatten()
     };
     let mut add = |frame: &[u8]| {
         if let Err(e) = out.append(PyBytes::new(py, frame)) {
             failed.get_or_insert(e);
         }
     };
-    let inv: Option<&dyn Fn(u8) -> u8> = invert.map(|_| &inv as _);
-    run(inv, &mut add);
+    let inv: Option<&dyn Fn(u8) -> Option<u8>> = invert.map(|_| &inv as _);
+    let got = run(inv, &mut add);
     kept.into_inner().raise()?;
+    if let Err(e) = got {
+        let (given, answer) = e.numbers();
+        let what = [
+            PyString::new(py, names.0).into_any(),
+            PyString::new(py, names.1).into_any(),
+            PyInt::new(py, given).into_any(),
+            PyInt::new(py, answer).into_any(),
+        ];
+        return Err(packet_error(py, e.kind(), &what));
+    }
     match failed {
         Some(e) => Err(e),
         None => Ok(out),
@@ -199,6 +240,10 @@ impl SyncStatus {
 pub(crate) struct FrameSync {
     /// The synchronizer.
     s: pk::FrameSyncIn<'static, Vec<u8>, Vec<u8>>,
+    /// The stream's qualified name, for its errors.
+    stream: String,
+    /// Its InvertAlgorithm's name, for its errors, or empty.
+    inverter: String,
 }
 
 #[pymethods]
@@ -222,11 +267,28 @@ impl FrameSync {
     /// * `invert_after`  - The bits searched without a pattern that invert
     ///                     the stream, or 0 never to invert it so.
     /// * `pcm`           - The stream's PCM type.
-    /// * `inverted`      - Whether its levels are inverted.
+    /// * `inverted`      - Whether the stream is inverted.
     /// * `invert_fails`  - The times Verify fails, since the stream was
     ///                     last locked or inverted, that invert it, or 0
     ///                     never to invert it so.
     /// * `invert_revert` - Whether losing the lock undoes the inversion.
+    /// * `invert_bits`   - Whether `inverted` and AutoInvert complement
+    ///                     the decoded bits (`--resolve-open
+    ///                     invert-target:decoded-bits`), not invert the
+    ///                     levels before decoding (`levels`).
+    /// * `invert_start`  - Whether inverting the levels inverts an NRZ-M
+    ///                     or NRZ-S stream's starting level too
+    ///                     (`--resolve-open
+    ///                     start-level:before-inversion`), not leaves it
+    ///                     as it is after the inversion
+    ///                     (`after-inversion`).
+    /// * `start_one`     - Whether an NRZ-M or NRZ-S stream's starting
+    ///                     level is 1 (`--resolve-open
+    ///                     start-level-value:one`), not 0 (`zero`).
+    /// * `stream`        - The stream's qualified name, which its errors
+    ///                     give.
+    /// * `inverter`      - Its InvertAlgorithm's name, which its errors
+    ///                     give, or empty for none.
     ///
     /// # Returns
     ///
@@ -240,7 +302,9 @@ impl FrameSync {
     #[pyo3(signature = (frame_bits, pattern, mask, pattern_bits, location,
                         max_errors, aperture, verify, check, invert_after,
                         pcm = "NRZL", inverted = false, invert_fails = 0,
-                        invert_revert = false))]
+                        invert_revert = false, invert_bits = false,
+                        invert_start = false, start_one = false,
+                        stream = String::new(), inverter = String::new()))]
     #[allow(clippy::too_many_arguments)] // Python's keyword arguments
     fn new(
         frame_bits: usize,
@@ -257,6 +321,11 @@ impl FrameSync {
         inverted: bool,
         invert_fails: u32,
         invert_revert: bool,
+        invert_bits: bool,
+        invert_start: bool,
+        start_one: bool,
+        stream: String,
+        inverter: String,
     ) -> PyResult<Self> {
         let spec = pk::FrameSpec {
             frame_bits,
@@ -273,11 +342,16 @@ impl FrameSync {
             invert_revert,
             pcm: pcm_of(pcm)?,
             inverted,
+            invert_bits,
+            invert_start,
+            start_one,
         };
         let bits = vec![0u8; spec.kept_bits()];
         let frame = vec![0u8; frame_bits.div_ceil(8)];
         Ok(Self {
             s: pk::FrameSyncIn::with_storage(spec, bits, frame),
+            stream,
+            inverter,
         })
     }
 
@@ -287,7 +361,9 @@ impl FrameSync {
     ///
     /// * `data`   - The bytes.
     /// * `invert` - What a bit is once AutoInvert has inverted the
-    ///              stream, in place of its complement, or None.
+    ///              stream, in place of its complement, or what a level
+    ///              is, in place of its inversion, when `invert_bits` is
+    ///              false; or None.
     ///
     /// # Returns
     ///
@@ -295,7 +371,11 @@ impl FrameSync {
     ///
     /// # Errors
     ///
-    /// `TypeError` if `data` isn't bytes-like, and what `invert` raises.
+    /// `TypeError` if `data` isn't bytes-like, what `invert` raises, and
+    /// `PacketError` of kind `InvertFailed` or `InvertAnswer`, naming the
+    /// stream and its InvertAlgorithm, when `invert` returns None or
+    /// answers neither 0 nor 1, which stops the synchronizer: the rest
+    /// of the bytes are not taken.
     #[pyo3(signature = (data, invert = None))]
     fn push<'py>(
         &mut self,
@@ -304,9 +384,11 @@ impl FrameSync {
     ) -> PyResult<Bound<'py, PyList>> {
         let d = bytes_of(data)?;
         let invert = invert.filter(|f| !f.is_none());
-        frames(data.py(), invert, |inv, add| match inv {
-            Some(inv) => self.s.push_inverting(&d, Some(&inv), add),
-            None => self.s.push_inverting(&d, None::<&pk::BitInvert>, add),
+        let names = (self.stream.as_str(), self.inverter.as_str());
+        let s = &mut self.s;
+        frames(data.py(), invert, names, |inv, add| match inv {
+            Some(inv) => s.push_inverting(&d, Some(&inv), add),
+            None => s.push_inverting(&d, None::<&pk::BitInvert>, add),
         })
     }
 
@@ -336,11 +418,23 @@ impl FlagSync {
     ///
     /// # Arguments
     ///
-    /// * `flag_bits` - The flag's run of bits.
-    /// * `flag_ones` - Whether the run is of ones, else zeros.
-    /// * `max_bits`  - The most bits a frame may have.
-    /// * `pcm`       - The stream's PCM type.
-    /// * `inverted`  - Whether its levels are inverted.
+    /// * `flag_bits`    - The flag's run of bits.
+    /// * `flag_ones`    - Whether the run is of ones, else zeros.
+    /// * `max_bits`     - The most bits a frame may have.
+    /// * `pcm`          - The stream's PCM type.
+    /// * `inverted`     - Whether the stream is inverted.
+    /// * `invert_bits`  - Whether `inverted` complements the decoded bits
+    ///                    (`--resolve-open invert-target:decoded-bits`),
+    ///                    not inverts the levels before decoding
+    ///                    (`levels`).
+    /// * `invert_start` - Whether inverting the levels inverts an NRZ-M or
+    ///                    NRZ-S stream's starting level too
+    ///                    (`--resolve-open start-level:before-inversion`),
+    ///                    not leaves it as it is after the inversion
+    ///                    (`after-inversion`).
+    /// * `start_one`    - Whether an NRZ-M or NRZ-S stream's starting
+    ///                    level is 1 (`--resolve-open
+    ///                    start-level-value:one`), not 0 (`zero`).
     ///
     /// # Returns
     ///
@@ -352,13 +446,18 @@ impl FlagSync {
     /// than 2 bits.
     #[new]
     #[pyo3(signature = (flag_bits, flag_ones, max_bits, pcm = "NRZL",
-                        inverted = false))]
+                        inverted = false, invert_bits = false,
+                        invert_start = false, start_one = false))]
+    #[allow(clippy::too_many_arguments)] // Python's keyword arguments
     fn new(
         flag_bits: u32,
         flag_ones: bool,
         max_bits: usize,
         pcm: &str,
         inverted: bool,
+        invert_bits: bool,
+        invert_start: bool,
+        start_one: bool,
     ) -> PyResult<Self> {
         if flag_bits < 2 {
             return Err(PyValueError::new_err("a flag of fewer than 2 bits"));
@@ -369,6 +468,9 @@ impl FlagSync {
             max_bits,
             pcm: pcm_of(pcm)?,
             inverted,
+            invert_bits,
+            invert_start,
+            start_one,
         };
         let bits = vec![0u8; spec.kept_bits()];
         let frame = vec![0u8; (max_bits + 8) / 8];
@@ -395,7 +497,10 @@ impl FlagSync {
         data: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyList>> {
         let d = bytes_of(data)?;
-        frames(data.py(), None, |_, add| self.s.push(&d, add))
+        frames(data.py(), None, ("", ""), |_, add| {
+            self.s.push(&d, add);
+            Ok(())
+        })
     }
 }
 

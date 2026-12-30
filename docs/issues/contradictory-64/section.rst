@@ -38,6 +38,3 @@ and the schema say) and ``send-when-true`` (it is held until the
 condition is true, as the Element Description says, and as Yamcs does).
 tcs-xtce never acts on a constraint: it reports the reading with each one,
 for the application to apply.
-
-Differences between XTCE versions that bear on it: `1112-535
-<xtce-version-differences.html#v1112-535>`__.

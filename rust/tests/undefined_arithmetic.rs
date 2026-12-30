@@ -195,9 +195,9 @@ fn owned(want: &[&str], last: &str) -> Vec<String> {
 #[test]
 fn the_generated_rust_fails_or_gives_the_float_result() {
     for (i, x) in PACKETS.iter().enumerate() {
-        let got = fail::P::decode(x).unwrap().algorithms();
+        let got = fail::P::decode(x).unwrap().algorithms().unwrap();
         assert_eq!(got.to_string(), WANT_FAIL[i], "{x:?}, runtime-error");
-        let got = float::P::decode(x).unwrap().algorithms();
+        let got = float::P::decode(x).unwrap().algorithms().unwrap();
         assert_eq!(got.to_string(), WANT_FLOAT[i], "{x:?}, float-result");
     }
     let e = fail::P::decode(&[4, 0]).unwrap_err();

@@ -24,10 +24,32 @@
     reads the stage as a parameter to set's is read, and reports it as
     given. ``tcsxtce-0`` takes ``assumed``. A suspension at
     ``release``, the default, is never refused, and nor is one, or an
-    ``Interlock``, at ``failed``. Nor is anything of a meta-command
-    with no verifiers at all, its bases' included: the Element
-    Description (4.4.5.3.8, p. 4-179) takes such a command to have been
-    released, and tcs-xtce follows it with no option, its suspensions
-    starting at its release and its ``Interlock`` released at once.
-    For the ``Interlock`` that is the same reading carried over: with
-    no verifier, every stage it could wait for is reached at release.
+    ``Interlock``, at ``failed``. Nor is an alarm suspension of a
+    meta-command with no verifiers at all, its bases' included: the
+    Element Description (4.4.5.3.8, p. 4-179) takes such a command to
+    have been released, and tcs-xtce follows it with no option, its
+    suspensions starting at its release.
+
+    The ``Interlock`` of a meta-command with no verifiers at all, waiting
+    for a stage after ``release`` (``complete`` unless
+    ``verificationToWaitFor`` says otherwise), is read by the same
+    setting. The Element Description has no passage on an ``Interlock``
+    waiting for a stage that no verifier checks; it says only that the
+    ``Interlock`` "is tied to a verifier" (4.4.5.3.5.5, p. 4-174). So
+    ``reject``, the default, refuses it, and ``assumed`` reads it by
+    analogy with the parameter to set (4.4.5.3.7) and the alarm
+    suspension (4.4.5.3.8): each stage is reached in turn from
+    ``release``, and so the ``Interlock`` is released when the command
+    is. tcs-xtce 0.8.1 and earlier read it so, as they read every such
+    wait, and so read a document that ``reject`` now refuses.
+
+    Under ``--resolve-open verifier-restricted:per-values``, not built
+    yet (see `Not implemented`_), the same holds for argument values
+    that leave the stage an ``Interlock`` waits for with no verifier,
+    where every verifier of that stage has an
+    ``ArgumentRestrictionList``: ``reject`` refuses the document, and
+    ``assumed`` takes the stage as reached, as above, when the command
+    is sent with such values. A CompleteVerifier restricted to an
+    argument ``a`` of 1, with an ``Interlock`` waiting for
+    ``complete``, so leaves a command sent with ``a`` = 2 with no
+    verifier of ``complete``.

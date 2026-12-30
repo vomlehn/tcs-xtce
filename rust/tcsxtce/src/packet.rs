@@ -23,7 +23,7 @@ use crate::buffer::Buffer;
 pub use crate::fixed::{CapacityError, FixedBytes, FixedString, FixedVec};
 pub use crate::flat::algorithm::{ChangeRule, Delta, PercentZero, SpanUse};
 use crate::flat::stream::{FlagState, Flags, FrameState, Frames, Invert, Line};
-pub use crate::flat::stream::{SyncState, SyncStatus};
+pub use crate::flat::stream::{InvertError, SyncState, SyncStatus};
 use crate::flat::swap_bytes;
 pub use crate::numfmt::{
     format_float, format_int, format_uint, ExponentForm, FractionRounding,
@@ -143,10 +143,13 @@ pub enum PacketError {
     /// under `string-size-includes:counted-apart`.
     Unterminated { field: &'static str },
     /// When decoding, an include condition in `container`, `condition`,
-    /// compares an argument whose entry comes after it in the command,
-    /// which decoding hasn't read yet: under `--resolve-open
-    /// forward-condition:given-value` such a command can be built, from
-    /// the values a program gives, but not decoded (contradictory 79).
+    /// compares an argument that decoding doesn't hold where the
+    /// condition is: one whose entry comes after it in the command, under
+    /// `--resolve-open forward-condition:given-value` (contradictory 79),
+    /// or one no entry places, under `--resolve-open
+    /// condition-unplaced-argument:argument-value` (undefined 171). Such
+    /// a command can be built, from the values a program gives, but not
+    /// decoded.
     Undecodable {
         container: &'static str,
         condition: &'static str,
@@ -187,12 +190,97 @@ pub enum PacketError {
         bits: usize,
         word: usize,
     },
+    /// When decoding, the value the packet holds of `field`, a parameter
+    /// whose ParameterProperties give dataSource `constant`, isn't its
+    /// current value, its initialValue, whose canonical text is
+    /// `expected`; `found` is the start of the canonical text of the
+    /// packet's value. Under `--resolve-open
+    /// constant-changed:runtime-error` (undefined 176).
+    Changed {
+        field: &'static str,
+        expected: &'static str,
+        found: Found,
+    },
+    /// When encoding, the array `field`, whose size is known only when the
+    /// command is sent, has `size` elements, too few to hold the element
+    /// at place `index`, counted from 0, that an ArgumentAssignment gives
+    /// a value, under `--resolve-open
+    /// assignment-variable-element:refuse-if-short` (undefined 175).
+    ShortArray {
+        field: &'static str,
+        index: usize,
+        size: usize,
+    },
+    /// When decoding or encoding `field`, a condition reads `parameter`
+    /// from the current value table, the parameter's last recorded value
+    /// (undefined 168), and the table has no value of it yet, under
+    /// `--resolve-open no-value-yet-decode:packet-error` (undefined 129).
+    /// Only the run-time codec reads the table.
+    NoValueYet {
+        field: &'static str,
+        parameter: &'static str,
+    },
+    /// When finding the frames of `stream`, its InvertAlgorithm,
+    /// `algorithm`, given `given` (a decoded bit under `--resolve-open
+    /// invert-target:decoded-bits`, a level of the line under `levels`),
+    /// reported that it can't answer: its Rust function gave `None`, its
+    /// C function returned false, or its Python function returned None.
+    InvertFailed {
+        stream: &'static str,
+        algorithm: &'static str,
+        given: u8,
+    },
+    /// When finding the frames of `stream`, its InvertAlgorithm,
+    /// `algorithm`, given `given`, answered `answer`, which is neither 0
+    /// nor 1, and so no bit or level.
+    InvertAnswer {
+        stream: &'static str,
+        algorithm: &'static str,
+        given: u8,
+        answer: u8,
+    },
+    /// The custom algorithm `algorithm`, which a criterion uses (a
+    /// restriction criterion, an include condition, a ContextMatch or the
+    /// like), reported that it can't say whether the criterion holds: its
+    /// Rust function gave `None`, its C function returned false, or its
+    /// Python function returned None.
+    CriterionFailed { algorithm: &'static str },
+    /// The custom alarm algorithm `algorithm` of `field` reported that it
+    /// can't give an alarm level: its Rust function gave `None`, its C
+    /// function returned false, or its Python function returned None.
+    AlarmFailed {
+        field: &'static str,
+        algorithm: &'static str,
+    },
+    /// The custom alarm algorithm `algorithm` of `field` gave `level`,
+    /// which is no alarm level: a level is 0 (normal) to 5 (severe).
+    AlarmLevel {
+        field: &'static str,
+        algorithm: &'static str,
+        level: u8,
+    },
+    /// The custom checksum algorithm `algorithm` of the checksum field
+    /// `field` reported that it can't compute the checksum: its Rust
+    /// function gave `None`, its C function returned false, or its Python
+    /// function returned None.
+    ChecksumFailed {
+        field: &'static str,
+        algorithm: &'static str,
+    },
+    /// The DecodingAlgorithm `algorithm` of the CustomStream `stream`
+    /// reported that it can't decode the bytes it was given: its Rust
+    /// function returned false, its C function returned false, or its
+    /// Python function returned None.
+    DecodeFailed {
+        stream: &'static str,
+        algorithm: &'static str,
+    },
 }
 
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 29] = [
+    pub const KINDS: [&'static str; 39] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -222,6 +310,16 @@ impl PacketError {
         "Trailing",
         "PartWord",
         "OneWay",
+        "Changed",
+        "ShortArray",
+        "NoValueYet",
+        "InvertFailed",
+        "InvertAnswer",
+        "CriterionFailed",
+        "AlarmFailed",
+        "AlarmLevel",
+        "ChecksumFailed",
+        "DecodeFailed",
     ];
 
     /// Gives the error's name, identical in the Rust, C++ and Python
@@ -261,6 +359,16 @@ impl PacketError {
             Self::PercentOfZero { .. } => "PercentOfZero",
             Self::PartWord { .. } => "PartWord",
             Self::OneWay { .. } => "OneWay",
+            Self::Changed { .. } => "Changed",
+            Self::ShortArray { .. } => "ShortArray",
+            Self::NoValueYet { .. } => "NoValueYet",
+            Self::InvertFailed { .. } => "InvertFailed",
+            Self::InvertAnswer { .. } => "InvertAnswer",
+            Self::CriterionFailed { .. } => "CriterionFailed",
+            Self::AlarmFailed { .. } => "AlarmFailed",
+            Self::AlarmLevel { .. } => "AlarmLevel",
+            Self::ChecksumFailed { .. } => "ChecksumFailed",
+            Self::DecodeFailed { .. } => "DecodeFailed",
         }
     }
 
@@ -274,12 +382,20 @@ impl PacketError {
     /// * `second` - The criterion of a `Mismatch`, why an `Excluded`'s
     ///              field is left out, the include condition an
     ///              `Undecodable` can't test, why an `Unformattable`'s
-    ///              value can't be shown, or the operation an `Undefined`
-    ///              applies; ignored by the others.
+    ///              value can't be shown, the operation an `Undefined`
+    ///              applies, the value a `Changed`'s field must have,
+    ///              the parameter a `NoValueYet`'s condition reads, the
+    ///              InvertAlgorithm of an `InvertFailed` or an
+    ///              `InvertAnswer`, the custom algorithm of an
+    ///              `AlarmFailed`, an `AlarmLevel` or a `ChecksumFailed`,
+    ///              or the DecodingAlgorithm of a `DecodeFailed`; ignored
+    ///              by the others.
     ///
     /// # Returns
     ///
-    /// The error, or `None` if no error has that name.
+    /// The error, or `None` if no error has that name. A `Changed` made
+    /// so holds no text of the packet's value, and an `InvertFailed`, an
+    /// `InvertAnswer` or an `AlarmLevel` holds 0 for its numbers.
     pub fn from_kind(
         kind: &str,
         first: &'static str,
@@ -330,11 +446,54 @@ impl PacketError {
                 operation: second,
             },
             "PercentOfZero" => Self::PercentOfZero { field },
+            "Changed" => Self::Changed {
+                field,
+                expected: second,
+                found: Found::EMPTY,
+            },
             // The kind alone gives no lengths.
             "PartWord" => Self::PartWord {
                 field,
                 bits: 0,
                 word: 0,
+            },
+            "ShortArray" => Self::ShortArray {
+                field,
+                index: 0,
+                size: 0,
+            },
+            "NoValueYet" => Self::NoValueYet {
+                field,
+                parameter: second,
+            },
+            "InvertFailed" => Self::InvertFailed {
+                stream: field,
+                algorithm: second,
+                given: 0,
+            },
+            "InvertAnswer" => Self::InvertAnswer {
+                stream: field,
+                algorithm: second,
+                given: 0,
+                answer: 0,
+            },
+            "CriterionFailed" => Self::CriterionFailed { algorithm: field },
+            "AlarmFailed" => Self::AlarmFailed {
+                field,
+                algorithm: second,
+            },
+            "AlarmLevel" => Self::AlarmLevel {
+                field,
+                algorithm: second,
+                level: 0,
+            },
+            "ChecksumFailed" => Self::ChecksumFailed {
+                field,
+                algorithm: second,
+            },
+            "DecodeFailed" => Self::DecodeFailed {
+                stream: field,
+                algorithm: second,
             },
             _ => return None,
         })
@@ -347,18 +506,39 @@ impl PacketError {
     ///
     /// # Returns
     ///
-    /// The field, container or algorithm the error is about, and the
-    /// criterion of a `Mismatch`, why an `Excluded`'s field is left out,
-    /// the include condition an `Undecodable` can't test, why an
-    /// `Unformattable`'s value can't be shown, or the operation an
-    /// `Undefined` applies (empty for every other error).
+    /// The field, container, stream or algorithm the error is about, and
+    /// the criterion of a `Mismatch`, why an `Excluded`'s field is left
+    /// out, the include condition an `Undecodable` can't test, why an
+    /// `Unformattable`'s value can't be shown, the operation an
+    /// `Undefined` applies, the value a `Changed`'s field must have, the
+    /// parameter a `NoValueYet`'s condition reads, the InvertAlgorithm
+    /// of an `InvertFailed` or an `InvertAnswer`, the custom algorithm of
+    /// an `AlarmFailed`, an `AlarmLevel` or a `ChecksumFailed`, or the
+    /// DecodingAlgorithm of a `DecodeFailed` (empty for every other
+    /// error).
     pub fn names(&self) -> (&'static str, &'static str) {
         match *self {
+            Self::Changed {
+                field, expected, ..
+            } => (field, expected),
             Self::Mismatch {
                 container,
                 criterion,
             } => (container, criterion),
             Self::Excluded { field, condition } => (field, condition),
+            Self::NoValueYet { field, parameter } => (field, parameter),
+            Self::InvertFailed {
+                stream, algorithm, ..
+            }
+            | Self::InvertAnswer {
+                stream, algorithm, ..
+            }
+            | Self::DecodeFailed { stream, algorithm } => (stream, algorithm),
+            Self::AlarmFailed { field, algorithm }
+            | Self::AlarmLevel {
+                field, algorithm, ..
+            }
+            | Self::ChecksumFailed { field, algorithm } => (field, algorithm),
             Self::Undecodable {
                 container,
                 condition,
@@ -370,6 +550,7 @@ impl PacketError {
             | Self::BadOverlay { container: n }
             | Self::Trailing { container: n }
             | Self::NoAlgorithm { name: n }
+            | Self::CriterionFailed { algorithm: n }
             | Self::Truncated { field: n }
             | Self::BadPosition { field: n }
             | Self::OutOfRange { field: n }
@@ -388,7 +569,8 @@ impl PacketError {
             | Self::Unused { field: n }
             | Self::NoSpace { field: n }
             | Self::PercentOfZero { field: n }
-            | Self::PartWord { field: n, .. } => (n, ""),
+            | Self::PartWord { field: n, .. }
+            | Self::ShortArray { field: n, .. } => (n, ""),
         }
     }
 
@@ -398,11 +580,35 @@ impl PacketError {
     /// # Returns
     ///
     /// The bits a `PartWord`'s CRC covers and the bits of each of its
-    /// words; 0 and 0 for every other error.
+    /// words; the place of a `ShortArray`'s element, counted from 0, and
+    /// the elements its array has; the bit or level an `InvertFailed`'s or
+    /// an `InvertAnswer`'s InvertAlgorithm was given, and 0 or the
+    /// `InvertAnswer`'s answer; the level an `AlarmLevel`'s algorithm
+    /// gave, and 0; 0 and 0 for every other error.
     pub fn numbers(&self) -> (usize, usize) {
         match *self {
             Self::PartWord { bits, word, .. } => (bits, word),
+            Self::ShortArray { index, size, .. } => (index, size),
+            Self::InvertFailed { given, .. } => (given.into(), 0),
+            Self::InvertAnswer { given, answer, .. } => {
+                (given.into(), answer.into())
+            }
+            Self::AlarmLevel { level, .. } => (level.into(), 0),
             _ => (0, 0),
+        }
+    }
+
+    /// Gives the text of the value the error found, which its message
+    /// holds.
+    ///
+    /// # Returns
+    ///
+    /// The start of the canonical text of the value a `Changed`'s packet
+    /// holds; empty for every other error.
+    pub fn found(&self) -> &str {
+        match self {
+            Self::Changed { found, .. } => found.as_str(),
+            _ => "",
         }
     }
 }
@@ -420,11 +626,19 @@ impl PacketError {
 /// * `second`  - The criterion of a `Mismatch`, why an `Excluded`'s
 ///               field is left out, the include condition an
 ///               `Undecodable` can't test, why an `Unformattable`'s
-///               value can't be shown, or the operation an `Undefined`
-///               applies; ignored by the others.
+///               value can't be shown, the operation an `Undefined`
+///               applies, the value a `Changed`'s field must have, the
+///               parameter a `NoValueYet`'s condition reads, or the
+///               algorithm of an `InvertFailed`, `InvertAnswer`,
+///               `AlarmFailed`, `AlarmLevel`, `ChecksumFailed` or
+///               `DecodeFailed`; ignored by the others.
 /// * `numbers` - The numbers the message holds, as
 ///               [`PacketError::numbers`] gives them: a `PartWord`'s
-///               bits covered and bits in a word; ignored by the others.
+///               bits covered and bits in a word; an `InvertFailed`'s or
+///               `InvertAnswer`'s bit or level given and answer; an
+///               `AlarmLevel`'s level; for a `Changed`, the text of the
+///               value found, as [`PacketError::found`] gives it, then
+///               anything; ignored by the others.
 /// * `f`       - Where the message is written.
 ///
 /// # Returns
@@ -458,12 +672,19 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
 /// * `second`   - The criterion of a `Mismatch`, why an `Excluded`'s
 ///                field is left out, the include condition an
 ///                `Undecodable` can't test, why an `Unformattable`'s
-///                value can't be shown, or the operation an `Undefined`
-///                applies; ignored by the others.
+///                value can't be shown, the operation an `Undefined`
+///                applies, the value a `Changed`'s field must have, the
+///                parameter a `NoValueYet`'s condition reads, or the
+///                algorithm of an `InvertFailed`, `InvertAnswer`,
+///                `AlarmFailed`, `AlarmLevel`, `ChecksumFailed` or
+///                `DecodeFailed`; ignored by the others.
 /// * `numbers`  - The numbers the message holds, as
 ///                [`PacketError::numbers`] gives them: a `PartWord`'s
-///                bits covered and bits in a word; ignored by the
-///                others.
+///                bits covered and bits in a word; an `InvertFailed`'s or
+///                `InvertAnswer`'s bit or level given and answer; an
+///                `AlarmLevel`'s level; for a `Changed`, the text of the
+///                value found, as [`PacketError::found`] gives it, then
+///                anything; ignored by the others.
 /// * `spelling` - The front end's terms.
 /// * `f`        - Where the message is written.
 ///
@@ -503,6 +724,17 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
              they agree"
         ),
         "Mismatch" => write!(f, "{n} requires {second}"),
+        "NoValueYet" => write!(
+            f,
+            "{n} can't be decoded or encoded: a condition reads {second} \
+             from the current value table, its last recorded value, and the \
+             table has no value of it yet, as no packet has held it and \
+             nothing has set it (\u{2}--resolve-open \
+             no-value-yet-decode:packet-error, undefined 129): give {second} \
+             a value first, or give it an initialValue, or read the \
+             condition with \u{1}--resolve-open no-value-yet-decode:false \
+             or \u{1}--resolve-open no-value-yet-decode:true"
+        ),
         "Excluded" => write!(
             f,
             "{n} has a value, but it is left out of the packet, as \
@@ -513,16 +745,47 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
         "Undecodable" => write!(
             f,
             "{n} can't be decoded: its include condition {second} compares \
-             an argument whose entry comes after the condition in the \
-             command, which decoding hasn't read yet; \u{2}--resolve-open \
-             forward-condition:given-value tests the value a program gives \
-             when it builds such a command, and can't decode one"
+             an argument that decoding doesn't hold where the condition is, \
+             one whose entry comes after the condition in the command, \
+             under \u{2}--resolve-open forward-condition:given-value, or \
+             one no entry places, under \u{2}--resolve-open \
+             condition-unplaced-argument:argument-value; each tests the \
+             value a program gives when it builds such a command, and \
+             can't decode one"
         ),
         "Unformattable" => write!(
             f,
             "the value of {n} can't be shown as text as its type's \
              NumberFormat asks: {second}"
         ),
+        "Changed" => {
+            let found = bits;
+            // The C interface of the run-time codec gives no text of the
+            // value found, only where it is kept.
+            let mut any = Written(false);
+            let _ = write!(any, "{found}");
+            let held = if any.0 {
+                write!(f, "the packet holds {found} for {n}")
+            } else {
+                write!(f, "the packet holds another value for {n}")
+            };
+            held.and_then(|()| {
+                write!(
+                    f,
+                    ", but {n} is held constant: its parameter's \
+                     ParameterProperties give dataSource=\"constant\", and \
+                     its current value, from the parameter's initialValue, \
+                     is {second}: the Green Book calls a constant an \
+                     unchanging value, and XTCE doesn't say what a packet \
+                     that holds another value of one means (undefined \
+                     176), which \
+                     \u{2}--resolve-open constant-changed:runtime-error \
+                     refuses; check the packet and the parameter's \
+                     initialValue, or give \u{1}--resolve-open \
+                     constant-changed:update to take the packet's value"
+                )
+            })
+        }
         "Undefined" => write!(
             f,
             "{n} has no value: it is computed with {second}, which XTCE \
@@ -613,6 +876,15 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
              data-reflect-tail:pad-back or \u{1}--resolve-open \
              data-reflect-tail:leave"
         ),
+        "ShortArray" => write!(
+            f,
+            "{n} has {word} element(s), too few to hold its element at place \
+             {bits}, counted from 0, which an ArgumentAssignment of the \
+             command gives a value (\u{2}--resolve-open \
+             assignment-variable-element:refuse-if-short, undefined 175): \
+             give {n} enough elements to have one at place {bits}, holding \
+             the value assigned"
+        ),
         "BadLength" => {
             write!(f, "{n} does not match the length of the packet")
         }
@@ -628,8 +900,76 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
         "NoAlgorithm" => {
             write!(f, "no function is registered for the custom algorithm {n}")
         }
+        "InvertFailed" => write!(
+            f,
+            "the frames of stream {n} can't be found: AutoInvert has \
+             inverted it, and its InvertAlgorithm {second}, given {bits}, \
+             reported that it can't say what that bit or level is once \
+             inverted (its function gave no answer); see that the function \
+             answers 0 or 1 for each of 0 and 1"
+        ),
+        "InvertAnswer" => write!(
+            f,
+            "the frames of stream {n} can't be found: AutoInvert has \
+             inverted it, and its InvertAlgorithm {second}, given {bits}, \
+             answered {word}, which is no bit or level; its function must \
+             answer 0 or 1"
+        ),
+        "CriterionFailed" => write!(
+            f,
+            "the criterion that uses the custom algorithm {n} can't be \
+             tested: the algorithm reported that it can't say whether the \
+             criterion holds (its function gave no answer); see that the \
+             function answers for every input it is given"
+        ),
+        "AlarmFailed" => write!(
+            f,
+            "the alarm level of {n} can't be found: its custom alarm \
+             algorithm {second} reported that it can't give one (its \
+             function gave no answer); see that the function gives a level \
+             for every input it is given"
+        ),
+        "AlarmLevel" => write!(
+            f,
+            "the alarm level of {n} can't be found: its custom alarm \
+             algorithm {second} gave {bits}, which is no alarm level; its \
+             function must give a level from 0 (normal) to 5 (severe)"
+        ),
+        "ChecksumFailed" => write!(
+            f,
+            "the checksum in {n} can't be computed: its custom checksum \
+             algorithm {second} reported that it can't compute it (its \
+             function gave no answer); see that the function gives a \
+             checksum for all the bits it is given"
+        ),
+        "DecodeFailed" => write!(
+            f,
+            "the bytes of stream {n} can't be decoded: its \
+             DecodingAlgorithm {second} reported that it can't decode the \
+             bytes it was given (its function failed); see that the bytes \
+             are of the stream, or that the function takes them"
+        ),
         _ => return None,
     })
+}
+
+/// Says whether anything was written, writing nothing anywhere.
+struct Written(bool);
+
+impl fmt::Write for Written {
+    /// Notes whether `s` holds anything.
+    ///
+    /// # Arguments
+    ///
+    /// * `s` - The text written.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())`: writing never fails.
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        self.0 |= !s.is_empty();
+        Ok(())
+    }
 }
 
 impl PacketError {
@@ -651,15 +991,15 @@ impl PacketError {
     ) -> fmt::Result {
         let (first, second) = self.names();
         let (bits, word) = self.numbers();
-        write_error_message_as(
-            self.kind(),
-            first,
-            second,
-            [&bits, &word],
-            spelling,
-            f,
-        )
-        .unwrap_or(Ok(()))
+        // A Changed's message holds the text of the value found where
+        // another's holds its first number.
+        let found = self.found();
+        let numbers: [&dyn fmt::Display; 2] = match self {
+            Self::Changed { .. } => [&found, &word],
+            _ => [&bits, &word],
+        };
+        write_error_message_as(self.kind(), first, second, numbers, spelling, f)
+            .unwrap_or(Ok(()))
     }
 }
 
@@ -1621,6 +1961,30 @@ impl<'a> BitReader<'a> {
         }
     }
 
+    /// Moves to a position before the end of the packet, which may be
+    /// before the current position, so that bits already read are read
+    /// again: for an entry located from the end of a packet whose size
+    /// varies, under the reading that lets entries overlap.
+    ///
+    /// # Arguments
+    ///
+    /// * `back`  - How many bits before the end of the packet.
+    /// * `field` - The entry's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `BadPosition` if the position is before the packet start.
+    pub fn seek_end_back(
+        &mut self,
+        back: usize,
+        field: &'static str,
+    ) -> Result<()> {
+        match (self.data.len() * 8).checked_sub(back) {
+            Some(p) => self.move_to(p, field),
+            None => Err(PacketError::BadPosition { field }),
+        }
+    }
+
     /// Moves `offset` bits from the current position.
     ///
     /// # Arguments
@@ -2001,19 +2365,36 @@ impl<'a> BitReader<'a> {
     ///
     /// # Arguments
     ///
-    /// * `f`     - The checksum, given the packet's bytes and the range of
-    ///             bits it covers.
-    /// * `start` - The first bit it covers.
-    /// * `end`   - The bit after the last; one before `start` is `start`.
+    /// * `f`         - The checksum, given the packet's bytes and the
+    ///                 range of bits it covers, or `None` if it can't
+    ///                 compute it.
+    /// * `start`     - The first bit it covers.
+    /// * `end`       - The bit after the last; one before `start` is
+    ///                 `start`.
+    /// * `field`     - The checksum field's name, for errors.
+    /// * `algorithm` - The custom algorithm's name, for errors.
     ///
     /// # Returns
     ///
     /// What `f` gives.
-    pub fn checksum_by<F>(&self, f: F, start: usize, end: usize) -> u64
+    ///
+    /// # Errors
+    ///
+    /// `ChecksumFailed`, naming the field and the algorithm, when `f`
+    /// gives `None`.
+    pub fn checksum_by<F>(
+        &self,
+        f: F,
+        start: usize,
+        end: usize,
+        field: &'static str,
+        algorithm: &'static str,
+    ) -> Result<u64>
     where
-        F: FnOnce(&[u8], usize, usize) -> u64,
+        F: FnOnce(&[u8], usize, usize) -> Option<u64>,
     {
-        f(self.data, start, end.max(start))
+        crate::flat::custom_checksum(f, self.data, start, end)
+            .ok_or(PacketError::ChecksumFailed { field, algorithm })
     }
 
     /// Skips padding, which must be in the packet.
@@ -3003,8 +3384,10 @@ pub enum Checksum {
     /// The parity bit; true for odd parity.
     Parity(bool),
     /// The application's function, given the packet's bytes and the range
-    /// of bits it covers.
-    Custom(fn(&[u8], usize, usize) -> u64),
+    /// of bits it covers, and the name of its algorithm, which a
+    /// `ChecksumFailed` gives: the function gives the checksum, or `None`
+    /// if it can't compute it.
+    Custom(fn(&[u8], usize, usize) -> Option<u64>, &'static str),
     /// RFC 1071's Internet checksum, for `sum16` under `--resolve-open
     /// checksum-sum:ones-complement` (incomplete 24): the ones'
     /// complement of the ones' complement sum (each carry out of the top
@@ -3506,9 +3889,10 @@ pub fn checksum(
 /// `InvalidValue` if a Luhn, Verhoeff or Damm digit is above 9, or if a
 /// CRC swaps the bytes of a remainder, or takes its data in words of its
 /// width, that aren't whole bytes; `PartWord` if a CRC's little-endian
-/// data isn't a whole number of words under [`DataTail::Reject`]; and
+/// data isn't a whole number of words under [`DataTail::Reject`];
 /// `NoAlgorithm` for a custom checksum with a hole, which it can't be
-/// given.
+/// given; and `ChecksumFailed` when a custom checksum's function gives
+/// `None`.
 #[allow(clippy::too_many_arguments)] // what generated code passes
 pub fn checksum_skip(
     spec: &Checksum,
@@ -3675,10 +4059,11 @@ pub fn checksum_skip(
             for_words(&cov, 8, |b, _| ones += b.count_ones() as u64);
             ones & 1
         }
-        Checksum::Custom(_) if cov.skip != 0 => {
+        Checksum::Custom(..) if cov.skip != 0 => {
             return Err(PacketError::NoAlgorithm { name: field })
         }
-        Checksum::Custom(f) => f(data, start, end),
+        Checksum::Custom(f, algorithm) => f(data, start, end)
+            .ok_or(PacketError::ChecksumFailed { field, algorithm })?,
     })
 }
 
@@ -5371,8 +5756,9 @@ pub fn spline(
 /// * `x`           - The raw value.
 /// * `pts`         - The points, at least two, by increasing raw value;
 ///                   of two at one raw value, the later applies from that
-///                   value on (`--resolve-open spline-point-order:step`),
-///                   but not at an end when `extrapolate` is true.
+///                   value on (`--resolve-open spline-point-order:step`;
+///                   [`spline_step_above_of`] gives `step-above`), but
+///                   not at an end when `extrapolate` is true.
 /// * `point`       - Gives a point's raw and calibrated values.
 /// * `order`       - The spline's order, 0 or 1.
 /// * `extrapolate` - Whether to extrapolate beyond the points.
@@ -5419,6 +5805,84 @@ pub fn spline_of<T>(
         }
     }
     Ok(last.1)
+}
+
+/// Evaluates a spline calibrator, as [`spline`] does, but where points
+/// share a raw value, the earliest of them gives the value at that raw
+/// value, and the latest applies only above it (`--resolve-open
+/// spline-point-order:step-above`): points (0, 0), (10, 5), (10, 20) and
+/// (20, 30) of order 1 give raw 10 the value 5 and raw 11 the value 21.
+///
+/// # Arguments
+///
+/// * `x`           - The raw value.
+/// * `points`      - The (raw, calibrated) points, at least two, sorted
+///                   stably by raw value.
+/// * `order`       - The spline's order, 0 or 1.
+/// * `extrapolate` - Whether to extrapolate beyond the points.
+/// * `field`       - The field's name, for errors.
+///
+/// # Returns
+///
+/// The calibrated value.
+///
+/// # Errors
+///
+/// `Calibration` if `x` is outside the points and `extrapolate` is
+/// false.
+///
+/// # Panics
+///
+/// Can panic if `points` has fewer than two points, which XTCE does not
+/// allow.
+pub fn spline_step_above(
+    x: f64,
+    points: &[(f64, f64)],
+    order: u32,
+    extrapolate: bool,
+    field: &'static str,
+) -> Result<f64> {
+    spline_step_above_of(x, points, |&p| p, order, extrapolate, field)
+}
+
+/// Evaluates a spline calibrator, as [`spline_step_above`] does, on
+/// points of any type: the C interface's are C structs.
+///
+/// # Arguments
+///
+/// * `x`           - The raw value.
+/// * `pts`         - The points, at least two, sorted stably by raw
+///                   value.
+/// * `point`       - Gives a point's raw and calibrated values.
+/// * `order`       - The spline's order, 0 or 1.
+/// * `extrapolate` - Whether to extrapolate beyond the points.
+/// * `field`       - The field's name, for errors.
+///
+/// # Returns
+///
+/// The calibrated value.
+///
+/// # Errors
+///
+/// `Calibration` if `x` is outside the points and `extrapolate` is false.
+pub fn spline_step_above_of<T>(
+    x: f64,
+    pts: &[T],
+    point: impl Fn(&T) -> (f64, f64),
+    order: u32,
+    extrapolate: bool,
+    field: &'static str,
+) -> Result<f64> {
+    // The first of two points at x is the earliest point there, as the
+    // points are sorted stably.
+    let shared = pts.windows(2).find_map(|w| {
+        let (a, b) = (point(&w[0]), point(&w[1]));
+        (a.0 == x && b.0 == x).then_some(a.1)
+    });
+    match shared {
+        Some(y) => Ok(y),
+        None => spline_of(x, pts, point, order, extrapolate, field),
+    }
 }
 
 /// Evaluates a spline whose segments have their own orders: the segment
@@ -6237,6 +6701,38 @@ pub fn element<'a, T>(
 ) -> Result<&'a T> {
     element_index(v.len(), i, field)?;
     Ok(&v[i])
+}
+
+/// Checks, when a command is encoded, that an array argument of `len`
+/// elements, whose size is known only when the command is sent, holds the
+/// element at place `i` that an ArgumentAssignment gives a value, under
+/// `--resolve-open assignment-variable-element:refuse-if-short`
+/// (undefined 175).
+///
+/// # Arguments
+///
+/// * `len`   - The array's length.
+/// * `i`     - The element's place, counted from 0.
+/// * `field` - The array's name, for errors.
+///
+/// # Errors
+///
+/// `ShortArray`, naming the array, the place and the length, if it
+/// doesn't.
+pub fn assigned_element(
+    len: usize,
+    i: usize,
+    field: &'static str,
+) -> Result<()> {
+    if i < len {
+        Ok(())
+    } else {
+        Err(PacketError::ShortArray {
+            field,
+            index: i,
+            size: len,
+        })
+    }
 }
 
 /// Checks that an array of `len` elements, whose count another field
@@ -8401,6 +8897,56 @@ impl<S: AsRef<[f64]> + AsMut<[f64]>> AlarmStateIn<S> {
         self.core.update(l, min_violations, min_conformance) as u8
     }
 
+    /// Takes a sample's own level and decides the level to report, as
+    /// [`AlarmStateIn::update`] does, remembering which of the alarm's
+    /// definitions gave the sample its level when it is in alarm and the
+    /// level reported is raised, for `--resolve-open
+    /// context-held-alarm:alarm-state`.
+    ///
+    /// # Arguments
+    ///
+    /// * `level`           - The sample's own level, 0 for none.
+    /// * `min_violations`  - The samples in alarm in a row that raise it.
+    /// * `min_conformance` - The samples out of alarm in a row that clear
+    ///                       it.
+    /// * `arm`             - The definition that gave the sample its
+    ///                       level: a ContextAlarm's place among the
+    ///                       alarm's, from 0, or their count for the
+    ///                       DefaultAlarm.
+    ///
+    /// # Returns
+    ///
+    /// The level to report, 0 for none.
+    pub fn update_from(
+        &mut self,
+        level: u8,
+        min_violations: u32,
+        min_conformance: u32,
+        arm: u32,
+    ) -> u8 {
+        let l = i32::from(level);
+        self.core
+            .update_from(l, min_violations, min_conformance, arm) as u8
+    }
+
+    /// Says whether a definition of the alarm holds the alarm raised and
+    /// still waits for in-limits samples, as
+    /// [`crate::flat::algorithm::AlarmState::holds`] says.
+    ///
+    /// # Arguments
+    ///
+    /// * `arm`             - The definition: a ContextAlarm's place among
+    ///                       the alarm's, from 0, or their count for the
+    ///                       DefaultAlarm.
+    /// * `min_conformance` - Its minConformance.
+    ///
+    /// # Returns
+    ///
+    /// Whether it holds the alarm.
+    pub fn holds(&self, arm: u32, min_conformance: u32) -> bool {
+        self.core.holds(arm, min_conformance)
+    }
+
     /// Works out how much a value changed since an earlier sample, as a
     /// change range's rule says.
     ///
@@ -8496,6 +9042,20 @@ pub struct FrameSpec<'a> {
     pub invert_revert: bool,
     pub pcm: Pcm,
     pub inverted: bool,
+    /// What `inverted` and AutoInvert invert, as `--resolve-open
+    /// invert-target` reads it (undefined 29): the decoded bits when
+    /// true (`decoded-bits`), the levels before decoding when false
+    /// (`levels`).
+    pub invert_bits: bool,
+    /// Whether inverting the levels inverts an NRZ-M or NRZ-S stream's
+    /// starting level with the rest, as `--resolve-open
+    /// start-level:before-inversion` reads it (undefined 184), rather than
+    /// leaving it as it is after every inversion (`after-inversion`).
+    pub invert_start: bool,
+    /// Whether an NRZ-M or NRZ-S stream's starting level is 1, as
+    /// `--resolve-open start-level-value:one` reads it (undefined 29),
+    /// not 0 (`zero`).
+    pub start_one: bool,
 }
 
 impl FrameSpec<'_> {
@@ -8733,13 +9293,132 @@ where
     Ok(out)
 }
 
-/// An InvertAlgorithm: what a bit is once AutoInvert has inverted the
-/// stream, in place of the bit's complement.
-pub type BitInvert = fn(u8) -> u8;
+/// An InvertAlgorithm: once AutoInvert has inverted the stream, what a
+/// decoded bit is, in place of its complement, under `--resolve-open
+/// invert-target:decoded-bits`, or what a level of the line is, in place
+/// of its inversion, before the levels are decoded, under `levels`: 0 or
+/// 1, or `None` if it can't say.  An answer of `None`, or of anything but
+/// 0 or 1, stops the synchronizer with an [`InvertError`].
+pub type BitInvert = fn(u8) -> Option<u8>;
 
 /// A CustomStream's DecodingAlgorithm: gives `out` the decoded bytes of
-/// the next bytes of the encoded stream, in pieces of any size.
-pub type StreamDecode = fn(&[u8], &mut dyn FnMut(&[u8]));
+/// the next bytes of the encoded stream, in pieces of any size, and
+/// returns true, or returns false if it can't decode them, which stops
+/// the stream with a `DecodeFailed`.
+pub type StreamDecode = fn(&[u8], &mut dyn FnMut(&[u8])) -> bool;
+
+/// The highest alarm level, `severe`: a custom alarm algorithm gives a
+/// level from 0 (normal) to this.
+pub const MAX_ALARM_LEVEL: u8 = 5;
+
+/// Checks the level a custom alarm algorithm gave.
+///
+/// # Arguments
+///
+/// * `field`     - The name of the value whose alarm it is, for errors.
+/// * `algorithm` - The algorithm's name, for errors.
+/// * `level`     - The level it gave.
+///
+/// # Returns
+///
+/// The level.
+///
+/// # Errors
+///
+/// `AlarmLevel`, naming the value and the algorithm, when the level is
+/// above [`MAX_ALARM_LEVEL`], and so no alarm level.
+pub fn alarm_level(
+    field: &'static str,
+    algorithm: &'static str,
+    level: u8,
+) -> Result<u8> {
+    if level > MAX_ALARM_LEVEL {
+        return Err(PacketError::AlarmLevel {
+            field,
+            algorithm,
+            level,
+        });
+    }
+    Ok(level)
+}
+
+/// What an application's function gave that a front end takes as an
+/// integer of any size, such as a Python `int`, and that the runtime
+/// takes as a byte.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum HookAnswer {
+    /// What an InvertAlgorithm answered, given the bit or level `given`:
+    /// 0 or 1.
+    Invert {
+        /// The bit or level it was given.
+        given: u8,
+    },
+    /// The level a custom alarm algorithm gave: 0 (normal) to 5
+    /// (severe).
+    AlarmLevel,
+}
+
+/// Why an answer of an application's function that a front end took as
+/// an integer of any size can't be held in the byte the runtime takes:
+/// it is below 0 or above 255.  Its message, worded for Python, the
+/// front end whose functions give such integers, says what the function
+/// must answer instead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WideAnswer {
+    /// What the function was asked.
+    pub of: HookAnswer,
+    /// What it answered.
+    pub answer: i64,
+}
+
+impl fmt::Display for WideAnswer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let v = self.answer;
+        match self.of {
+            HookAnswer::Invert { given } => write!(
+                f,
+                "an InvertAlgorithm's function, given {given}, answered {v}, \
+                 which is no bit or level: it must answer 0 or 1, or None if \
+                 it can't say"
+            ),
+            HookAnswer::AlarmLevel => write!(
+                f,
+                "a custom alarm algorithm's function gave the level {v}, \
+                 which is no alarm level: it must give a level from 0 \
+                 (normal) to 5 (severe), or None if it can't give one"
+            ),
+        }
+    }
+}
+
+/// Takes an answer of an application's function, given as an integer of
+/// any size, as the byte the runtime takes, which checks it further: an
+/// InvertAlgorithm's must then be 0 or 1 (`InvertAnswer`), and an alarm
+/// level at most 5 ([`alarm_level`]).  The front ends whose functions
+/// give such integers, the Python bridges, call this rather than check
+/// the answer themselves, so that the check and its message are in one
+/// place.
+///
+/// # Arguments
+///
+/// * `of`     - What the function was asked.
+/// * `answer` - What it answered.
+///
+/// # Returns
+///
+/// The answer as a byte.
+///
+/// # Errors
+///
+/// [`WideAnswer`], whose message says what the function must answer,
+/// when the answer is below 0 or above 255.
+pub fn hook_byte(
+    of: HookAnswer,
+    answer: i64,
+) -> core::result::Result<u8, WideAnswer> {
+    u8::try_from(answer).map_err(|_| WideAnswer { of, answer })
+}
 
 impl<'a, const BITS: usize, const BYTES: usize> FrameSync<'a, BITS, BYTES> {
     /// Creates a synchronizer in Search, with no bits.
@@ -8750,7 +9429,8 @@ impl<'a, const BITS: usize, const BYTES: usize> FrameSync<'a, BITS, BYTES> {
     ///
     /// # Returns
     ///
-    /// The synchronizer, complementing bits when AutoInvert inverts.
+    /// The synchronizer, complementing bits or inverting levels, as the
+    /// spec's `invert_bits` says, when AutoInvert inverts.
     pub fn new(spec: FrameSpec<'a>) -> Self {
         Self::with_storage(spec, [0; BITS], [0; BYTES])
     }
@@ -8761,7 +9441,8 @@ where
     B: AsRef<[u8]> + AsMut<[u8]>,
     F: AsRef<[u8]> + AsMut<[u8]>,
 {
-    /// The synchronizer, inverting bits with `f` rather than complementing
+    /// The synchronizer, giving bits or levels, as the spec's
+    /// `invert_bits` says, to `f` rather than complementing or inverting
     /// them once AutoInvert inverts the stream.
     pub fn with_invert(mut self, f: BitInvert) -> Self {
         self.invert = Some(f);
@@ -8780,11 +9461,18 @@ where
     ///
     /// # Returns
     ///
-    /// The synchronizer, complementing bits when AutoInvert inverts.
+    /// The synchronizer, complementing bits or inverting levels, as the
+    /// spec's `invert_bits` says, when AutoInvert inverts.
     pub fn with_storage(spec: FrameSpec<'a>, bits: B, frame: F) -> Self {
         Self {
             spec,
-            state: FrameState::new(Line::of(spec.pcm, spec.inverted)),
+            state: FrameState::new(Line::of(
+                spec.pcm,
+                spec.inverted,
+                spec.invert_bits,
+                spec.invert_start,
+                spec.start_one,
+            )),
             bits,
             invert: None,
             frame,
@@ -8798,7 +9486,15 @@ where
     ///
     /// * `data` - The next bytes, most significant bit first.
     /// * `f`    - Called with each frame.
-    pub fn push(&mut self, data: &[u8], f: impl FnMut(&[u8])) {
+    ///
+    /// # Errors
+    ///
+    /// What [`FrameSyncIn::push_inverting`] gives.
+    pub fn push(
+        &mut self,
+        data: &[u8],
+        f: impl FnMut(&[u8]),
+    ) -> core::result::Result<(), InvertError> {
         match self.invert {
             Some(inv) => self.push_inverting(data, Some(&inv), f),
             None => self.push_inverting(data, None::<&BitInvert>, f),
@@ -8823,15 +9519,23 @@ where
     /// # Arguments
     ///
     /// * `data`   - The next bytes, most significant bit first.
-    /// * `invert` - What a bit is once AutoInvert inverts the stream, or
-    ///              `None` to complement it.
+    /// * `invert` - What a bit or a level is once AutoInvert inverts the
+    ///              stream, as [`BitInvert`] says, or `None` to complement
+    ///              or invert it.
     /// * `f`      - Called with each frame.
-    pub fn push_inverting<I: Fn(u8) -> u8>(
+    ///
+    /// # Errors
+    ///
+    /// An [`InvertError`] when the InvertAlgorithm gives no answer, or
+    /// one that is neither 0 nor 1, which stops the synchronizer: the
+    /// bytes after the one it was taking are not taken, and the frames
+    /// they would complete are not given.
+    pub fn push_inverting<I: Fn(u8) -> Option<u8>>(
         &mut self,
         data: &[u8],
         invert: Option<&I>,
         mut f: impl FnMut(&[u8]),
-    ) {
+    ) -> core::result::Result<(), InvertError> {
         Frames {
             spec: &self.spec,
             st: &mut self.state,
@@ -8839,7 +9543,7 @@ where
             frame: self.frame.as_mut(),
             invert: invert.map(|i| i as Invert<'_>),
         }
-        .push(data, &mut f);
+        .push(data, &mut f)
     }
 }
 
@@ -8851,6 +9555,19 @@ pub struct FlagSpec {
     pub max_bits: usize,
     pub pcm: Pcm,
     pub inverted: bool,
+    /// Whether `inverted` complements the decoded bits
+    /// (`--resolve-open invert-target:decoded-bits`), not the levels
+    /// before decoding (`levels`).
+    pub invert_bits: bool,
+    /// Whether inverting the levels inverts an NRZ-M or NRZ-S stream's
+    /// starting level too (`--resolve-open
+    /// start-level:before-inversion`), not leaves it as it is after the
+    /// inversion (`after-inversion`).
+    pub invert_start: bool,
+    /// Whether an NRZ-M or NRZ-S stream's starting level is 1, as
+    /// `--resolve-open start-level-value:one` reads it (undefined 29),
+    /// not 0 (`zero`).
+    pub start_one: bool,
 }
 
 impl FlagSpec {
@@ -8943,7 +9660,13 @@ where
     pub fn with_storage(spec: FlagSpec, bits: B, frame: F) -> Self {
         Self {
             spec,
-            state: FlagState::new(Line::of(spec.pcm, spec.inverted)),
+            state: FlagState::new(Line::of(
+                spec.pcm,
+                spec.inverted,
+                spec.invert_bits,
+                spec.invert_start,
+                spec.start_one,
+            )),
             bits,
             frame,
         }
@@ -9675,9 +10398,356 @@ pub fn describe_bytes<W: fmt::Write + ?Sized>(
     Ok(())
 }
 
+/// The most bytes of a value's canonical text that a
+/// [`PacketError::Changed`] keeps of the value a packet holds: the text is
+/// cut there, at the start of a character, and `...` marks the cut.
+pub const FOUND_MAX: usize = 44;
+
+/// What marks the end of a [`Found`] whose text was cut.
+const FOUND_CUT: &str = "...";
+
+/// The room a [`Found`] has: [`FOUND_MAX`] bytes of text and the mark of a
+/// cut, `...`, after them.
+pub const FOUND_ROOM: usize = FOUND_MAX + FOUND_CUT.len();
+
+/// The start of a value's canonical text, as an error holds it without
+/// allocating: at most [`FOUND_MAX`] bytes of the text, then `...` where
+/// the text goes on past them.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Found {
+    /// The text, the mark of a cut included; the bytes past `len` are
+    /// zero.
+    bytes: [u8; FOUND_ROOM],
+    /// How many of `bytes` the text takes.
+    len: u8,
+}
+
+impl Found {
+    /// No text, as a `Changed` made from its kind alone holds.
+    pub const EMPTY: Found = Found {
+        bytes: [0; FOUND_ROOM],
+        len: 0,
+    };
+
+    /// Keeps the start of a text, cutting it as [`FOUND_MAX`] says.
+    ///
+    /// # Arguments
+    ///
+    /// * `text` - The text.
+    ///
+    /// # Returns
+    ///
+    /// The text kept.
+    pub fn new(text: &str) -> Self {
+        let mut keep = text.len().min(FOUND_MAX);
+        while !text.is_char_boundary(keep) {
+            keep -= 1;
+        }
+        Self::of(&text[..keep], keep < text.len())
+    }
+
+    /// Keeps a text as another runtime's [`Found`] showed it, such as the
+    /// C interface's copy: whole if it fits, which it does, else as
+    /// [`Found::new`] keeps it.
+    ///
+    /// # Arguments
+    ///
+    /// * `shown` - The text, as [`Found::as_str`] gave it.
+    ///
+    /// # Returns
+    ///
+    /// The text kept.
+    pub fn shown(shown: &str) -> Self {
+        if shown.len() > FOUND_ROOM {
+            return Self::new(shown);
+        }
+        let mut f = Self::EMPTY;
+        f.bytes[..shown.len()].copy_from_slice(shown.as_bytes());
+        f.len = shown.len() as u8;
+        f
+    }
+
+    /// Makes one from the start of a text already cut.
+    ///
+    /// # Arguments
+    ///
+    /// * `kept` - The start kept, at most [`FOUND_MAX`] bytes.
+    /// * `cut`  - Whether the text goes on past it.
+    ///
+    /// # Returns
+    ///
+    /// The text kept, with the mark of a cut where it was cut.
+    fn of(kept: &str, cut: bool) -> Self {
+        let mut f = Self::EMPTY;
+        let n = kept.len().min(FOUND_MAX);
+        f.bytes[..n].copy_from_slice(&kept.as_bytes()[..n]);
+        let mut len = n;
+        if cut {
+            f.bytes[len..len + FOUND_CUT.len()]
+                .copy_from_slice(FOUND_CUT.as_bytes());
+            len += FOUND_CUT.len();
+        }
+        f.len = len as u8;
+        f
+    }
+
+    /// Gives the text kept.
+    ///
+    /// # Returns
+    ///
+    /// The text, with `...` at its end where it was cut.
+    pub fn as_str(&self) -> &str {
+        // Only whole characters of a str, and the ASCII mark of a cut,
+        // are ever kept, so the bytes are always UTF-8.
+        core::str::from_utf8(&self.bytes[..self.len as usize]).unwrap_or("")
+    }
+}
+
+impl fmt::Debug for Found {
+    /// Writes the text kept, quoted, as a str's Debug does.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(self.as_str(), f)
+    }
+}
+
+impl fmt::Display for Found {
+    /// Writes the text kept.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
+/// Compares a value's canonical text, as it is written, with the text a
+/// value must have, without allocating, and keeps the start of what is
+/// written for an error, as [`Found`] keeps it. Decoding a constant
+/// parameter checks its value so (undefined 176).
+pub struct SameText<'a> {
+    /// The text the value must have.
+    expected: &'a [u8],
+    /// How many bytes have been written.
+    written: usize,
+    /// Whether every byte written so far is the expected text's at the
+    /// same place.
+    same: bool,
+    /// The start of what has been written.
+    kept: [u8; FOUND_MAX],
+    /// How many bytes of `kept` hold it.
+    kept_len: usize,
+    /// Whether more has been written than `kept` holds.
+    cut: bool,
+}
+
+impl<'a> SameText<'a> {
+    /// Makes a comparison with a text, nothing written yet.
+    ///
+    /// # Arguments
+    ///
+    /// * `expected` - The text the value must have.
+    ///
+    /// # Returns
+    ///
+    /// The comparison.
+    pub fn new(expected: &'a str) -> Self {
+        SameText {
+            expected: expected.as_bytes(),
+            written: 0,
+            same: true,
+            kept: [0; FOUND_MAX],
+            kept_len: 0,
+            cut: false,
+        }
+    }
+
+    /// Notes that the text goes on past what has been written, where the
+    /// writer couldn't hold the rest: it then differs from the expected
+    /// text, and the start kept is marked cut.
+    pub fn goes_on(&mut self) {
+        self.same = false;
+        self.cut = true;
+    }
+
+    /// Says whether what has been written differs from the expected text.
+    ///
+    /// # Returns
+    ///
+    /// `None` if it is the expected text, else the start of what was
+    /// written.
+    pub fn changed(&self) -> Option<Found> {
+        if self.same && self.written == self.expected.len() {
+            return None;
+        }
+        // Only whole characters are kept.
+        let kept =
+            core::str::from_utf8(&self.kept[..self.kept_len]).unwrap_or("");
+        Some(Found::of(kept, self.cut))
+    }
+}
+
+impl fmt::Write for SameText<'_> {
+    /// Compares the text with the expected text's at the place it is
+    /// written, and keeps it while there is room.
+    ///
+    /// # Arguments
+    ///
+    /// * `s` - The text written.
+    ///
+    /// # Returns
+    ///
+    /// `Ok(())`: writing never fails.
+    fn write_str(&mut self, s: &str) -> fmt::Result {
+        let end = self.written + s.len();
+        self.same = self.same
+            && self.expected.get(self.written..end) == Some(s.as_bytes());
+        self.written = end;
+        if !self.cut {
+            let mut keep = s.len().min(FOUND_MAX - self.kept_len);
+            while !s.is_char_boundary(keep) {
+                keep -= 1;
+            }
+            let at = self.kept_len;
+            self.kept[at..at + keep].copy_from_slice(&s.as_bytes()[..keep]);
+            self.kept_len += keep;
+            self.cut = keep < s.len();
+        }
+        Ok(())
+    }
+}
+
+/// Checks, when decoding, that the value a packet holds of a parameter
+/// whose ParameterProperties give dataSource `constant` is its current
+/// value, its initialValue, by their canonical texts, as code generated
+/// with `--resolve-open constant-changed:runtime-error` does (undefined
+/// 176).
+///
+/// # Arguments
+///
+/// * `field`    - The parameter's field.
+/// * `expected` - The canonical text of its initialValue.
+/// * `describe` - Writes the canonical text of the packet's value.
+///
+/// # Returns
+///
+/// `Ok(())` if the texts are the same.
+///
+/// # Errors
+///
+/// `Changed`, holding the start of the packet's value's text, if they
+/// differ.
+pub fn check_constant<F>(
+    field: &'static str,
+    expected: &'static str,
+    describe: F,
+) -> Result<()>
+where
+    F: FnOnce(&mut SameText<'static>) -> fmt::Result,
+{
+    let mut t = SameText::new(expected);
+    // Writing to a SameText never fails, and a value's canonical text is
+    // only ever written to one: what was written is compared.
+    let _ = describe(&mut t);
+    match t.changed() {
+        None => Ok(()),
+        Some(found) => Err(PacketError::Changed {
+            field,
+            expected,
+            found,
+        }),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Compares a text with an expected one, as written in pieces.
+    ///
+    /// # Arguments
+    ///
+    /// * `expected` - The expected text.
+    /// * `pieces`   - The text, in the pieces it is written in.
+    ///
+    /// # Returns
+    ///
+    /// What [`SameText::changed`] gives, as text.
+    fn compared(expected: &str, pieces: &[&str]) -> Option<String> {
+        let mut t = SameText::new(expected);
+        for p in pieces {
+            fmt::Write::write_str(&mut t, p).unwrap();
+        }
+        t.changed().map(|f| f.as_str().to_string())
+    }
+
+    #[test]
+    fn same_text_is_the_same_however_it_is_written() {
+        assert_eq!(compared("abc", &["abc"]), None);
+        assert_eq!(compared("abc", &["a", "", "bc"]), None);
+        assert_eq!(compared("", &[]), None);
+    }
+
+    #[test]
+    fn same_text_differs_in_a_byte_or_a_length() {
+        assert_eq!(compared("abc", &["abd"]).as_deref(), Some("abd"));
+        // A start of the expected text, and one that goes on past it.
+        assert_eq!(compared("abc", &["ab"]).as_deref(), Some("ab"));
+        assert_eq!(compared("abc", &["abc", "d"]).as_deref(), Some("abcd"));
+        assert_eq!(compared("abc", &[]).as_deref(), Some(""));
+    }
+
+    #[test]
+    fn same_text_keeps_whole_characters_up_to_found_max() {
+        let long = "x".repeat(FOUND_MAX + 5);
+        let want = format!("{}...", "x".repeat(FOUND_MAX));
+        assert_eq!(compared("", &[&long]), Some(want.clone()));
+        // Cut in pieces, as described values are written.
+        let pieces: Vec<&str> = (0..FOUND_MAX + 5).map(|_| "x").collect();
+        assert_eq!(compared("", &pieces), Some(want));
+        // A two-byte character that would end past the limit isn't kept.
+        let text = format!("{}é", "x".repeat(FOUND_MAX - 1));
+        let want = format!("{}...", "x".repeat(FOUND_MAX - 1));
+        assert_eq!(compared("", &[&text]), Some(want));
+    }
+
+    #[test]
+    fn same_text_that_goes_on_differs_and_is_cut() {
+        let mut t = SameText::new("abc");
+        fmt::Write::write_str(&mut t, "abc").unwrap();
+        t.goes_on();
+        assert_eq!(t.changed().map(|f| f.to_string()), Some("abc...".into()));
+    }
+
+    #[test]
+    fn found_keeps_a_shown_text_whole() {
+        let shown = format!("{}...", "y".repeat(FOUND_MAX));
+        assert_eq!(Found::shown(&shown).as_str(), shown);
+        assert_eq!(Found::new("short").as_str(), "short");
+        assert_eq!(Found::EMPTY.as_str(), "");
+    }
+
+    #[test]
+    fn check_constant_fails_with_changed_naming_both_values() {
+        let seven = |f: &mut SameText<'static>| fmt::Write::write_str(f, "7");
+        let five = |f: &mut SameText<'static>| fmt::Write::write_str(f, "5");
+        assert_eq!(check_constant("K", "5", five), Ok(()));
+        let e = check_constant("K", "5", seven).unwrap_err();
+        assert_eq!(e.kind(), "Changed");
+        assert_eq!(e.names(), ("K", "5"));
+        assert_eq!(e.found(), "7");
+        let text = e.to_string();
+        assert!(text.starts_with("the packet holds 7 for K, but K is"));
+        assert!(text.contains("initialValue, is 5:"), "{text}");
+        assert!(text.contains("(undefined 176)"), "{text}");
+    }
+
+    #[test]
+    fn a_changed_without_the_value_found_says_another_value() {
+        let e = PacketError::from_kind("Changed", "K", "5").unwrap();
+        assert_eq!(e.found(), "");
+        let text = e.to_string();
+        assert!(
+            text.starts_with("the packet holds another value for K, but"),
+            "{text}"
+        );
+    }
 
     /// The CRC-16/CCITT-FALSE of bytes, computed bit by bit here rather
     /// than by the runtime, to check it.
@@ -9873,11 +10943,26 @@ mod tests {
             checksum(&Checksum::Luhn, &five, 0, 40, "f")
         );
         // A custom checksum can't be given a hole.
-        let custom = Checksum::Custom(|_, _, _| 0);
+        let custom = Checksum::Custom(|_, _, _| Some(0), "Zero");
         assert_eq!(
             checksum_skip(&custom, &odd, 0, 24, 4, 8, "f"),
             Err(PacketError::NoAlgorithm { name: "f" })
         );
+        assert_eq!(checksum(&custom, &odd, 0, 24, "f"), Ok(0));
+        // One whose function can't compute it is an error naming the
+        // field and the algorithm, never a checksum of 0.
+        let fails = Checksum::Custom(|_, _, _| None, "Fails");
+        let e = checksum(&fails, &odd, 0, 24, "f").unwrap_err();
+        assert_eq!(
+            e,
+            PacketError::ChecksumFailed {
+                field: "f",
+                algorithm: "Fails"
+            }
+        );
+        let text = e.to_string();
+        assert!(text.contains("checksum in f"), "{text}");
+        assert!(text.contains("algorithm Fails"), "{text}");
     }
 
     /// Computes a checksum over whole bytes.
@@ -10288,6 +11373,27 @@ mod tests {
         }
         assert_eq!(from_signed(-128, 8, TwosComplement, "x"), Ok(0x80));
         assert_eq!(to_signed(u64::MAX, 64, TwosComplement), -1);
+    }
+
+    #[test]
+    fn seeking_from_the_end_goes_back_only_when_asked() {
+        // Two bytes read, then a place 16 bits before the end of three:
+        // back over the second byte.
+        let data = [0x11, 0x22, 0x33];
+        let mut r = BitReader::new(&data);
+        assert_eq!(r.be(16, "x"), Ok(0x1122));
+        assert_eq!(
+            r.seek_end(16, "y"),
+            Err(PacketError::BadPosition { field: "y" })
+        );
+        r.seek_end_back(16, "y").unwrap();
+        assert_eq!(r.be(16, "y"), Ok(0x2233));
+        // Before the packet's start, it fails either way.
+        let mut r = BitReader::new(&data);
+        assert_eq!(
+            r.seek_end_back(32, "y"),
+            Err(PacketError::BadPosition { field: "y" })
+        );
     }
 
     #[test]
@@ -10855,6 +11961,11 @@ mod tests {
                 bits: 12,
                 word: 8,
             },
+            PacketError::ShortArray {
+                field: "v",
+                index: 3,
+                size: 2,
+            },
         ];
         for e in errors {
             let (a, b) = e.names();
@@ -10869,6 +11980,25 @@ mod tests {
         let mut text = String::new();
         assert!(write_error_message("Nonsense", "", "", [&0, &0], &mut text)
             .is_none());
+    }
+
+    #[test]
+    fn an_assigned_element_past_the_end_is_a_short_array() {
+        // Undefined 175's refuse-if-short: the element at place 1 of an
+        // array of one element.
+        assert_eq!(assigned_element(2, 1, "v"), Ok(()));
+        let e = assigned_element(1, 1, "v").unwrap_err();
+        assert_eq!(
+            e,
+            PacketError::ShortArray {
+                field: "v",
+                index: 1,
+                size: 1
+            }
+        );
+        let text = e.to_string();
+        assert!(text.contains("v has 1 element(s)"), "{text}");
+        assert!(text.contains("at place 1"), "{text}");
     }
 
     #[test]
@@ -11005,16 +12135,82 @@ mod tests {
             invert_revert: false,
             pcm: Pcm::Nrzl,
             inverted: false,
+            invert_bits: false,
+            invert_start: false,
+            start_one: false,
         };
         let data = [0x00, 0xa5, 0x01, 0xa5, 0x02, 0xa5, 0x03];
         let mut fixed = FrameSync::<128, 2>::new(spec);
         let bits = vec![0u8; spec.kept_bits()];
         let mut sized = FrameSyncIn::with_storage(spec, bits, vec![0u8; 2]);
         let (mut a, mut b) = (Vec::new(), Vec::new());
-        fixed.push(&data, |f| a.push(f.to_vec()));
-        sized.push(&data, |f| b.push(f.to_vec()));
+        assert_eq!(fixed.push(&data, |f| a.push(f.to_vec())), Ok(()));
+        assert_eq!(sized.push(&data, |f| b.push(f.to_vec())), Ok(()));
         assert_eq!(a, [vec![0xa5, 0x01], vec![0xa5, 0x02]]);
         assert_eq!(a, b);
+    }
+
+    /// A synchronizer's own InvertAlgorithm that gives no answer, or one
+    /// that is no bit, stops it with an [`InvertError`], which names the
+    /// stream and the algorithm as a [`PacketError`] of its kind, and
+    /// whose message says what it was given and what it answered.
+    #[test]
+    fn an_invert_algorithm_that_fails_is_an_error() {
+        /// An InvertAlgorithm that can't answer.
+        fn fails(_: u8) -> Option<u8> {
+            None
+        }
+        /// An InvertAlgorithm whose answer is no bit.
+        fn two(_: u8) -> Option<u8> {
+            Some(2)
+        }
+        let spec = FrameSpec {
+            frame_bits: 16,
+            pattern: &[0xa5],
+            mask: &[0xff],
+            pattern_bits: 8,
+            location: 0,
+            max_errors: 0,
+            aperture: 0,
+            verify: 1,
+            check: 1,
+            // One bit searched in vain inverts the stream.
+            invert_after: 1,
+            invert_fails: 0,
+            invert_revert: false,
+            pcm: Pcm::Nrzl,
+            inverted: false,
+            invert_bits: true,
+            invert_start: false,
+            start_one: false,
+        };
+        let data = [0x00, 0x5a, 0xfe];
+        let mut s = FrameSync::<128, 2>::new(spec).with_invert(fails);
+        let got = s.push(&data, |_| {});
+        assert_eq!(got, Err(InvertError::Failed { given: 0 }));
+        let e = got.unwrap_err().at("/S/Clear", "Invert");
+        assert_eq!(e.kind(), "InvertFailed");
+        assert_eq!(e.names(), ("/S/Clear", "Invert"));
+        let text = e.to_string();
+        assert!(text.contains("stream /S/Clear"), "{text}");
+        assert!(text.contains("InvertAlgorithm Invert, given 0"), "{text}");
+        let mut s = FrameSync::<128, 2>::new(spec).with_invert(two);
+        let got = s.push(&data, |_| {});
+        assert_eq!(
+            got,
+            Err(InvertError::NotABit {
+                given: 0,
+                answer: 2
+            })
+        );
+        let e = got.unwrap_err().at("/S/Clear", "Invert");
+        assert_eq!(e.kind(), "InvertAnswer");
+        assert_eq!(e.numbers(), (0, 2));
+        let text = e.to_string();
+        assert!(text.contains("given 0, answered 2"), "{text}");
+        // With no InvertAlgorithm, the complement can't fail.
+        let mut s = FrameSync::<128, 2>::new(spec);
+        assert_eq!(s.push(&data, |_| {}), Ok(()));
     }
 
     /// Inputs at which libm's and CORE-MATH's asinh differ in the last
@@ -11049,6 +12245,64 @@ mod tests {
         }
         assert!(!term_is_elementary(0) && !term_is_elementary(1));
         assert!(term_is_elementary(2) && term_is_elementary(-1));
+    }
+
+    #[test]
+    fn a_custom_alarm_level_above_severe_is_an_error() {
+        assert_eq!(alarm_level("A", "Level", 0), Ok(0));
+        assert_eq!(alarm_level("A", "Level", MAX_ALARM_LEVEL), Ok(5));
+        let e = alarm_level("A", "Level", 6).unwrap_err();
+        assert_eq!(
+            e,
+            PacketError::AlarmLevel {
+                field: "A",
+                algorithm: "Level",
+                level: 6
+            }
+        );
+        let text = e.to_string();
+        assert!(text.contains('A') && text.contains("Level"), "{text}");
+        assert!(text.contains('6'), "{text}");
+    }
+
+    #[test]
+    fn a_hook_answer_too_wide_for_a_byte_says_what_to_answer() {
+        let invert = HookAnswer::Invert { given: 1 };
+        assert_eq!(hook_byte(invert, 0), Ok(0));
+        assert_eq!(hook_byte(invert, 255), Ok(255));
+        assert_eq!(hook_byte(HookAnswer::AlarmLevel, 9), Ok(9));
+        for v in [-1, 256, i64::MIN, i64::MAX] {
+            let e = hook_byte(invert, v).unwrap_err();
+            assert_eq!(
+                e,
+                WideAnswer {
+                    of: invert,
+                    answer: v
+                }
+            );
+            let text = e.to_string();
+            assert!(text.contains(&format!("answered {v}")), "{text}");
+            assert!(text.contains("given 1"), "{text}");
+            assert!(text.contains("must answer 0 or 1"), "{text}");
+            let e = hook_byte(HookAnswer::AlarmLevel, v).unwrap_err();
+            let text = e.to_string();
+            assert!(text.contains(&format!("level {v}")), "{text}");
+            assert!(text.contains("from 0 (normal) to 5"), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_custom_checksum_that_fails_names_the_field_and_algorithm() {
+        let data = [1u8, 2, 3];
+        let r = BitReader::new(&data);
+        assert_eq!(r.checksum_by(|_, _, _| Some(9), 0, 24, "S", "Sum"), Ok(9));
+        assert_eq!(
+            r.checksum_by(|_, _, _| None, 0, 24, "S", "Sum"),
+            Err(PacketError::ChecksumFailed {
+                field: "S",
+                algorithm: "Sum"
+            })
+        );
     }
 
     #[cfg(feature = "coremath-c")]

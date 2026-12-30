@@ -7,13 +7,44 @@
 
      NextBack's NbA ends as many bits before NbB as NbN gives, NbB at bit
      40; NextPair's NpBox, NpA then NpBlob of as many bits as NpN gives,
-     ends 8 bits before NpB, the packet's last byte. -->
+     ends 8 bits before NpB, the packet's last byte. NextIndirect's
+     IndirectParameterRefEntry holds NiA or NiB, as the 1-bit NiSel names,
+     both 8 bits, so that it ends 8 bits before NiZ, at bit 24, whichever
+     it holds. NextSized's IndirectParameterRefEntry holds NsX, NsQ,
+     NsP or NsY, as the 2-bit NsSel names, of 8, 7, 1 and 4 bits, and ends
+     as many bits before NsZ, at bit 32, as NsD gives: where it starts
+     depends on the parameter it holds. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Next">
   <TelemetryMetaData>
     <ParameterTypeSet>
       <IntegerParameterType name="U8" signed="false">
         <IntegerDataEncoding sizeInBits="8"/>
       </IntegerParameterType>
+      <EnumeratedParameterType name="NiNames">
+        <IntegerDataEncoding sizeInBits="1"/>
+        <EnumerationList>
+          <Enumeration value="0" label="NiA"/>
+          <Enumeration value="1" label="NiB"/>
+        </EnumerationList>
+      </EnumeratedParameterType>
+      <IntegerParameterType name="U7" signed="false">
+        <IntegerDataEncoding sizeInBits="7"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="U4" signed="false">
+        <IntegerDataEncoding sizeInBits="4"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="U1" signed="false">
+        <IntegerDataEncoding sizeInBits="1"/>
+      </IntegerParameterType>
+      <EnumeratedParameterType name="NsNames">
+        <IntegerDataEncoding sizeInBits="2"/>
+        <EnumerationList>
+          <Enumeration value="0" label="NsX"/>
+          <Enumeration value="1" label="NsQ"/>
+          <Enumeration value="2" label="NsP"/>
+          <Enumeration value="3" label="NsY"/>
+        </EnumerationList>
+      </EnumeratedParameterType>
       <BinaryParameterType name="NpBits">
         <BinaryDataEncoding>
           <SizeInBits>
@@ -32,6 +63,17 @@
       <Parameter name="NpA" parameterTypeRef="U8"/>
       <Parameter name="NpBlob" parameterTypeRef="NpBits"/>
       <Parameter name="NpB" parameterTypeRef="U8"/>
+      <Parameter name="NiSel" parameterTypeRef="NiNames"/>
+      <Parameter name="NiA" parameterTypeRef="U8"/>
+      <Parameter name="NiB" parameterTypeRef="U8"/>
+      <Parameter name="NiZ" parameterTypeRef="U8"/>
+      <Parameter name="NsD" parameterTypeRef="U8"/>
+      <Parameter name="NsSel" parameterTypeRef="NsNames"/>
+      <Parameter name="NsX" parameterTypeRef="U8"/>
+      <Parameter name="NsQ" parameterTypeRef="U7"/>
+      <Parameter name="NsP" parameterTypeRef="U1"/>
+      <Parameter name="NsY" parameterTypeRef="U4"/>
+      <Parameter name="NsZ" parameterTypeRef="U8"/>
     </ParameterSet>
     <ContainerSet>
       <SequenceContainer name="NextBack">
@@ -68,6 +110,41 @@
           <ParameterRefEntry parameterRef="NpB">
             <LocationInContainerInBits referenceLocation="containerEnd">
               <FixedValue>0</FixedValue>
+            </LocationInContainerInBits>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="NextIndirect">
+        <EntryList>
+          <ParameterRefEntry parameterRef="NiSel"/>
+          <IndirectParameterRefEntry>
+            <LocationInContainerInBits referenceLocation="nextEntry">
+              <FixedValue>8</FixedValue>
+            </LocationInContainerInBits>
+            <ParameterInstance parameterRef="NiSel"/>
+          </IndirectParameterRefEntry>
+          <ParameterRefEntry parameterRef="NiZ">
+            <LocationInContainerInBits referenceLocation="containerStart">
+              <FixedValue>24</FixedValue>
+            </LocationInContainerInBits>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="NextSized">
+        <EntryList>
+          <ParameterRefEntry parameterRef="NsD"/>
+          <ParameterRefEntry parameterRef="NsSel"/>
+          <IndirectParameterRefEntry>
+            <LocationInContainerInBits referenceLocation="nextEntry">
+              <DynamicValue>
+                <ParameterInstanceRef parameterRef="NsD"/>
+              </DynamicValue>
+            </LocationInContainerInBits>
+            <ParameterInstance parameterRef="NsSel"/>
+          </IndirectParameterRefEntry>
+          <ParameterRefEntry parameterRef="NsZ">
+            <LocationInContainerInBits referenceLocation="containerStart">
+              <FixedValue>32</FixedValue>
             </LocationInContainerInBits>
           </ParameterRefEntry>
         </EntryList>

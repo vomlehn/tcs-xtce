@@ -29,20 +29,20 @@ from ._native import (
     CHANGE_ZERO_NO_ALARM, DELTA_CHANGE, DELTA_PERCENT_OF_ZERO, DELTA_SKIP,
     DELTA_UNKNOWN, DELTA_WAIT, ROUND_HALF_AWAY, ROUND_HALF_EVEN, ROUND_HALF_UP,
     ROUND_TRUNC, AlarmState, Batch, BitReader, BitWriter, NumberFormat,
-    alarm_index, alarm_name, allowed, bcd_decode, bcd_encode, bool_from_string,
-    check_size, checksum, code_unit, decode_text, derive_bool,
-    derive_calibrated, derive_enum, derive_float, derive_int, describe_alarms,
-    describe_bytes, describe_enum, describe_outputs, describe_validity,
-    describe_str, dfa_match, dynamic_size, element, element_at, encode_text,
-    enum_alarm, find_label, float_decode, float_encode, float_fit,
-    float_from_raw, float_from_text, float_to_int, float_to_raw, float_to_text,
-    float_to_wide, from_signed, from_unsigned, in_band, int_float,
-    int_from_text, int_to_float, int_to_text, math_defined_op, math_op,
-    pattern_alarm, polynomial, polynomial_inverse, positive, read_string,
-    round_to_int, rounded, segment_bits, segment_reader, segment_writer,
-    size_source, sized, span_bits, spline, spline_inverse, spline_orders,
-    string_from_bytes, to_signed, write_binary, write_binary_bits, write_rest,
-    write_string)
+    alarm_index, alarm_name, allowed, assigned_element, bcd_decode, bcd_encode,
+    bool_from_string, changed_text, check_size, checksum, code_unit,
+    custom_alarm_level, decode_text, derive_bool, derive_calibrated,
+    derive_enum, derive_float, derive_int, describe_alarms, describe_bytes,
+    describe_enum, describe_outputs, describe_validity, describe_str, dfa_match,
+    dynamic_size, element, element_at, encode_text, enum_alarm, find_label,
+    float_decode, float_encode, float_fit, float_from_raw, float_from_text,
+    float_to_int, float_to_raw, float_to_text, float_to_wide, from_signed,
+    from_unsigned, in_band, int_float, int_from_text, int_to_float, int_to_text,
+    math_defined_op, math_op, pattern_alarm, polynomial, polynomial_inverse,
+    positive, read_string, round_to_int, rounded, segment_bits, segment_reader,
+    segment_writer, size_source, sized, span_bits, spline, spline_inverse,
+    spline_orders, spline_step_above, string_from_bytes, to_signed,
+    write_binary, write_binary_bits, write_rest, write_string)
 from ._native import ScanError, Scanner
 from ._native import FlagSync as _FlagSync
 from ._native import FrameSync as _FrameSync
@@ -121,9 +121,12 @@ class PacketError(ValueError):
     ``BadChecksum``, ``NoAlgorithm``, ``Unused``, ``Unset``,
     ``Ambiguous``, ``BadOverlay``, ``Excluded``, ``Unterminated``,
     ``Undecodable``, ``Unformattable``, ``Undefined``, ``PercentOfZero``,
-    ``Trailing``, ``PartWord`` or ``OneWay``. The messages are the Rust
-    runtime's, with ``{0}`` to ``{3}`` for the names and numbers in
-    ``what``.
+    ``Trailing``, ``PartWord``, ``OneWay``, ``Changed``, ``ShortArray``,
+    ``InvertFailed``, ``InvertAnswer``, ``NoValueYet`` (the run-time
+    codec's only), ``CriterionFailed``, ``AlarmFailed``, ``AlarmLevel``,
+    ``ChecksumFailed`` or ``DecodeFailed``.
+    The messages are the Rust runtime's, with ``{0}`` to ``{3}`` for the
+    names and numbers in ``what``.
 
     Attributes:
         kind:   The error's name.
@@ -131,13 +134,24 @@ class PacketError(ValueError):
                 container and a criterion, a field and why it is left
                 out, a container and the include condition that can't be
                 tested, a field and why its value can't be shown as text,
-                a field and the undefined operation that gives it, or a
+                a field and the undefined operation that gives it, a
                 CRC's field, an empty name, the bits of data it covers
-                and the bits in each word it takes them in.
-        levels: Only on a ``PercentOfZero`` that a generated packet's
-                ``monitor`` raises: the list it would have returned,
-                every value's name and level, ``None`` for each value
-                that can't be judged, the others judged as ever.
+                and the bits in each word it takes them in, a constant
+                parameter's field, the text of the value it must have
+                and the start of the text of the value the packet holds,
+                an array, an empty name, the place of the element an
+                assignment gives a value and the elements the array has,
+                a stream, its InvertAlgorithm, the bit or level the
+                algorithm was given and its answer (0 for none), a
+                custom algorithm whose function gave no answer, a value
+                and its custom alarm or checksum algorithm, and the level
+                that is none, or a stream and its DecodingAlgorithm.
+        levels: Only on an error that a generated packet's ``alarms`` or
+                ``monitor`` raises once every value is judged
+                (``PercentOfZero``, ``CriterionFailed``, ``AlarmFailed``,
+                ``AlarmLevel``): the list it would have returned, every
+                value's name and level, ``None`` for each value that
+                can't be judged, the others judged as ever.
     """
 
     MESSAGES = _packet_messages()
@@ -606,14 +620,22 @@ class FrameSync:
 
     Attributes:
         invert: An InvertAlgorithm: what a bit is once AutoInvert has
-                inverted the stream, in place of its complement; or None.
+                inverted the stream, in place of its complement, or what
+                a level is, in place of its inversion, when
+                ``invert_bits`` is False, 0 or 1, or None if it can't say;
+                or None.  An answer of None, or of neither 0 nor 1, stops
+                the synchronizer with a ``PacketError``, and an exception
+                it raises is raised from :meth:`push`.
     """
 
     def __init__(self, frame_bits: int, pattern: int, mask: int,
                  pattern_bits: int, location: int, max_errors: int,
                  aperture: int, verify: int, check: int, invert_after: int,
                  pcm: str = "NRZL", inverted: bool = False,
-                 invert_fails: int = 0, invert_revert: bool = False) -> None:
+                 invert_fails: int = 0, invert_revert: bool = False,
+                 invert_bits: bool = False, invert_start: bool = False,
+                 start_one: bool = False, stream: str = "",
+                 inverter: str = "") -> None:
         """Makes a synchronizer in Search, with no bits.
 
         Args:
@@ -631,16 +653,33 @@ class FrameSync:
             invert_after:  The bits searched without a pattern that invert
                            the stream, or 0 never to invert it so.
             pcm:           The stream's PCM type.
-            inverted:      Whether its levels are inverted.
+            inverted:      Whether the stream is inverted.
             invert_fails:  The times Verify fails, since the stream was last
                            locked or inverted, that invert it, or 0 never to
                            invert it so.
             invert_revert: Whether losing the lock undoes the inversion.
+            invert_bits:   Whether ``inverted`` and AutoInvert complement
+                           the decoded bits (``--resolve-open
+                           invert-target:decoded-bits``), not invert the
+                           levels before decoding (``levels``).
+            invert_start:  Whether inverting the levels inverts an NRZ-M
+                           or NRZ-S stream's starting level too
+                           (``--resolve-open
+                           start-level:before-inversion``), not leaves it
+                           as it is after the inversion
+                           (``after-inversion``).
+            start_one:     Whether an NRZ-M or NRZ-S stream's starting
+                           level is 1 (``--resolve-open
+                           start-level-value:one``), not 0 (``zero``).
+            stream:        The stream's qualified name, which its errors give.
+            inverter:      Its InvertAlgorithm's name, which its errors give,
+                           or empty for none.
         """
         self._sync = _FrameSync(frame_bits, pattern, mask, pattern_bits,
                                 location, max_errors, aperture, verify, check,
                                 invert_after, pcm, inverted, invert_fails,
-                                invert_revert)
+                                invert_revert, invert_bits, invert_start,
+                                start_one, stream, inverter)
         self.invert = None
 
     def push(self, data) -> list:
@@ -651,6 +690,13 @@ class FrameSync:
 
         Returns:
             The frames, each as bytes (its bits padded with zeros).
+
+        Raises:
+            PacketError: Of kind ``InvertFailed`` or ``InvertAnswer``, naming
+                the stream and its InvertAlgorithm, when :attr:`invert`
+                returns None or answers neither 0 nor 1, which stops the
+                synchronizer: the rest of the bytes are not taken.
+            Exception: What :attr:`invert` raises.
         """
         return self._sync.push(data, self.invert)
 
@@ -674,17 +720,33 @@ class FlagSync:
     """
 
     def __init__(self, flag_bits: int, flag_ones: bool, max_bits: int,
-                 pcm: str = "NRZL", inverted: bool = False) -> None:
+                 pcm: str = "NRZL", inverted: bool = False,
+                 invert_bits: bool = False, invert_start: bool = False,
+                 start_one: bool = False) -> None:
         """Makes a synchronizer hunting for a flag.
 
         Args:
-            flag_bits: The flag's run of bits.
-            flag_ones: Whether the run is of ones, else zeros.
-            max_bits:  The most bits a frame may have.
-            pcm:       The stream's PCM type.
-            inverted:  Whether its levels are inverted.
+            flag_bits:    The flag's run of bits.
+            flag_ones:    Whether the run is of ones, else zeros.
+            max_bits:     The most bits a frame may have.
+            pcm:          The stream's PCM type.
+            inverted:     Whether the stream is inverted.
+            invert_bits:  Whether ``inverted`` complements the decoded
+                          bits (``--resolve-open
+                          invert-target:decoded-bits``), not inverts the
+                          levels before decoding (``levels``).
+            invert_start: Whether inverting the levels inverts an NRZ-M or
+                          NRZ-S stream's starting level too
+                          (``--resolve-open
+                          start-level:before-inversion``), not leaves it
+                          as it is after the inversion
+                          (``after-inversion``).
+            start_one:    Whether an NRZ-M or NRZ-S stream's starting
+                          level is 1 (``--resolve-open
+                          start-level-value:one``), not 0 (``zero``).
         """
-        self._sync = _FlagSync(flag_bits, flag_ones, max_bits, pcm, inverted)
+        self._sync = _FlagSync(flag_bits, flag_ones, max_bits, pcm, inverted,
+                               invert_bits, invert_start, start_one)
 
     def push(self, data) -> list:
         """Finds the frames that the next bytes of the stream complete.
@@ -712,6 +774,35 @@ def checked(value, ok, container: str, text: str):
     return value
 
 
+# The kinds of PacketError that leave one value of a packet's ``alarms``
+# or ``monitor`` without a level while the others are still judged: a
+# change that can't be judged, and a custom algorithm's function that
+# fails.
+UNJUDGED = frozenset(
+    ("PercentOfZero", "CriterionFailed", "AlarmFailed", "AlarmLevel"))
+
+
+def decoded(got, stream: str, algorithm: str):
+    """What a CustomStream's DecodingAlgorithm gave, unless it gave None.
+
+    Args:
+        got:       What its function returned: the bytes it decoded, or
+                   None if it can't decode the bytes it was given.
+        stream:    The stream's name, for errors.
+        algorithm: The DecodingAlgorithm's name, for errors.
+
+    Returns:
+        ``got``.
+
+    Raises:
+        PacketError: ``DecodeFailed``, naming the stream and the
+                     algorithm, when ``got`` is None.
+    """
+    if got is None:
+        raise PacketError("DecodeFailed", stream, algorithm)
+    return got
+
+
 def need_hooks(hooks: dict, names: tuple) -> None:
     """Raises NoAlgorithm unless ``hooks`` has a function for each of
     ``names``."""
@@ -720,20 +811,32 @@ def need_hooks(hooks: dict, names: tuple) -> None:
             raise PacketError("NoAlgorithm", name)
 
 
-def criterion_hook(hooks: dict, name: str, inputs: dict) -> bool:
+def criterion_hook(hooks: dict, name: str, inputs: dict,
+                   algorithm: str) -> bool:
     """Whether the CustomAlgorithm criterion ``name`` holds for ``inputs``.
 
     Args:
-        hooks:  The application's functions, by name.
-        name:   The algorithm's name among them.
-        inputs: Its inputs, by name, which its function is given as
-                keyword arguments; None for one that is absent.
+        hooks:     The application's functions, by name.
+        name:      The algorithm's name among them.
+        inputs:    Its inputs, by name, which its function is given as
+                   keyword arguments; None for one that is absent.
+        algorithm: The algorithm's XTCE name, for errors.
 
     Returns:
         What its function says; False without a function for it.
+
+    Raises:
+        PacketError: ``CriterionFailed``, naming the algorithm, when its
+                     function returns None, saying it can't say whether
+                     the criterion holds.
     """
     f = hooks.get(name)
-    return f is not None and bool(f(**inputs))
+    if f is None:
+        return False
+    got = f(**inputs)
+    if got is None:
+        raise PacketError("CriterionFailed", algorithm)
+    return bool(got)
 
 
 def algorithm_hook(hooks: dict, name: str, inputs: dict, outputs: int,
@@ -757,20 +860,32 @@ def algorithm_hook(hooks: dict, name: str, inputs: dict, outputs: int,
     return None if out is None else float(out[index])
 
 
-def alarm_hook(hooks: dict, name: str, inputs: dict) -> int:
+def alarm_hook(hooks: dict, name: str, inputs: dict, field: str,
+               algorithm: str) -> int:
     """The level that the CustomAlarm ``name`` gives ``inputs``.
 
     Args:
-        hooks:  The application's functions, by name.
-        name:   The algorithm's name among them.
-        inputs: Its inputs, by name, which its function is given as
-                keyword arguments; None for one that is absent.
+        hooks:     The application's functions, by name.
+        name:      The algorithm's name among them.
+        inputs:    Its inputs, by name, which its function is given as
+                   keyword arguments; None for one that is absent.
+        field:     The name of the value whose alarm it is, for errors.
+        algorithm: The algorithm's XTCE name, for errors.
 
     Returns:
-        The level, 0 (normal) to 5 (severe); 0 without a function for it.
+        The level its function gives, 0 (normal) to 5 (severe); 0 without
+        a function for it.
+
+    Raises:
+        PacketError: ``AlarmFailed``, naming the value and the algorithm,
+                     when its function returns None, saying it can't give
+                     a level, and ``AlarmLevel`` when it gives one above 5.
+        ValueError:  It gives an integer below 0 or above 255.
     """
     f = hooks.get(name)
-    return 0 if f is None else min(max(int(f(**inputs)), 0), 5)
+    if f is None:
+        return 0
+    return custom_alarm_level(field, algorithm, f(**inputs))
 
 
 def bound_hook(f, inputs: dict):

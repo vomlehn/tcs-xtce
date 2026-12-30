@@ -265,7 +265,6 @@ buffers</a></li>
 </ul></li>
 <li><a href="#contributing" id="toc-contributing">Contributing</a></li>
 <li><a href="#license" id="toc-license">License</a></li>
-<li><a href="#fixes" id="toc-fixes">Fixes</a></li>
 <li><a href="#deliverables" id="toc-deliverables">Deliverables</a></li>
 <li><a href="#see-also" id="toc-see-also">See also</a></li>
 </ul>
@@ -440,8 +439,8 @@ its XML binding is generated from the XSD by
 </dt>
 <dd>
 <p><code>tcs-xtcee</code>, a graphical XTCE editor that keeps a document
-valid for its XTCE version (1.1, 1.2 or 1.3), its comments and layout as
-written, and converts between versions</p>
+valid for its XTCE version (1.2 or 1.3), its comments and layout as
+written, and converts between them</p>
 </dd>
 <dt>
 <code>docs/</code>
@@ -810,7 +809,8 @@ destroyed or garbage-collected (Python also has <code>close()</code> and
 complete. Comments and collaborators are very welcome. See <a
 href="https://vomlehn.github.io/tcs-xtce/CONTRIBUTING.html">CONTRIBUTING.md</a>
 for how to report problems, ask for XTCE features, and build, test and
-send changes.</p>
+send changes. What each version changed is in <a
+href="https://vomlehn.github.io/tcs-xtce/CHANGELOG.html">CHANGELOG.md</a>.</p>
 <h1 id="license">License</h1>
 <p>Licensed under either of the Apache License, Version 2.0 (<a
 href="https://github.com/vomlehn/tcs-xtce/blob/main/LICENSE-APACHE">LICENSE-APACHE</a>
@@ -837,26 +837,6 @@ alt="Made with Slint" /></a></p>
 submitted for inclusion in the work by you, as defined in the Apache-2.0
 license, shall be dual licensed as above, without any additional terms
 or conditions.</p>
-<h1 id="fixes">Fixes</h1>
-<p>Faults fixed, by version, the newest first.</p>
-<p><strong>0.8.2: algorithm outputs and validity are reported by their
-XTCE names.</strong> A silent wrong answer: in 0.8.1 and earlier, the
-run-time codec’s <code>Mission::derived</code>
-(<code>xtce_dyn_derived</code> in C, <code>derived</code> in C++ and
-Python) reported each algorithm output by the identifier generated code
-gives its parameter, not by the parameter’s name, and
-<code>Mission::validity</code> (<code>xtce_dyn_validity</code>,
-<code>validity</code>) did the same for each field. The two differ where
-the name is reserved in generated code, such as <code>w</code>,
-<code>r</code>, <code>value</code> or <code>len</code> (reported as
-<code>w_</code>, <code>r_</code>, <code>value_</code>,
-<code>len_</code>), or isn’t in snake case, such as
-<code>seqCount</code> or <code>W</code> (reported as
-<code>seq_count</code>, <code>w</code>, or a longer name where two
-collide). An application that looked an output or a field up by its XTCE
-name silently found nothing. 0.8.2 reports each by its name as the
-document gives it, as the alarms already were; generated code keeps its
-identifiers.</p>
 <h1 id="deliverables">Deliverables</h1>
 <ul>
 <li><strong>crates.io:</strong>
@@ -874,15 +854,45 @@ compiles C, and so needs a C compiler and a C library.</li>
 <li><a
 href="https://crates.io/crates/tcsxtce-parse"><code>tcsxtce-parse</code></a>,
 which reads XTCE into a tree or by typed callbacks, and is the run-time
-codec and the digest. Needs:
+codec and the digest. Its tests and examples come as source, for
+reference: they read documents the package leaves out, so they build
+only in a checkout of the repository. Needs:
 <ul>
 <li>a Rust toolchain: <a href="https://rustup.rs">rustup</a> or the
 system; not supplied.</li>
 <li><code>tcsxtce</code>, the version it names exactly: crates.io; Cargo
 fetches it.</li>
 <li><code>num-bigint</code>, <code>num-traits</code>,
-<code>regex-syntax</code> and <code>self_cell</code>: crates.io; Cargo
+<code>regex-syntax</code>, <code>self_cell</code> and
+<code>tcsxtce-validate</code>: crates.io; Cargo fetches them.</li>
+<li>libxml2 2.9 or later, with its development files, and libclang, to
+build: the distribution (<code>libxml2-dev</code> and
+<code>libclang-dev</code>, or <code>libxml2-devel</code> and
+<code>clang-devel</code>); not supplied. libxml2 itself is needed to run
+too.</li>
+<li>OMG’s XTCE 1.3 schema, which every document is checked against
+before it is read: <a
+href="https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd">OMG</a>;
+not supplied, since OMG doesn’t allow it to be shipped. Save it as
+<code>~/.local/share/tcs-xtcee/xtce-1.3.xsd</code>, or name its
+directory with <code>--schema-dir</code> (<a
+href="https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html#finding-omg-s-schema">Finding
+OMG’s schema</a>).</li>
+</ul></li>
+<li><a
+href="https://crates.io/crates/tcsxtce-validate"><code>tcsxtce-validate</code></a>,
+which checks a document against an XML schema with libxml2 for
+<code>tcsxtce-parse</code>. Needs:
+<ul>
+<li>a Rust toolchain: <a href="https://rustup.rs">rustup</a> or the
+system; not supplied.</li>
+<li><code>libxml</code> and <code>pkg-config</code>: crates.io; Cargo
 fetches them.</li>
+<li>libxml2 2.9 or later, with its development files, and libclang, to
+build: the distribution (<code>libxml2-dev</code> and
+<code>libclang-dev</code>, or <code>libxml2-devel</code> and
+<code>clang-devel</code>); not supplied. libxml2 itself is needed to run
+too.</li>
 </ul></li>
 <li><a
 href="https://crates.io/crates/tcs-xtce-format"><code>tcs-xtce-format</code></a>,
@@ -902,7 +912,10 @@ supplied.</li>
 <li><a
 href="https://crates.io/crates/tcs-xtce"><code>tcs-xtce</code></a>, the
 parser: the <code>tcs-xtce</code> command, which generates Rust, C/C++
-and Python packet definitions, and <code>xtce-digest</code>. Needs:
+and Python packet definitions, and <code>xtce-digest</code>. Its tests
+and examples come as source, for reference: they read documents the
+package leaves out, so they build only in a checkout of the repository.
+Needs:
 <ul>
 <li>a Rust toolchain: <a href="https://rustup.rs">rustup</a> or the
 system; not supplied.</li>
@@ -913,6 +926,19 @@ Cargo fetches them.</li>
 <code>num-traits</code>: crates.io; Cargo fetches them.</li>
 <li>rustfmt, for <code>--lang rust</code>: <a
 href="https://rustup.rs">rustup</a> or the system; not supplied.</li>
+<li>libxml2 2.9 or later, with its development files, and libclang, to
+build: the distribution (<code>libxml2-dev</code> and
+<code>libclang-dev</code>, or <code>libxml2-devel</code> and
+<code>clang-devel</code>); not supplied. libxml2 itself is needed to run
+too.</li>
+<li>OMG’s XTCE 1.3 schema, which every document is checked against
+before it is read: <a
+href="https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd">OMG</a>;
+not supplied, since OMG doesn’t allow it to be shipped. Save it as
+<code>~/.local/share/tcs-xtcee/xtce-1.3.xsd</code>, or name its
+directory with <code>--schema-dir</code> (<a
+href="https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html#finding-omg-s-schema">Finding
+OMG’s schema</a>).</li>
 </ul></li>
 <li><a
 href="https://crates.io/crates/tcsccsds"><code>tcsccsds</code></a>,
@@ -932,6 +958,18 @@ header <code>tcsxtce.h</code>; the <code>tcsxtce</code> and
 <ul>
 <li>Python 3.10 or later, for its Python packages: the distribution;
 recommended, so installed unless weak dependencies are off.</li>
+<li>libxml2, which reading XTCE checks documents with: the distribution;
+installed with it.</li>
+<li>libxml2’s development files (<code>libxml2-devel</code>), to link a
+C or C++ program with <code>libtcsxtce-parse</code>, whose
+<code>pkg-config</code> file names libxml2: the distribution; not
+installed.</li>
+<li>OMG’s XTCE 1.3 schema, which reading XTCE checks every document
+against: <a
+href="https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd">OMG</a>;
+not supplied, since OMG doesn’t allow it to be shipped. Save it as
+<code>~/.local/share/tcs-xtcee/xtce-1.3.xsd</code>; the editor offers to
+download it.</li>
 <li>pkgconf: the distribution; suggested, not installed.</li>
 </ul></li>
 <li><code>tcs-xtce</code>, the tools: the <code>tcs-xtce</code> parser,
@@ -959,6 +997,18 @@ header <code>tcsxtce.h</code>; the <code>tcsxtce</code> and
 <ul>
 <li>Python 3.10 or later, for its Python packages: the distribution;
 recommended, so installed unless recommends are off.</li>
+<li>libxml2, which reading XTCE checks documents with: the distribution;
+installed with it.</li>
+<li>libxml2’s development files (<code>libxml2-dev</code>), to link a C
+or C++ program with <code>libtcsxtce-parse</code>, whose
+<code>pkg-config</code> file names libxml2: the distribution; not
+installed.</li>
+<li>OMG’s XTCE 1.3 schema, which reading XTCE checks every document
+against: <a
+href="https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd">OMG</a>;
+not supplied, since OMG doesn’t allow it to be shipped. Save it as
+<code>~/.local/share/tcs-xtcee/xtce-1.3.xsd</code>; the editor offers to
+download it.</li>
 <li>pkgconf: the distribution; suggested, not installed.</li>
 </ul></li>
 <li><code>tcs-xtce</code>, the tools: the <code>tcs-xtce</code> parser,
@@ -984,8 +1034,16 @@ Rust crate (not yet published). Needs:
 <ul>
 <li>Python 3.10 or later: the system; not supplied.</li>
 <li><code>tcsxtce</code> 0.8: PyPI; pip installs it.</li>
+<li>libxml2, which it checks documents with: bundled in the wheel.</li>
+<li>OMG’s XTCE 1.3 schema, which reading XTCE checks every document
+against: <a
+href="https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd">OMG</a>;
+not supplied, since OMG doesn’t allow it to be shipped. Save it as
+<code>~/.local/share/tcs-xtcee/xtce-1.3.xsd</code>.</li>
 <li>to build from source, a Rust toolchain: <a
 href="https://rustup.rs">rustup</a> or the system; not supplied.</li>
+<li>to build from source, libxml2 2.9 or later with its development
+files, and libclang: the distribution; not supplied.</li>
 <li>to build from source, maturin: PyPI; pip fetches it.</li>
 </ul></li>
 <li><code>tcsxtce</code>, the runtime that packs and unpacks the packets
@@ -1030,8 +1088,8 @@ nothing, can be read more than one way or contradict each other, and how
 tcs-xtce reads each.</li>
 <li><a
 href="https://vomlehn.github.io/tcs-xtce/docs/xtce-version-differences.html">Differences
-between XTCE versions</a>: where XTCE 1.1, 1.2 and 1.3 differ, and what
-each difference means for reading an older document.</li>
+between XTCE versions</a>: where XTCE 1.2 and 1.3 differ, and what each
+difference means for reading a 1.2 document.</li>
 <li><a
 href="https://vomlehn.github.io/tcs-xtce/docs/xtce-implementation-issues.html">Issues
 with other XTCE implementations</a>: where other tools that read XTCE
@@ -1042,6 +1100,9 @@ to XTCE in other implementations</a>: what other tools that read XTCE
 add to it, and what tcs-xtce does with each.</li>
 <li><a href="https://vomlehn.github.io/tcs-xtce/docs/design.html">The
 tcs-xtce design</a>: the design and its rationale.</li>
+<li><a href="https://vomlehn.github.io/tcs-xtce/CHANGELOG.html">The
+change log</a>: what each version changed, and what is changed since the
+last.</li>
 <li><a href="https://vomlehn.github.io/tcs-xtce/examples/index.html">The
 examples</a>: what each example shows, and how to build and run it.</li>
 <li><a href="https://crates.io/crates/tcs-xtce">The tcs-xtce crate on

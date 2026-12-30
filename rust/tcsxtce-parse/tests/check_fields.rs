@@ -747,3 +747,55 @@ fn exclude_field_refuses_what_it_cant_leave_out() {
     let got = refused(&gated_sum(""), &[x]);
     assert!(got.contains("in transformed data"), "{got}");
 }
+
+/// Builds a packet P of D, 7 bits, then Par, 1 bit, holding P's Odd
+/// parity.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn one_bit_parity() -> String {
+    xtce::mission(
+        r#"
+        <ParameterTypeSet>
+          <IntegerParameterType name="U7" signed="false">
+          <IntegerDataEncoding sizeInBits="7"/></IntegerParameterType>
+          <IntegerParameterType name="U1" signed="false">
+          <IntegerDataEncoding sizeInBits="1"/></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="D" parameterTypeRef="U7"/>
+          <Parameter name="Par" parameterTypeRef="U1"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="P"><BinaryEncoding><ErrorDetectCorrect>
+            <Parity type="Odd" parameterRef="Par"/>
+            </ErrorDetectCorrect></BinaryEncoding><EntryList>
+            <ParameterRefEntry parameterRef="D"/>
+            <ParameterRefEntry parameterRef="Par"/>
+          </EntryList></SequenceContainer>
+        </ContainerSet>"#,
+        "",
+    )
+}
+
+#[test]
+fn check_field_reject_refuses_a_field_not_of_whole_bytes() {
+    // tcs-xtce's reading of undefined 75 takes a field of whole bytes
+    // only. Before, a 1-bit parity field passed check-field:reject.
+    let text = one_bit_parity();
+    let r = Resolutions::parse(["check-field:reject", "check-span:to-field"])
+        .unwrap();
+    let why = match Mission::read_from_with(numbered([text.as_bytes()]), &r) {
+        Ok(m) => m.unsupported().join("; "),
+        Err(e) => e.render(Spelling::CommandLine),
+    };
+    assert!(why.contains("check-field"), "{why}");
+    assert!(why.contains("whole bytes"), "{why}");
+    // raw-bits holds the parity in the bit: the octet 83 is D 100 0001,
+    // two one bits, and Par 1, making three, odd; 82, Par 0, is even.
+    let m = run_time(&text, &["check-field:raw-bits", "check-span:to-field"]);
+    let good = [0x83];
+    assert_eq!(round_trip(&m, &good).unwrap(), good);
+    assert!(bad_checksum(round_trip(&m, &[0x82])));
+}

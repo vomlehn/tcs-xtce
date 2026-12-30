@@ -192,6 +192,24 @@ branches of other issues edit. Copy the files of a neighbouring issue to
 start. (The committed HTML pages of the two documents are still made from
 all of them, so each branch's pages differ: remake them after a merge.)
 
+**Add a line to the change log.** A pull request that changes what
+tcs-xtce does, or a public API in any language, adds its line under
+`## [Unreleased]` in `CHANGELOG.md`, in the section that fits (Added,
+Changed, Deprecated, Removed, Fixed or Security): one or two plain
+sentences a user can act on, ending with the pull request as a link. A
+change that makes something accepted before fail goes under Changed and
+says how to get the old behaviour back. Changes to the tests, the build
+or the code's structure alone need no line.
+
+`make changelog-check`, which CI and the merge queue run, enforces this
+for the public API: where the public items of the published crates
+(listed by [cargo-public-api](https://github.com/cargo-public-api/cargo-public-api),
+which needs a nightly toolchain), the declarations of
+`cpp/include/tcsxtce.h`, or the public names of the `tcsxtce_parse` and
+`tcsxtce` Python packages differ from main's, and the Unreleased section
+doesn't, it fails, listing what changed. A public item counts even where
+it is public only so that the crates can use it.
+
 **Match the code around you.** Rust is formatted with `rustfmt`
 (`make fmt`, checked by `make rust`), C and C++ with `clang-format`, and
 Python with `make fmt` in the style above. Commit messages have a short summary

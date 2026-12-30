@@ -125,6 +125,44 @@ fn spline(
     pk::spline(number(x)?, &p, order, extrapolate, F).or_raise(field)
 }
 
+/// Evaluates a SplineCalibrator of order 0 or 1 as `spline` does, but
+/// where points share a raw value, the earliest of them gives the value at
+/// that raw value, and the latest applies only above it (`--resolve-open
+/// spline-point-order:step-above`).
+///
+/// # Arguments
+///
+/// * `x`           - The raw value.
+/// * `points`      - The (raw, calibrated) points, sorted stably by raw
+///                   value.
+/// * `order`       - 0 for steps, 1 for straight lines between the points.
+/// * `extrapolate` - Whether to extend the first and last segments past
+///                   the points.
+/// * `field`       - The field's name, for errors.
+///
+/// # Returns
+///
+/// The calibrated value.
+///
+/// # Errors
+///
+/// `PacketError` `Calibration` if `x` is outside the points and
+/// `extrapolate` is False.
+#[pyfunction]
+fn spline_step_above(
+    x: &Bound<'_, PyAny>,
+    points: &Bound<'_, PyAny>,
+    order: u32,
+    extrapolate: bool,
+    field: &Bound<'_, PyAny>,
+) -> PyResult<f64> {
+    let p = points_of(points)?;
+    if order != 0 && extrapolate && p.len() < 2 {
+        return Err(PyValueError::new_err("a line through one point"));
+    }
+    pk::spline_step_above(number(x)?, &p, order, extrapolate, F).or_raise(field)
+}
+
 /// Evaluates a spline whose segments have their own orders.
 ///
 /// # Arguments
@@ -460,6 +498,30 @@ fn element<'py>(
     v.get_item(i)
 }
 
+/// Checks, when a command is encoded, that an array argument whose size
+/// is known only when the command is sent holds the element at place `i`
+/// that an ArgumentAssignment gives a value (`--resolve-open
+/// assignment-variable-element:refuse-if-short`, undefined 175).
+///
+/// # Arguments
+///
+/// * `v`     - The array.
+/// * `i`     - The element's place, counted from 0.
+/// * `field` - The array's name, for errors.
+///
+/// # Errors
+///
+/// `PacketError` `ShortArray`, naming the array, the place and its
+/// length, if `v` has no element `i`.
+#[pyfunction]
+fn assigned_element(
+    v: &Bound<'_, PyAny>,
+    i: usize,
+    field: &Bound<'_, PyAny>,
+) -> PyResult<()> {
+    pk::assigned_element(v.len()?, i, F).or_raise(field)
+}
+
 /// Gets an element of a multi-dimensional array whose count varies in a
 /// dimension after the first, which has `len(v) / per` elements, `d`.
 ///
@@ -585,6 +647,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(polynomial_inverse, m)?)?;
     m.add_function(wrap_pyfunction!(spline, m)?)?;
     m.add_function(wrap_pyfunction!(spline_orders, m)?)?;
+    m.add_function(wrap_pyfunction!(spline_step_above, m)?)?;
     m.add_function(wrap_pyfunction!(spline_inverse, m)?)?;
     m.add_function(wrap_pyfunction!(math_op, m)?)?;
     m.add_function(wrap_pyfunction!(math_defined_op, m)?)?;
@@ -598,6 +661,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(dynamic_size, m)?)?;
     m.add_function(wrap_pyfunction!(size_source, m)?)?;
     m.add_function(wrap_pyfunction!(element, m)?)?;
+    m.add_function(wrap_pyfunction!(assigned_element, m)?)?;
     m.add_function(wrap_pyfunction!(element_at, m)?)?;
     m.add_function(wrap_pyfunction!(positive, m)?)?;
     m.add_function(wrap_pyfunction!(check_size, m)?)?;

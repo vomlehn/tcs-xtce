@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An IndirectParameterRefEntry whose selector may name a parameter
+     whose ParameterProperties give dataSource derived, local or ground,
+     for the readings of undefined 170 (resolve-open point
+     packet-data-source) at run time, where the parameter chosen is known
+     only as a packet is decoded or encoded. The Makefile generates its
+     Rust with the default, packet-data-source:reject, and the reading its
+     selector's type needs (mk/indirect-data-source.mk);
+     rust/tests/packet_data_source.rs tests that Rust, generates the C and
+     the Python itself, and reads the mission into the run-time codec.
+
+     Pick holds N, a string of one US-ASCII character, then the parameter
+     N names, an unsigned byte: T, telemetered; D, derived; L, local; G,
+     ground. Under reject the document is read, and a packet whose N
+     names D, L or G fails as it is decoded or encoded; a packet whose N
+     names T, such as 54 07, holds T 7. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Ds">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <StringParameterType name="Name">
+        <StringDataEncoding encoding="US-ASCII">
+          <SizeInBits>
+            <Fixed>
+              <FixedValue>8</FixedValue>
+            </Fixed>
+          </SizeInBits>
+        </StringDataEncoding>
+      </StringParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="N" parameterTypeRef="Name"/>
+      <Parameter name="T" parameterTypeRef="U8">
+        <ParameterProperties dataSource="telemetered"/>
+      </Parameter>
+      <Parameter name="D" parameterTypeRef="U8">
+        <ParameterProperties dataSource="derived"/>
+      </Parameter>
+      <Parameter name="L" parameterTypeRef="U8">
+        <ParameterProperties dataSource="local"/>
+      </Parameter>
+      <Parameter name="G" parameterTypeRef="U8">
+        <ParameterProperties dataSource="ground"/>
+      </Parameter>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Pick">
+        <EntryList>
+          <ParameterRefEntry parameterRef="N"/>
+          <IndirectParameterRefEntry>
+            <ParameterInstance parameterRef="N"/>
+          </IndirectParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

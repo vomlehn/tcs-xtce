@@ -31,29 +31,63 @@ use crate::model::Records;
 use crate::model::{
     invalid, ref_text, unsupported, AllOf, AnyOf, Band, Criterion, Custom,
     Encoding, Hook, HookInput, Index, Input, Key, Lit, Local, Num, PathStep,
-    RawInput, Result, Step, Term, VType, RAW_MEMBERS,
+    RawInput, Result, Step, TableRef, Term, Unset, VType, RAW_MEMBERS,
 };
 use crate::pyfmt::repr;
 
 /// Gives the key of an argument from its name, in a command.
-pub type ArgKey<'f> = Option<&'f dyn Fn(&str) -> Result<String>>;
+pub(crate) type ArgKey<'f> = Option<&'f dyn Fn(&str) -> Result<String>>;
 
 /// What a criterion's or IncludeCondition's reference is, for
 /// [`Compiler::value_ref_whole`]'s messages.
-pub const CRITERION: &str = "a criterion or IncludeCondition on";
+pub(crate) const CRITERION: &str = "a criterion or IncludeCondition on";
+
+/// What a reference that [`Compiler::value_ref_pick`] finds is read for,
+/// which says how a value the packet may leave out is read and what
+/// messages call the reference.
+#[derive(Clone, Copy)]
+pub(crate) enum Reader<'a> {
+    /// A condition's comparison: a criterion, an IncludeCondition or a
+    /// context's match. A value the packet left out is read as
+    /// `left-out-read` says (undefined 37), and one the packet doesn't
+    /// carry from the current value table (undefined 168).
+    Condition,
+    /// A custom algorithm's input. A value the packet left out is given
+    /// to the algorithm absent; one the packet doesn't carry is read from
+    /// the current value table, as a condition's is.
+    Input,
+    /// Any other reference, named in messages by the text given, such as
+    /// a MathOperation's operand.
+    Other(&'a str),
+}
+
+impl<'a> Reader<'a> {
+    /// Gives what messages put before the value's name.
+    ///
+    /// # Returns
+    ///
+    /// [`CRITERION`] for a condition or an algorithm's input; the text
+    /// given for any other reference.
+    fn text(self) -> &'a str {
+        match self {
+            Reader::Condition | Reader::Input => CRITERION,
+            Reader::Other(what) => what,
+        }
+    }
+}
 
 /// A reference to a value of the packet, as any of XTCE's reference
 /// elements gives it.
 #[derive(Debug, Clone)]
 pub struct XRef {
     /// Whether it names an argument rather than a parameter.
-    pub arg: bool,
+    pub(crate) arg: bool,
     /// The reference as written.
-    pub name: String,
+    pub(crate) name: String,
     /// Which instance: 0 the last decoded, -1 the one before.
-    pub instance: i64,
+    pub(crate) instance: i64,
     /// useCalibratedValue, if given.
-    pub calibrated: Option<bool>,
+    pub(crate) calibrated: Option<bool>,
 }
 
 impl XRef {
@@ -66,7 +100,7 @@ impl XRef {
     /// # Returns
     ///
     /// The reference.
-    pub fn param(r: &x::ParameterInstanceRefType) -> Self {
+    pub(crate) fn param(r: &x::ParameterInstanceRefType) -> Self {
         XRef {
             arg: false,
             name: r.parameter_ref.clone(),
@@ -84,7 +118,7 @@ impl XRef {
     /// # Returns
     ///
     /// The reference.
-    pub fn comparison(c: &x::ComparisonType) -> Self {
+    pub(crate) fn comparison(c: &x::ComparisonType) -> Self {
         XRef {
             arg: false,
             name: c.parameter_ref.clone(),
@@ -102,7 +136,7 @@ impl XRef {
     /// # Returns
     ///
     /// The reference.
-    pub fn argument(r: &x::ArgumentInstanceRefType) -> Self {
+    pub(crate) fn argument(r: &x::ArgumentInstanceRefType) -> Self {
         XRef {
             arg: true,
             name: r.argument_ref.clone(),
@@ -120,7 +154,7 @@ impl XRef {
     /// # Returns
     ///
     /// The reference: to a parameter or an argument.
-    pub fn arg_comparison(c: &x::ArgumentComparisonType) -> Self {
+    pub(crate) fn arg_comparison(c: &x::ArgumentComparisonType) -> Self {
         match &c.choice {
             x::ArgumentComparisonChoice::ParameterInstanceRef(p) => {
                 XRef::param(p)
@@ -134,7 +168,7 @@ impl XRef {
 
 /// An input of a custom algorithm, of either kind of InputSet.
 #[derive(Debug, Clone, Copy)]
-pub enum InputRef<'b> {
+pub(crate) enum InputRef<'b> {
     /// A Constant.
     Const(&'b x::ConstantType),
     /// An InputParameterInstanceRef.
@@ -165,13 +199,89 @@ fn input_xref(ch: &InputRef<'_>) -> Option<XRef> {
     }
 }
 
+/// Lists the parameter references of telemetry match criteria: each
+/// Comparison's, each Condition's on both sides, and a custom
+/// criterion's inputs.
+///
+/// # Arguments
+///
+/// * `mc` - The criteria.
+///
+/// # Returns
+///
+/// The references, in document order.
+pub(crate) fn match_refs(mc: &x::MatchCriteriaType) -> Vec<XRef> {
+    /// Adds a Condition's references.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`   - The Condition.
+    /// * `out` - Where they go.
+    fn check(c: &x::ComparisonCheckType, out: &mut Vec<XRef>) {
+        out.push(XRef::param(&c.parameter_instance_ref));
+        if let x::ComparisonCheckChoice::ParameterInstanceRef(r) = &c.choice {
+            out.push(XRef::param(r));
+        }
+    }
+    /// Adds an ANDedConditions' references.
+    ///
+    /// # Arguments
+    ///
+    /// * `a`   - The ANDedConditions.
+    /// * `out` - Where they go.
+    fn anded(a: &x::ANDedConditionsType, out: &mut Vec<XRef>) {
+        for i in &a.items {
+            match i {
+                x::ANDedConditionsChoice::Condition(c) => check(c, out),
+                x::ANDedConditionsChoice::ORedConditions(o) => ored(o, out),
+            }
+        }
+    }
+    /// Adds an ORedConditions' references.
+    ///
+    /// # Arguments
+    ///
+    /// * `o`   - The ORedConditions.
+    /// * `out` - Where they go.
+    fn ored(o: &x::ORedConditionsType, out: &mut Vec<XRef>) {
+        for i in &o.items {
+            match i {
+                x::ORedConditionsChoice::Condition(c) => check(c, out),
+                x::ORedConditionsChoice::ANDedConditions(a) => anded(a, out),
+            }
+        }
+    }
+    let mut out = Vec::new();
+    match &mc.choice {
+        x::MatchCriteriaChoice::Comparison(c) => {
+            out.push(XRef::comparison(c));
+        }
+        x::MatchCriteriaChoice::ComparisonList(l) => {
+            out.extend(l.comparison.iter().map(XRef::comparison));
+        }
+        x::MatchCriteriaChoice::BooleanExpression(b) => match &b.choice {
+            x::BooleanExpressionChoice::Condition(c) => check(c, &mut out),
+            x::BooleanExpressionChoice::ANDedConditions(a) => {
+                anded(a, &mut out);
+            }
+            x::BooleanExpressionChoice::ORedConditions(o) => {
+                ored(o, &mut out);
+            }
+        },
+        x::MatchCriteriaChoice::CustomAlgorithm(alg) => {
+            out.extend(inputs_of(alg).iter().filter_map(input_xref));
+        }
+    }
+    out
+}
+
 /// Names the inputs of a custom algorithm for the generated code: each
 /// its name in snake case, numbered where that is another's.
 ///
 /// # Arguments
 ///
 /// * `shape` - The inputs, in order; each one's `ident` is set.
-pub fn name_inputs(shape: &mut [HookInput]) {
+pub(crate) fn name_inputs(shape: &mut [HookInput]) {
     // C's struct also has `has_<x>` and `<x>_len` fields, and its caller
     // `in` and `out`: no input's names may be another's.
     let mut used: HashSet<String> =
@@ -214,6 +324,391 @@ fn not_decoded<T>(where_: &str, pkey: &str) -> Result<T> {
     ))
 }
 
+/// The key of `--match-implementation` that reads a telemetry entry's
+/// IncludeCondition on a parameter its packet doesn't carry as Yamcs does
+/// (undefined 168).
+pub const INCLUDE_OUTSIDE: &str = "include-condition-outside-packet";
+
+/// A condition on a parameter its packet doesn't carry before it, as the
+/// refusal of one names it (undefined 168).
+#[derive(Debug, Clone)]
+pub enum CondOf {
+    /// An entry's IncludeCondition in a telemetry container, which
+    /// `--match-implementation include-condition-outside-packet:yamcs`
+    /// reads as Yamcs does.
+    Entry {
+        /// The entry, such as `entry 2, a ParameterRefEntry of T`.
+        entry: String,
+    },
+    /// A telemetry container's RestrictionCriteria.
+    Restriction,
+    /// Any other condition read as a packet is decoded: an alarm's
+    /// condition or context, a ValidityCondition, a context calibrator's
+    /// ContextMatch, a DiscreteLookup's criteria, or a command
+    /// container entry's IncludeCondition.
+    Named {
+        /// What it is, as the message names it, such as `the condition`
+        /// or `a context calibrator's ContextMatch`.
+        what: String,
+        /// The context it is read in, for a parameter it reads with no
+        /// value yet.
+        ctx: NoValueCtx,
+        /// For an alarm's criteria or a ValidityCondition, the key of
+        /// the parameter whose value they judge, as its Local gives it,
+        /// which `--resolve-open alarm-reevaluation:same-packet`
+        /// (incomplete 17) judges with its own packet's values alone;
+        /// `None` for any other condition.
+        judged: Option<String>,
+    },
+}
+
+impl CondOf {
+    /// Gives the context a condition is read in, for a parameter it reads
+    /// with no value yet (undefined 129).
+    ///
+    /// # Returns
+    ///
+    /// The context.
+    pub fn ctx(&self) -> NoValueCtx {
+        match self {
+            CondOf::Entry { .. } | CondOf::Restriction => NoValueCtx::Decode,
+            CondOf::Named { ctx, .. } => *ctx,
+        }
+    }
+}
+
+/// The context a condition reads a parameter in, which says which of
+/// undefined 129's points decides what a parameter with no value yet
+/// gives it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoValueCtx {
+    /// As a packet is decoded or encoded: an IncludeCondition, a
+    /// RestrictionCriteria, a context calibrator's ContextMatch or a
+    /// DiscreteLookup's criteria, for which `docs/cvt-design.rst` plans
+    /// `no-value-yet-decode` (O2).
+    Decode,
+    /// Another parameter's AlarmConditions: `no-value-yet-alarm`.
+    Alarm,
+    /// An alarm's ContextMatch, for which the design plans
+    /// `no-value-yet-context`.
+    Context,
+    /// A ValidityCondition, for which the design plans
+    /// `no-value-yet-validity`.
+    Validity,
+}
+
+/// Names the value a negative instance reads, for messages.
+///
+/// # Arguments
+///
+/// * `back` - How many values before the latest, at least 1.
+///
+/// # Returns
+///
+/// `value before the latest` for 1; `value 3 values before the latest`
+/// for 3.
+fn values_back(back: u32) -> String {
+    match back {
+        1 => "value before the latest".to_string(),
+        n => format!("value {n} values before the latest"),
+    }
+}
+
+/// Says whether the scalar a path reaches in a parameter's initialValue
+/// has a value there, so that the current value table always has one of
+/// it.
+///
+/// # Arguments
+///
+/// * `vt`      - The parameter's type.
+/// * `initial` - Its initialValue, or its type's, if it has one.
+/// * `path`    - The member and index steps to the scalar.
+///
+/// # Returns
+///
+/// Whether it has one; false where the path can't be followed in the
+/// value, such as an index whose place another value gives.
+fn initial_at(vt: &VType, initial: Option<&Lit>, path: &[PathStep]) -> bool {
+    let Some(mut lit) = initial else {
+        return false;
+    };
+    let mut vt = vt;
+    for step in path {
+        match (step, &vt.enc, lit) {
+            (
+                PathStep::Field(f),
+                Encoding::Aggregate(e),
+                Lit::Aggregate(ms),
+            ) => {
+                let Some(i) = e.members.iter().position(|m| &m.ident == f)
+                else {
+                    return false;
+                };
+                let Some(Some(m)) = ms.get(i) else {
+                    return false;
+                };
+                lit = m;
+                vt = &e.members[i].vtype;
+            }
+            (PathStep::Index(ix), Encoding::Array(e), Lit::Array(es))
+                if ix.stride == 0 =>
+            {
+                let Some(x) =
+                    usize::try_from(ix.i).ok().and_then(|i| es.get(i))
+                else {
+                    return false;
+                };
+                lit = x;
+                vt = &e.elem;
+            }
+            _ => return false,
+        }
+    }
+    true
+}
+
+/// Names a parameter as a reference writes it, with its qualified name
+/// where that is another.
+///
+/// # Arguments
+///
+/// * `name` - The reference, as written.
+/// * `pkey` - The parameter's qualified name.
+///
+/// # Returns
+///
+/// The name, such as `B (/Sat/B)`.
+fn as_written(name: &str, pkey: &str) -> String {
+    if name == pkey {
+        name.to_string()
+    } else {
+        format!("{name} ({pkey})")
+    }
+}
+
+/// What the Green Book says of a reference in a condition that no entry
+/// decoded before it answers, and why tcs-xtce doesn't support it yet,
+/// for the refusals.
+const GREEN_BOOK_READING: &str =
+    "the document is valid: the Green Book (CCSDS 660.1-G-2, 3.4.4, p. \
+     3-18, and 5.8.3 and 5.8.4, p. 5-29) reads such a reference as the \
+     parameter's last recorded value, from \"a conceptual value table\", \
+     a value the container holds taking precedence; tcs-xtce doesn't \
+     support that yet, as it keeps no values from one packet to the next \
+     (undefined 168; listed under Not implemented in the manual, beside \
+     the forward-condition:history reading)";
+
+/// Refuses a condition that tests a parameter its packet doesn't carry
+/// before it, as not supported yet: the Green Book reads the reference as
+/// the parameter's last recorded value, which needs values kept across
+/// packets (undefined 168).
+///
+/// # Arguments
+///
+/// * `of`     - What the condition is.
+/// * `where_` - What it is in, for the message.
+/// * `name`   - The parameter, as the reference writes it.
+/// * `pkey`   - Its qualified name.
+///
+/// # Returns
+///
+/// Never.
+///
+/// # Errors
+///
+/// Always Unsupported, naming the Green Book's reading and, for a
+/// telemetry entry's IncludeCondition, the setting that reads it as
+/// Yamcs does.
+pub fn outside_packet<T>(
+    of: &CondOf,
+    where_: &str,
+    name: &str,
+    pkey: &str,
+) -> Result<T> {
+    let name = as_written(name, pkey);
+    let nowhere = "no entry of the packet, of a container it includes or \
+                   of a base container holds it";
+    match of {
+        CondOf::Entry { entry } => unsupported(format!(
+            "{where_}: {entry}: its IncludeCondition tests parameter {name}, \
+             which this packet doesn't carry: {nowhere}. That is not yet \
+             supported, though {GREEN_BOOK_READING}. Change the document, or \
+             give \u{1}--match-implementation {INCLUDE_OUTSIDE}:yamcs to take \
+             the comparison as false and leave the entry out, with a \
+             warning, as Yamcs does"
+        )),
+        CondOf::Restriction => unsupported(format!(
+            "{where_}: its RestrictionCriteria test parameter {name}, which \
+             this packet doesn't carry: {nowhere}. That is not yet \
+             supported, though {GREEN_BOOK_READING}. Change the document"
+        )),
+        CondOf::Named { what, .. } => unsupported(format!(
+            "{where_}: {what} tests parameter {name}, which is not decoded \
+             before it in this packet. Where no entry of the packet holds \
+             it, that is not yet supported, though {GREEN_BOOK_READING}. \
+             Change the document"
+        )),
+    }
+}
+
+/// What leaving out the comparisons of a condition on parameters its
+/// packet doesn't carry leaves of it, as `--match-implementation
+/// include-condition-outside-packet:yamcs` reads a telemetry entry's
+/// IncludeCondition: each such comparison false, as Yamcs finds it
+/// undefined and includes an entry only where its condition holds.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Pruned<T> {
+    /// Nothing: every comparison's parameters are carried.
+    Kept,
+    /// The condition is false whatever the packet holds.
+    Never,
+    /// What is left, a condition of its own.
+    Rest(T),
+}
+
+/// Says whether a Condition of a BooleanExpression compares a parameter
+/// its packet doesn't carry, on either side.
+///
+/// # Arguments
+///
+/// * `c`     - The Condition.
+/// * `lacks` - Says whether the packet lacks a parameter, by its
+///             reference as written, noting each it lacks.
+///
+/// # Returns
+///
+/// Whether it does.
+fn check_lacks(
+    c: &x::ComparisonCheckType,
+    lacks: &mut dyn FnMut(&str) -> bool,
+) -> bool {
+    // Both sides are looked at, so that each not carried is named.
+    let left = lacks(&c.parameter_instance_ref.parameter_ref);
+    let right = match &c.choice {
+        x::ComparisonCheckChoice::ParameterInstanceRef(r) => {
+            lacks(&r.parameter_ref)
+        }
+        x::ComparisonCheckChoice::Value(_) => false,
+    };
+    left || right
+}
+
+/// Leaves out of ANDedConditions what [`Compiler::prune_outside`] leaves
+/// out: any term false makes them false.
+///
+/// # Arguments
+///
+/// * `a`     - The conditions.
+/// * `lacks` - As [`check_lacks`]'s.
+///
+/// # Returns
+///
+/// What is left of them.
+fn prune_and(
+    a: &x::ANDedConditionsType,
+    lacks: &mut dyn FnMut(&str) -> bool,
+) -> Pruned<x::ANDedConditionsType> {
+    use x::ANDedConditionsChoice as A;
+    let mut never = false;
+    let mut changed = false;
+    let mut items = Vec::new();
+    // Every term is looked at, so that each parameter not carried is
+    // named.
+    for i in &a.items {
+        match i {
+            A::Condition(c) => {
+                never |= check_lacks(c, lacks);
+                items.push(i.clone());
+            }
+            A::ORedConditions(o) => match prune_or(o, lacks) {
+                Pruned::Kept => items.push(i.clone()),
+                Pruned::Never => never = true,
+                Pruned::Rest(o) => {
+                    changed = true;
+                    items.push(A::ORedConditions(Box::new(o)));
+                }
+            },
+        }
+    }
+    match (never, changed) {
+        (true, _) => Pruned::Never,
+        (false, false) => Pruned::Kept,
+        (false, true) => {
+            Pruned::Rest(x::ANDedConditionsType { at: a.at, items })
+        }
+    }
+}
+
+/// Leaves out of ORedConditions what [`Compiler::prune_outside`] leaves
+/// out: each term false is dropped, and they are false if none is left.
+///
+/// # Arguments
+///
+/// * `o`     - The conditions.
+/// * `lacks` - As [`check_lacks`]'s.
+///
+/// # Returns
+///
+/// What is left of them.
+fn prune_or(
+    o: &x::ORedConditionsType,
+    lacks: &mut dyn FnMut(&str) -> bool,
+) -> Pruned<x::ORedConditionsType> {
+    use x::ORedConditionsChoice as O;
+    let mut changed = false;
+    let mut items = Vec::new();
+    for i in &o.items {
+        match i {
+            O::Condition(c) => {
+                if check_lacks(c, lacks) {
+                    changed = true;
+                } else {
+                    items.push(i.clone());
+                }
+            }
+            O::ANDedConditions(a) => match prune_and(a, lacks) {
+                Pruned::Kept => items.push(i.clone()),
+                Pruned::Never => changed = true,
+                Pruned::Rest(a) => {
+                    changed = true;
+                    items.push(O::ANDedConditions(Box::new(a)));
+                }
+            },
+        }
+    }
+    match (items.is_empty(), changed) {
+        (true, _) => Pruned::Never,
+        (false, false) => Pruned::Kept,
+        (false, true) => {
+            Pruned::Rest(x::ORedConditionsType { at: o.at, items })
+        }
+    }
+}
+
+/// Describes an entry of a container for a message.
+///
+/// # Arguments
+///
+/// * `n`    - Its place in its entry list, counted from 1.
+/// * `kind` - Its element, such as `ParameterRefEntry`.
+/// * `name` - What it refers to, as written, or `None` for an
+///            IndirectParameterRefEntry, whose value says.
+///
+/// # Returns
+///
+/// The description, such as `entry 2, a ParameterRefEntry of T`.
+pub fn entry_text(n: usize, kind: &str, name: Option<&str>) -> String {
+    let a = if kind.starts_with(['A', 'E', 'I', 'O', 'U']) {
+        "an"
+    } else {
+        "a"
+    };
+    match name {
+        Some(name) => format!("entry {n}, {a} {kind} of {name}"),
+        None => format!("entry {n}, {a} {kind}"),
+    }
+}
+
 /// Refuses criteria or an input on a value the packet computes, which
 /// they can't read.
 ///
@@ -225,7 +720,7 @@ fn not_decoded<T>(where_: &str, pkey: &str) -> Result<T> {
 /// # Returns
 ///
 /// The error, always.
-pub fn computed<T>(where_: &str, what: &str) -> Result<T> {
+pub(crate) fn computed<T>(where_: &str, what: &str) -> Result<T> {
     unsupported(format!("{where_}: {what}, which the packet computes"))
 }
 
@@ -240,7 +735,7 @@ pub fn computed<T>(where_: &str, what: &str) -> Result<T> {
 /// # Returns
 ///
 /// The name.
-pub fn input_name(ch: &InputRef<'_>) -> String {
+pub(crate) fn input_name(ch: &InputRef<'_>) -> String {
     match ch {
         InputRef::Param(v) => v
             .input_name
@@ -294,7 +789,7 @@ fn input_text(ch: &InputRef<'_>) -> String {
 /// # Errors
 ///
 /// Invalid, naming the first two inputs found with one name.
-pub fn distinct_input_names(
+pub(crate) fn distinct_input_names(
     inputs: &[InputRef<'_>],
     what: &str,
     where_: &str,
@@ -330,7 +825,7 @@ pub fn distinct_input_names(
 /// # Returns
 ///
 /// Its inputs, in order.
-pub fn inputs_of(alg: &x::InputAlgorithmType) -> Vec<InputRef<'_>> {
+pub(crate) fn inputs_of(alg: &x::InputAlgorithmType) -> Vec<InputRef<'_>> {
     set_inputs(alg.input_set.as_ref())
 }
 
@@ -343,7 +838,7 @@ pub fn inputs_of(alg: &x::InputAlgorithmType) -> Vec<InputRef<'_>> {
 /// # Returns
 ///
 /// Its inputs, in order; none without one.
-pub fn set_inputs(set: Option<&x::InputSetType>) -> Vec<InputRef<'_>> {
+pub(crate) fn set_inputs(set: Option<&x::InputSetType>) -> Vec<InputRef<'_>> {
     set.into_iter()
         .flat_map(|s| s.items.iter())
         .map(|ch| match ch {
@@ -364,7 +859,9 @@ pub fn set_inputs(set: Option<&x::InputSetType>) -> Vec<InputRef<'_>> {
 /// # Returns
 ///
 /// Its inputs, in order.
-pub fn arg_inputs_of(alg: &x::ArgumentInputAlgorithmType) -> Vec<InputRef<'_>> {
+pub(crate) fn arg_inputs_of(
+    alg: &x::ArgumentInputAlgorithmType,
+) -> Vec<InputRef<'_>> {
     use x::ArgumentInputSetChoice as I;
     alg.input_set
         .iter()
@@ -379,7 +876,7 @@ pub fn arg_inputs_of(alg: &x::ArgumentInputAlgorithmType) -> Vec<InputRef<'_>> {
 
 /// Match criteria of any of the forms XTCE gives them.
 #[derive(Debug, Clone, Copy)]
-pub enum CritRef<'b> {
+pub(crate) enum CritRef<'b> {
     /// A Comparison.
     Comparison(&'b x::ComparisonType),
     /// A ComparisonList.
@@ -408,7 +905,7 @@ impl<'b> CritRef<'b> {
     /// # Returns
     ///
     /// The view.
-    pub fn match_criteria(m: &'b x::MatchCriteriaType) -> Self {
+    pub(crate) fn match_criteria(m: &'b x::MatchCriteriaType) -> Self {
         match &m.choice {
             x::MatchCriteriaChoice::Comparison(c) => CritRef::Comparison(c),
             x::MatchCriteriaChoice::ComparisonList(c) => CritRef::List(c),
@@ -426,7 +923,7 @@ impl<'b> CritRef<'b> {
     /// # Returns
     ///
     /// The view.
-    pub fn restriction(m: &'b x::RestrictionCriteriaType) -> Self {
+    pub(crate) fn restriction(m: &'b x::RestrictionCriteriaType) -> Self {
         use x::RestrictionCriteriaChoice as R;
         match &m.choice {
             R::Comparison(c) => CritRef::Comparison(c),
@@ -434,6 +931,33 @@ impl<'b> CritRef<'b> {
             R::BooleanExpression(c) => CritRef::Boolean(c),
             R::CustomAlgorithm(c) => CritRef::Custom(c),
         }
+    }
+
+    /// Writes the criteria as XML, so that two of them can be told the
+    /// same or not: alike when they are written alike, wherever in the
+    /// document they are.
+    ///
+    /// # Returns
+    ///
+    /// The XML, or `None` if it can't be written, as criteria read from
+    /// a document always can.
+    pub fn xml_text(&self) -> Option<String> {
+        use crate::xml::{Writer, XmlElement};
+        let mut buf = crate::Buffer::new();
+        let mut w = Writer::new(&mut buf, false);
+        let done = match self {
+            CritRef::Comparison(c) => c.write_xml(&mut w, "Comparison"),
+            CritRef::List(c) => c.write_xml(&mut w, "ComparisonList"),
+            CritRef::Boolean(c) => c.write_xml(&mut w, "BooleanExpression"),
+            CritRef::Custom(c) => c.write_xml(&mut w, "CustomAlgorithm"),
+            CritRef::AComparison(c) => c.write_xml(&mut w, "Comparison"),
+            CritRef::AList(c) => c.write_xml(&mut w, "ComparisonList"),
+            CritRef::ABoolean(c) => c.write_xml(&mut w, "BooleanExpression"),
+            CritRef::ACustom(c) => c.write_xml(&mut w, "CustomAlgorithm"),
+        };
+        done.ok()?;
+        w.finish();
+        Some(String::from_utf8_lossy(buf.as_bytes()).into_owned())
     }
 
     /// Views a TransmissionConstraint's criteria.
@@ -445,7 +969,7 @@ impl<'b> CritRef<'b> {
     /// # Returns
     ///
     /// The view.
-    pub fn transmission(m: &'b x::TransmissionConstraintType) -> Self {
+    pub(crate) fn transmission(m: &'b x::TransmissionConstraintType) -> Self {
         use x::TransmissionConstraintChoice as C;
         match &m.choice {
             C::Comparison(c) => CritRef::Comparison(c),
@@ -464,7 +988,7 @@ impl<'b> CritRef<'b> {
     /// # Returns
     ///
     /// The view.
-    pub fn context(m: &'b x::ContextMatchType) -> Self {
+    pub(crate) fn context(m: &'b x::ContextMatchType) -> Self {
         use x::ContextMatchChoice as C;
         match &m.choice {
             C::Comparison(c) => CritRef::Comparison(c),
@@ -483,7 +1007,7 @@ impl<'b> CritRef<'b> {
     /// # Returns
     ///
     /// The view.
-    pub fn lookup(m: &'b x::DiscreteLookupType) -> Self {
+    pub(crate) fn lookup(m: &'b x::DiscreteLookupType) -> Self {
         use x::DiscreteLookupChoice as D;
         match &m.choice {
             D::Comparison(c) => CritRef::Comparison(c),
@@ -502,7 +1026,7 @@ impl<'b> CritRef<'b> {
     /// # Returns
     ///
     /// The view.
-    pub fn arg_match(m: &'b x::ArgumentMatchCriteriaType) -> Self {
+    pub(crate) fn arg_match(m: &'b x::ArgumentMatchCriteriaType) -> Self {
         use x::ArgumentMatchCriteriaChoice as A;
         match &m.choice {
             A::Comparison(c) => CritRef::AComparison(c),
@@ -521,7 +1045,7 @@ impl<'b> CritRef<'b> {
     /// # Returns
     ///
     /// The view.
-    pub fn arg_lookup(m: &'b x::ArgumentDiscreteLookupType) -> Self {
+    pub(crate) fn arg_lookup(m: &'b x::ArgumentDiscreteLookupType) -> Self {
         use x::ArgumentDiscreteLookupChoice as A;
         match &m.choice {
             A::Comparison(c) => CritRef::AComparison(c),
@@ -535,7 +1059,7 @@ impl<'b> CritRef<'b> {
 /// One alternative of a BooleanExpression, or of its ANDedConditions or
 /// ORedConditions.
 #[derive(Debug, Clone, Copy)]
-pub enum BoolRef<'b> {
+pub(crate) enum BoolRef<'b> {
     /// A Condition.
     Condition(&'b x::ComparisonCheckType),
     /// ANDedConditions.
@@ -567,7 +1091,7 @@ pub enum BoolRef<'b> {
 ///
 /// Unsupported, if a step names no member or element of the type it is
 /// applied to, or an index is out of range.
-pub fn walk_members(
+pub(crate) fn walk_members(
     vt: &Arc<VType>,
     members: &[Step],
     what: &str,
@@ -715,7 +1239,7 @@ pub fn walk_members(
 ///
 /// Unsupported, if the instance is negative and neither `instance-past`
 /// is `from-latest` nor `instance-zero` is `last`.
-pub fn check_past(
+pub(crate) fn check_past(
     instance: i64,
     name: &str,
     where_: &str,
@@ -746,14 +1270,39 @@ pub fn check_past(
     ))
 }
 
-/// Finds the value of a scope that a reference's instance names. Instance
-/// 0 is where `--resolve-open instance-zero` puts it: the one decoded
-/// last under `last`, the first in the packet under `first-in-packet`
-/// (contradictory 28). A negative instance -n is, as `instance-past`
-/// reads it (undefined 90), the value n before the one decoded last under
-/// `from-latest`, or the value n before instance 0 under
-/// `from-instance-zero`; `reject` refuses it where the two pick different
-/// values.
+/// Lists the criteria of a term, those inside its AllOf and AnyOf terms
+/// too.
+///
+/// # Arguments
+///
+/// * `t`    - The term.
+/// * `out`  - Where the criteria are added.
+/// * `recs` - The records of the model.
+fn each_criterion(t: &Term, out: &mut Vec<Shared<Criterion>>, recs: &Records) {
+    match t {
+        Term::Criterion(c) => out.push(*c),
+        Term::AllOf(a) => {
+            for x in &a.get(recs).terms {
+                each_criterion(x, out, recs);
+            }
+        }
+        Term::AnyOf(a) => {
+            for x in &a.get(recs).terms {
+                each_criterion(x, out, recs);
+            }
+        }
+        Term::Custom(_) => {}
+    }
+}
+
+/// A value a reference reads, and the earlier values of its parameter or
+/// argument it reads in its place where the packet leaves it out, as
+/// [`Criterion::fallback`] gives them.
+pub(crate) type Pick = (Shared<Local>, Vec<Shared<Local>>);
+
+/// Finds the value of a scope that a reference's instance names, as
+/// [`instance_pick`] does, where which value it is doesn't depend on what
+/// the packet holds.
 ///
 /// # Arguments
 ///
@@ -770,9 +1319,10 @@ pub fn check_past(
 ///
 /// # Errors
 ///
-/// Unsupported, if the instance is positive, or before the first; or
-/// where `instance-zero` or `instance-past` refuses it.
-pub fn instance_of(
+/// As [`instance_pick`]; and Unsupported where the value is one the
+/// packet may leave out and an earlier one is read in its place, which
+/// only a comparison reads yet.
+pub(crate) fn instance_of(
     scope: &[Shared<Local>],
     key: &str,
     instance: i64,
@@ -780,6 +1330,93 @@ pub fn instance_of(
     res: &crate::resolve::Resolutions,
     recs: &Records,
 ) -> Result<Option<Shared<Local>>> {
+    match instance_pick(scope, key, instance, where_, res, recs)? {
+        Some((l, rest)) if !rest.is_empty() => {
+            not_yet_picked(where_, key, l.get(recs))
+        }
+        found => Ok(found.map(|(l, _)| l)),
+    }
+}
+
+/// Refuses a reference that reads a value the packet may leave out, or,
+/// where it does, an earlier value of the same parameter or argument,
+/// where only a comparison reads such a value yet.
+///
+/// # Arguments
+///
+/// * `where_` - What refers to it, for the message.
+/// * `key`    - The qualified name of the parameter or argument.
+/// * `l`      - The value the packet may leave out.
+///
+/// # Returns
+///
+/// Never.
+///
+/// # Errors
+///
+/// Always Unsupported.
+pub(crate) fn not_yet_picked<T>(
+    where_: &str,
+    key: &str,
+    l: &Local,
+) -> Result<T> {
+    unsupported(format!(
+        "{where_}: it reads {key}, whose value here is {} if the packet \
+         holds that, but an earlier value of {key} where it doesn't, as \
+         {} is an entry the packet may leave out (one with an \
+         IncludeCondition, or a parameter an IndirectParameterRefEntry can \
+         choose). Choosing between such values as a packet is decoded is \
+         not yet supported, except in a comparison, though the document is \
+         valid: read a value the packet always holds, or one it holds \
+         before that entry",
+        l.name, l.name
+    ))
+}
+
+/// Finds the value of a scope that a reference's instance names. Instance
+/// 0 is where `--resolve-open instance-zero` puts it: the one decoded
+/// last under `last`, the first in the packet under `first-in-packet`
+/// (contradictory 28). A negative instance -n is, as `instance-past`
+/// reads it (undefined 90), the value n before the one decoded last under
+/// `from-latest`, or the value n before instance 0 under
+/// `from-instance-zero`; `reject` refuses it where the two pick different
+/// values. A value the packet may leave out (an entry with an
+/// IncludeCondition, or a parameter an IndirectParameterRefEntry can
+/// choose) is no value of the packet where it is left out (XTCE 1.3
+/// schema, ParameterInstanceRefType: instance 0 is the current value;
+/// Element Description 5.3.4): instance 0 is then the next value toward
+/// the earlier under `last`, toward the later under `first-in-packet`,
+/// which the reading at run time takes in its place.
+///
+/// # Arguments
+///
+/// * `scope`    - The values decoded so far.
+/// * `key`      - The qualified name of the parameter or argument.
+/// * `instance` - The instance, 0 or less.
+/// * `where_`   - What refers to it, for error messages.
+/// * `res`      - The resolutions of what XTCE leaves open.
+/// * `recs`     - The records of the model.
+///
+/// # Returns
+///
+/// The Local, with the values read in its place where the packet leaves
+/// it out, in order (each where the one before it is left out too); or
+/// `None` if the scope holds no value of `key`.
+///
+/// # Errors
+///
+/// Unsupported, if the instance is positive, or before the first; or
+/// where `instance-zero` or `instance-past` refuses it; or for a negative
+/// instance where the packet may leave out a value it counts, which
+/// tcs-xtce doesn't count as a packet is decoded yet.
+pub fn instance_pick(
+    scope: &[Shared<Local>],
+    key: &str,
+    instance: i64,
+    where_: &str,
+    res: &crate::resolve::Resolutions,
+    recs: &Records,
+) -> Result<Option<Pick>> {
     if instance > 0 {
         return unsupported(format!(
             "{where_}: instance {instance} of {key}, a value yet to come"
@@ -807,12 +1444,51 @@ pub fn instance_of(
             times(len)
         ));
     }
+    let optional = |l: &Shared<Local>| l.get(recs).optional;
+    if instance != 0 && found[..=back].iter().any(|l| optional(l)) {
+        let l = found[..=back].iter().find(|l| optional(l)).unwrap();
+        return unsupported(format!(
+            "{where_}: instance {instance} of {key}, counted back over {}, \
+             an entry the packet may leave out (one with an IncludeCondition, \
+             or a parameter an IndirectParameterRefEntry can choose), which \
+             is no value of the packet where it is left out. Counting \
+             values back over such an entry as a packet is decoded is not \
+             yet supported, though the document is valid: read instance 0, \
+             or a value the packet always holds",
+            l.get(recs).name
+        ));
+    }
+    // The values read in turn from instance 0, the one at `z` in
+    // `found`: toward the earlier from the latest, toward the later from
+    // the first, while the one before may be left out.
+    let pick = |z: usize| -> Pick {
+        let order: Vec<Shared<Local>> = if z == 0 {
+            found.iter().map(|l| **l).collect()
+        } else {
+            found.iter().rev().map(|l| **l).collect()
+        };
+        let mut rest = Vec::new();
+        let mut at = order[0];
+        for next in &order[1..] {
+            if !optional(&at) {
+                break;
+            }
+            rest.push(*next);
+            at = *next;
+        }
+        (order[0], rest)
+    };
     // Where instance 0 is in `found`, or why instance-zero refuses it.
     let zero = if len > 1 && res.is("instance-zero", "reject") {
+        let holds = if found.iter().any(|l| optional(l)) {
+            format!("may hold up to {len} times")
+        } else {
+            format!("holds {len} times")
+        };
         Err(format!(
-            "instance 0 of {key}, which the packet holds {len} times before \
-             it, is the last of them by one reading and the first by \
-             another (contradictory 28)"
+            "instance 0 of {key}, which the packet {holds} before it, is \
+             the last of them by one reading and the first by another \
+             (contradictory 28)"
         ))
     } else if res.is("instance-zero", "first-in-packet") {
         Ok(len - 1)
@@ -821,7 +1497,7 @@ pub fn instance_of(
     };
     if instance == 0 {
         return match zero {
-            Ok(z) => Ok(Some(*found[z])),
+            Ok(z) => Ok(Some(pick(z))),
             Err(what) => {
                 crate::resolve::rejected("instance-zero", where_, &what)
             }
@@ -861,7 +1537,7 @@ pub fn instance_of(
             }
         };
         return match from_zero {
-            Some(i) => Ok(Some(*found[i])),
+            Some(i) => Ok(Some((*found[i], Vec::new()))),
             None => unsupported(format!(
                 "{where_}: instance {instance} of {key}, {back} before \
                  instance 0. The packet holds {key} {} before the \
@@ -876,7 +1552,7 @@ pub fn instance_of(
         };
     }
     match latest {
-        Some(i) => Ok(Some(*found[i])),
+        Some(i) => Ok(Some((*found[i], Vec::new()))),
         None => unsupported(format!(
             "{where_}: instance {instance} of {key}, which the packet holds \
              {} before it",
@@ -1225,7 +1901,7 @@ fn outside<T>(vt: &VType, text: &str, where_: &str) -> Result<T> {
 /// How a comparison with `useCalibratedValue` false reads a value: its
 /// raw value is what its encoding holds, before any calibrator.
 #[derive(Debug, Clone)]
-pub enum RawForm {
+pub(crate) enum RawForm {
     /// The value held is the raw value itself: an uncalibrated integer
     /// or enumeration on an integer encoding, an uncalibrated float on a
     /// float encoding, a string held as text and binary data.
@@ -1269,7 +1945,7 @@ fn is_time(vt: &VType) -> bool {
 /// # Returns
 ///
 /// Whether it is.
-pub fn raw_is_value(vt: &VType, resolve: &Resolutions) -> bool {
+pub(crate) fn raw_is_value(vt: &VType, resolve: &Resolutions) -> bool {
     matches!(vt.enc, Encoding::String(_))
         && matches!(vt.kind.as_str(), "int" | "float")
         && resolve.is("raw-text", "number")
@@ -1291,7 +1967,11 @@ pub fn raw_is_value(vt: &VType, resolve: &Resolutions) -> bool {
 ///
 /// Unsupported, for a raw value tcs-xtce doesn't keep: one of an
 /// aggregate or array as a whole.
-pub fn raw_form(vt: &VType, pkey: &str, where_: &str) -> Result<RawForm> {
+pub(crate) fn raw_form(
+    vt: &VType,
+    pkey: &str,
+    where_: &str,
+) -> Result<RawForm> {
     let kind = vt.kind.as_str();
     let plain = vt.calibrator.is_none();
     match &vt.enc {
@@ -1359,7 +2039,7 @@ pub fn raw_form(vt: &VType, pkey: &str, where_: &str) -> Result<RawForm> {
 /// `--resolve-open integer-prefix:reject`, the default, for an integer in
 /// a prefixed form (`0x`, `0o` or `0b`), and under `double-overflow:reject`
 /// for a float too large for a double.
-pub fn raw_literal(
+pub(crate) fn raw_literal(
     vt: &VType,
     form: &RawForm,
     text: &str,
@@ -1521,8 +2201,8 @@ fn universal_char(
     }
 }
 
-/// Reads C's escapes in a string's initialValue, which the XTCE 1.1
-/// schema (line 2128) says may hold escape sequences in C's style, with
+/// Reads C's escapes in a string's initialValue, which the XTCE 1.3
+/// schema (line 3757) says may hold escape sequences in C's style, with
 /// `\n`, `\t`, `\"` and `\\` as examples (undefined 23), and in which
 /// 660.1-G-2 says `\u` gives a Unicode character (contradictory 41). It
 /// reads C's simple escapes, `\0` and `\u`, read as C reads a universal
@@ -1648,7 +2328,7 @@ fn c_unescape(
 /// # Returns
 ///
 /// The words, such as "1 to 256 characters".
-pub fn chars_text(lo: i64, hi: i64) -> String {
+pub(crate) fn chars_text(lo: i64, hi: i64) -> String {
     if hi == i64::MAX {
         format!("{lo} or more characters")
     } else {
@@ -1684,7 +2364,7 @@ pub fn chars_text(lo: i64, hi: i64) -> String {
 /// another value gives, as `--resolve-open initial-binary-size:reject`
 /// says; and as [`super::json::compound_initial`]'s for an array or an
 /// aggregate.
-pub fn initial(
+pub(crate) fn initial(
     vt: &VType,
     value: InitialValue<'_>,
     where_: &str,
@@ -1729,7 +2409,7 @@ pub fn initial(
 /// # Errors
 ///
 /// As [`initial`]'s.
-pub fn value_text(
+pub(crate) fn value_text(
     vt: &VType,
     text: &str,
     here: &str,
@@ -1765,7 +2445,7 @@ pub fn value_text(
 /// # Errors
 ///
 /// As [`initial`]'s.
-pub fn scalar_initial(
+pub(crate) fn scalar_initial(
     vt: &VType,
     value: InitialValue<'_>,
     where_: &str,
@@ -1869,7 +2549,7 @@ pub fn scalar_initial(
 ///
 /// Invalid, if it has a character its character set can't hold, doesn't
 /// fit, has too few or too many characters, or doesn't match the pattern.
-pub fn string_initial(vt: &VType, s: &str, here: &str) -> Result<Lit> {
+pub(crate) fn string_initial(vt: &VType, s: &str, here: &str) -> Result<Lit> {
     let charset = match &vt.enc {
         Encoding::String(e) => e.charset.as_str(),
         _ => "UTF-8",
@@ -1945,8 +2625,8 @@ pub fn string_initial(vt: &VType, s: &str, here: &str) -> Result<Lit> {
 /// (`0[xX][0-9a-fA-F]+`), `OctalType` (`0[oO][0-7]+`) and `BinaryType`
 /// (`0[bB][0-1]+`), which have no sign.
 ///
-/// XTCE 1.3 says such an integer "is base 10 form", and XTCE 1.1 and 1.2
-/// allowed the prefixes (contradictory 46): a prefixed form is read only
+/// XTCE 1.3 says such an integer "is base 10 form", and XTCE 1.2 allowed
+/// the prefixes (contradictory 46): a prefixed form is read only
 /// under `--resolve-open integer-prefix:prefixed`.
 ///
 /// # Arguments
@@ -1985,8 +2665,8 @@ fn xs_integer(
                     "integer-prefix",
                     where_,
                     &format!(
-                        "integer {} has a {} prefix, which XTCE 1.1 and \
-                         1.2 allowed, while XTCE 1.3 says an integer \
+                        "integer {} has a {} prefix, which XTCE 1.2 \
+                         allowed, while XTCE 1.3 says an integer \
                          \"is base 10 form\" (contradictory 46); write it \
                          in base 10",
                         repr(s),
@@ -2031,7 +2711,7 @@ fn digits(s: &str) -> (&str, &str) {
 ///          that order, each `None` where it has none.
 /// * `.2` - The digits of its seconds, with any fraction, or `None` where
 ///          it has none.
-pub type XsDuration<'a> = (bool, [Option<&'a str>; 5], Option<&'a str>);
+pub(crate) type XsDuration<'a> = (bool, [Option<&'a str>; 5], Option<&'a str>);
 
 /// Reads an xs:duration.
 ///
@@ -2043,7 +2723,7 @@ pub type XsDuration<'a> = (bool, [Option<&'a str>; 5], Option<&'a str>);
 ///
 /// Whether it is negative, the digits of its years, months, days, hours
 /// and minutes, and those of its seconds, or `None` if it isn't one.
-pub fn xs_duration(s: &str) -> Option<XsDuration<'_>> {
+pub(crate) fn xs_duration(s: &str) -> Option<XsDuration<'_>> {
     if s.ends_with('P') || s.ends_with('T') {
         return None;
     }
@@ -2747,7 +3427,56 @@ fn check_valid(vt: &VType, v: &Num, text: &str, where_: &str) -> Result<()> {
 
 /// The value a reference names: the Local that holds it, the path to it
 /// there, its type and its name for messages.
-pub type Found = (Shared<Local>, Vec<PathStep>, Arc<VType>, String);
+pub(crate) type Found = (Shared<Local>, Vec<PathStep>, Arc<VType>, String);
+
+/// The values a reference reads in its place at a path of their own,
+/// each with it (see [`Criterion::copy_paths`]).
+type Copies = Vec<(Shared<Local>, Vec<PathStep>)>;
+
+/// What a reference names, before its path into the value is walked: the
+/// value's Local, the values read in its place, in order, its qualified
+/// name, and the member and element steps the reference takes into it.
+type Named = (Shared<Local>, Vec<Shared<Local>>, String, Vec<Step>);
+
+/// Where a reference's value is found, as [`Compiler::value_ref_found`]
+/// finds it.
+enum Lookup {
+    /// In the packet, before the reference: what the reference names,
+    /// before its path into the value is walked.
+    Packet(Named),
+    /// In the current value table, for a condition on a parameter the
+    /// packet doesn't carry before it (undefined 168): the value read
+    /// there, its path already walked.
+    Table(Found),
+}
+
+/// The copy of a repeated entry a comparison reads: the path into the
+/// value found, the type there, and the values read in its place at a
+/// path of their own.
+type OneCopy = (Vec<PathStep>, Arc<VType>, Copies);
+
+/// Says whether a value's type is a repeated entry's copies of a
+/// parameter or argument that is neither an array nor an aggregate:
+/// the array [`Compiler::repeat`] makes of the copies, which keeps the
+/// key of the one copy's type, where an array type of the document has
+/// a key of its own.
+///
+/// # Arguments
+///
+/// * `vt` - The type.
+///
+/// # Returns
+///
+/// The type of one copy and how many there are, or `None` for any other
+/// type.
+fn copies_of(vt: &VType) -> Option<(&Arc<VType>, &crate::model::Count)> {
+    let Encoding::Array(a) = &vt.enc else {
+        return None;
+    };
+    let scalar = !matches!(a.elem.kind.as_str(), "array" | "aggregate");
+    (vt.kind == "array" && a.dims == 1 && a.elem.key == vt.key && scalar)
+        .then_some((&a.elem, &a.count))
+}
 
 /// Compares a value with an enumeration label that stands for more than
 /// one raw value: equal to it is equal to any of them, and unequal to it
@@ -2791,6 +3520,9 @@ fn label_term(
                 other_target: None,
                 raw: false,
                 other_raw: false,
+                fallback: Vec::new(),
+                other_fallback: Vec::new(),
+                copy_paths: Vec::new(),
             },
         ))
     };
@@ -2852,7 +3584,7 @@ fn label_term(
 ///
 /// Unsupported, for an array whose size varies, or whose layout several
 /// values give; Invalid, for a member the value leaves out.
-fn whole_leaves(
+pub(super) fn whole_leaves(
     vt: &Arc<VType>,
     path: Vec<PathStep>,
     value: &Lit,
@@ -2963,8 +3695,15 @@ fn op_holds(op: &str, o: std::cmp::Ordering) -> bool {
 struct Side {
     /// The value's Local.
     local: Shared<Local>,
+    /// The earlier values of its parameter or argument read in its place
+    /// where the packet leaves it out, in order (see
+    /// [`Criterion::fallback`]).
+    fallback: Vec<Shared<Local>>,
     /// The path to the part of it compared.
     path: Vec<PathStep>,
+    /// The values among `fallback` read at another path than `path`,
+    /// each with its own (see [`Criterion::copy_paths`]).
+    copy_paths: Vec<(Shared<Local>, Vec<PathStep>)>,
     /// The type of that part.
     vt: Arc<VType>,
     /// Its name, for messages.
@@ -2974,6 +3713,16 @@ struct Side {
 }
 
 impl Side {
+    /// Gives the value that is read where the packet holds none of the
+    /// side's values, which is absent only where it may be left out too.
+    ///
+    /// # Returns
+    ///
+    /// The last of its fallbacks, or its value where it has none.
+    fn last(&self) -> &Shared<Local> {
+        self.fallback.last().unwrap_or(&self.local)
+    }
+
     /// Gives the type of what is compared: the raw value's when it is
     /// kept beside the value held, else the value's.
     ///
@@ -3079,7 +3828,7 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if it is of an unsupported form, or uses a value that
     /// isn't decoded before it.
-    pub fn match_(
+    pub(crate) fn match_(
         &mut self,
         mc: CritRef<'_>,
         path: &Key,
@@ -3211,7 +3960,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if it is of an unsupported form.
-    pub fn boolean(
+    pub(crate) fn boolean(
         &mut self,
         c: BoolRef<'_>,
         path: &Key,
@@ -3365,7 +4114,7 @@ impl Compiler<'_> {
     /// Unsupported, if it isn't decoded before, or is an array or
     /// aggregate.
     pub fn value_ref(
-        &self,
+        &mut self,
         r: &XRef,
         path: &Key,
         scope: &[Shared<Local>],
@@ -3404,8 +4153,8 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if it isn't decoded before.
-    pub fn value_ref_whole(
-        &self,
+    pub(crate) fn value_ref_whole(
+        &mut self,
         r: &XRef,
         path: &Key,
         scope: &[Shared<Local>],
@@ -3413,8 +4162,208 @@ impl Compiler<'_> {
         arg_key: ArgKey<'_>,
         what: &str,
     ) -> Result<Found> {
+        let reader = if what == CRITERION {
+            Reader::Condition
+        } else {
+            Reader::Other(what)
+        };
+        let (found, rest) =
+            self.value_ref_pick(r, path, scope, where_, arg_key, reader)?;
+        if !rest.is_empty() {
+            return not_yet_picked(where_, &found.3, found.0.get(&self.recs));
+        }
+        Ok(found)
+    }
+
+    /// Finds the value a reference names, as [`Compiler::value_ref_whole`]
+    /// does, with the values read in its place where the packet leaves it
+    /// out, as [`instance_pick`] gives them.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`       - The reference.
+    /// * `path`    - The key of the SpaceSystem it is written in.
+    /// * `scope`   - The values decoded before it.
+    /// * `where_`  - What it is in, for error messages.
+    /// * `arg_key` - In a command, gives the key of an argument from its name;
+    ///               `None` elsewhere.
+    /// * `reader`  - What the reference is read for, which says how a
+    ///               value the packet may leave out is read and what
+    ///               messages call it.
+    ///
+    /// # Returns
+    ///
+    /// The value's Local, the path to it there, its type and its name;
+    /// and the values read in its place, in order.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if it isn't decoded before, or the values read in its
+    /// place are of another shape than it.
+    pub(crate) fn value_ref_pick(
+        &mut self,
+        r: &XRef,
+        path: &Key,
+        scope: &[Shared<Local>],
+        where_: &str,
+        arg_key: ArgKey<'_>,
+        reader: Reader<'_>,
+    ) -> Result<(Found, Vec<Shared<Local>>)> {
+        let mut named = match self
+            .value_ref_found(r, path, scope, where_, arg_key, reader)?
+        {
+            Lookup::Packet(named) => named,
+            Lookup::Table(found) => return Ok((found, Vec::new())),
+        };
+        let found = self.value_ref_shaped(&named, where_)?;
+        self.read_left_out(r, path, reader, &mut named, where_)?;
+        Ok((found, named.1))
+    }
+
+    /// Finds the value a comparison's reference names, as
+    /// [`Compiler::value_ref_pick`] does; but where the value is a
+    /// repeated entry's copies of a parameter that is neither an array nor
+    /// an aggregate, the one copy that instance 0 names, as
+    /// [`Compiler::one_copy`] chooses it.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`       - The reference.
+    /// * `path`    - The key of the SpaceSystem it is written in.
+    /// * `scope`   - The values decoded before it.
+    /// * `where_`  - What it is in, for error messages.
+    /// * `arg_key` - In a command, gives the key of an argument from its
+    ///               name; `None` elsewhere.
+    /// * `reader`  - What the reference is read for, which says how a
+    ///               value the packet may leave out is read and what
+    ///               messages call it.
+    ///
+    /// # Returns
+    ///
+    /// As [`Compiler::value_ref_pick`]'s, and the values read in its place
+    /// at a path of their own (see [`Criterion::copy_paths`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::value_ref_pick`]'s, and as [`Compiler::one_copy`]'s.
+    fn value_ref_copy(
+        &mut self,
+        r: &XRef,
+        path: &Key,
+        scope: &[Shared<Local>],
+        where_: &str,
+        arg_key: ArgKey<'_>,
+        reader: Reader<'_>,
+    ) -> Result<(Found, Vec<Shared<Local>>, Copies)> {
+        let mut named = match self
+            .value_ref_found(r, path, scope, where_, arg_key, reader)?
+        {
+            Lookup::Packet(named) => named,
+            Lookup::Table(found) => return Ok((found, Vec::new(), Vec::new())),
+        };
+        if named.3.is_empty() {
+            // The value read from the table where the packet leaves the
+            // copies out is one value, read at a path of its own, so it
+            // is gathered before the copy is chosen.
+            self.read_left_out(r, path, reader, &mut named, where_)?;
+            let (local, rest, pkey, members) = &named;
+            if let Some((member, vt, copies)) =
+                self.one_copy(r, pkey, local, rest, where_)?
+            {
+                let pkey = ref_text(pkey, members);
+                return Ok(((*local, member, vt, pkey), named.1, copies));
+            }
+            let found = self.value_ref_shaped(&named, where_)?;
+            return Ok((found, named.1, Vec::new()));
+        }
+        let found = self.value_ref_shaped(&named, where_)?;
+        self.read_left_out(r, path, reader, &mut named, where_)?;
+        Ok((found, named.1, Vec::new()))
+    }
+
+    /// Adds to the values read in a value's place the one a condition
+    /// reads where the packet leaves out the entry that holds it, as
+    /// [`Compiler::left_out`] gives it (undefined 37;
+    /// `docs/cvt-design.rst`, O7): for a condition's reference to a
+    /// parameter whose last value found the packet may leave out, and
+    /// only under `left-out-read:last-value`.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`      - The reference.
+    /// * `path`   - The key of the SpaceSystem it is written in.
+    /// * `reader` - What the reference is read for.
+    /// * `named`  - What [`Compiler::value_ref_found`] found, whose values
+    ///              read in its place gain the one read from the table.
+    /// * `where_` - What the reference is in, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::left_out`]'s.
+    fn read_left_out(
+        &mut self,
+        r: &XRef,
+        path: &Key,
+        reader: Reader<'_>,
+        named: &mut Named,
+        where_: &str,
+    ) -> Result<()> {
+        let (local, rest, pkey, members) = &*named;
+        let last = rest.last().unwrap_or(local);
+        let cond = matches!(reader, Reader::Condition);
+        if cond && !r.arg && last.get(&self.recs).optional {
+            let (pkey, members) = (pkey.clone(), members.clone());
+            if let Some(t) = self.left_out(r, path, &members, &pkey, where_)? {
+                named.1.push(t);
+            }
+        }
+        Ok(())
+    }
+
+    /// Finds the value a reference names among those decoded before it,
+    /// and those read in its place, refusing it where it isn't decoded
+    /// before, as [`Compiler::value_ref_pick`] says.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`       - The reference.
+    /// * `path`    - The key of the SpaceSystem it is written in.
+    /// * `scope`   - The values decoded before it.
+    /// * `where_`  - What it is in, for error messages.
+    /// * `arg_key` - In a command, gives the key of an argument from its
+    ///               name; `None` elsewhere.
+    /// * `reader`  - What the reference is read for, which says how a
+    ///               value the packet may leave out is read and what
+    ///               messages call it.
+    ///
+    /// # Returns
+    ///
+    /// Where the packet holds the value: its Local, the values read in
+    /// its place, in order, its qualified name, and the member and
+    /// element steps the reference takes into it. Where a condition reads
+    /// it from the current value table: the value found there, as
+    /// [`Compiler::value_ref_pick`] gives it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::value_ref_pick`]'s, but for those of shape.
+    fn value_ref_found(
+        &mut self,
+        r: &XRef,
+        path: &Key,
+        scope: &[Shared<Local>],
+        where_: &str,
+        arg_key: ArgKey<'_>,
+        reader: Reader<'_>,
+    ) -> Result<Lookup> {
+        let what = reader.text();
+        let crit = !matches!(reader, Reader::Other(_));
         let (found, pkey, members) =
             self.ref_local(r, path, scope, where_, arg_key)?;
+        let (found, rest) = match found {
+            Some((l, rest)) => (Some(l), rest),
+            None => (None, Vec::new()),
+        };
         let found = match (found, self.later_args.get(&pkey)) {
             (None, Some(Some(later))) if r.arg => Some(*later),
             (None, Some(None)) if r.arg => {
@@ -3459,16 +4408,978 @@ impl Compiler<'_> {
                     ),
                 );
             }
+            // A condition's comparison on a parameter the packet doesn't
+            // carry before it (undefined 168).
+            if let Some(of) = self.condition.clone().filter(|_| !r.arg && crit)
+            {
+                // Read from the current value table, for the run-time
+                // codec; refused otherwise.
+                if let (true, Some(node)) = (self.table, self.table_node) {
+                    let found =
+                        self.table_ref(&of, node, r, path, &members, where_)?;
+                    return Ok(Lookup::Table(found));
+                }
+                return outside_packet(&of, where_, &r.name, &pkey);
+            }
             return not_decoded(where_, &pkey);
         };
+        Ok(Lookup::Packet((local, rest, pkey, members)))
+    }
+
+    /// Gives the path into a value a reference names and the type there,
+    /// as [`Compiler::value_ref_pick`] does, once
+    /// [`Compiler::value_ref_found`] has found it.
+    ///
+    /// # Arguments
+    ///
+    /// * `named`  - The value, the values read in its place, in order, its
+    ///              qualified name and the member and element steps the
+    ///              reference takes, as [`Compiler::value_ref_found`]
+    ///              gives them.
+    /// * `where_` - What the reference is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The value's Local, the path to it there, its type and its name.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, where a step isn't in the value, or the values read
+    /// in its place are of another shape than it.
+    fn value_ref_shaped(&self, named: &Named, where_: &str) -> Result<Found> {
+        let (local, rest, pkey, members) = named;
+        let local = *local;
         let lvt = local.get(&self.recs).vt().clone();
         let (member, vt) = walk_members(
             &lvt,
-            &members,
+            members,
             &format!("{where_}: criterion on {pkey}"),
         )?;
-        let pkey = ref_text(&pkey, &members);
+        // A value read in its place is read at the same path, as the
+        // same type: one of another shape, such as an entry's copies
+        // where it isn't repeated, can't be.
+        for l in rest {
+            let other = l.get(&self.recs);
+            let same = walk_members(other.vt(), members, where_)
+                .is_ok_and(|(m, t)| m == member && t.kind == vt.kind)
+                && other.vt().kind == lvt.kind;
+            if !same {
+                return unsupported(format!(
+                    "{where_}: it reads {pkey}, whose value here is {} if \
+                     the packet holds that, but an earlier value of it, of \
+                     another shape, where it doesn't, as {} is an entry the \
+                     packet may leave out. Choosing between values of \
+                     different shapes, such as a repeated entry's copies \
+                     and one value, is not yet supported, though the \
+                     document is valid: read a value the packet always \
+                     holds",
+                    local.get(&self.recs).name,
+                    local.get(&self.recs).name
+                ));
+            }
+        }
+        let pkey = ref_text(pkey, members);
         Ok((local, member, vt, pkey))
+    }
+
+    /// Reads a parameter that a condition names, which an entry before
+    /// the condition holds but which the packet may leave out, such as
+    /// one whose IncludeCondition doesn't hold, as `--resolve-open
+    /// left-out-read` says where the packet leaves it out (undefined 37;
+    /// `docs/cvt-design.rst`, O7): `absent`, the packet's value absent,
+    /// which `absent-compare` then reads; or `last-value`, the current
+    /// value table's, the value from the last packet that held it, as
+    /// Yamcs reads it, which only the run-time codec keeps.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`       - The reference.
+    /// * `path`    - The key of the SpaceSystem it is written in.
+    /// * `members` - The member and index steps after the parameter's name.
+    /// * `pkey`    - The parameter's key.
+    /// * `where_`  - What the condition is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The value read from the table in the packet's place, under
+    /// `last-value`; `None` under `absent`.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject`, naming the readings that relax it;
+    /// under `last-value`, where no table is kept (the generated codecs),
+    /// for a member or element of the parameter, or as reading the
+    /// table refuses it (see `table_ref`).
+    fn left_out(
+        &mut self,
+        r: &XRef,
+        path: &Key,
+        members: &[Step],
+        pkey: &str,
+        where_: &str,
+    ) -> Result<Option<Shared<Local>>> {
+        let what = format!(
+            "it reads parameter {pkey}, which an entry before it holds, but \
+             the packet may leave that entry out, as an IncludeCondition \
+             that doesn't hold does, and XTCE doesn't say what the condition \
+             reads then (undefined 37): absent reads the packet's value as \
+             absent, which absent-compare then reads, and last-value reads \
+             the value from the last packet that held it, from the current \
+             value table"
+        );
+        match self.resolve.get("left-out-read") {
+            "absent" => Ok(None),
+            "last-value" => {
+                let (true, Some(node), Some(of)) =
+                    (self.table, self.table_node, self.condition.clone())
+                else {
+                    return unsupported(format!(
+                        "{where_}: {what}; \u{2}--resolve-open \
+                         left-out-read:last-value reads the current value \
+                         table, which only the run-time codec keeps \
+                         (Mission::unpack_with): the generated codecs keep \
+                         none, so give \u{1}--resolve-open \
+                         left-out-read:absent for them"
+                    ));
+                };
+                if r.instance != 0 {
+                    return unsupported(format!(
+                        "{where_}: {what}; \u{2}--resolve-open \
+                         left-out-read:last-value reading instance {} of \
+                         it, an earlier value, from the table in the \
+                         packet's place is not yet supported: compare \
+                         instance 0",
+                        r.instance
+                    ));
+                }
+                if !members.is_empty() {
+                    return unsupported(format!(
+                        "{where_}: {what}; \u{2}--resolve-open \
+                         left-out-read:last-value reading a member or \
+                         element of a parameter from the table, in the \
+                         packet's place, is not yet supported: compare a \
+                         parameter of its own"
+                    ));
+                }
+                let (l, ..) =
+                    self.table_ref(&of, node, r, path, members, where_)?;
+                Ok(Some(l))
+            }
+            _ => crate::resolve::rejected_offering(
+                "left-out-read",
+                where_,
+                &what,
+                &["absent", "last-value"],
+            ),
+        }
+    }
+
+    /// Makes the value a condition reads from the current value table
+    /// (CVT): a parameter that no entry of the packet holds before the
+    /// condition, which the Green Book reads as the parameter's last
+    /// recorded value (660.1-G-2, 3.4.4, p. 3-18; 5.8.3 and 5.8.4, p.
+    /// 5-29; undefined 168). It is recorded as a [`TableRead`] of the
+    /// packet being compiled, which the run-time codec binds to the
+    /// parameter's slot when the mission is read. What XTCE leaves open
+    /// about it is refused unless `--resolve-open` reads it: a raw value
+    /// a value no packet gave has none of (`raw-of-unencoded`, incomplete
+    /// 35; O5), an algorithm's output that an alarm or ValidityCondition
+    /// reads (`derivation-order`, undefined 185; O6), a value its
+    /// ValidityCondition may withhold (`withheld-across-packets`,
+    /// undefined 119; O3), and a value the table may have none of yet
+    /// (undefined 129; O2 for the conditions read as a packet is
+    /// decoded). An earlier instance further back than
+    /// `Options::history_depth` is refused, naming it; what the table
+    /// can't give yet, such as a whole array or aggregate, is refused as
+    /// not yet supported.
+    ///
+    /// [`TableRead`]: crate::model::TableRead
+    ///
+    /// # Arguments
+    ///
+    /// * `of`      - What the condition is.
+    /// * `node`    - The packet being compiled.
+    /// * `r`       - The reference.
+    /// * `path`    - The key of the SpaceSystem it is written in.
+    /// * `members` - The member and index steps after the parameter's name.
+    /// * `where_`  - What it is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The value: the scalar the reference names, with no path into it,
+    /// its type and its name as the reference writes it.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for what the table can't give yet, a whole array or
+    /// aggregate among them, for an earlier instance past the history
+    /// depth, and for a point whose reading refuses it; Invalid or
+    /// Unsupported, as resolving the parameter, its type or its members
+    /// refuses them.
+    fn table_ref(
+        &mut self,
+        of: &CondOf,
+        node: Shared<crate::model::Node>,
+        r: &XRef,
+        path: &Key,
+        members: &[Step],
+        where_: &str,
+    ) -> Result<Found> {
+        let (key, _) = self.param_ref(&r.name, path)?;
+        let pkey = qname(&key);
+        let name = as_written(&r.name, &pkey);
+        let head = format!(
+            "it reads parameter {name}, which this packet doesn't carry \
+             before it, so it is read from the current value table (CVT), \
+             the parameter's last recorded value, as the Green Book reads \
+             it (CCSDS 660.1-G-2, 3.4.4, p. 3-18; undefined 168)"
+        );
+        let what = |why: &str| format!("{where_}: {head}; {why}");
+        // A negative instance is a value recorded before the latest, which
+        // the table keeps in a ring as deep as the references reach (the
+        // user's ruling of 2026-12-22, Q151 and Q206: outside the
+        // container, 3.4.4 settles it).
+        let Ok(back) = u32::try_from(r.instance.unsigned_abs()) else {
+            return unsupported(what(&format!(
+                "instance {} is more values before the latest than the \
+                 table can keep, at most {}: read a later instance",
+                r.instance,
+                u32::MAX
+            )));
+        };
+        if r.instance > 0 {
+            return unsupported(what(&format!(
+                "instance {} is a value yet to come, which a condition can't \
+                 wait for: read instance 0 or an earlier one",
+                r.instance
+            )));
+        }
+        if let CondOf::Named {
+            judged: Some(mine),
+            ctx,
+            ..
+        } = of
+        {
+            if self.resolve.is("alarm-reevaluation", "same-packet")
+                && self.apart(&pkey, mine)
+            {
+                return self.own_packet_ref(
+                    *ctx, &key, &pkey, &name, r, members, where_, back,
+                );
+            }
+        }
+        // Each earlier value is kept in a ring made with the table, so
+        // how far back the mission may reach is a limit of its setup.
+        if back > self.history_depth {
+            return unsupported(what(&format!(
+                "instance {} reads the {}, and the table keeps at most {} \
+                 earlier value{} of a parameter, each in room made when the \
+                 table is made: read a later instance, or raise \
+                 \u{1}--history-depth to {back} or more",
+                r.instance,
+                values_back(back),
+                self.history_depth,
+                if self.history_depth == 1 { "" } else { "s" }
+            )));
+        }
+        // An alarm or ValidityCondition judges a packet's values, which
+        // an algorithm may compute outputs from before or after it.
+        let judged = matches!(
+            of.ctx(),
+            NoValueCtx::Alarm | NoValueCtx::Context | NoValueCtx::Validity
+        );
+        if self.is_algorithm_output(&key) {
+            if judged {
+                return crate::resolve::rejected_only(
+                    "derivation-order",
+                    where_,
+                    &format!(
+                        "{head}; an algorithm computes it, and XTCE doesn't \
+                         say whether an alarm or ValidityCondition of a \
+                         packet reads the output computed from that packet \
+                         or the one before (undefined 185): compare a \
+                         parameter a packet holds"
+                    ),
+                );
+            }
+            return unsupported(what(
+                "an algorithm gives it values, which the run-time codec \
+                 doesn't record in the table, as it runs no algorithms: \
+                 compare a parameter a packet holds",
+            ));
+        }
+        let withhold = ["withhold", "withhold-calibration"]
+            .into_iter()
+            .find(|r| self.resolve.is("validity-effect", r));
+        let withheld = match (withhold, self.validity_condition(&pkey)) {
+            (Some(reading), Some(_)) => {
+                self.withheld_across(where_, &head, reading)?;
+                true
+            }
+            _ => false,
+        };
+        let (vt, initial) = self.param_value_parts(&key)?;
+        let (member, mvt) = walk_members(
+            &vt,
+            members,
+            &format!("{where_}: criterion on {pkey}"),
+        )?;
+        if matches!(mvt.kind.as_str(), "array" | "aggregate") {
+            return unsupported(what(&format!(
+                "reading a whole {} from the table is not yet supported: \
+                 compare one of its members or elements",
+                mvt.kind
+            )));
+        }
+        let raw = r.calibrated == Some(false)
+            && self.table_raw(&vt, &mvt, &pkey, where_, &head)?;
+        let starts = initial_at(&vt, initial.as_ref(), &member);
+        if starts && back > 0 {
+            self.initial_in_history(where_, &head, back)?;
+        }
+        // A value the table always has, as an initialValue gives it one,
+        // reads as no value where it is withheld, or has no raw value: one
+        // no packet gave, of a type whose raw value is kept apart.
+        let rawless = raw && crate::dynxtce::interp::keeps_raw(&mvt);
+        let unset = if starts && back == 0 && !withheld && !rawless {
+            Unset::Absent
+        } else {
+            self.unset_reading(of.ctx(), where_, &head, back)?
+        };
+        let local = self.local(&r.name, &pkey, mvt.clone());
+        local.get_mut(&mut self.recs).table = Some(TableRef {
+            path: member,
+            unset,
+            back,
+            withheld,
+            raw,
+            own_packet: false,
+        });
+        self.table_reads
+            .push(crate::model::TableRead { local, node });
+        Ok((local, Vec::new(), mvt, ref_text(&pkey, members)))
+    }
+
+    /// Refuses, under `--resolve-open no-value-yet-validity:reject`, the
+    /// default, the ValidityCondition of a parameter that no telemetry
+    /// packet holds where it reads another parameter that may have no
+    /// value yet (undefined 129): one with no initialValue, or an
+    /// earlier value of any. Such a parameter's value is one
+    /// set, or its initialValue, which a processor may judge at its start
+    /// (the user, 2026-12-25, Q480), and its condition reads the other
+    /// parameter's last recorded value (undefined 168). The packets'
+    /// own ValidityConditions are refused as they are bound (see
+    /// [`Self::unset_reading`]). The other readings refuse nothing here:
+    /// the run-time codec judges no value a packet doesn't give.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming the point and the readings that relax it.
+    pub(crate) fn refuse_unheld_validity(&mut self) -> Result<()> {
+        if !self.resolve.is("no-value-yet-validity", "reject") {
+            return Ok(());
+        }
+        let Some(held) = self.held_params() else {
+            return Ok(());
+        };
+        for key in self.params.keys().to_vec() {
+            if held.contains(&key) {
+                continue;
+            }
+            let lkey = qname(&key);
+            let Some((ppath, mc)) = self.validity_condition(&lkey) else {
+                continue;
+            };
+            let own = self.params.get(&key).map(|(_, p)| p.name.clone());
+            let where_ = format!(
+                "validity condition of {}",
+                as_written(&own.unwrap_or_default(), &lkey)
+            );
+            for r in match_refs(mc) {
+                // A reference that names nothing is refused where the
+                // document's references are checked.
+                let Ok((rkey, steps)) = self.param_ref(&r.name, &ppath) else {
+                    continue;
+                };
+                // A value yet to come is a later instance, which this
+                // point, about a value that may not have come yet, isn't.
+                if rkey == key || r.instance > 0 {
+                    continue;
+                }
+                let pkey = qname(&rkey);
+                let starts = r.instance == 0
+                    && match self.param_value_parts(&rkey) {
+                        Ok((vt, initial)) => walk_members(&vt, &steps, "")
+                            .map_or(true, |(m, _)| {
+                                initial_at(&vt, initial.as_ref(), &m)
+                            }),
+                        Err(_) => true,
+                    };
+                if starts {
+                    continue;
+                }
+                let head = format!(
+                    "no packet holds the parameter, so its value is one set \
+                     or its initialValue, and it reads parameter {}, from \
+                     the current value table, the parameter's last recorded \
+                     value, as the Green Book reads it (CCSDS 660.1-G-2, \
+                     3.4.4, p. 3-18; undefined 168)",
+                    as_written(&r.name, &pkey)
+                );
+                let back = u32::try_from(r.instance.unsigned_abs())
+                    .unwrap_or(u32::MAX);
+                self.unset_reading(NoValueCtx::Validity, &where_, &head, back)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Finds the parameters that the document's containers hold: those
+    /// each SequenceContainer's entries name, whether or not the
+    /// container is abstract or supported, so that a parameter only an
+    /// unsupported container holds still counts as one a packet holds.
+    ///
+    /// # Returns
+    ///
+    /// Their keys; `None` where a container has an
+    /// IndirectParameterRefEntry, which may name any parameter, so that
+    /// none can be said to be in no packet.
+    fn held_params(&self) -> Option<HashSet<Key>> {
+        let mut held = HashSet::new();
+        for (_, (path, c)) in self.containers.iter() {
+            for e in &c.entry_list.items {
+                let name = match e {
+                    x::EntryListChoice::ParameterRefEntry(p) => {
+                        &p.parameter_ref
+                    }
+                    x::EntryListChoice::ParameterSegmentRefEntry(p) => {
+                        &p.parameter_ref
+                    }
+                    x::EntryListChoice::ArrayParameterRefEntry(p) => {
+                        &p.parameter_ref
+                    }
+                    x::EntryListChoice::IndirectParameterRefEntry(_) => {
+                        return None;
+                    }
+                    x::EntryListChoice::ContainerRefEntry(_)
+                    | x::EntryListChoice::ContainerSegmentRefEntry(_)
+                    | x::EntryListChoice::StreamSegmentEntry(_) => continue,
+                };
+                // A reference that names nothing is refused where the
+                // container is compiled.
+                if let Ok((k, _)) = self.param_ref(name, path) {
+                    held.insert(k);
+                }
+            }
+        }
+        Some(held)
+    }
+
+    /// Makes the value an alarm's criteria or a ValidityCondition read of
+    /// a parameter that comes in a packet without the value they judge,
+    /// under `--resolve-open alarm-reevaluation:same-packet` (incomplete
+    /// 17): they are judged with the values of the packet the judged
+    /// value comes in alone, which holds none of the parameter, so the
+    /// current value table is never read, and what the comparison gives
+    /// is what the context's `no-value-yet-` point gives a parameter with
+    /// no value (undefined 129), whatever the table holds and whether or
+    /// not the parameter has an initialValue.
+    ///
+    /// # Arguments
+    ///
+    /// * `ctx`     - The context the criteria are read in.
+    /// * `key`     - The parameter's key.
+    /// * `pkey`    - Its qualified name.
+    /// * `name`    - Its name as the reference writes it, for messages.
+    /// * `r`       - The reference.
+    /// * `members` - The member and index steps after the parameter's name.
+    /// * `where_`  - What the criteria are in, for error messages.
+    /// * `back`    - How many values before the latest it reads.
+    ///
+    /// # Returns
+    ///
+    /// The value, as [`Self::table_ref`] gives one.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under the context's `no-value-yet-` point's `reject`,
+    /// naming the readings that relax it, and for another parameter's
+    /// AlarmConditions always; Invalid or Unsupported, as resolving the
+    /// parameter, its type or its members refuses them.
+    #[allow(clippy::too_many_arguments)] // the reference and its names
+    fn own_packet_ref(
+        &mut self,
+        ctx: NoValueCtx,
+        key: &Key,
+        pkey: &str,
+        name: &str,
+        r: &XRef,
+        members: &[Step],
+        where_: &str,
+        back: u32,
+    ) -> Result<Found> {
+        let (vt, _) = self.param_value_parts(key)?;
+        let (member, mvt) = walk_members(
+            &vt,
+            members,
+            &format!("{where_}: criterion on {pkey}"),
+        )?;
+        let head = format!(
+            "it reads parameter {name}, which comes in a packet without the \
+             value it judges, and under \u{2}--resolve-open \
+             alarm-reevaluation:same-packet it is judged with the values of \
+             that value's packet alone (incomplete 17)"
+        );
+        let why = "this packet doesn't hold the parameter, so it has no \
+                   value here, and XTCE doesn't say what a condition reading \
+                   a parameter with no value gives (undefined 129)";
+        let unset = self.no_value_reading(ctx, where_, &head, why, "")?;
+        let local = self.local(&r.name, pkey, mvt.clone());
+        local.get_mut(&mut self.recs).table = Some(TableRef {
+            path: member,
+            unset,
+            back,
+            withheld: false,
+            raw: false,
+            own_packet: true,
+        });
+        Ok((local, Vec::new(), mvt, ref_text(pkey, members)))
+    }
+
+    /// Checks that `--resolve-open withheld-across-packets` says what a
+    /// condition reading a parameter from the current value table finds
+    /// where the parameter's ValidityCondition may withhold its value
+    /// (undefined 119; `docs/cvt-design.rst`, O3): under `no-value`, the
+    /// only reading built, a value judged invalid reads as no value.
+    ///
+    /// # Arguments
+    ///
+    /// * `where_`  - What the condition is in, for the refusal.
+    /// * `head`    - Words the refusal begins with, saying what the
+    ///               condition reads and why from the table.
+    /// * `reading` - The withhold reading of `validity-effect` in force.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject`, the default, naming the reading that
+    /// relaxes it and those of `validity-effect` that withhold nothing.
+    fn withheld_across(
+        &self,
+        where_: &str,
+        head: &str,
+        reading: &str,
+    ) -> Result<()> {
+        if self.resolve.is("withheld-across-packets", "no-value") {
+            return Ok(());
+        }
+        crate::resolve::rejected_offering(
+            "withheld-across-packets",
+            where_,
+            &format!(
+                "{head}; it has a ValidityCondition, and under \
+                 \u{2}--resolve-open validity-effect:{reading} a value \
+                 whose condition doesn't hold is absent to its readers as \
+                 though the packet didn't hold it, but XTCE doesn't say \
+                 what a reader in another packet finds then (undefined \
+                 119): no-value reads it as no value yet, as the \
+                 condition's no-value-yet- point decides. \
+                 \u{1}--resolve-open validity-effect:mark-only and \
+                 \u{1}--resolve-open validity-effect:no-alarm withhold \
+                 nothing"
+            ),
+            &["no-value"],
+        )
+    }
+
+    /// Says whether a condition that compares a parameter's raw value
+    /// (useCalibratedValue false), read from the current value table,
+    /// reads a raw value apart from the value, and checks that
+    /// `--resolve-open` reads what XTCE leaves open about it: for a value
+    /// no packet gave, which has no raw value until something encodes it,
+    /// `raw-of-unencoded` (incomplete 35; `docs/cvt-design.rst`, O5);
+    /// for a parameter whose type has no data encoding, `raw-no-encoding`
+    /// (incomplete 31). A raw value that is the value itself, as an
+    /// uncalibrated integer's is, needs neither.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt`     - The parameter's type.
+    /// * `mvt`    - The type of the member or element compared, or the
+    ///              parameter's.
+    /// * `pkey`   - The parameter's name, for messages.
+    /// * `where_` - What the condition is in, for the refusal.
+    /// * `head`   - Words the refusal begins with, saying what the
+    ///              condition reads and why from the table.
+    ///
+    /// # Returns
+    ///
+    /// Whether it reads a raw value kept apart from the value.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under either point's `reject`, the default, naming
+    /// the reading that relaxes it; as [`raw_form`]'s.
+    fn table_raw(
+        &self,
+        vt: &VType,
+        mvt: &VType,
+        pkey: &str,
+        where_: &str,
+        head: &str,
+    ) -> Result<bool> {
+        if self.unencoded_value(vt) {
+            if self.resolve.is("raw-no-encoding", "calibrated-as-raw") {
+                return Ok(false);
+            }
+            return crate::resolve::rejected_offering(
+                "raw-no-encoding",
+                where_,
+                &format!(
+                    "{head}; it compares its raw value (useCalibratedValue \
+                     false), and its type has no data encoding, so XTCE \
+                     doesn't say what its raw value is (incomplete 31)"
+                ),
+                &["calibrated-as-raw"],
+            );
+        }
+        if raw_is_value(mvt, &self.resolve)
+            || !matches!(raw_form(mvt, pkey, where_)?, RawForm::Kept(_))
+        {
+            return Ok(false);
+        }
+        // A raw value worked out from the value, as a boolean's on an
+        // integer encoding is, every value has.
+        if !crate::dynxtce::interp::keeps_raw(mvt)
+            || self.resolve.is("raw-of-unencoded", "no-value")
+        {
+            return Ok(true);
+        }
+        crate::resolve::rejected_offering(
+            "raw-of-unencoded",
+            where_,
+            &format!(
+                "{head}; it compares its raw value (useCalibratedValue \
+                 false), which differs from its value, and a value no \
+                 packet gave, such as its initialValue or one the program \
+                 set, has none until something encodes it, and XTCE \
+                 doesn't say what a reader finds then (incomplete 35): \
+                 no-value reads it as no value yet, as the condition's \
+                 no-value-yet- point decides"
+            ),
+            &["no-value"],
+        )
+    }
+
+    /// Checks that `--resolve-open initial-in-history` says whether a
+    /// parameter's initialValue is one of the values a negative instance
+    /// read from the current value table counts back over (undefined 37;
+    /// `docs/cvt-design.rst`, O4): `counts`, the initialValue the first
+    /// value recorded, as Yamcs reads it; or `not-counted`, only values
+    /// recorded after the table is made counting.
+    ///
+    /// # Arguments
+    ///
+    /// * `where_` - What the condition is in, for the refusal.
+    /// * `head`   - Words the refusal begins with, saying what the
+    ///              condition reads and why from the table.
+    /// * `back`   - How many values before the latest it reads.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject`, the default, naming the readings that
+    /// relax it.
+    fn initial_in_history(
+        &self,
+        where_: &str,
+        head: &str,
+        back: u32,
+    ) -> Result<()> {
+        match self.resolve.get("initial-in-history") {
+            "counts" | "not-counted" => Ok(()),
+            _ => crate::resolve::rejected_offering(
+                "initial-in-history",
+                where_,
+                &format!(
+                    "{head}; it reads the {}, and the parameter has an \
+                     initialValue, the \
+                     value it starts with, but XTCE doesn't say whether \
+                     that is one of the values recorded before the latest \
+                     (undefined 37): counts makes it the first value \
+                     recorded, and not-counted counts only the values \
+                     recorded after it",
+                    values_back(back)
+                ),
+                &["counts", "not-counted"],
+            ),
+        }
+    }
+
+    /// Gives what a comparison of a parameter read from the current value
+    /// table gives while the table has no value of it: one with no
+    /// initialValue that no packet has given yet (undefined 129), as the
+    /// `--resolve-open` point of the condition's context reads it.
+    ///
+    /// # Arguments
+    ///
+    /// * `ctx`    - The condition's context.
+    /// * `where_` - What the condition is in, for the refusal.
+    /// * `head`   - Words the refusal begins with, saying what the
+    ///              condition reads and why from the table.
+    /// * `back`   - How many values before the latest the condition
+    ///              reads: 0 for the latest, which an initialValue would
+    ///              give the table from the start, or more for an earlier
+    ///              one, which the table has no value of until that many
+    ///              more have come, whatever the parameter starts with.
+    ///
+    /// # Returns
+    ///
+    /// The reading.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under the point's `reject`, naming the readings that
+    /// relax it; for an alarm's AlarmConditions, whose point's other
+    /// readings tcs-xtce doesn't implement yet, always.
+    fn unset_reading(
+        &self,
+        ctx: NoValueCtx,
+        where_: &str,
+        head: &str,
+        back: u32,
+    ) -> Result<Unset> {
+        let why = if back == 0 {
+            "it has no initialValue, so the table may have no value of it \
+             yet, and XTCE doesn't say what a condition reading such a \
+             parameter gives (undefined 129)"
+                .to_string()
+        } else {
+            format!(
+                "the table has no {} until that many values have come, and \
+                 XTCE doesn't say what a condition reading such a value \
+                 gives (undefined 129)",
+                values_back(back)
+            )
+        };
+        // An initialValue relaxes the refusal of the latest value only.
+        let cure = if back == 0 {
+            ". Giving the parameter an initialValue relaxes it too"
+        } else {
+            ""
+        };
+        self.no_value_reading(ctx, where_, head, &why, cure)
+    }
+
+    /// Gives what a comparison of a parameter with no value gives, as the
+    /// `--resolve-open` point of the condition's context reads it
+    /// (undefined 129), for [`Self::unset_reading`] and
+    /// [`Self::own_packet_ref`].
+    ///
+    /// # Arguments
+    ///
+    /// * `ctx`    - The condition's context.
+    /// * `where_` - What the condition is in, for the refusal.
+    /// * `head`   - Words the refusal begins with, saying what the
+    ///              condition reads and why it may have no value.
+    /// * `why`    - Why the point is asked, after `head`.
+    /// * `cure`   - Words the refusal ends with, saying what else relaxes
+    ///              it, beginning with `. `, or "".
+    ///
+    /// # Returns
+    ///
+    /// The reading.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under the point's `reject`, naming the readings that
+    /// relax it; for an alarm's AlarmConditions, whose point's other
+    /// readings tcs-xtce doesn't implement yet, always.
+    fn no_value_reading(
+        &self,
+        ctx: NoValueCtx,
+        where_: &str,
+        head: &str,
+        why: &str,
+        cure: &str,
+    ) -> Result<Unset> {
+        let (point, offered): (&str, &[&str]) = match ctx {
+            NoValueCtx::Alarm => {
+                let cure = if cure.is_empty() {
+                    ""
+                } else {
+                    ". Give the parameter an initialValue"
+                };
+                return unsupported(format!(
+                    "{where_}: {head}; {why}: \u{2}--resolve-open \
+                     no-value-yet-alarm:reject, the default, rejects it, \
+                     and tcs-xtce doesn't implement its other readings \
+                     yet{cure}"
+                ));
+            }
+            NoValueCtx::Decode => {
+                ("no-value-yet-decode", &["false", "true", "packet-error"])
+            }
+            NoValueCtx::Context => {
+                ("no-value-yet-context", &["not-evaluated", "false", "true"])
+            }
+            NoValueCtx::Validity => {
+                ("no-value-yet-validity", &["not-evaluated", "false", "true"])
+            }
+        };
+        Ok(match self.resolve.get(point) {
+            "false" => Unset::False,
+            "true" => Unset::True,
+            "packet-error" => Unset::Error,
+            "not-evaluated" => Unset::Absent,
+            _ => {
+                return crate::resolve::rejected_offering(
+                    point,
+                    where_,
+                    &format!("{head}; {why}{cure}"),
+                    offered,
+                )
+            }
+        })
+    }
+
+    /// Chooses, for a comparison on a parameter that a RepeatEntry lays
+    /// out several times, the one copy that instance 0 names, as
+    /// `--resolve-open instance-zero` places it (contradictory 28): such
+    /// copies are one parameter laid out again, not an array, so that
+    /// undefined 77, which is about comparing a whole array or aggregate,
+    /// doesn't apply. `reject` refuses a reference where the packet holds
+    /// the parameter more than once before it, as it refuses one to a
+    /// parameter that two entries place; `last` reads the last copy, and
+    /// `first-in-packet` the first, of the value [`instance_pick`] found
+    /// and of each value read in its place.
+    ///
+    /// # Arguments
+    ///
+    /// * `r`      - The reference.
+    /// * `pkey`   - The parameter's qualified name.
+    /// * `local`  - The value [`instance_pick`] found.
+    /// * `rest`   - The values read in its place, in order.
+    /// * `where_` - What the reference is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// `None` where neither `local` nor any of `rest` is such copies;
+    /// otherwise the path into `local` and the type there, and each of
+    /// `rest` whose path differs, with its own.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported: where `instance-zero:reject` refuses it; for a
+    /// negative instance, or for the last copy where another value gives
+    /// the count, which tcs-xtce doesn't read yet; and where the values
+    /// read in its place are of another type than the copy.
+    fn one_copy(
+        &self,
+        r: &XRef,
+        pkey: &str,
+        local: &Shared<Local>,
+        rest: &[Shared<Local>],
+        where_: &str,
+    ) -> Result<Option<OneCopy>> {
+        let recs = &self.recs;
+        let values = std::iter::once(local).chain(rest);
+        if !values
+            .clone()
+            .any(|l| copies_of(l.get(recs).vt()).is_some())
+        {
+            return Ok(None);
+        }
+        let times = |c: &crate::model::Count| match c {
+            crate::model::Count::Int(n) => format!("{n} times"),
+            crate::model::Count::Dyn(_) => "as many times as another \
+                                            value gives"
+                .into(),
+        };
+        if r.instance != 0 {
+            return unsupported(format!(
+                "{where_}: instance {} of {pkey}, which a RepeatEntry lays \
+                 out several times: counting back over a repeated entry's \
+                 copies is not yet supported, though the document is \
+                 valid: read instance 0",
+                r.instance
+            ));
+        }
+        let zero = self.resolve.get("instance-zero");
+        let mut out: Vec<(Shared<Local>, Vec<PathStep>, Arc<VType>)> =
+            Vec::new();
+        for l in values {
+            let lvt = l.get(recs).vt().clone();
+            let Some((elem, count)) = copies_of(&lvt) else {
+                out.push((*l, Vec::new(), lvt));
+                continue;
+            };
+            let fixed = match count {
+                crate::model::Count::Int(n) => Some(*n),
+                crate::model::Count::Dyn(_) => None,
+            };
+            let i = match zero {
+                "last" => match fixed {
+                    Some(n) => n - 1,
+                    None => {
+                        return unsupported(format!(
+                            "{where_}: instance 0 of {pkey}, which a \
+                             RepeatEntry lays out as many times as another \
+                             value gives, is its last copy under \
+                             \u{2}--resolve-open instance-zero:last; reading \
+                             the last copy where the count isn't fixed is \
+                             not yet supported, though the document is \
+                             valid: give the RepeatEntry a FixedValue \
+                             Count, or \u{1}--resolve-open \
+                             instance-zero:first-in-packet"
+                        ));
+                    }
+                },
+                "first-in-packet" => 0,
+                _ => {
+                    return crate::resolve::rejected(
+                        "instance-zero",
+                        where_,
+                        &format!(
+                            "instance 0 of {pkey}, which the packet holds \
+                             {} before it, as a RepeatEntry lays it out, is \
+                             the last of them by one reading and the first \
+                             by another (contradictory 28)",
+                            times(count)
+                        ),
+                    );
+                }
+            };
+            let step = PathStep::Index(Index {
+                i,
+                count: fixed,
+                stride: 0,
+                per: 1,
+                need: 0,
+            });
+            out.push((*l, vec![step], elem.clone()));
+        }
+        let (_, member, vt) = out.remove(0);
+        // A value read in its place must be of the copy's type.
+        for (l, _, t) in &out {
+            if t.kind != vt.kind || t.key != vt.key {
+                return unsupported(format!(
+                    "{where_}: it reads {pkey}, a copy of whose repeated \
+                     entry is of type {}, but in its place, where the packet \
+                     leaves it out, {}, of type {}. Choosing between values \
+                     of different types is not yet supported, though the \
+                     document is valid: read a value the packet always \
+                     holds",
+                    vt.key,
+                    l.get(recs).name,
+                    t.key
+                ));
+            }
+        }
+        let copies = out
+            .into_iter()
+            .filter(|(_, p, _)| *p != member)
+            .map(|(l, p, _)| (l, p))
+            .collect();
+        Ok(Some((member, vt, copies)))
     }
 
     /// Refuses a command entry's IncludeCondition on an argument whose
@@ -3533,8 +5444,10 @@ impl Compiler<'_> {
     ///
     /// # Returns
     ///
-    /// The value's Local, or None if it isn't decoded before; the key of
-    /// the parameter or argument; and the path to a member.
+    /// The value's Local and those read in its place where the packet
+    /// leaves it out (see [`instance_pick`]), or None if it isn't decoded
+    /// before; the key of the parameter or argument; and the path to a
+    /// member.
     ///
     /// # Errors
     ///
@@ -3546,7 +5459,7 @@ impl Compiler<'_> {
         scope: &[Shared<Local>],
         where_: &str,
         arg_key: ArgKey<'_>,
-    ) -> Result<(Option<Shared<Local>>, String, Vec<Step>)> {
+    ) -> Result<(Option<Pick>, String, Vec<Step>)> {
         let (pkey, members) = if r.arg {
             let Some(ak) = arg_key else {
                 return invalid(format!(
@@ -3560,7 +5473,7 @@ impl Compiler<'_> {
             let (k, m) = self.param_ref(&r.name, path)?;
             (qname(&k), m)
         };
-        let found = instance_of(
+        let found = instance_pick(
             scope,
             &pkey,
             r.instance,
@@ -3589,7 +5502,7 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if the value isn't in the packet, or the reference
     /// doesn't resolve.
-    pub fn input_local(
+    pub(crate) fn input_local(
         &self,
         ch: &InputRef<'_>,
         path: &Key,
@@ -3600,9 +5513,121 @@ impl Compiler<'_> {
             return Ok(None);
         };
         match self.ref_local(&r, path, scope, where_, None)? {
-            (Some(local), ..) => Ok(Some(local)),
+            (Some((local, rest)), pkey, _) if !rest.is_empty() => {
+                not_yet_picked(where_, &pkey, local.get(&self.recs))
+            }
+            (Some((local, _)), ..) => Ok(Some(local)),
             (None, pkey, _) => not_decoded(where_, &pkey),
         }
+    }
+
+    /// Says whether a telemetry packet carries a parameter a condition
+    /// names: an entry before the condition, or one after it, which
+    /// `--resolve-open forward-condition` settles (undefined 168).
+    ///
+    /// # Arguments
+    ///
+    /// * `name`  - The reference, as written.
+    /// * `path`  - The key of the SpaceSystem it is written in.
+    /// * `scope` - The values decoded before the condition.
+    ///
+    /// # Returns
+    ///
+    /// Whether it carries it; true for a reference that doesn't resolve,
+    /// which compiling the condition refuses.
+    fn carries(&self, name: &str, path: &Key, scope: &[Shared<Local>]) -> bool {
+        let Ok((k, _)) = self.param_ref(name, path) else {
+            return true;
+        };
+        let key = qname(&k);
+        self.ahead.contains(&key)
+            || scope.iter().any(|l| l.get(&self.recs).key == key)
+    }
+
+    /// Leaves out of a telemetry entry's IncludeCondition each comparison
+    /// on a parameter its packet doesn't carry, as
+    /// `--match-implementation include-condition-outside-packet:yamcs`
+    /// reads it (undefined 168): such a comparison is false, so a
+    /// ComparisonList or ANDedConditions that has one is false, and
+    /// ORedConditions keep their other terms.
+    ///
+    /// # Arguments
+    ///
+    /// * `m`       - The condition.
+    /// * `path`    - The key of the SpaceSystem it is written in.
+    /// * `scope`   - The values decoded before it.
+    /// * `missing` - Where the parameters not carried are added, as
+    ///               written, each once.
+    ///
+    /// # Returns
+    ///
+    /// What is left of it. A CustomAlgorithm is kept whole: its inputs
+    /// aren't comparisons, and compiling it refuses one the packet lacks.
+    pub fn prune_outside(
+        &self,
+        m: &x::MatchCriteriaType,
+        path: &Key,
+        scope: &[Shared<Local>],
+        missing: &mut Vec<String>,
+    ) -> Pruned<x::MatchCriteriaType> {
+        use x::BooleanExpressionChoice as B;
+        use x::MatchCriteriaChoice as M;
+        let mut lacks = |name: &str| {
+            let out = !self.carries(name, path, scope);
+            if out && !missing.iter().any(|n| n == name) {
+                missing.push(name.to_string());
+            }
+            out
+        };
+        let choice = match &m.choice {
+            M::Comparison(c) => {
+                return if lacks(&c.parameter_ref) {
+                    Pruned::Never
+                } else {
+                    Pruned::Kept
+                };
+            }
+            M::ComparisonList(l) => {
+                // Each is looked at, so that every one not carried is
+                // named.
+                let n = l.comparison.iter().filter(|c| lacks(&c.parameter_ref));
+                return if n.count() > 0 {
+                    Pruned::Never
+                } else {
+                    Pruned::Kept
+                };
+            }
+            M::CustomAlgorithm(_) => return Pruned::Kept,
+            M::BooleanExpression(b) => match &b.choice {
+                B::Condition(c) => {
+                    if check_lacks(c, &mut lacks) {
+                        return Pruned::Never;
+                    }
+                    return Pruned::Kept;
+                }
+                B::ANDedConditions(a) => match prune_and(a, &mut lacks) {
+                    Pruned::Kept => return Pruned::Kept,
+                    Pruned::Never => return Pruned::Never,
+                    Pruned::Rest(a) => B::ANDedConditions(a),
+                },
+                B::ORedConditions(o) => match prune_or(o, &mut lacks) {
+                    Pruned::Kept => return Pruned::Kept,
+                    Pruned::Never => return Pruned::Never,
+                    Pruned::Rest(o) => B::ORedConditions(o),
+                },
+            },
+        };
+        let b = match &m.choice {
+            M::BooleanExpression(b) => b,
+            _ => unreachable!("only a BooleanExpression is rebuilt"),
+        };
+        Pruned::Rest(x::MatchCriteriaType {
+            at: m.at,
+            choice: M::BooleanExpression(x::BooleanExpressionType {
+                at: b.at,
+                choice,
+            }),
+        })
     }
 
     /// Compiles a comparison: `ref <op> text`, or with `other`, `ref <op>
@@ -3635,7 +5660,7 @@ impl Compiler<'_> {
     /// of a raw value tcs-xtce doesn't keep, or it orders a label of more
     /// than one raw value.
     #[allow(clippy::too_many_arguments)] // a comparison and its context
-    pub fn comparison(
+    pub(crate) fn comparison(
         &mut self,
         r: &XRef,
         op: &str,
@@ -3647,17 +5672,94 @@ impl Compiler<'_> {
         other: Option<&XRef>,
     ) -> Result<Term> {
         let a = self.side(r, path, scope, where_, arg_key, false)?;
+        let b = match other {
+            Some(o) => Some(self.side(o, path, scope, where_, arg_key, false)?),
+            None => None,
+        };
+        let picks = (
+            (a.local, a.fallback.clone()),
+            b.as_ref().map(|b| (b.local, b.fallback.clone())),
+        );
+        let mut copies = a.copy_paths.clone();
+        if let Some(b) = &b {
+            copies.extend(b.copy_paths.iter().cloned());
+        }
+        let t = self.compare_sides(a, b, op, text, where_)?;
+        self.set_fallbacks(&t, &picks.0, picks.1.as_ref(), &copies);
+        Ok(t)
+    }
+
+    /// Gives each criterion of a comparison's term that reads a side's
+    /// value the values read in its place where the packet leaves it out.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`      - The comparison's term.
+    /// * `a`      - The first side's value and the values read in its
+    ///              place.
+    /// * `b`      - The same for the second side, for a comparison of two.
+    /// * `copies` - The values among them read at a path of their own
+    ///              (see [`Criterion::copy_paths`]).
+    fn set_fallbacks(
+        &mut self,
+        t: &Term,
+        a: &Pick,
+        b: Option<&Pick>,
+        copies: &[(Shared<Local>, Vec<PathStep>)],
+    ) {
+        let mut crits = Vec::new();
+        each_criterion(t, &mut crits, &self.recs);
+        for c in crits {
+            let c = c.get_mut(&mut self.recs);
+            c.copy_paths = copies.to_vec();
+            for (side, rest) in std::iter::once(a).chain(b) {
+                if c.local.same(side) {
+                    c.fallback.clone_from(rest);
+                }
+                if c.other.is_some_and(|o| o.same(side)) {
+                    c.other_fallback.clone_from(rest);
+                }
+            }
+        }
+    }
+
+    /// Compiles a comparison of the sides [`Compiler::comparison`] found.
+    ///
+    /// # Arguments
+    ///
+    /// * `a`      - The value compared.
+    /// * `b`      - A second value to compare with, or `None`.
+    /// * `op`     - The comparison operator, such as `==`.
+    /// * `text`   - The value compared with, as written, or `None`.
+    /// * `where_` - What it is in, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The term, as [`Compiler::comparison`] gives it, without the values
+    /// read in the sides' places.
+    ///
+    /// # Errors
+    ///
+    /// As [`Compiler::comparison`].
+    fn compare_sides(
+        &mut self,
+        a: Side,
+        b: Option<Side>,
+        op: &str,
+        text: Option<&str>,
+        where_: &str,
+    ) -> Result<Term> {
         if op != "==" && op != "!=" && !a.ordered() {
             self.order_kind(&a, op, where_)?;
         }
-        if let Some(o) = other {
-            let b = self.side(o, path, scope, where_, arg_key, false)?;
+        if let Some(b) = b {
             return self.two_values(a, b, op, where_);
         }
         // Nothing says what a comparison of an absent value with a
         // constant gives (undefined 34): refused, absent below every
-        // value, as tcs-xtce 0 read it, or false.
-        if a.local.get(&self.recs).optional
+        // value, as tcs-xtce 0 read it, or false. A value the packet may
+        // leave out is absent only where those read in its place are too.
+        if a.last().get(&self.recs).optional
             && self.resolve.is("absent-compare", "reject")
         {
             return crate::resolve::rejected(
@@ -3690,6 +5792,7 @@ impl Compiler<'_> {
             vt,
             name: pkey,
             raw,
+            ..
         } = a;
         let target = if member.is_empty() {
             None
@@ -3793,6 +5896,9 @@ impl Compiler<'_> {
                 other_target: None,
                 raw: kept,
                 other_raw: false,
+                fallback: Vec::new(),
+                other_fallback: Vec::new(),
+                copy_paths: Vec::new(),
             },
         )))
     }
@@ -3968,6 +6074,9 @@ impl Compiler<'_> {
                     other_target: None,
                     raw: false,
                     other_raw: false,
+                    fallback: Vec::new(),
+                    other_fallback: Vec::new(),
+                    copy_paths: Vec::new(),
                 },
             )));
         }
@@ -4008,11 +6117,21 @@ impl Compiler<'_> {
         arg_key: ArgKey<'_>,
         whole: bool,
     ) -> Result<Side> {
-        let (local, member, vt, name) = if whole {
-            self.value_ref_whole(r, path, scope, where_, arg_key, CRITERION)?
+        // A condition reads a value the packet left out as left-out-read
+        // says; an algorithm's input, the only side that may be whole, is
+        // given it absent.
+        let reader = if whole {
+            Reader::Input
         } else {
-            let found = self
-                .value_ref_whole(r, path, scope, where_, arg_key, CRITERION)?;
+            Reader::Condition
+        };
+        let mut copy_paths = Vec::new();
+        let ((local, member, vt, name), fallback) = if whole {
+            self.value_ref_pick(r, path, scope, where_, arg_key, reader)?
+        } else {
+            let (found, rest, copies) =
+                self.value_ref_copy(r, path, scope, where_, arg_key, reader)?;
+            copy_paths = copies;
             // Nothing says how a whole array or aggregate is compared
             // (undefined 77): refused, or with == and != only, as a JSON
             // initialValue gives it.
@@ -4030,7 +6149,7 @@ impl Compiler<'_> {
                     ),
                 );
             }
-            found
+            (found, rest)
         };
         // The schema reads useCalibratedValue alike for parameters and
         // arguments; the Element Description reverses it for command
@@ -4072,10 +6191,19 @@ impl Compiler<'_> {
             None
         };
         if let Some(RawForm::Kept(t)) = &raw {
-            self.keep_raw(&local, &member, t, &name, where_)?;
+            for l in std::iter::once(&local).chain(&fallback) {
+                let at = copy_paths
+                    .iter()
+                    .find(|(c, _)| c.same(l))
+                    .map_or(&member, |(_, p)| p)
+                    .clone();
+                self.keep_raw(l, &at, t, &name, where_)?;
+            }
         }
         Ok(Side {
             local,
+            fallback,
+            copy_paths,
             path: member,
             vt,
             name,
@@ -4198,7 +6326,7 @@ impl Compiler<'_> {
         }
         let absent = [&a, &b]
             .into_iter()
-            .find(|s| s.local.get(&self.recs).optional)
+            .find(|s| s.last().get(&self.recs).optional)
             .map(|s| s.name.clone());
         if let Some(name) = absent {
             // Nothing says what a comparison with an absent value gives
@@ -4280,6 +6408,9 @@ impl Compiler<'_> {
                 other_target: Some(b.compared()),
                 raw: a.kept(),
                 other_raw: b.kept(),
+                fallback: Vec::new(),
+                other_fallback: Vec::new(),
+                copy_paths: Vec::new(),
             },
         )))
     }
@@ -4491,6 +6622,9 @@ impl Compiler<'_> {
                 other_target: None,
                 raw: false,
                 other_raw: false,
+                fallback: Vec::new(),
+                other_fallback: Vec::new(),
+                copy_paths: Vec::new(),
             },
         ))
     }
@@ -4525,7 +6659,7 @@ impl Compiler<'_> {
     /// whole, or is a raw value tcs-xtce doesn't keep; Invalid, if two
     /// inputs have one name ([`distinct_input_names`]).
     #[allow(clippy::too_many_arguments)] // the inputs and their context
-    pub fn hook_inputs(
+    pub(crate) fn hook_inputs(
         &mut self,
         hook: Shared<Hook>,
         inputs: &[InputRef<'_>],
@@ -4553,6 +6687,13 @@ impl Compiler<'_> {
             }
             let r = input_xref(ch).expect("not a constant");
             let side = self.side(&r, path, scope, where_, arg_key, true)?;
+            if !side.fallback.is_empty() {
+                return not_yet_picked(
+                    where_,
+                    &side.name,
+                    side.local.get(&self.recs),
+                );
+            }
             if !matches!(
                 side.vt.kind.as_str(),
                 "int"
@@ -4672,7 +6813,7 @@ impl Compiler<'_> {
     /// `--resolve-open checksum-input:reject`), or is refused as
     /// [`Compiler::hook_inputs`] refuses it.
     #[allow(clippy::too_many_arguments)] // the inputs and their context
-    pub fn bytes_hook_inputs(
+    pub(crate) fn bytes_hook_inputs(
         &mut self,
         hook: Shared<Hook>,
         inputs: &[InputRef<'_>],
@@ -4688,7 +6829,12 @@ impl Compiler<'_> {
             };
             let (found, pkey, _) =
                 self.ref_local(&r, path, scope, where_, arg_key)?;
-            let Some(local) = found else {
+            if let Some((l, rest)) = &found {
+                if !rest.is_empty() {
+                    return not_yet_picked(where_, &pkey, l.get(&self.recs));
+                }
+            }
+            let Some((local, _)) = found else {
                 if !r.arg && self.ahead.contains(&pkey) {
                     // An input decoded after the hook runs has no value
                     // yet (undefined 85): refused, the only reading.

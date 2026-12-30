@@ -375,10 +375,37 @@ mod tests {
         }
     }
 
+    /// The answer to a conversion's need: the first reading other than
+    /// reject of an open point, the value suggested, or 8.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The need.
+    ///
+    /// # Returns
+    ///
+    /// The answer.
+    fn answer(n: &crate::convert::Need) -> String {
+        let point = n.key.strip_prefix("resolve-open:").and_then(|tag| {
+            tcsxtce_parse::resolve::ISSUES.iter().find(|i| i.tag == tag)
+        });
+        match point {
+            Some(i) => i
+                .resolutions
+                .iter()
+                .find(|r| **r != "reject")
+                .unwrap_or(&"reject")
+                .to_string(),
+            None => n.suggestion.clone().unwrap_or("8".into()),
+        }
+    }
+
     /// Converts random documents of every version to every other, the
     /// conversion's own code being tcs-xtce-schema's and the documents
     /// this module's: each conversion goes through and gives a valid
-    /// document of the version asked for.
+    /// document of the version asked for, unless it is refused at an
+    /// open point that has no reading, where the document holds what no
+    /// version gives a meaning.
     #[test]
     fn converts_random_documents_between_every_pair_of_versions() {
         for from in Version::ALL {
@@ -392,10 +419,15 @@ mod tests {
                             break;
                         }
                         for n in &o.needs {
-                            let a = n.suggestion.clone().unwrap_or("8".into());
-                            answers.insert(n.key.clone(), a);
+                            answers.insert(n.key.clone(), answer(n));
                         }
                         o = convert(&d, to, &answers);
+                    }
+                    let no_reading = "tcs-xtce has no reading of it";
+                    if !o.refused.is_empty()
+                        && o.refused.iter().all(|r| r.contains(no_reading))
+                    {
+                        continue;
                     }
                     assert!(
                         o.refused.is_empty(),

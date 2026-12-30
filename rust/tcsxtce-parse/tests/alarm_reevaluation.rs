@@ -158,3 +158,283 @@ fn any_named_is_not_implemented() {
     assert!(m.contains("is not implemented"), "{m}");
     assert!(m.contains("give alarm-reevaluation reject or own-update"));
 }
+
+/// Builds the documents of the other-packet cases: unsigned bytes V,
+/// whose type is `t`, and M, with no initialValue; container Both holds
+/// M then V, Mode holds M alone and Value V alone, so that M comes in a
+/// packet without V.
+///
+/// # Arguments
+///
+/// * `t`     - V's type's XML, named T.
+/// * `props` - V's ParameterProperties' content, or "" for none.
+///
+/// # Returns
+///
+/// The document.
+fn apart_doc(t: &str, props: &str) -> String {
+    let v = if props.is_empty() {
+        r#"<Parameter name="V" parameterTypeRef="T"/>"#.to_string()
+    } else {
+        format!(
+            r#"<Parameter name="V" parameterTypeRef="T">
+               <ParameterProperties>{props}</ParameterProperties>
+               </Parameter>"#
+        )
+    };
+    mission(
+        &format!(
+            r#"
+        <ParameterTypeSet>{t}
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>{v}
+          <Parameter name="M" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ContainerSet>
+          <SequenceContainer name="Both"><EntryList>
+            <ParameterRefEntry parameterRef="M"/>
+            <ParameterRefEntry parameterRef="V"/></EntryList>
+          </SequenceContainer>
+          <SequenceContainer name="Mode"><EntryList>
+            <ParameterRefEntry parameterRef="M"/></EntryList>
+          </SequenceContainer>
+          <SequenceContainer name="Value"><EntryList>
+            <ParameterRefEntry parameterRef="V"/></EntryList>
+          </SequenceContainer>
+        </ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+/// V's type with a ContextAlarm raising warning, when M is 1, for V
+/// above 10.
+const CONTEXT_M: &str = r#"<IntegerParameterType name="T" signed="false">
+    <IntegerDataEncoding sizeInBits="8"/>
+    <ContextAlarmList><ContextAlarm>
+    <StaticAlarmRanges rangeForm="outside">
+    <WarningRange maxInclusive="10"/>
+    </StaticAlarmRanges>
+    <ContextMatch><Comparison parameterRef="M" value="1"/></ContextMatch>
+    </ContextAlarm></ContextAlarmList></IntegerParameterType>"#;
+
+/// V's type with no alarm.
+const PLAIN_T: &str = r#"<IntegerParameterType name="T" signed="false">
+    <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>"#;
+
+/// V's ValidityCondition: M is 0.
+const VALID_M: &str = r#"<ValidityCondition>
+    <Comparison parameterRef="M" value="0"/></ValidityCondition>"#;
+
+/// Reads a document for the run-time codec on this version's defaults.
+///
+/// # Arguments
+///
+/// * `text`  - The document.
+/// * `flags` - `--resolve-open` values.
+///
+/// # Returns
+///
+/// The mission.
+///
+/// # Errors
+///
+/// The text of why the document was refused.
+fn read_current(
+    text: &str,
+    flags: &[&str],
+) -> Result<tcsxtce_parse::dynxtce::Mission, String> {
+    let r = Resolutions::parse(flags.iter().copied()).unwrap();
+    tcsxtce_parse::dynxtce::Mission::read_from_with(
+        tcsxtce_parse::dynxtce::numbered([text.as_bytes()]),
+        &r,
+    )
+    .map_err(|e| e.to_string())
+}
+
+/// What one packet of a timeline gave V: its alarm level, and its
+/// validity as committed to the current value table.
+type Seen = (
+    Option<tcsxtce_parse::dynxtce::AlarmLevel>,
+    tcsxtce_parse::dynxtce::Validity,
+);
+
+/// Decodes packets in order with the current value table, judging each
+/// packet's ValidityConditions and committing it, as a processor does.
+///
+/// # Arguments
+///
+/// * `text`    - The document.
+/// * `flags`   - `--resolve-open` values.
+/// * `packets` - Each packet's container, in SpaceSystem Sat, and bytes.
+///
+/// # Returns
+///
+/// What each packet that holds V gave it, in order: every packet but
+/// those of Mode.
+fn timeline(
+    text: &str,
+    flags: &[&str],
+    packets: &[(&str, &[u8])],
+) -> Vec<Seen> {
+    use tcsxtce_parse::dynxtce::{CvtLook, Time, Validity};
+    let m = read_current(text, flags).unwrap_or_else(|e| panic!("{e}"));
+    let cvt = m.cvt().unwrap();
+    let v = m.parameter(m.top(), "/Sat/V").unwrap();
+    let mut out = Vec::new();
+    for (i, (name, bytes)) in packets.iter().enumerate() {
+        let c = m.container(m.top(), &format!("/Sat/{name}")).unwrap();
+        let mut s = m.scratch();
+        m.unpack_with(c, bytes, &cvt.read().unwrap(), &mut s)
+            .unwrap();
+        m.judge(&mut s).unwrap();
+        let mut level = None;
+        m.alarms(&s, |n, _, l| {
+            if n == "V" {
+                level = l;
+            }
+        })
+        .unwrap();
+        let at = Time(i64::try_from(i).unwrap());
+        cvt.commit(&s, at).unwrap();
+        // Only Mode holds no V.
+        if *name != "Mode" {
+            let g = cvt.read().unwrap();
+            let validity =
+                g.entry(v).map_or(Validity::Unjudged, |e| e.validity);
+            out.push((level, validity));
+        }
+    }
+    out
+}
+
+/// The timeline of the suite's other-packet cases: M and V together,
+/// then M alone, V alone, M alone and V alone; V is 15 each time.
+const MODE_CHANGES: [(&str, &[u8]); 5] = [
+    ("Both", &[1, 15]),
+    ("Mode", &[2]),
+    ("Value", &[15]),
+    ("Mode", &[1]),
+    ("Value", &[15]),
+];
+
+/// The other-packet timeline, M being 0 where [`MODE_CHANGES`] has 1 and
+/// 1 where it has 2, for the ValidityCondition, which holds when M is 0.
+const FLAG_CHANGES: [(&str, &[u8]); 5] = [
+    ("Both", &[1, 5]),
+    ("Mode", &[0]),
+    ("Value", &[5]),
+    ("Mode", &[1]),
+    ("Value", &[5]),
+];
+
+#[test]
+fn same_packet_judges_a_context_with_its_own_packets_values_alone() {
+    use tcsxtce_parse::dynxtce::AlarmLevel::{Normal, Warning};
+    let text = apart_doc(CONTEXT_M, "");
+    let levels = |reading: &str| -> Vec<_> {
+        let flags = [
+            "alarm-reevaluation:same-packet",
+            "range-form:outside",
+            reading,
+        ];
+        timeline(&text, &flags, &MODE_CHANGES)
+            .into_iter()
+            .map(|s| s.0)
+            .collect()
+    };
+    // Value holds no M, so V's samples there read M as having no value,
+    // whatever the table holds: no-value-yet-context decides.
+    assert_eq!(
+        levels("no-value-yet-context:false"),
+        [Some(Warning), Some(Normal), Some(Normal)]
+    );
+    assert_eq!(
+        levels("no-value-yet-context:true"),
+        [Some(Warning), Some(Warning), Some(Warning)]
+    );
+    assert_eq!(
+        levels("no-value-yet-context:not-evaluated"),
+        [Some(Warning), None, None]
+    );
+    // Under own-update the table's M is read.
+    let flags = [
+        "alarm-reevaluation:own-update",
+        "range-form:outside",
+        "no-value-yet-context:false",
+    ];
+    let got: Vec<_> = timeline(&text, &flags, &MODE_CHANGES)
+        .into_iter()
+        .map(|s| s.0)
+        .collect();
+    assert_eq!(got, [Some(Warning), Some(Normal), Some(Warning)]);
+    // no-value-yet-context:reject, the default, refuses it under both.
+    for reading in ["same-packet", "own-update"] {
+        let flag = format!("alarm-reevaluation:{reading}");
+        let why =
+            read_current(&text, &[&flag, "range-form:outside"]).unwrap_err();
+        assert!(why.contains("no-value-yet-context"), "{why}");
+    }
+}
+
+#[test]
+fn same_packet_judges_validity_with_its_own_packets_values_alone() {
+    use tcsxtce_parse::dynxtce::Validity::{Invalid, Unjudged, Valid};
+    let text = apart_doc(PLAIN_T, VALID_M);
+    let validity = |flags: &[&str]| -> Vec<_> {
+        timeline(&text, flags, &FLAG_CHANGES)
+            .into_iter()
+            .map(|s| s.1)
+            .collect()
+    };
+    let same = "alarm-reevaluation:same-packet";
+    assert_eq!(
+        validity(&[same, "no-value-yet-validity:false"]),
+        [Invalid, Invalid, Invalid]
+    );
+    assert_eq!(
+        validity(&[same, "no-value-yet-validity:true"]),
+        [Invalid, Valid, Valid]
+    );
+    assert_eq!(
+        validity(&[same, "no-value-yet-validity:not-evaluated"]),
+        [Invalid, Unjudged, Unjudged]
+    );
+    // Under own-update the table's M is read.
+    assert_eq!(
+        validity(&[
+            "alarm-reevaluation:own-update",
+            "no-value-yet-validity:false"
+        ]),
+        [Invalid, Valid, Invalid]
+    );
+    let why = read_current(&text, &[same]).unwrap_err();
+    assert!(why.contains("no-value-yet-validity"), "{why}");
+}
+
+#[test]
+fn reject_refuses_a_validity_condition_reading_another_packet() {
+    let text = apart_doc(PLAIN_T, VALID_M);
+    for nvy in ["reject", "not-evaluated", "false", "true"] {
+        let flag = format!("no-value-yet-validity:{nvy}");
+        let why = read_current(&text, &[&flag]).unwrap_err();
+        assert!(why.contains("alarm-reevaluation:reject"), "{why}");
+        assert!(
+            why.contains("they read M, which comes in a packet"),
+            "{why}"
+        );
+        assert!(why.contains("(incomplete 17)"), "{why}");
+        assert!(why.contains("ValidityCondition"), "{why}");
+    }
+    // Where every packet holding M holds V too, it isn't refused.
+    let together = text.replace(
+        r#"<SequenceContainer name="Mode"><EntryList>
+            <ParameterRefEntry parameterRef="M"/></EntryList>
+          </SequenceContainer>"#,
+        "",
+    );
+    assert_ne!(together, text);
+    read_current(&together, &["no-value-yet-validity:false"]).unwrap();
+}

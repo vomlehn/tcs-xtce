@@ -13,7 +13,8 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::Parser;
-use tcsxtce_parse::digest::{checked_digest, digest_set};
+use tcsxtce_parse::digest::{checked_digest_with, digest_set};
+use tcsxtce_parse::resolve::Resolutions;
 
 /// The command line.
 #[derive(Parser)]
@@ -25,6 +26,10 @@ struct Args {
     /// Print the one digest of the set of documents.
     #[arg(long)]
     set: bool,
+    /// A directory holding OMG's XTCE 1.3 schema as xtce-1.3.xsd, which
+    /// each document is checked against, to look in first.
+    #[arg(long, value_name = "DIR")]
+    schema_dir: Option<PathBuf>,
     /// An XTCE document.
     #[arg(required = true, value_name = "FILE")]
     files: Vec<PathBuf>,
@@ -53,6 +58,8 @@ fn fail(name: &std::path::Path, message: impl std::fmt::Display) -> ExitCode {
 /// valid XTCE.
 fn main() -> ExitCode {
     let args = Args::parse();
+    let mut settings = Resolutions::default();
+    settings.set_schema_dir(args.schema_dir.clone());
     if args.set {
         let mut documents = Vec::with_capacity(args.files.len());
         for name in &args.files {
@@ -60,7 +67,7 @@ fn main() -> ExitCode {
                 Ok(d) => d,
                 Err(e) => return fail(name, e),
             };
-            if let Err(e) = checked_digest(&data) {
+            if let Err(e) = checked_digest_with(&data, &settings) {
                 return fail(name, e);
             }
             documents.push(data);
@@ -75,9 +82,13 @@ fn main() -> ExitCode {
     }
     let mut out = std::io::stdout().lock();
     for name in &args.files {
-        let digest = std::fs::read(name)
-            .map_err(|e| e.to_string())
-            .and_then(|d| checked_digest(&d).map_err(|e| e.to_string()));
+        let digest =
+            std::fs::read(name)
+                .map_err(|e| e.to_string())
+                .and_then(|d| {
+                    checked_digest_with(&d, &settings)
+                        .map_err(|e| e.to_string())
+                });
         match digest {
             Ok(d) => {
                 // Flushed at once, so a failure later leaves it printed.

@@ -10,7 +10,8 @@ description = """\
 """
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/vomlehn/tcs-xtce"
-publish = false
+# What crates.io gets, the tcs-xtce parser depending on it.
+include = ["src/**/*.rs", "LICENSE-APACHE", "LICENSE-MIT"]
 
 [lib]
 path = "src/lib.rs"

@@ -62,11 +62,7 @@ Locations:
 tcs-xtce's reading: `contradictory 82 in the manual
 <tcs-xtce.html#reading-contradictory-82>`__.
 
-Differences between XTCE versions that bear on it: `1112-618
-<xtce-version-differences.html#v1112-618>`__, `1112-655
-<xtce-version-differences.html#v1112-655>`__, `1112-675
-<xtce-version-differences.html#v1112-675>`__, `1112-717
-<xtce-version-differences.html#v1112-717>`__, `1213-141
+Differences between XTCE versions that bear on it: `1213-141
 <xtce-version-differences.html#v1213-141>`__, `1213-148
 <xtce-version-differences.html#v1213-148>`__, `1213-157
 <xtce-version-differences.html#v1213-157>`__.

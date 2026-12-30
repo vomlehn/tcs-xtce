@@ -51,7 +51,7 @@ use crate::text::{code_unit, encode_text, find_unit, whole_field, wire_cap};
 /// # Panics
 ///
 /// For units the schema doesn't name.
-pub fn time_unit(units: &str) -> f64 {
+pub(crate) fn time_unit(units: &str) -> f64 {
     match units {
         "seconds" => 1.0,
         "milliseconds" => 1e-3,
@@ -84,7 +84,7 @@ pub fn time_unit(units: &str) -> f64 {
 /// # Errors
 ///
 /// Unsupported, under `calendar-units:reject`, for days, months or years.
-pub fn check_calendar_unit(
+pub(crate) fn check_calendar_unit(
     resolve: &crate::resolve::Resolutions,
     units: &str,
     where_: &str,
@@ -120,7 +120,7 @@ pub fn check_calendar_unit(
 }
 
 /// The operators of a MathOperationCalibrator that take one operand.
-pub const MATH_UNARY: &[&str] = &[
+pub(crate) const MATH_UNARY: &[&str] = &[
     "ln", "log", "e^x", "1/x", "x!", "tan", "cos", "sin", "atan", "acos",
     "asin", "tanh", "cosh", "sinh", "atanh", "acosh", "asinh", "abs", "int",
     "!", "~",
@@ -136,7 +136,7 @@ pub const MATH_UNARY: &[&str] = &[
 /// # Returns
 ///
 /// Whether it can.
-pub fn is_member_name(s: &str) -> bool {
+pub(crate) fn is_member_name(s: &str) -> bool {
     let mut cs = s.chars();
     match cs.next() {
         Some(c) if c.is_ascii_alphabetic() || c == '_' => {}
@@ -253,7 +253,7 @@ pub fn field_range(vt: &VType) -> (BigInt, BigInt) {
 /// # Returns
 ///
 /// (min, max), or `None` unless every bound is given inclusively.
-pub fn integer_range(t: &XType, calibrated: bool) -> Option<(i64, i64)> {
+pub(crate) fn integer_range(t: &XType, calibrated: bool) -> Option<(i64, i64)> {
     let ranges = t.valid_ranges()?.ranges();
     if ranges.is_empty()
         || ranges.iter().any(|r| {
@@ -289,7 +289,11 @@ pub fn integer_range(t: &XType, calibrated: bool) -> Option<(i64, i64)> {
 ///
 /// The bands; empty when there is no valid range, or when a calibrated
 /// type's range applies to the raw value.
-pub fn valid_bands(t: &XType, vt: &VType, calibrated: bool) -> Vec<Band> {
+pub(crate) fn valid_bands(
+    t: &XType,
+    vt: &VType,
+    calibrated: bool,
+) -> Vec<Band> {
     let Some(vr) = t.valid_ranges() else {
         return Vec::new();
     };
@@ -316,7 +320,7 @@ pub fn valid_bands(t: &XType, vt: &VType, calibrated: bool) -> Vec<Band> {
 /// # Returns
 ///
 /// The bands; empty when there is no valid range.
-pub fn bands(t: &XType, int: Option<&VType>) -> Vec<Band> {
+pub(crate) fn bands(t: &XType, int: Option<&VType>) -> Vec<Band> {
     let Some(vr) = t.valid_ranges() else {
         return Vec::new();
     };
@@ -540,7 +544,8 @@ fn band_ints(b: &Band) -> (Option<BigInt>, Option<BigInt>) {
 /// undefined 14 round apart (2.5 is 3 half up and half away from zero, and
 /// 2 half to even and towards zero): an integer type with a calibrator,
 /// whose calibrated value decoding rounds, and whose raw value encoding
-/// rounds through the inverse; and a float type held as an integer, with
+/// rounds through the inverse where the encoding is an integer one; and
+/// a float type held as an integer, with
 /// a calibrator or without one, whose raw value encoding rounds, a time
 /// type held as an integer among them, its value being seconds that need
 /// not be whole.
@@ -567,9 +572,13 @@ fn reject_rounding(vt: &VType, where_: &str) -> Result<()> {
             "a time held as an integer count of seconds rounds a time that \
              isn't a whole number of seconds to an integer"
         }
-        ("int", Some(_)) => {
+        ("int", Some(_)) if int_enc => {
             "an integer type with a calibrator rounds its calibrated value, \
              and the raw value its inverse gives, to integers"
+        }
+        ("int", Some(_)) => {
+            "an integer type held as a float through a calibrator rounds \
+             its calibrated value to an integer"
         }
         ("float", Some(_)) if int_enc => {
             "a float held as an integer through a calibrator rounds the raw \
@@ -757,12 +766,14 @@ pub fn int_range(e: &IntEnc) -> (BigInt, BigInt) {
 ///
 /// # Returns
 ///
-/// (smallest, largest); for a calibrator whose range isn't known, or a
-/// number held as text, those of the type's own size.
+/// (smallest, largest); for a calibrator whose range isn't known, a
+/// number held as text, or a calibrated integer held as a float, those of
+/// the type's own size.
 pub fn value_range(vt: &VType) -> (BigInt, BigInt) {
-    if let Encoding::String(_) = &vt.enc {
-        // A number held as text (number-text:decimal-text) holds what its
-        // type's own size does.
+    if let Encoding::String(_) | Encoding::Float(_) = &vt.enc {
+        // A number held as text (number-text:decimal-text), or a
+        // calibrated integer held as a float (undefined 65), holds what
+        // its type's own size does.
         let (lo, lim) = eng_limits(vt);
         return (lo, lim - 1);
     }
@@ -825,7 +836,7 @@ pub fn value_range(vt: &VType) -> (BigInt, BigInt) {
 /// # Returns
 ///
 /// Its valid range, or else its value range.
-pub fn int_bounds(vt: &VType) -> (BigInt, BigInt) {
+pub(crate) fn int_bounds(vt: &VType) -> (BigInt, BigInt) {
     match vt.valid_range {
         Some((a, b)) => (a.into(), b.into()),
         None => value_range(vt),
@@ -844,7 +855,7 @@ pub fn int_bounds(vt: &VType) -> (BigInt, BigInt) {
 ///
 /// The largest `(slope * x + intercept) / unit` for x in `rng`, at least
 /// 0 and at most `cap`.
-pub fn dyn_units(b: &DynSize, rng: &(BigInt, BigInt), cap: i64) -> i64 {
+pub(crate) fn dyn_units(b: &DynSize, rng: &(BigInt, BigInt), cap: i64) -> i64 {
     // The range's ends are of an integer of at most 128 bits, far inside a
     // double's range, and to_f64 never fails; were one infinite, the
     // answer would be `cap`, the most it may be, which is safe.
@@ -860,6 +871,38 @@ pub fn dyn_units(b: &DynSize, rng: &(BigInt, BigInt), cap: i64) -> i64 {
         return cap;
     }
     ((fl as i64) / b.unit).min(cap)
+}
+
+/// Finds the least size or count a DynSize gives, the counterpart of
+/// [`dyn_units`].
+///
+/// # Arguments
+///
+/// * `b`   - The DynSize.
+/// * `rng` - The range (lo, hi) of the value it adjusts.
+///
+/// # Returns
+///
+/// The least whole `(slope * x + intercept) / unit` for x in `rng`, at
+/// least 0; 0 where it subtracts another value (`minus`) or the range
+/// isn't finite, the least it can be.
+pub(crate) fn dyn_least(b: &DynSize, rng: &(BigInt, BigInt)) -> i64 {
+    if b.minus.is_some() {
+        return 0;
+    }
+    // As in dyn_units, the range's ends are far inside a double's.
+    let f = |v: &BigInt| v.to_f64().unwrap_or(f64::INFINITY);
+    let bot = (b.slope * f(&rng.0)).min(b.slope * f(&rng.1)) + b.intercept;
+    if !bot.is_finite() || bot <= 0.0 {
+        return 0;
+    }
+    // A size that isn't a whole number of units fails, so the least
+    // that succeeds is the next whole one.
+    let units = (bot / b.unit as f64).ceil();
+    if units >= 9.0e18 {
+        return i64::MAX;
+    }
+    units as i64
 }
 
 /// Finds the most bits a value of a type occupies.
@@ -901,7 +944,7 @@ pub fn item_bits(vt: &VType) -> i64 {
 /// # Returns
 ///
 /// A copy of `vt` whose size or count is `b`.
-pub fn bounded(
+pub(crate) fn bounded(
     vt: &VType,
     mut b: DynSize,
     rng: &(BigInt, BigInt),
@@ -996,7 +1039,9 @@ fn reject_spline_orders(orders: &[i64], where_: &str) -> Result<()> {
 ///
 /// * `terms`   - Each term's (coefficient, exponent), in the order the
 ///               document gives them.
-/// * `reading` - The `polynomial-terms` reading.
+/// * `reading` - The `polynomial-terms` reading, or `override` where
+///               `--match-implementation polynomial-terms:yamcs` copies
+///               Yamcs.
 /// * `where_`  - What the calibrator belongs to, for the message.
 ///
 /// # Returns
@@ -1040,7 +1085,9 @@ fn polynomial_terms(
                 "a PolynomialCalibrator whose Terms {} and {} both have \
                  exponent {e}, and XTCE doesn't say whether their \
                  coefficients add or the later replaces the earlier \
-                 (contradictory 86)",
+                 (contradictory 86); Yamcs keeps the later, which \
+                 \x01--match-implementation polynomial-terms:yamcs \
+                 copies",
                 first + 1,
                 second + 1
             ),
@@ -1067,7 +1114,7 @@ fn reject_spline_points(pts: &[(f64, f64, i64)], where_: &str) -> Result<()> {
         return Ok(());
     };
     let (a, b) = (pts[i].0, pts[i + 1].0);
-    let what = if a == b {
+    let mut what = if a == b {
         format!(
             "a SplineCalibrator whose SplinePoints {} and {} are both at \
              raw value {}, and XTCE doesn't say which applies there \
@@ -1088,15 +1135,19 @@ fn reject_spline_points(pts: &[(f64, f64, i64)], where_: &str) -> Result<()> {
             g(a)
         )
     };
+    what.push_str(
+        "; \x01--match-implementation spline-point-order:yamcs reads it as \
+         Yamcs does, as step-above does",
+    );
     rejected("spline-point-order", where_, &what)
 }
 
 /// Checks that a spline with two points at one raw value, read under
-/// `spline-point-order:step`, is one whose curve that reading fully
-/// gives: of order 0 or 1 throughout, as interpolating through several
-/// points across a step has no meaning, and with no value outside its
-/// points taken from an end where two points share a raw value, as
-/// nothing says which of them that end is.
+/// `spline-point-order:step` or `step-above`, is one whose curve that
+/// reading fully gives: of order 0 or 1 throughout, as interpolating
+/// through several points across a step has no meaning, and with no value
+/// outside its points taken from an end where two points share a raw
+/// value, as nothing says which of them that end is.
 ///
 /// # Arguments
 ///
@@ -1104,6 +1155,7 @@ fn reject_spline_points(pts: &[(f64, f64, i64)], where_: &str) -> Result<()> {
 /// * `uniform` - Whether every segment has order 0, or every one order 1.
 /// * `outside` - Whether a raw value outside the points has a value,
 ///               by extrapolation or clamping.
+/// * `reading` - The reading, `step` or `step-above`, for the message.
 ///
 /// # Errors
 ///
@@ -1112,21 +1164,59 @@ fn step_limits(
     pts: &[(f64, f64, i64)],
     uniform: bool,
     outside: bool,
-) -> std::result::Result<(), &'static str> {
+    reading: &str,
+) -> std::result::Result<(), String> {
     if !uniform {
-        return Err("read under spline-point-order:step only in a spline \
-                    whose segments are all of order 0 or all of order 1, \
-                    as a curve through several points across the step has \
-                    no meaning");
+        return Err(format!(
+            "read under spline-point-order:{reading} only in a spline \
+             whose segments are all of order 0 or all of order 1, as a \
+             curve through several points across the step has no meaning"
+        ));
     }
     let n = pts.len();
     if outside && (pts[0].0 == pts[1].0 || pts[n - 2].0 == pts[n - 1].0) {
-        return Err("one of them at an end of the spline, which \
-                    spline-point-order:step doesn't read with a value \
-                    outside the points (extrapolate, or clamp), as nothing \
-                    says which of the two that end is");
+        return Err(format!(
+            "one of them at an end of the spline, which \
+             spline-point-order:{reading} doesn't read with a value outside \
+             the points (extrapolate, or clamp), as nothing says which of \
+             the two that end is"
+        ));
     }
     Ok(())
+}
+
+/// Says why `spline-point-order:step-above` doesn't read a spline whose
+/// two lowest points share a raw value: the reading copies Yamcs's, which
+/// draws a line between those two points for that raw value and every one
+/// below it, and so gives no number there (NaN, or an infinity), a value
+/// lost without an error that tcs-xtce doesn't copy.
+///
+/// # Arguments
+///
+/// * `where_`  - What the spline belongs to, for the message.
+/// * `raw`     - The raw value the two points share.
+/// * `matched` - Whether `--match-implementation spline-point-order:yamcs`
+///               chose the reading, rather than `--resolve-open`.
+///
+/// # Returns
+///
+/// The message.
+fn step_above_low_end(where_: &str, raw: f64, matched: bool) -> String {
+    let given = if matched {
+        "\x02--match-implementation spline-point-order:yamcs"
+    } else {
+        "\x02--resolve-open spline-point-order:step-above"
+    };
+    format!(
+        "{where_}: a SplineCalibrator whose two lowest SplinePoints are \
+         both at raw value {}, which {given} doesn't read: it reads the \
+         points as Yamcs does, and Yamcs gives no number (NaN) at that raw \
+         value or below it, as it draws a line between two points at one \
+         raw value there (undefined 118): change the document, or give \
+         \x01--resolve-open spline-point-order:step, under which the later \
+         point applies from that raw value on",
+        g(raw)
+    )
 }
 
 /// Composes a calibrator with an affine function.
@@ -1141,7 +1231,11 @@ fn step_limits(
 ///
 /// A calibrator giving `a * cal(x) + b`, or `cal` itself when `a` is 1 and
 /// `b` 0.
-pub fn affine(cal: Option<Calibrator>, a: f64, b: f64) -> Option<Calibrator> {
+pub(crate) fn affine(
+    cal: Option<Calibrator>,
+    a: f64,
+    b: f64,
+) -> Option<Calibrator> {
     if a == 1.0 && b == 0.0 {
         return cal;
     }
@@ -1299,7 +1393,7 @@ fn direct_curve(cal: Calibrator) -> Calibrator {
 /// # Errors
 ///
 /// Unsupported, if the text isn't hexadecimal.
-pub fn hex_bytes(text: &str, where_: &str) -> Result<Vec<u8>> {
+pub(crate) fn hex_bytes(text: &str, where_: &str) -> Result<Vec<u8>> {
     if !text.chars().all(|c| c.is_ascii_hexdigit()) {
         return invalid(format!("{where_}: {} is not hexBinary", repr(text)));
     }
@@ -1315,7 +1409,7 @@ pub fn hex_bytes(text: &str, where_: &str) -> Result<Vec<u8>> {
 
 /// An IntegerValueType, of a parameter or an argument.
 #[derive(Debug, Clone, Copy)]
-pub enum IntValueRef<'b> {
+pub(crate) enum IntValueRef<'b> {
     /// A parameter's.
     P(&'b x::IntegerValueType),
     /// An argument's.
@@ -1324,7 +1418,7 @@ pub enum IntValueRef<'b> {
 
 /// A DynamicValue, of a parameter or an argument.
 #[derive(Debug, Clone, Copy)]
-pub enum DynRef<'b> {
+pub(crate) enum DynRef<'b> {
     /// A parameter's.
     P(&'b x::DynamicValueType),
     /// An argument's.
@@ -1333,7 +1427,7 @@ pub enum DynRef<'b> {
 
 /// What an IntegerValueType gives: a number, or an unbound DynSize.
 #[derive(Debug, Clone)]
-pub enum IntValue {
+pub(crate) enum IntValue {
     /// A FixedValue.
     Int(i64),
     /// A DynamicValue or DiscreteLookupList.
@@ -1498,10 +1592,16 @@ impl Compiler<'_> {
     /// A type of whose parts every one has an encoding is compiled as
     /// [`Self::vtype`] compiles it.
     ///
+    /// A string or binary value in it that nothing else bounds has the
+    /// room `room` states, for the run-time codec's session variables
+    /// (`docs/cvt-design.rst`, D5): see `value_encoding`.
+    ///
     /// # Arguments
     ///
     /// * `key`   - The type's key.
     /// * `table` - The table it is in.
+    /// * `room`  - The room in bytes stated for the parameter the value
+    ///             is of, if any.
     ///
     /// # Returns
     ///
@@ -1511,24 +1611,35 @@ impl Compiler<'_> {
     ///
     /// As [`Self::vtype`]'s; Unsupported, for a type without an encoding
     /// whose own attributes don't bound its values, saying what to add.
-    pub fn value_vtype(
+    pub(crate) fn value_vtype(
         &mut self,
         key: &Key,
         table: TypeTable,
+        room: Option<usize>,
     ) -> Result<Arc<VType>> {
         if !self.unencoded_part(key, table, &mut Vec::new())? {
             return self.vtype(key, table);
         }
-        let cache = (table, key.clone());
+        let cache = (table, key.clone(), room);
         if let Some(vt) = self.unencoded.get(&cache) {
+            if self.room_types.contains(&cache) {
+                self.room_used = true;
+            }
             return Ok(vt.clone());
         }
         self.reach(super::Checked::Type(table), key);
         self.value_only = true;
+        let outer = std::mem::replace(&mut self.value_room, room);
+        let used = std::mem::take(&mut self.room_used);
         let r = self.vtype_built(key, table);
+        self.value_room = outer;
         // Cleared again, should compiling fail before it is taken.
         self.value_only = false;
         let vt = Arc::new(r?);
+        if self.room_used {
+            self.room_types.insert(cache.clone());
+        }
+        self.room_used |= used;
         self.unencoded.insert(cache, vt.clone());
         Ok(vt)
     }
@@ -1606,8 +1717,8 @@ impl Compiler<'_> {
     /// # Returns
     ///
     /// Whether it was.
-    pub fn unencoded_value(&self, vt: &VType) -> bool {
-        self.unencoded.iter().any(|((table, _), u)| {
+    pub(crate) fn unencoded_value(&self, vt: &VType) -> bool {
+        self.unencoded.iter().any(|((table, ..), u)| {
             *table == TypeTable::Param && u.key == vt.key
         })
     }
@@ -1636,7 +1747,7 @@ impl Compiler<'_> {
         value_only: bool,
     ) -> Result<Arc<VType>> {
         if value_only {
-            self.value_vtype(key, table)
+            self.value_vtype(key, table, self.value_room)
         } else {
             self.vtype(key, table)
         }
@@ -2044,7 +2155,7 @@ impl Compiler<'_> {
     /// whose raw and engineering values differ, and under its
     /// `engineering` for an enumeration. Invalid or Unsupported, for a type
     /// that doesn't compile.
-    pub fn output_form(
+    pub(crate) fn output_form(
         &mut self,
         pkey: &Key,
         where_: &str,
@@ -2379,8 +2490,19 @@ impl Compiler<'_> {
             // parameter a ParameterToSet sets, needs no encoding: its
             // type's own attributes say what values it holds.
             None if value_only => {
-                let enc = value_encoding(&t, &base, chars, &where_)?;
-                ("no encoding", enc, None)
+                let room = Room {
+                    stated: self.value_room,
+                    dynamic: self.value_dynamic,
+                    runtime: self.table,
+                };
+                let enc = value_encoding(&t, &base, chars, room, &where_);
+                if enc.is_err() && room.unbounded(&base, chars) {
+                    self.unbounded_value = true;
+                }
+                if room.takes_stated(&base, chars) {
+                    self.room_used = true;
+                }
+                ("no encoding", enc?, None)
             }
             // BaseDataType: "Encoding is only necessary when the type is
             // telemetered in some form" (XTCE 1.3 schema, line 3205), without
@@ -2448,8 +2570,17 @@ impl Compiler<'_> {
                 if text && base == "Integer" {
                     self.number_text("integer", &where_)?;
                 }
+                // An integer type in a float encoding is read through its
+                // calibrator, which gives a float to round, as one in an
+                // integer encoding is (undefined 65; Q-65-1, the user,
+                // 2026-12-29); without one, nothing says how the float
+                // becomes the integer.
+                let float_cal = base == "Integer"
+                    && calibrated
+                    && matches!(vt.enc, Encoding::Float(_));
                 let ok = matches!(vt.enc, Encoding::Int(_))
-                    || (text && base != "Enumerated");
+                    || (text && base != "Enumerated")
+                    || float_cal;
                 if !ok {
                     let kind = if base == "Enumerated" {
                         "enumeration"
@@ -2679,7 +2810,7 @@ impl Compiler<'_> {
     /// Unsupported, if a base type is another kind of type, or, with the
     /// Element Description's rules, a type gives a data encoding where its
     /// base type has none; Cycle, if the chain of base types is a loop.
-    pub fn inherited(
+    pub(crate) fn inherited(
         &mut self,
         key: &Key,
         table: TypeTable,
@@ -3170,7 +3301,7 @@ impl Compiler<'_> {
     ///
     /// Invalid, if there are no dimensions or a fixed EndingIndex is
     /// before its fixed StartingIndex.
-    pub fn dimensions(
+    pub(crate) fn dimensions(
         &mut self,
         elem: Arc<VType>,
         dims: &[(IntValueRef<'_>, IntValueRef<'_>)],
@@ -3360,7 +3491,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if `sib` isn't an integer.
-    pub fn member_sized(
+    pub(crate) fn member_sized(
         &mut self,
         vt: &Arc<VType>,
         d: DynSize,
@@ -3694,7 +3825,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// As [`Compiler::dyn_size`]'s.
-    pub fn int_value(
+    pub(crate) fn int_value(
         &mut self,
         iv: IntValueRef<'_>,
         path: &Key,
@@ -3758,7 +3889,7 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if it refers to a later instance of a parameter, its
     /// LinearAdjustment isn't finite, or its reference is malformed.
-    pub fn dyn_size(
+    pub(crate) fn dyn_size(
         &mut self,
         dv: DynRef<'_>,
         path: &Key,
@@ -3868,7 +3999,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if the encoding uses something not supported.
-    pub fn encoding(
+    pub(crate) fn encoding(
         &mut self,
         e: EncRef<'_>,
         path: &Key,
@@ -4455,8 +4586,7 @@ impl Compiler<'_> {
     /// absent, with `--resolve-open charset-byte-order:reject`.
     fn charset(&mut self, cs: &str, bo: &str, where_: &str) -> Result<String> {
         // Without a byteOrder, an encoding has the schema's default,
-        // mostSignificantByteFirst (XTCE 1.2 and 1.3; XTCE 1.1 has no
-        // character set with a byte order of its own), which UTF-16LE and
+        // mostSignificantByteFirst (XTCE 1.2 and 1.3), which UTF-16LE and
         // UTF-32LE contradict too (contradictory 1).
         let written = !bo.is_empty();
         let order = if written {
@@ -4960,7 +5090,7 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if its bits are least significant first, or aren't
     /// whole bytes.
-    pub fn xform(
+    pub(crate) fn xform(
         &mut self,
         e: &BinaryEnc,
         time: bool,
@@ -5287,15 +5417,17 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Invalid, if a spline has fewer than two points, or a math operation
-    /// is invalid; unsupported, under `polynomial-terms:reject`, if two of
+    /// is invalid; Cycle, under `calibrator-this:calibrated`, if a math
+    /// operation uses a ThisParameterOperand, the value it computes;
+    /// unsupported, under `polynomial-terms:reject`, if two of
     /// a polynomial's terms have one exponent, under
     /// `calibrator-this:reject`, if a math
     /// operation uses a ThisParameterOperand, under `spline-order:reject`,
     /// if a spline's order is above 1 or its points' orders differ, under
     /// `spline-point-order:reject`, if its points aren't in increasing
     /// order of raw value, under `spline-point-order:sort`, if two are at
-    /// one raw value, and under `spline-point-order:step`, if two at one
-    /// raw value are in a spline that reading doesn't read.
+    /// one raw value, and under `spline-point-order:step` or `step-above`,
+    /// if two at one raw value are in a spline that reading doesn't read.
     fn one_calibrator(
         &mut self,
         c: &x::CalibratorType,
@@ -5319,11 +5451,14 @@ impl Compiler<'_> {
                     )?;
                 }
                 let terms = p.term.iter().map(|t| (t.coefficient, t.exponent));
-                let terms = polynomial_terms(
-                    terms.collect(),
-                    self.resolve.get("polynomial-terms"),
-                    where_,
-                )?;
+                // --match-implementation polynomial-terms:yamcs reads
+                // them as override does; --resolve-open can't give the
+                // issue another resolution with it.
+                let reading = self
+                    .resolve
+                    .departs("polynomial-terms")
+                    .unwrap_or_else(|| self.resolve.get("polynomial-terms"));
+                let terms = polynomial_terms(terms.collect(), reading, where_)?;
                 Ok(Calibrator::Poly(Polynomial { terms }))
             }
             x::CalibratorChoice::SplineCalibrator(s) => {
@@ -5338,7 +5473,11 @@ impl Compiler<'_> {
                         "{where_}: spline with fewer than two points"
                     ));
                 }
-                let reading = self.resolve.get("spline-point-order");
+                // --match-implementation spline-point-order:yamcs reads
+                // the points as step-above does.
+                let matched = self.resolve.departs("spline-point-order");
+                let reading = matched
+                    .unwrap_or_else(|| self.resolve.get("spline-point-order"));
                 if reading == "reject" {
                     reject_spline_points(&pts, where_)?;
                 }
@@ -5376,10 +5515,23 @@ impl Compiler<'_> {
                 // spline-outside:clamp.
                 let clamp = clamp
                     || (!written && self.resolve.is("spline-outside", "clamp"));
+                let above = reading == "step-above";
+                if let (Some(w), true) = (repeated, above) {
+                    if pts[0].0 == pts[1].0 {
+                        return unsupported(step_above_low_end(
+                            where_,
+                            w[0].0,
+                            matched.is_some(),
+                        ));
+                    }
+                }
                 if let Some(w) = repeated {
-                    if let Err(why) =
-                        step_limits(&pts, uniform, extrapolate || clamp)
-                    {
+                    if let Err(why) = step_limits(
+                        &pts,
+                        uniform,
+                        extrapolate || clamp,
+                        reading,
+                    ) {
                         return unsupported(format!(
                             "{where_}: a SplineCalibrator with two \
                              SplinePoints at raw value {}, {why} (undefined \
@@ -5390,6 +5542,7 @@ impl Compiler<'_> {
                 }
                 Ok(Calibrator::Spline(Spline {
                     points: pts.iter().map(|p| (p.0, p.1)).collect(),
+                    earlier_at_shared: above && repeated.is_some(),
                     order: orders[0],
                     extrapolate,
                     clamp,
@@ -5398,9 +5551,24 @@ impl Compiler<'_> {
             }
             x::CalibratorChoice::MathOperationCalibrator(m) => {
                 let items = calibrator_items(m);
-                if items.iter().any(|i| matches!(i, MItem::This))
-                    && self.resolve.is("calibrator-this", "reject")
-                {
+                let this = items.iter().any(|i| matches!(i, MItem::This));
+                if this && self.resolve.is("calibrator-this", "calibrated") {
+                    return Err(crate::model::Error::Cycle(
+                        format!(
+                            "{where_}: a loop: a MathOperationCalibrator \
+                             uses a ThisParameterOperand, which \
+                             \u{2}--resolve-open calibrator-this:calibrated \
+                             reads as the calibrated value, and that is the \
+                             value the calibrator computes, so it would \
+                             depend on itself (ambiguous 5): give \
+                             \u{1}--resolve-open calibrator-this:raw to read \
+                             the operand as the raw value being calibrated, \
+                             or change the document"
+                        )
+                        .into(),
+                    ));
+                }
+                if this && self.resolve.is("calibrator-this", "reject") {
                     return rejected(
                         "calibrator-this",
                         where_,
@@ -5518,7 +5686,7 @@ impl Compiler<'_> {
     /// `stack-result:top` the top one is the result), and, under
     /// `--resolve-open double-overflow:reject`, the default, if a
     /// ValueOperand is a number too large for a double.
-    pub fn math_operation(
+    pub(crate) fn math_operation(
         &mut self,
         items: &[MItem<'_>],
         path: &Key,
@@ -5547,8 +5715,8 @@ impl Compiler<'_> {
                     None => {
                         return invalid(format!(
                             "{where_}: ValueOperand {} is not a number in \
-                             {} (the form XTCE 1.1 gave it); write it in \
-                             that form",
+                             {} (XTCE 1.1's form, a double, which 1.2 and \
+                             1.3 leave unsaid); write it in that form",
                             repr(v),
                             tcsxtce::numtext::DOUBLE_FORM
                         ))
@@ -5673,7 +5841,7 @@ impl Compiler<'_> {
     /// # Returns
     ///
     /// A copy of `vt` whose size or count is `b`.
-    pub fn bound(
+    pub(crate) fn bound(
         &mut self,
         vt: &VType,
         b: DynSize,
@@ -5705,7 +5873,7 @@ impl Compiler<'_> {
 /// What tcs-xtce knows of the sign of a value a MathOperation computes,
 /// for `--resolve-open modulo-sign:reject` and `bitwise-signed:reject`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Sign {
+pub(crate) enum Sign {
     /// Zero.
     Zero,
     /// Zero or more.
@@ -5813,7 +5981,7 @@ impl Sign {
 ///
 /// [`Sign::NonNeg`] for such an integer encoding, else
 /// [`Sign::Unknown`].
-pub fn raw_sign(e: Option<EncRef<'_>>) -> Sign {
+pub(crate) fn raw_sign(e: Option<EncRef<'_>>) -> Sign {
     let Some(EncRef::Int(ie)) = e else {
         return Sign::Unknown;
     };
@@ -5838,7 +6006,7 @@ pub fn raw_sign(e: Option<EncRef<'_>>) -> Sign {
 /// # Returns
 ///
 /// The sign.
-pub fn sign_of(
+pub(crate) fn sign_of(
     e: &Expr,
     raw: Sign,
     value: &mut dyn FnMut(&Shared<ValueRef>) -> Sign,
@@ -5903,7 +6071,7 @@ pub fn sign_of(
 /// # Errors
 ///
 /// Unsupported, naming `modulo-sign`, for such a `%`.
-pub fn reject_modulo(
+pub(crate) fn reject_modulo(
     e: &Expr,
     raw: Sign,
     value: &mut dyn FnMut(&Shared<ValueRef>) -> Sign,
@@ -5968,7 +6136,7 @@ const BITWISE: [&str; 6] = ["<<", ">>", "&", "|", "xor", "~"];
 /// # Errors
 ///
 /// Unsupported, naming `bitwise-signed`, for such an operator.
-pub fn reject_bitwise(
+pub(crate) fn reject_bitwise(
     e: &Expr,
     raw: Sign,
     value: &mut dyn FnMut(&Shared<ValueRef>) -> Sign,
@@ -6011,7 +6179,7 @@ pub fn reject_bitwise(
 /// # Errors
 ///
 /// Unsupported, naming `complement`, for a `~`.
-pub fn reject_complement(e: &Expr, where_: &str) -> Result<()> {
+pub(crate) fn reject_complement(e: &Expr, where_: &str) -> Result<()> {
     let Expr::Op(op, a) = e else {
         return Ok(());
     };
@@ -6046,7 +6214,7 @@ impl Compiler<'_> {
     ///
     /// The sign. A reference this can't follow, which compiling refuses
     /// or reads elsewhere, is of either sign.
-    pub fn operand_sign(&mut self, r: &Shared<ValueRef>) -> Sign {
+    pub(crate) fn operand_sign(&mut self, r: &Shared<ValueRef>) -> Sign {
         let (pref, path) = {
             let v = r.get(&self.recs);
             if v.ref_.value.use_calibrated_value != Some(false) {
@@ -6092,7 +6260,7 @@ impl Compiler<'_> {
     ///
     /// As [`reject_modulo`]'s, [`reject_complement`]'s and
     /// [`reject_bitwise`]'s.
-    pub fn reject_open_operators(
+    pub(crate) fn reject_open_operators(
         &mut self,
         e: &Expr,
         raw: Sign,
@@ -6127,7 +6295,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// As [`Compiler::reject_open_operators`]'s.
-    pub fn reject_open_operators_cal(
+    pub(crate) fn reject_open_operators_cal(
         &mut self,
         cal: &Calibrator,
         raw: Sign,
@@ -6194,6 +6362,12 @@ fn lookup_size(path: &Key, l: LookupList) -> DynSize {
 /// bounds its size. No packet holds the encoding: the types packets lay
 /// out refuse a type without one.
 ///
+/// For the run-time codec, a string with no `maxInclusive` and a binary
+/// value take their room, in order, from the room the program states for
+/// the parameter, and else from dynamic allocations, under which they
+/// start empty and grow (`docs/cvt-design.rst`, D5); without either, they
+/// are refused.
+///
 /// # Arguments
 ///
 /// * `t`      - The type.
@@ -6201,6 +6375,7 @@ fn lookup_size(path: &Key, l: LookupList) -> DynSize {
 ///              as `Integer`.
 /// * `chars`  - A string type's least and most characters, as its
 ///              SizeRangeInCharacters gives them, if it has one.
+/// * `room`   - The other sources of room for a string or binary value.
 /// * `where_` - What the type is, for messages.
 ///
 /// # Returns
@@ -6210,13 +6385,14 @@ fn lookup_size(path: &Key, l: LookupList) -> DynSize {
 /// # Errors
 ///
 /// Unsupported, for a string type without a `maxInclusive` and for a
-/// binary type, whose values nothing but an encoding bounds, saying what
-/// to give the type; for any other kind, which [`Compiler::vtype_inner`]
-/// doesn't compile here.
+/// binary type, whose values nothing but an encoding bounds, where
+/// `room` gives no room either, saying what to give; for any other kind,
+/// which [`Compiler::vtype_inner`] doesn't compile here.
 fn value_encoding(
     t: &XType,
     base: &str,
     chars: Option<(i64, i64)>,
+    room: Room,
     where_: &str,
 ) -> Result<Encoding> {
     let int = |bits: i64, signed: bool| {
@@ -6230,14 +6406,26 @@ fn value_encoding(
     // tcs-xtce gives every value its room before it runs, and so needs
     // the most a value may hold.
     let unbounded = |what: &str, add: &str| {
+        let ways = if room.runtime {
+            format!(
+                "{add}, state the parameter's room in bytes in \
+                 \u{1}--session-room, or read the mission with \
+                 \u{1}--dynamic-allocations"
+            )
+        } else {
+            add.to_string()
+        };
         unsupported(format!(
             "{where_}: a {what} type without a data encoding, whose values \
              nothing bounds: a value that is only set or compared needs no \
              encoding, but tcs-xtce gives every value its room before it \
              runs, and so needs the most a value may hold; give the type \
-             {add}"
+             {ways}"
         ))
     };
+    // The room stated, or, with dynamic allocations, the most a field may
+    // be, which makes the value start empty and grow.
+    let other = room.bits();
     match base {
         "Integer" => {
             let (size, signed) = t.int_size();
@@ -6251,7 +6439,8 @@ fn value_encoding(
             let most = chars
                 .map(|(_, hi)| hi)
                 .filter(|&hi| hi != i64::MAX)
-                .and_then(|hi| hi.checked_mul(32));
+                .and_then(|hi| hi.checked_mul(32))
+                .or(other);
             let Some(max_bits) = most else {
                 return unbounded(
                     "string",
@@ -6273,12 +6462,86 @@ fn value_encoding(
                 always_terminated: false,
             }))
         }
-        "Binary" => unbounded(
-            "binary",
-            "a BinaryDataEncoding with a SizeInBits, as BinaryDataType \
-             has no size of its own",
-        ),
+        "Binary" => match other {
+            Some(bits) => Ok(Encoding::Binary(BinaryEnc::new(bits))),
+            None => unbounded(
+                "binary",
+                "a BinaryDataEncoding with a SizeInBits, as BinaryDataType \
+                 has no size of its own",
+            ),
+        },
         _ => unsupported(format!("{where_}: {base} is not supported")),
+    }
+}
+
+/// Where a string or binary value with no data encoding, that nothing in
+/// its type bounds, may take its room from: a session variable's, in the
+/// run-time codec (`docs/cvt-design.rst`, D5).
+#[derive(Debug, Clone, Copy)]
+struct Room {
+    /// The room in bytes the program states for its parameter, if any.
+    stated: Option<usize>,
+    /// Whether the mission is read with dynamic allocations.
+    dynamic: bool,
+    /// Whether the mission is read for the run-time codec, whose refusal
+    /// names the room and dynamic allocations as ways to give room.
+    runtime: bool,
+}
+
+impl Room {
+    /// Gives the room in bits, from the room stated, else, with dynamic
+    /// allocations, the most a field may be.
+    ///
+    /// # Returns
+    ///
+    /// The bits, or `None` where neither gives any.
+    fn bits(self) -> Option<i64> {
+        match self.stated {
+            Some(n) => i64::try_from(n).ok().and_then(|n| n.checked_mul(8)),
+            None if self.dynamic => Some(MAX_FIELD_BITS),
+            None => None,
+        }
+    }
+
+    /// Says whether a type of a kind, with what its SizeRangeInCharacters
+    /// gives, has a value that no source of room bounds.
+    ///
+    /// # Arguments
+    ///
+    /// * `base`  - The kind, such as `String`.
+    /// * `chars` - A string type's least and most characters, if given.
+    ///
+    /// # Returns
+    ///
+    /// Whether it has.
+    fn unbounded(self, base: &str, chars: Option<(i64, i64)>) -> bool {
+        let bounded = chars.is_some_and(|(_, hi)| hi != i64::MAX);
+        match base {
+            "String" => !bounded && self.bits().is_none(),
+            "Binary" => self.bits().is_none(),
+            _ => false,
+        }
+    }
+
+    /// Says whether a type of a kind, with what its SizeRangeInCharacters
+    /// gives, takes its room from the room stated.
+    ///
+    /// # Arguments
+    ///
+    /// * `base`  - The kind, such as `String`.
+    /// * `chars` - A string type's least and most characters, if given.
+    ///
+    /// # Returns
+    ///
+    /// Whether it does.
+    fn takes_stated(self, base: &str, chars: Option<(i64, i64)>) -> bool {
+        let bounded = chars.is_some_and(|(_, hi)| hi != i64::MAX);
+        self.stated.is_some()
+            && match base {
+                "String" => !bounded,
+                "Binary" => true,
+                _ => false,
+            }
     }
 }
 
@@ -6303,7 +6566,8 @@ fn float_encoding(bits: i64) -> Encoding {
 
 /// Refuses a type held in an encoding that XTCE's BaseDataType allows it
 /// but says nothing of converting it to and from (undefined 65), such as
-/// a string held as an integer, or an enumeration held as a float.
+/// a string held as an integer, an enumeration held as a float, or an
+/// integer held as a float without a calibrator.
 ///
 /// # Arguments
 ///
@@ -6324,13 +6588,19 @@ fn unconverted<T>(kind: &str, enc_name: &str, where_: &str) -> Result<T> {
     } else {
         "a"
     };
+    // An integer type held as a float is read through a calibrator.
+    let or = if kind == "integer" && enc_name == "FloatDataEncoding" {
+        ", or give the encoding a calibrator, which converts the float"
+    } else {
+        ""
+    };
     crate::resolve::rejected(
         "encoding-kind",
         where_,
         &format!(
             "{article} {kind} type with a {enc_name}, which XTCE \
          allows but doesn't say how the value converts to and from \
-         (undefined 65); give the type an encoding of its own kind"
+         (undefined 65); give the type an encoding of its own kind{or}"
         ),
     )
 }
@@ -6477,7 +6747,7 @@ fn lsb_first_fill(
 /// contradicts; one whose bitOrder is leastSignificantBitFirst where
 /// `partial-bit-order` reads the value too, laying it out otherwise; or
 /// one of more than 64 bits.
-pub fn byte_order(
+pub(crate) fn byte_order(
     e: EncRef<'_>,
     bits: i64,
     resolve: &crate::resolve::Resolutions,
@@ -6854,7 +7124,7 @@ fn own_transform(
 ///
 /// The names of the from-binary and to-binary algorithms, either `None`
 /// if missing, or `None` if it has neither.
-pub fn transform_names(
+pub(crate) fn transform_names(
     e: EncRef<'_>,
 ) -> Option<(Option<String>, Option<String>)> {
     let (fa, ta) = match e {
@@ -7294,7 +7564,7 @@ fn check_bool_strings(vt: &VType, where_: &str) -> Result<()> {
 /// One item of a MathOperation's postfix expression, of a calibrator or
 /// of a MathAlgorithm.
 #[derive(Debug, Clone, Copy)]
-pub enum MItem<'b> {
+pub(crate) enum MItem<'b> {
     /// A ValueOperand.
     Value(&'b str),
     /// A ThisParameterOperand.
@@ -7317,7 +7587,9 @@ pub enum MItem<'b> {
 /// # Returns
 ///
 /// Its items, in order.
-pub fn calibrator_items(mc: &x::MathOperationCalibratorType) -> Vec<MItem<'_>> {
+pub(crate) fn calibrator_items(
+    mc: &x::MathOperationCalibratorType,
+) -> Vec<MItem<'_>> {
     mc.items
         .iter()
         .map(|i| match i {
@@ -7338,7 +7610,9 @@ pub fn calibrator_items(mc: &x::MathOperationCalibratorType) -> Vec<MItem<'_>> {
 /// # Returns
 ///
 /// Its items, in order.
-pub fn triggered_items(mo: &x::TriggeredMathOperationType) -> Vec<MItem<'_>> {
+pub(crate) fn triggered_items(
+    mo: &x::TriggeredMathOperationType,
+) -> Vec<MItem<'_>> {
     use x::TriggeredMathOperationChoice as T;
     mo.items
         .iter()

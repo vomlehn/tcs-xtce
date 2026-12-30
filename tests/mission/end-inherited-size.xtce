@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Entries located from the end of a packet whose size its base
+     container's BinaryEncoding gives. The schema's SequenceContainerType
+     makes a derived container's entries follow its base's in one entry
+     list, and the Element Description's Table 4-19 gives a container
+     without a BinaryEncoding its base's (ambiguous 9), so the end of
+     Tail and of Seg is 32 bits from the packet's start, and an entry
+     located from it is a place from the start, with entries after it.
+     The Makefile generates its Rust; rust/tests/end_inherited_size.rs
+     tests the Rust, generates its C and Python and reads it into the
+     run-time codec itself.
+
+     Frame, abstract, is 32 bits: Kind and Ver, a byte each. Tail, for
+     Kind 1, holds Mid, a byte ending 8 bits before the end, then Ck,
+     the last byte. Seg, for Kind 2, holds 8 bits of the stream Video
+     ending 8 bits before the end, then Ck. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="End">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="Kind" parameterTypeRef="U8"/>
+      <Parameter name="Ver" parameterTypeRef="U8"/>
+      <Parameter name="Mid" parameterTypeRef="U8"/>
+      <Parameter name="Ck" parameterTypeRef="U8"/>
+      <Parameter name="Pixel" parameterTypeRef="U8"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Frame" abstract="true">
+        <BinaryEncoding>
+          <SizeInBits>
+            <FixedValue>32</FixedValue>
+          </SizeInBits>
+        </BinaryEncoding>
+        <EntryList>
+          <ParameterRefEntry parameterRef="Kind"/>
+          <ParameterRefEntry parameterRef="Ver"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Tail">
+        <EntryList>
+          <ParameterRefEntry parameterRef="Mid">
+            <LocationInContainerInBits referenceLocation="containerEnd">
+              <FixedValue>8</FixedValue>
+            </LocationInContainerInBits>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="Ck"/>
+        </EntryList>
+        <BaseContainer containerRef="Frame">
+          <RestrictionCriteria>
+            <Comparison parameterRef="Kind" value="1"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="Seg">
+        <EntryList>
+          <StreamSegmentEntry streamRef="Video" sizeInBits="8">
+            <LocationInContainerInBits referenceLocation="containerEnd">
+              <FixedValue>8</FixedValue>
+            </LocationInContainerInBits>
+          </StreamSegmentEntry>
+          <ParameterRefEntry parameterRef="Ck"/>
+        </EntryList>
+        <BaseContainer containerRef="Frame">
+          <RestrictionCriteria>
+            <Comparison parameterRef="Kind" value="2"/>
+          </RestrictionCriteria>
+        </BaseContainer>
+      </SequenceContainer>
+      <SequenceContainer name="VideoFrame">
+        <EntryList>
+          <ParameterRefEntry parameterRef="Pixel"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+    <StreamSet>
+      <VariableFrameStream name="Video">
+        <ContainerRef containerRef="VideoFrame"/>
+        <SyncStrategy>
+          <Flag flagSizeInBits="8" flagBitType="ones"/>
+        </SyncStrategy>
+      </VariableFrameStream>
+    </StreamSet>
+  </TelemetryMetaData>
+</SpaceSystem>

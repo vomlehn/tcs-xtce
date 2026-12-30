@@ -6,9 +6,12 @@ module ``tcsxtce_parse._native``; it does nothing the Rust codec
 doesn't.  See docs/runtime-codec-design.rst.
 
     # The demo mission reaches points XTCE leaves open, which tcs-xtce
-    # rejects by default; it is read as tcs-xtce 0 read them by default.
+    # rejects by default; it is read as tcs-xtce 0 read them by default,
+    # its checksum fields not of whole bytes as their raw bits, and its
+    # inverted stream as inverted in its levels, which tcs-xtce 0 did too.
     m = Mission([open("demo.xtce", "rb").read()],
-                resolve_open=["all:tcsxtce-0"])
+                resolve_open=["all:tcsxtce-0", "check-field:raw-bits",
+                              "invert-target:levels"])
     root = m.container(m.top, "/Demo/CCSDSPacket")
     scratch, store = m.scratch(), m.store()
     node = m.unpack(root, packet, scratch)
@@ -28,6 +31,33 @@ initialValue, has no raw value until a packet holding it is unpacked
 into the store or ``Store.set_raw`` gives it one: ``Store.get_raw``
 gives ``NOT_YET_ENCODED``, which is false, as ``None`` is for a slot
 nothing has set, and isn't an error.
+
+A current value table (CVT) holds the latest value of every slot, with
+what recorded it and when, for conditions that read a parameter the
+packet doesn't hold (see docs/cvt-design.rst).  ``Mission.cvt()`` makes
+one; ``Mission.unpack_with``, ``classify_with``, ``measure_with`` and
+``pack_with`` read it as ``unpack``, ``classify``, ``measure`` and
+``pack`` do the packet, each taking the table after the data or store;
+``Cvt.commit(scratch, time)`` records a packet's values, with a time in
+the nanoseconds from an epoch the program chooses; and
+``Cvt.set(slot, value, time, origin="operator")`` records a value the
+program gives, ``origin="data_source"`` for a parameter marked
+``readOnly``.  ``Cvt.entry(slot)`` gives an ``Entry``, with ``value``,
+``raw``, ``state`` (``"unset"``, ``"initial"`` or ``"recorded"``),
+``origin`` (``"packet"``, ``"data_source"``, ``"operator"``,
+``"restore"`` or ``None``), ``node`` (a packet's container), ``time``,
+``validity`` and ``sequence``; ``Cvt.earlier(slot, back)`` gives a value
+before the latest, which a negative instance reads.  ``Cvt.save()``
+gives the table's persistent values as bytes, and
+``Mission.cvt_restored(save)`` makes a table from them.  A refusal raises
+``SetError`` for a value a set can't give, ``PacketError`` (or
+``UnsupportedError``) for a packet a commit refuses, and ``ValueError``
+otherwise.
+
+    cvt = m.cvt()
+    m.unpack_with(node, packet, cvt, scratch)
+    cvt.commit(scratch, time_ns)
+    cvt.entry(m.parameter(m.top, "/Demo/SeqCount")).value
 
 ``Mission(docs, resolve_open=["overlap:runtime-error"])`` resolves what XTCE
 leaves undefined, incomplete, ambiguous or contradictory as the parser's
@@ -62,6 +92,12 @@ leap seconds of ``text``, a ``leap-seconds.list`` as the IERS, NIST and
 IANA publish it, rather than the table built in, as the parser's
 ``--leap-seconds`` does.
 
+``Mission(docs, schema_dir=path)`` looks for OMG's XTCE 1.3 schema,
+which every document is checked against before it is read, first in the
+directory ``path``, as ``xtce-1.3.xsd``, as the parser's ``--schema-dir``
+does; without it, it is looked for in the user's data directory and a
+checkout's ``references/`` (see "Finding OMG's schema" in the manual).
+
 ``Mission(docs, dynamic_allocations=True)`` lets the core codec allocate
 for string and binary values with no largest size of their own, which
 then start empty and grow; without it they have room for the maximum
@@ -89,16 +125,33 @@ several threads at once, one call at a time:
 ``Mission.set_algorithm`` supplies a function for one of the algorithms
 ``Mission.algorithms`` lists, of the kind it gives:
 
-- ``criterion``: ``f(**inputs) -> bool``
+- ``criterion``: ``f(**inputs) -> bool | None``; ``None``, saying it
+  can't say whether the criterion holds, is ``PacketError``
+  ``CriterionFailed``, naming the algorithm, from the call that tested
+  it, never a false
 - ``algorithm``: ``f(**inputs) -> list[float] | None``
-- ``alarm``: ``f(**inputs) -> int``, 0 (normal) to 5 (severe)
-- ``checksum``: ``f(data, start_bit, end_bit) -> int``
+- ``alarm``: ``f(**inputs) -> int | None``, 0 (normal) to 5 (severe);
+  ``None``, saying it can't give a level, is ``PacketError``
+  ``AlarmFailed``, and a level above 5 ``AlarmLevel``, each naming the
+  value and the algorithm (an integer below 0 or above 255 is a
+  ``ValueError``)
+- ``checksum``: ``f(data, start_bit, end_bit) -> int | None``; ``None``,
+  saying it can't compute the checksum, is ``PacketError``
+  ``ChecksumFailed``, naming the field and the algorithm
 - ``binary_from``: ``f(data) -> (bytes_taken, decoded) | None``
 - ``binary_to``: ``f(data) -> encoded | None``
 - ``time_from``: ``f(data) -> (bytes_taken, seconds) | None``
 - ``time_to``: ``f(seconds) -> encoded | None``
-- ``stream_decode``: ``f(data) -> bytes | list[bytes] | None``
-- ``bit_invert``: ``f(bit) -> int``
+- ``stream_decode``: ``f(data) -> bytes | list[bytes] | None``; ``None``,
+  saying it can't decode the bytes, stops the stream: ``Deframer.push``
+  raises ``PacketError`` ``DecodeFailed``, naming the stream and the
+  algorithm
+- ``bit_invert``: ``f(bit) -> int | None``, given a decoded bit under
+  ``--resolve-open invert-target:decoded-bits``, or a level of the line,
+  before the levels are decoded, under ``levels``, and answering 0 or 1;
+  ``None``, or any other answer, stops the stream: ``Deframer.push``
+  raises ``PacketError``, naming the stream and the algorithm (an
+  integer below 0 or above 255 is a ``ValueError``)
 
 where ``data`` is bytes, and each input is given as a keyword argument:
 its name in snake case, as the code tcs-xtce generates names it
@@ -106,18 +159,28 @@ its name in snake case, as the code tcs-xtce generates names it
 ``float``, ``bool``, ``str`` or ``bytes``, an enumeration's label, a
 time's seconds, a ``list`` for an array and a ``dict`` by member name for
 an aggregate; a Constant is its text, a ``str``; and an input that is
-absent is ``None``.  A function that returns ``None`` means the data
-doesn't decode or encode; an exception a function raises is raised from
-the call of the codec that called it.
+absent is ``None``.  A transform's function that returns ``None`` means
+the data doesn't decode or encode; that of a criterion, an alarm, a
+checksum or a stream's DecodingAlgorithm that returns ``None`` says it
+can't answer, which is an error, as above.  A value whose alarm fails
+has no level, while the others are still judged: ``Mission.alarms``,
+``Mission.set_alarms`` and ``Mission.monitor_alarms`` raise the first
+such error once all are judged, its attribute ``levels`` holding what
+they would have returned.  An exception a function raises is raised from
+the call of the codec that called it, and a stream (``Deframer.push``) or
+an alarm monitor (``Mission.monitor_alarms``) that call was updating is
+left as it was before the call.
 
 ``Mission.verifiers(node)``, ``Mission.significance(node)``,
 ``Mission.default_significance(node)``,
 ``Mission.default_significances(node)``, ``Mission.constraints(node)``,
 ``Mission.interlock(node)``, ``Mission.parameters_to_set(node)`` and
 ``Mission.alarm_suspensions(node)`` give a meta-command's verifiers,
-significances (``default_significances`` a ``list`` of the one that holds
-when no context's does, or none, as the Element Description's Table 4-20
-settles inheritance), transmission constraints, Interlock (``None`` when it
+significances in force (the Element Description's Table 4-20: the
+meta-command's own DefaultSignificance, else its nearest base's, then each
+ContextSignificance, its own first and then each base's;
+``default_significances`` a ``list`` of the one that holds when no
+context's does, or none), transmission constraints, Interlock (``None`` when it
 has none), parameters to set and alarm suspensions as data, which tcs-xtce
 checks and doesn't evaluate.  Each is a ``dict`` keyed by the Rust
 codec's field names:
@@ -305,6 +368,8 @@ from ._native import dynxtce as _dynxtce
 Mission = _dynxtce.Mission
 Store = _dynxtce.Store
 Scratch = _dynxtce.Scratch
+Cvt = _dynxtce.Cvt
+Entry = _dynxtce.Entry
 Monitor = _dynxtce.Monitor
 Deframer = _dynxtce.Deframer
 SyncStatus = _dynxtce.SyncStatus
@@ -323,7 +388,7 @@ SetError = _dynxtce.SetError
 NotYetEncoded = _dynxtce.NotYetEncoded
 NOT_YET_ENCODED = _dynxtce.NOT_YET_ENCODED
 
-__all__ = ["Block", "Deframer", "InvalidError", "Issue", "Item", "Mission",
-           "Monitor", "NOT_YET_ENCODED", "Node", "NotYetEncoded", "PacketError",
-           "Scratch", "SetError", "Slot", "Space", "Store", "SyncStatus",
-           "Type", "UnsupportedError", "ValueSpace"]
+__all__ = ["Block", "Cvt", "Deframer", "Entry", "InvalidError", "Issue", "Item",
+           "Mission", "Monitor", "NOT_YET_ENCODED", "Node", "NotYetEncoded",
+           "PacketError", "Scratch", "SetError", "Slot", "Space", "Store",
+           "SyncStatus", "Type", "UnsupportedError", "ValueSpace"]

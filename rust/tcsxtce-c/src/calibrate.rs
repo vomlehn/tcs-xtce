@@ -159,6 +159,45 @@ pub fn xtce_pk_spline(
     give(err, got, f, out)
 }
 
+/// Evaluates a spline calibrator of order 0 or 1 as `xtce_pk_spline`
+/// does, but where points share a raw value, the earliest of them gives
+/// the value at that raw value, and the latest applies only above it
+/// (`--resolve-open spline-point-order:step-above`).
+///
+/// # Arguments
+///
+/// * `x`           - The raw value.
+/// * `p`           - The points, at least two, sorted stably by raw value.
+/// * `order`       - The spline's order, 0 or 1.
+/// * `extrapolate` - Whether to extrapolate beyond the points.
+/// * `f`           - The field, for the error.
+/// * `err`         - The error to fill in, or NULL.
+/// * `out`         - Filled in with the calibrated value.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_CALIBRATION` outside the points unless `extrapolate`.
+#[ffi_export]
+pub fn xtce_pk_spline_step_above(
+    x: f64,
+    p: c_slice::Ref<'_, xtce_pk_point>,
+    order: c_uint,
+    extrapolate: bool,
+    f: Name,
+    err: Option<&mut xtce_pk_error>,
+    out: &mut f64,
+) -> c_int {
+    let got = packet::spline_step_above_of(
+        x,
+        p.as_slice(),
+        point,
+        order,
+        extrapolate,
+        FIELD,
+    );
+    give(err, got, f, out)
+}
+
 /// Evaluates a spline calibrator whose segments have their own orders.
 ///
 /// # Arguments
@@ -383,6 +422,32 @@ pub fn xtce_pk_element(
     err: Option<&mut xtce_pk_error>,
 ) -> c_int {
     status(err, packet::element_index(len, i, FIELD), f)
+}
+
+/// Checks, when a command is encoded, that an array argument of `len`
+/// elements, whose size is known only when the command is sent, holds the
+/// element at place `i` that an ArgumentAssignment gives a value
+/// (`--resolve-open assignment-variable-element:refuse-if-short`,
+/// undefined 175).
+///
+/// # Arguments
+///
+/// * `len` - The array's length.
+/// * `i`   - The element's place, counted from 0.
+/// * `f`   - The array, for the error.
+/// * `err` - The error to fill in, or NULL.
+///
+/// # Returns
+///
+/// 0, or `XTCE_PK_SHORT_ARRAY`.
+#[ffi_export]
+pub fn xtce_pk_assigned_element(
+    len: usize,
+    i: usize,
+    f: Name,
+    err: Option<&mut xtce_pk_error>,
+) -> c_int {
+    status(err, packet::assigned_element(len, i, FIELD), f)
 }
 
 /// Checks that a multi-dimensional array of `len` elements has at least

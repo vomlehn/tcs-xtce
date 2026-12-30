@@ -43,13 +43,3 @@ Why no option: the XTCE 1.3 schema requires the type's ``DimensionList``
 (line 890) and lets an entry's only take a subset of it (lines 414 and 416), and
 the Element Description's own 2.3.2 (p. 2-2) lists the change; its description
 is XTCE 1.1's, which matters only for XTCE 1.1 documents.
-
-Differences between XTCE versions that bear on it: `1112-239
-<xtce-version-differences.html#v1112-239>`__, `1112-240
-<xtce-version-differences.html#v1112-240>`__, `1112-241
-<xtce-version-differences.html#v1112-241>`__, `1112-395
-<xtce-version-differences.html#v1112-395>`__, `1112-399
-<xtce-version-differences.html#v1112-399>`__, `1112-401
-<xtce-version-differences.html#v1112-401>`__, `1112-487
-<xtce-version-differences.html#v1112-487>`__, `1112-613
-<xtce-version-differences.html#v1112-613>`__.

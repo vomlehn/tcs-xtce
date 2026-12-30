@@ -10,7 +10,8 @@ use crate::xml::XmlElement;
 use num_bigint::BigInt;
 
 use super::criteria::{
-    instance_of, walk_members, ArgKey, CritRef, ValueRules, XRef,
+    instance_of, walk_members, ArgKey, CondOf, CritRef, NoValueCtx, ValueRules,
+    XRef,
 };
 use super::fit::{ENCODE_ISSUE, REPEAT_ISSUE, SUBSET_ISSUE};
 use super::layout::{span_of, static_end};
@@ -21,12 +22,17 @@ use crate::model::InitialFill;
 use crate::model::Records;
 use crate::model::MAX_FIELD_BITS;
 use crate::model::{
-    invalid, unsupported, ArrayEnc, CalCase, Calibrator, ContextCal, CopyField,
-    Count, Criterion, Direct, DynSize, Encoding, EndSeek, Expr, InputSetDef,
-    InputSetElem, IntEnc, Item, Key, Lit, Local, LookupList, MathOp, NextSeek,
-    Order, PathStep, Result, Seek, Span, Term, VType, ValueRef,
+    invalid, unsupported, Alt, ArrayEnc, CalCase, Calibrator, ContextCal,
+    CopyField, Count, Criterion, Direct, DynSize, Encoding, EndSeek, Expr,
+    FirstCopy, InputSetDef, InputSetElem, IntEnc, Item, Key, Lit, Local,
+    LookupList, MathOp, NextSeek, Order, PathStep, Result, Seek, Span, Term,
+    VType, ValueRef,
 };
 use crate::pyfmt::repr;
+
+/// The `--resolve-open` tag of which copy of a repeated entry a location
+/// back from an end places (undefined 177).
+pub(crate) const REPEAT_BACK: &str = "repeat-back-location";
 
 /// Says whether an integer encoding is most significant bit first, and
 /// big endian, or little endian in whole bytes: what a checksum field may
@@ -39,7 +45,7 @@ use crate::pyfmt::repr;
 /// # Returns
 ///
 /// Whether it is.
-pub fn plain_order(e: &IntEnc) -> bool {
+pub(crate) fn plain_order(e: &IntEnc) -> bool {
     !e.lsb
         && (e.order == Order::Be || (e.order == Order::Le && e.bits % 8 == 0))
 }
@@ -53,7 +59,7 @@ pub fn plain_order(e: &IntEnc) -> bool {
 /// # Returns
 ///
 /// Whether it is.
-pub fn unbound(d: &DynSize) -> bool {
+pub(crate) fn unbound(d: &DynSize) -> bool {
     d.local.is_none() && d.lookup.is_none() && d.member.is_none()
 }
 
@@ -68,7 +74,7 @@ pub fn unbound(d: &DynSize) -> bool {
 /// # Returns
 ///
 /// Whether it does.
-pub fn needs_binding(cal: Option<&Calibrator>, recs: &Records) -> bool {
+pub(crate) fn needs_binding(cal: Option<&Calibrator>, recs: &Records) -> bool {
     match cal {
         Some(Calibrator::Context(c)) => !c.bound,
         Some(Calibrator::Math(m)) => {
@@ -87,7 +93,7 @@ pub fn needs_binding(cal: Option<&Calibrator>, recs: &Records) -> bool {
 ///
 /// * `e`   - The expression.
 /// * `out` - Where its ValueRefs go, in the order the tree holds them.
-pub fn expr_refs(e: &Expr, out: &mut Vec<Shared<ValueRef>>) {
+pub(crate) fn expr_refs(e: &Expr, out: &mut Vec<Shared<ValueRef>>) {
     match e {
         Expr::Value(v) => out.push(*v),
         Expr::Op(_, args) => {
@@ -169,7 +175,7 @@ fn def_inputs(d: &InputSetDef) -> Vec<super::criteria::InputRef<'_>> {
 
 /// A LocationInContainerInBits, of a parameter's entry.
 #[derive(Debug, Clone, Copy)]
-pub enum LocRef<'b> {
+pub(crate) enum LocRef<'b> {
     /// A telemetry entry's.
     P(&'b x::LocationInContainerInBitsType),
     /// A command entry's.
@@ -186,7 +192,7 @@ pub enum LocRef<'b> {
 /// # Returns
 ///
 /// The starting and ending index of each dimension.
-pub fn dims_p(
+pub(crate) fn dims_p(
     dl: &x::DimensionListType,
 ) -> Vec<(IntValueRef<'_>, IntValueRef<'_>)> {
     dl.dimension
@@ -210,7 +216,7 @@ pub fn dims_p(
 /// # Returns
 ///
 /// The starting and ending index of each dimension.
-pub fn dims_a(
+pub(crate) fn dims_a(
     dl: &x::ArgumentDimensionListType,
 ) -> Vec<(IntValueRef<'_>, IntValueRef<'_>)> {
     dl.dimension
@@ -241,7 +247,7 @@ impl Compiler<'_> {
     /// # Returns
     ///
     /// The Local, with the next number.
-    pub fn local(
+    pub(crate) fn local(
         &mut self,
         name: &str,
         key: &str,
@@ -266,6 +272,8 @@ impl Compiler<'_> {
                 whole: None,
                 withheld: false,
                 zero_fill: false,
+                constant: Vec::new(),
+                table: None,
             },
         )
     }
@@ -290,7 +298,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if the location is of an unsupported form.
-    pub fn location(
+    pub(crate) fn location(
         &mut self,
         loc: Option<LocRef<'_>>,
         start: i64,
@@ -400,11 +408,93 @@ impl Compiler<'_> {
                 Count::Int(0) => Vec::new(),
                 off => vec![seek(None, off)],
             }),
-            "containerEnd" => {
-                Ok(vec![Item::EndSeek(EndSeek { start, offset: off })])
-            }
-            _ => Ok(vec![Item::NextSeek(NextSeek { offset: off })]),
+            "containerEnd" => Ok(vec![Item::EndSeek(EndSeek {
+                start,
+                offset: off,
+                first_copy: None,
+            })]),
+            _ => Ok(vec![Item::NextSeek(NextSeek {
+                offset: off,
+                first_copy: None,
+            })]),
         }
+    }
+
+    /// Settles which copy of an entry with a RepeatEntry its location
+    /// places, where the location goes back from the container's end or
+    /// from the next entry and the entry may have more than one copy
+    /// (undefined 177): the XTCE 1.3 schema says such a location gives the
+    /// entry's end, and nothing says whether that is the end of its last
+    /// copy or of its first. `--resolve-open repeat-back-location:reject`
+    /// refuses the entry; `last-copy`, which tcs-xtce 0 read, ends the
+    /// run of copies, with the gaps between them, there; `first-copy` ends
+    /// the first copy there, the others following it.
+    ///
+    /// # Arguments
+    ///
+    /// * `out`    - The entry's location, as [`Compiler::location`] gives
+    ///              it; under `first-copy` its EndSeek or NextSeek is
+    ///              given the copies.
+    /// * `rp`     - The entry's RepeatEntry, if it has one.
+    /// * `path`   - The key of the SpaceSystem the entry is in.
+    /// * `where_` - What the container is, for error messages.
+    /// * `entry`  - The entry, as [`super::criteria::entry_text`] names it.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `repeat-back-location:reject`; or as
+    /// [`Compiler::repeat_values`]'s.
+    pub(crate) fn repeat_back(
+        &mut self,
+        out: &mut [Item],
+        rp: Option<RepeatRef<'_>>,
+        path: &Key,
+        where_: &str,
+        entry: &str,
+    ) -> Result<()> {
+        let Some(rp) = rp else {
+            return Ok(());
+        };
+        let from = match out.last() {
+            Some(Item::EndSeek(_)) => "the container's end (containerEnd)",
+            Some(Item::NextSeek(_)) => "the next entry (nextEntry)",
+            _ => return Ok(()),
+        };
+        let (count, gap) = self.repeat_values(rp, path, where_)?;
+        if matches!(count, IntValue::Int(1)) {
+            // One copy: its end is the entry's under every reading.
+            return Ok(());
+        }
+        if self.resolve.is(REPEAT_BACK, "reject") {
+            return crate::resolve::rejected(
+                REPEAT_BACK,
+                where_,
+                &format!(
+                    "{entry} has a RepeatEntry and is located back from \
+                     {from}, and XTCE says such a location gives the end \
+                     of the entry without saying whether that is the end \
+                     of its last copy or of its first (undefined 177)"
+                ),
+            );
+        }
+        if !self.resolve.is(REPEAT_BACK, "first-copy") {
+            return Ok(());
+        }
+        let count = match count {
+            IntValue::Int(c) => Count::Int(c),
+            IntValue::Dyn(d) => Count::Dyn(d),
+        };
+        let gap = match gap {
+            IntValue::Int(g) => Count::Int(g),
+            IntValue::Dyn(d) => Count::Dyn(d),
+        };
+        let first = Some(FirstCopy { count, gap });
+        match out.last_mut() {
+            Some(Item::EndSeek(es)) => es.first_copy = first,
+            Some(Item::NextSeek(ns)) => ns.first_copy = first,
+            _ => unreachable!("a location back from an end"),
+        }
+        Ok(())
     }
 
     /// Binds a location's DynSize and bounds it.
@@ -423,7 +513,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// As [`Compiler::bind_dyn`]'s.
-    pub fn bound_location(
+    pub(crate) fn bound_location(
         &mut self,
         d: DynSize,
         scope: &[Shared<Local>],
@@ -452,7 +542,7 @@ impl Compiler<'_> {
     ///
     /// Invalid, if a fixed count isn't positive or a fixed offset is
     /// negative.
-    pub fn repeat_values(
+    pub(crate) fn repeat_values(
         &mut self,
         rp: RepeatRef<'_>,
         path: &Key,
@@ -535,7 +625,7 @@ impl Compiler<'_> {
     /// `repeat-initial:reject`, or a count another value gives and
     /// `initial-array-count:reject`, refuses it; Unsupported, if its count
     /// can be above 1 and `repeat-encode:reject` refuses it.
-    pub fn repeat(
+    pub(crate) fn repeat(
         &mut self,
         local: Shared<Local>,
         rp: Option<RepeatRef<'_>>,
@@ -565,7 +655,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// As [`Compiler::repeat`]'s, but for `repeat-encode`.
-    pub fn repeat_segment(
+    pub(crate) fn repeat_segment(
         &mut self,
         local: Shared<Local>,
         rp: RepeatRef<'_>,
@@ -879,7 +969,7 @@ impl Compiler<'_> {
     /// The copy's initial value, an aggregate of its members'; `None` if
     /// `vt` isn't a copy of a container, or none of its members has an
     /// initial value.
-    pub fn copy_initial(
+    pub(crate) fn copy_initial(
         &self,
         vt: &VType,
         starting: &mut Vec<String>,
@@ -932,7 +1022,7 @@ impl Compiler<'_> {
     /// as `subset-initial:reject` rejects it, or as
     /// `initial-array-count:reject` rejects one whose part's size another
     /// value gives.
-    pub fn subset(
+    pub(crate) fn subset(
         &mut self,
         local: Shared<Local>,
         dl: Option<Vec<(IntValueRef<'_>, IntValueRef<'_>)>>,
@@ -1020,7 +1110,7 @@ impl Compiler<'_> {
     ///               [`Self::subset`]).
     /// * `full`    - The argument's own type.
     /// * `initial` - The value the argument starts with.
-    pub fn whole_argument(
+    pub(crate) fn whole_argument(
         &mut self,
         local: Shared<Local>,
         full: &Arc<VType>,
@@ -1230,7 +1320,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// As [`Compiler::bind_sizes`]'s and [`Compiler::bind_calibrators`]'.
-    pub fn bind(
+    pub(crate) fn bind(
         &mut self,
         local: Shared<Local>,
         scope: &[Shared<Local>],
@@ -1267,7 +1357,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// As [`Compiler::bytes_hook_inputs`]'s.
-    pub fn bind_transforms(
+    pub(crate) fn bind_transforms(
         &mut self,
         vt: &Arc<VType>,
         scope: &[Shared<Local>],
@@ -1350,7 +1440,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// As [`Compiler::bind_dyn`]'s.
-    pub fn bind_sizes(
+    pub(crate) fn bind_sizes(
         &mut self,
         vt: &Arc<VType>,
         scope: &[Shared<Local>],
@@ -1511,7 +1601,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// As [`Compiler::bind_cal`]'s.
-    pub fn bind_calibrators(
+    pub(crate) fn bind_calibrators(
         &mut self,
         vt: &Arc<VType>,
         scope: &[Shared<Local>],
@@ -1573,7 +1663,7 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if a context depends on a checksum field, or a value a
     /// math operation uses can't be.
-    pub fn bind_cal(
+    pub(crate) fn bind_cal(
         &mut self,
         cal: &Calibrator,
         scope: &[Shared<Local>],
@@ -1589,13 +1679,22 @@ impl Compiler<'_> {
                         CalCase::Unbound(p, m, k) => (p, m, k),
                         CalCase::Bound(..) => unreachable!("an unbound case"),
                     };
+                    // One on a parameter the packet doesn't carry before
+                    // it is refused as not yet supported (undefined 168).
+                    let outer = self.condition.replace(CondOf::Named {
+                        what: "a context calibrator's ContextMatch".into(),
+                        ctx: NoValueCtx::Decode,
+                        judged: None,
+                    });
                     let terms = self.match_(
                         CritRef::context(&mc.value),
                         path,
                         scope,
                         where_,
                         arg_key,
-                    )?;
+                    );
+                    self.condition = outer;
+                    let terms = terms?;
                     for lc in terms.iter().flat_map(|t| t.locals(&self.recs)) {
                         if lc.get(&self.recs).computed() {
                             return unsupported(format!(
@@ -1684,7 +1783,7 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if a value used is optional or isn't a number, or is
     /// the calibrated value of the parameter calibrated.
-    pub fn bind_expr(
+    pub(crate) fn bind_expr(
         &mut self,
         e: &Expr,
         scope: &[Shared<Local>],
@@ -1950,7 +2049,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Invalid, if it can't be.
-    pub fn math_operand(
+    pub(crate) fn math_operand(
         &self,
         vt: &VType,
         calibrated: bool,
@@ -2005,7 +2104,7 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if a value it names isn't there, or can't give a
     /// size.
-    pub fn bind_dyn(
+    pub(crate) fn bind_dyn(
         &mut self,
         d: &DynSize,
         scope: &[Shared<Local>],
@@ -2077,10 +2176,25 @@ impl Compiler<'_> {
                 ),
             };
             let mut lookup = Vec::new();
+            // One on a parameter the packet doesn't carry before it is
+            // refused as not yet supported (undefined 168).
+            let outer = self.condition.replace(CondOf::Named {
+                what: "a DiscreteLookup".into(),
+                ctx: NoValueCtx::Decode,
+                judged: None,
+            });
+            let mut got = Ok(());
             for (c, value) in crits {
-                let terms = self.match_(c, path, scope, where_, arg_key)?;
-                lookup.push((terms, value));
+                match self.match_(c, path, scope, where_, arg_key) {
+                    Ok(terms) => lookup.push((terms, value)),
+                    Err(e) => {
+                        got = Err(e);
+                        break;
+                    }
+                }
             }
+            self.condition = outer;
+            got?;
             for (crit, _) in &lookup {
                 for lc in crit.iter().flat_map(|c| c.locals(&self.recs)) {
                     if lc.get(&self.recs).computed() {
@@ -2224,7 +2338,7 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if the value can't give one, naming the reading that
     /// takes it where there is one.
-    pub fn size_value(
+    pub(crate) fn size_value(
         &self,
         vt: &Arc<VType>,
         name: &str,
@@ -2283,7 +2397,7 @@ impl Compiler<'_> {
     /// Unsupported, if the reference or the parameter's type doesn't
     /// resolve, the type isn't supported, or the parameter has
     /// AncillaryData of a removed tcs-xtce extension.
-    pub fn param_local(
+    pub(crate) fn param_local(
         &mut self,
         ref_: &str,
         path: &[String],
@@ -2311,7 +2425,7 @@ impl Compiler<'_> {
     ///
     /// Invalid, if the type reference doesn't resolve or a value is wrong;
     /// Unsupported, if the type isn't supported.
-    pub fn param_parts(
+    pub(crate) fn param_parts(
         &mut self,
         pkey: &Key,
     ) -> Result<(Arc<VType>, Option<crate::model::Lit>)> {
@@ -2334,7 +2448,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// As [`Self::param_parts`]'s.
-    pub fn param_value_parts(
+    pub(crate) fn param_value_parts(
         &mut self,
         pkey: &Key,
     ) -> Result<(Arc<VType>, Option<crate::model::Lit>)> {
@@ -2373,7 +2487,8 @@ impl Compiler<'_> {
         let vt = if laid {
             self.vtype(&tkey, TypeTable::Param)?
         } else {
-            self.value_vtype(&tkey, TypeTable::Param)?
+            let room = self.session_room.get(&qname(pkey)).copied();
+            self.value_vtype(&tkey, TypeTable::Param, room)?
         };
         super::refuse_own_ancillary(
             &|w| p.write_xml(w, "Parameter"),
@@ -2416,14 +2531,14 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Invalid, if an entry after one located from it gives another
-    /// distance from it; Unsupported, if an entry's size depends on
-    /// IncludeConditions or transformed data and only decoding it tells
-    /// its size, the entry after it gives its own distance from it as
-    /// well where values give one of them, it is located from the end of
-    /// a packet whose size varies and has an IncludeCondition, or it is
-    /// an IndirectParameterRefEntry located from its container's end.
-    pub fn next_seek(
+    /// Invalid, if the entry after one located from it has no fixed
+    /// address of its own (660.1-G-2 5.3.2.2.5); Unsupported, if an
+    /// entry's size depends on IncludeConditions or transformed data and
+    /// only decoding it tells its size, the entry after it is located
+    /// from the end of a packet whose size varies and has an
+    /// IncludeCondition, or it is an IndirectParameterRefEntry located
+    /// from its container's end.
+    pub(crate) fn next_seek(
         items: &mut Vec<Item>,
         out: &mut Vec<Item>,
         where_: &str,
@@ -2433,6 +2548,15 @@ impl Compiler<'_> {
         recs: &Records,
     ) -> Result<()> {
         let is_next = |i: &Item| matches!(i, Item::NextSeek(_));
+        if let Some(Item::Cond(c)) = items.last_mut() {
+            if c.alt == Alt::Entry && c.items.first().is_some_and(is_next) {
+                // The entry before it has an IncludeCondition and is
+                // located from this one: placed inside its condition.
+                return Self::place_conditional(
+                    items, out, where_, ahead, after, cond, recs,
+                );
+            }
+        }
         if out.first().is_some_and(is_next) {
             // Located from the entry after it too: placed with it.
             return Ok(());
@@ -2448,7 +2572,7 @@ impl Compiler<'_> {
                 &mut tail
             };
             Self::place_before(
-                items, at, next, where_, ahead, after, cond, recs,
+                items, at, next, where_, ahead, after, cond, false, recs,
             )?;
             cond = false;
             if !items.iter().any(is_next) {
@@ -2462,14 +2586,76 @@ impl Compiler<'_> {
         Ok(())
     }
 
+    /// Places an entry that has an IncludeCondition and a nextEntry
+    /// location, the last of `items`, before the entry after it, `out`.
+    /// When the condition holds it is placed as it would be without one;
+    /// when it doesn't, the entry isn't there, and the entry after it is
+    /// placed as though it weren't: what the entry puts before the one
+    /// after it, a gap of its location's distance, goes inside its
+    /// condition, and the entry after it keeps its own place.
+    ///
+    /// # Arguments
+    ///
+    /// * `items`  - The items so far, the entry's Cond last, its NextSeek
+    ///              first in it; the NextSeek is replaced or removed.
+    /// * `out`    - The entry after it's items, its place first; adjusted.
+    /// * `where_` - What they belong to, for error messages.
+    /// * `ahead`  - Whether a place before the current one fails.
+    /// * `after`  - Whether `--resolve-open next-self-sized:after-previous`
+    ///              is given.
+    /// * `cond`   - Whether the entry after it has an IncludeCondition.
+    /// * `recs`   - The records of the model.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, if the entry after it is located from the next entry
+    /// too, or an entry before it is located from it: where each is then
+    /// depends on the condition; otherwise as `place_before`.
+    fn place_conditional(
+        items: &mut [Item],
+        out: &mut Vec<Item>,
+        where_: &str,
+        ahead: bool,
+        after: bool,
+        cond: bool,
+        recs: &Records,
+    ) -> Result<()> {
+        let is_next = |i: &Item| matches!(i, Item::NextSeek(_));
+        let (last, before) = items.split_last_mut().expect("a Cond");
+        if out.first().is_some_and(is_next) || before.iter().any(is_next) {
+            return unsupported(format!(
+                "{where_}: entries located from the next entry, one of \
+                 them with an IncludeCondition, in a chain of two or more, \
+                 so that where the others are depends on whether it is \
+                 there: locate all but one of them another way"
+            ));
+        }
+        let Item::Cond(c) = last else {
+            unreachable!("a Cond");
+        };
+        Self::place_before(
+            &mut c.items,
+            0,
+            out,
+            where_,
+            ahead,
+            after,
+            cond,
+            true,
+            recs,
+        )
+    }
+
     /// Places an entry with a nextEntry location, at `at`, before the
     /// entry after it, `next`: when that is placed from its container's
     /// start or end, this one goes back from there by its size, a fixed
     /// one or one that values decoded before it give (undefined 55, as
     /// the Green Book allows "a known fixed size or range"), and the
-    /// distance; otherwise the distance is the gap between them. One
-    /// whose size only decoding it tells is read after the entry before
-    /// it, if `after`, and must end by then.
+    /// distance. An entry after it with no fixed address, one that
+    /// follows on from the entries before it, gives nothing to count
+    /// back from, and is refused (660.1-G-2 5.3.2.2.5). One whose size
+    /// only decoding it tells is read after the entry before it, if
+    /// `after`, and must end by then.
     ///
     /// # Arguments
     ///
@@ -2483,17 +2669,22 @@ impl Compiler<'_> {
     /// * `after`  - Whether `--resolve-open next-self-sized:after-previous`
     ///              is given.
     /// * `cond`   - Whether the entry after it has an IncludeCondition.
+    /// * `own`    - Whether the entry has an IncludeCondition, and `items`
+    ///              are its condition's: a gap it leaves before the entry
+    ///              after it then goes after its own items, so that the
+    ///              entry after it keeps its place when it isn't there.
     /// * `recs`   - The records of the model.
     ///
     /// # Errors
     ///
-    /// Invalid, if the entry after it gives another distance from it;
+    /// Invalid, if the entry after it has no fixed address of its own;
     /// Unsupported, if the entry's size depends on IncludeConditions or
     /// transformed data, only decoding it tells its size and `after`
-    /// isn't given, the entry after it gives its own distance from it as
-    /// well where values give one of them, it is located from the end of
-    /// a packet whose size varies and has an IncludeCondition, or it is
-    /// an IndirectParameterRefEntry located from its container's end.
+    /// isn't given, the entry after it is located from the end of a
+    /// packet whose size varies and has an IncludeCondition, it is
+    /// located from the end of its container and the entry before it has
+    /// an IncludeCondition, or it is an IndirectParameterRefEntry located
+    /// from its container's end.
     #[allow(clippy::too_many_arguments)] // a step of next_seek's
     fn place_before(
         items: &mut Vec<Item>,
@@ -2503,12 +2694,22 @@ impl Compiler<'_> {
         ahead: bool,
         after: bool,
         cond: bool,
+        own: bool,
         recs: &Records,
     ) -> Result<()> {
         let Item::NextSeek(ns) = &items[at] else {
             unreachable!("a NextSeek");
         };
-        let k = ns.offset.clone();
+        let k = match &ns.first_copy {
+            Some(fc) => first_copy_distance(
+                &ns.offset,
+                fc,
+                &items[at + 1..],
+                where_,
+                recs,
+            )?,
+            None => ns.offset.clone(),
+        };
         let (k_bits, k_dyn) = match &k {
             Count::Int(n) => (*n, None),
             Count::Dyn(d) => (0, Some((**d).clone())),
@@ -2539,31 +2740,22 @@ impl Compiler<'_> {
             ));
         }
         if !next.first().is_some_and(placed) {
-            // The distance is the gap between them, which the entry after
-            // it may give too, from its end.
-            if let Some(Item::Seek(s)) = next.first() {
-                let fixed =
-                    matches!((&s.offset, &k), (Count::Int(_), Count::Int(_)));
-                if !fixed || s.back != 0 || s.varies() {
-                    return unsupported(format!(
-                        "{where_}: an entry located from the next entry, \
-                         which gives its own distance from it, where values \
-                         give one of them, so that tcs-xtce can't tell they \
-                         are the same: give the distance in one entry only"
-                    ));
-                }
-                if !matches!(s.offset, Count::Int(o) if o == k_bits) {
-                    return invalid(format!(
-                        "{where_}: an entry located {k_bits} bits before \
-                         the next one, which says otherwise"
-                    ));
-                }
-                items.remove(at);
-                return Ok(());
-            }
-            items.remove(at);
-            next.splice(0..0, gap(ahead));
-            return Ok(());
+            // The entry after it follows on from the entry before it, or
+            // from this one: it has no fixed address for this one to
+            // count back from, which 660.1-G-2 5.3.2.2.5 (p. 5-5)
+            // requires of a nextEntry location (the user's decision
+            // Q215, 2026-12-22; no option).
+            return invalid(format!(
+                "{where_}: an entry located from the next entry \
+                 (referenceLocation=\"nextEntry\"), where the next entry \
+                 has no fixed address of its own: it follows on from the \
+                 entries before it, so the distance has nothing fixed to \
+                 count back from. CCSDS 660.1-G-2, 5.3.2.2.5, says a \
+                 nextEntry location must be used with a fixed address. \
+                 Locate the next entry from its container's start or end \
+                 (containerStart or containerEnd), or give this entry \
+                 another location"
+            ));
         }
         let tail = matches!(next.first(), Some(Item::TailSeek(_)));
         if tail && cond {
@@ -2572,6 +2764,14 @@ impl Compiler<'_> {
                  located from the end of a packet whose size varies and has \
                  an IncludeCondition, so that where the entry ends when the \
                  next is absent isn't known"
+            ));
+        }
+        if tail && own {
+            return unsupported(format!(
+                "{where_}: an entry with an IncludeCondition, located from \
+                 the next entry, which is located from the end of its \
+                 container: tcs-xtce places only one entry, and those \
+                 located from it, from a container's end (see Limitations)"
             ));
         }
         let (bits, spans, dists) = match back_size(&items[at + 1..], recs) {
@@ -2583,6 +2783,23 @@ impl Compiler<'_> {
                      IncludeConditions or transformed data, which tcs-xtce \
                      can't work out before reading it (see Limitations)"
                 ))
+            }
+            BackSize::Choices(choices) => {
+                let varies: Vec<&str> = choices
+                    .iter()
+                    .filter(|(_, b)| b.is_none())
+                    .map(|(p, _)| p.as_str())
+                    .collect();
+                return unsupported(format!(
+                    "{where_}: an IndirectParameterRefEntry located from the \
+                     next entry, which can choose {}, whose size isn't \
+                     fixed, so that where it starts can't be worked out \
+                     before reading it; tcs-xtce places such an entry from \
+                     the next one only when each parameter it can choose \
+                     has a fixed size (see Limitations): give it another \
+                     location",
+                    varies.join(", ")
+                ));
             }
             BackSize::SelfSized(name) if !after => {
                 return unsupported(format!(
@@ -2597,10 +2814,16 @@ impl Compiler<'_> {
                 // Read where it is, the distance's bits of space after it,
                 // and the entry after it no earlier than that.
                 items.remove(at);
-                if let Some(Item::Seek(s)) = next.first_mut() {
-                    s.ahead = true;
+                match next.first_mut() {
+                    Some(Item::Seek(s)) => s.ahead = true,
+                    Some(Item::TailSeek(t)) => t.ahead = true,
+                    _ => {}
                 }
-                next.splice(0..0, gap(true));
+                if own {
+                    items.extend(gap(true));
+                } else {
+                    next.splice(0..0, gap(true));
+                }
                 return Ok(());
             }
         };
@@ -2624,6 +2847,11 @@ impl Compiler<'_> {
                 back.spans.extend(spans);
                 back.dists.extend(dists);
                 back.dists.extend(k_dyn);
+                // A place a value moves fails with BadPosition where it
+                // is before the position, as a Seek's does: overlap
+                // doesn't cover it (the user's decision Q-333-1,
+                // 2026-12-27).
+                back.ahead = t.ahead || varies;
                 Item::TailSeek(Box::new(back))
             }
             _ => unreachable!("a place"),
@@ -2635,8 +2863,8 @@ impl Compiler<'_> {
         Ok(())
     }
 
-    /// Rejects a nextEntry location with no entry after it in its entry
-    /// list, or inside an IncludeCondition.
+    /// Rejects a nextEntry location left with no entry after it to be
+    /// placed from, such as one on the last entry of its entry list.
     ///
     /// # Arguments
     ///
@@ -2648,7 +2876,11 @@ impl Compiler<'_> {
     ///
     /// Invalid, if there is a NextSeek among them: an issue in the
     /// document, as there is no next entry to locate it from.
-    pub fn no_next(items: &[Item], where_: &str, recs: &Records) -> Result<()> {
+    pub(crate) fn no_next(
+        items: &[Item],
+        where_: &str,
+        recs: &Records,
+    ) -> Result<()> {
         if crate::model::walk(items, true, recs)
             .iter()
             .any(|i| matches!(i, Item::NextSeek(_)))
@@ -2664,6 +2896,73 @@ impl Compiler<'_> {
     }
 }
 
+/// Gives the distance from the end of the last copy of a repeated entry
+/// to the start of the entry after it, where `--resolve-open
+/// repeat-back-location:first-copy` reads its nextEntry location as the
+/// distance from the end of its first copy (undefined 177): the copies
+/// after the first, and the gaps before them, lie within that distance.
+///
+/// # Arguments
+///
+/// * `offset` - The location's distance, from the first copy's end.
+/// * `fc`     - The entry's copies.
+/// * `items`  - The entry's items.
+/// * `where_` - What they belong to, for error messages.
+/// * `recs`   - The records of the model.
+///
+/// # Returns
+///
+/// The distance from the last copy's end, in bits.
+///
+/// # Errors
+///
+/// Unsupported, if the count of copies, the gap between them, a copy's
+/// size or the distance varies, which tcs-xtce doesn't support yet under
+/// this reading; or if the copies after the first take more than the
+/// distance, which would put them over the entry after it.
+fn first_copy_distance(
+    offset: &Count,
+    fc: &FirstCopy,
+    items: &[Item],
+    where_: &str,
+    recs: &Records,
+) -> Result<Count> {
+    let fixed = match (offset, &fc.count, &fc.gap, back_size(items, recs)) {
+        (
+            Count::Int(k),
+            Count::Int(n),
+            Count::Int(g),
+            BackSize::Known(b, spans, dists),
+        ) if spans.is_empty() && dists.is_empty() => Some((*k, *n, *g, b)),
+        _ => None,
+    };
+    let Some((k, n, g, total)) = fixed else {
+        return unsupported(format!(
+            "{where_}: an entry with a RepeatEntry located from the next \
+             entry, under \x02--resolve-open repeat-back-location:first-copy, \
+             whose count of copies, gap between copies, copy size or \
+             distance from the next entry a value gives, which tcs-xtce \
+             doesn't support yet under that reading (undefined 177): give \
+             them as fixed values, or give \x01--resolve-open \
+             repeat-back-location:last-copy"
+        ));
+    };
+    // The run takes n copies and the n - 1 gaps between them.
+    let rest = total - (total - (n - 1) * g) / n;
+    if rest > k {
+        return unsupported(format!(
+            "{where_}: an entry with a RepeatEntry located {k} bits before \
+             the next entry, whose copies after the first take {rest} bits \
+             with the gaps between them, so that under \x02--resolve-open \
+             repeat-back-location:first-copy they would lie over the next \
+             entry (undefined 177); locate it at least {rest} bits before \
+             the next entry, or give \x01--resolve-open \
+             repeat-back-location:last-copy"
+        ));
+    }
+    Ok(Count::Int(k - rest))
+}
+
 /// What an entry located from the next entry takes, worked out before it
 /// is read, so that it can be placed back from the entry after it.
 #[derive(Debug)]
@@ -2673,6 +2972,10 @@ enum BackSize {
     Known(i64, Vec<Span>, Vec<DynSize>),
     /// Only decoding it tells its size: the value whose size that is.
     SelfSized(String),
+    /// An IndirectParameterRefEntry with a choice whose size isn't
+    /// fixed: each choice's parameter and its fixed bits, or `None`
+    /// where its size isn't fixed.
+    Choices(Vec<(String, Option<i64>)>),
     /// IncludeConditions or transformed data vary it.
     Varies,
 }
@@ -2718,11 +3021,12 @@ fn back_size(items: &[Item], recs: &Records) -> BackSize {
         })
     };
     // An included container whose SizeInBits a value gives takes that
-    // many bits, whatever its entries take.
+    // many bits, whatever its entries take, unless they may run past it
+    // (size-overrun:entries-win), when it takes at least that many.
     if let Some(Item::Mark(m)) = items.first() {
-        let fill = items
-            .iter()
-            .rposition(|i| matches!(i, Item::Fill(f) if f.start == m.id));
+        let fill = items.iter().rposition(
+            |i| matches!(i, Item::Fill(f) if f.start == m.id && !f.floor),
+        );
         if let Some(f) = fill.filter(|f| checks(&items[f + 1..])) {
             let Item::Fill(f) = &items[f] else {
                 unreachable!("a Fill");
@@ -2739,9 +3043,70 @@ fn back_size(items: &[Item], recs: &Records) -> BackSize {
         }
     }
     let (mut bits, mut spans, mut dists) = (0, Vec::new(), Vec::new());
+    // An IndirectParameterRefEntry takes the bits of the parameter it
+    // chooses, which the selector, read before it, names: each choice's
+    // criteria, its parameter and its fixed bits, or `None` where its
+    // size isn't fixed.
+    let mut selector = String::new();
+    let choices: Vec<(&Vec<Term>, String, Option<i64>)> = items
+        .iter()
+        .filter_map(|it| match it {
+            Item::Cond(c) => match &c.alt {
+                // One that can't be read here fails decoding when it is
+                // chosen, and takes no bits.
+                Alt::Parameter { .. } if checks(&c.items) => None,
+                Alt::Parameter {
+                    parameter,
+                    selector: sel,
+                } => {
+                    selector.clone_from(sel);
+                    let b = match back_size(&c.items, recs) {
+                        BackSize::Known(b, s, d)
+                            if s.is_empty() && d.is_empty() =>
+                        {
+                            Some(b)
+                        }
+                        _ => None,
+                    };
+                    Some((&c.criteria, parameter.clone(), b))
+                }
+                _ => None,
+            },
+            _ => None,
+        })
+        .collect();
+    let sizes: Option<Vec<i64>> = choices.iter().map(|c| c.2).collect();
+    let Some(sizes) = sizes else {
+        return BackSize::Choices(
+            choices.into_iter().map(|(_, p, b)| (p, b)).collect(),
+        );
+    };
+    if sizes.iter().all(|b| Some(b) == sizes.first()) {
+        // One fixed size, whichever it chooses.
+        bits += sizes.first().copied().unwrap_or(0);
+    } else {
+        // Sizes that differ: the chosen one's, which a lookup on the
+        // choices' criteria gives once the selector is read, as a size a
+        // value gives is (undefined 55). A selector that names none of
+        // them, or a parameter that can't be read here, takes no bits:
+        // it fails just after the entry is placed.
+        dists.push(DynSize {
+            name: format!("the size of the parameter {selector} names"),
+            lookup: Some(
+                choices
+                    .iter()
+                    .zip(&sizes)
+                    .map(|((crit, _, _), b)| ((*crit).clone(), *b))
+                    .collect(),
+            ),
+            max: sizes.iter().copied().max().unwrap_or(0),
+            ..DynSize::default()
+        });
+    }
     for it in items {
         match it {
             Item::Mark(_) | Item::Require(_) | Item::Verify(_) => {}
+            Item::Cond(c) if matches!(c.alt, Alt::Parameter { .. }) => {}
             Item::Pad(p) => bits += p.bits,
             Item::Fixed(f) if !f.varies() => bits += f.bits,
             Item::Segment(g) => bits += g.get(recs).bits,
@@ -2790,11 +3155,11 @@ fn back_size(items: &[Item], recs: &Records) -> BackSize {
 
 /// A RepeatEntry: its Count and Offset.
 #[derive(Debug, Clone, Copy)]
-pub struct RepeatRef<'b> {
+pub(crate) struct RepeatRef<'b> {
     /// The Count.
-    pub count: IntValueRef<'b>,
+    pub(crate) count: IntValueRef<'b>,
     /// The Offset, if given.
-    pub offset: Option<IntValueRef<'b>>,
+    pub(crate) offset: Option<IntValueRef<'b>>,
 }
 
 impl<'b> RepeatRef<'b> {
@@ -2807,7 +3172,7 @@ impl<'b> RepeatRef<'b> {
     /// # Returns
     ///
     /// The view, if there is one.
-    pub fn of(r: Option<&'b x::RepeatType>) -> Option<Self> {
+    pub(crate) fn of(r: Option<&'b x::RepeatType>) -> Option<Self> {
         r.map(|r| RepeatRef {
             count: IntValueRef::P(&r.count),
             offset: r.offset.as_ref().map(IntValueRef::P),
@@ -2823,7 +3188,7 @@ impl<'b> RepeatRef<'b> {
     /// # Returns
     ///
     /// The view, if there is one.
-    pub fn arg(r: Option<&'b x::ArgumentRepeatType>) -> Option<Self> {
+    pub(crate) fn arg(r: Option<&'b x::ArgumentRepeatType>) -> Option<Self> {
         r.map(|r| RepeatRef {
             count: IntValueRef::A(&r.count),
             offset: r.offset.as_ref().map(IntValueRef::A),
@@ -2847,7 +3212,7 @@ impl<'b> RepeatRef<'b> {
 /// # Errors
 ///
 /// Always Unsupported, naming the cycle.
-pub fn checksum_size<T>(where_: &str, name: &str) -> Result<T> {
+pub(crate) fn checksum_size<T>(where_: &str, name: &str) -> Result<T> {
     unsupported(format!(
         "{where_}: size or count from checksum field {name}, a cycle: \
          encoding needs the size to lay out the data, and the data to \

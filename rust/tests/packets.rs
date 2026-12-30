@@ -1025,7 +1025,7 @@ fn alarms_on_raw_values_read_what_decoding_kept() {
     assert_eq!(&kept.raw_al_blob[..], &[1, 2, 3, 4][..]);
     let level = |p: &RawAlarmed| {
         let mut out = tcsxtce::packet::Alarms::<{ RawAlarmed::ALARMS }>::new();
-        p.alarms(&mut out);
+        p.alarms(&mut out).unwrap();
         out.as_slice()
             .iter()
             .find(|a| a.pattern == "raw_al_level")
@@ -1038,9 +1038,9 @@ fn alarms_on_raw_values_read_what_decoding_kept() {
         ..p.clone()
     };
     assert_eq!(level(&made), None);
-    let valid = made.validity();
+    let valid = made.validity().unwrap();
     assert_eq!(valid.as_slice()[0].valid, None);
-    assert_eq!(p.validity().as_slice()[0].valid, Some(true));
+    assert_eq!(p.validity().unwrap().as_slice()[0].valid, Some(true));
 }
 
 #[test]
@@ -1103,11 +1103,11 @@ fn a_generated_stream_gives_its_sync_status() {
     assert_eq!((start.state, start.entered), (SyncState::Search, [0; 4]));
     let (lock, loss) = downlink_lock_then_loss();
     let mut frames = 0;
-    dl.push(&lock, |_| frames += 1);
+    dl.push(&lock, |_| frames += 1).unwrap();
     assert_eq!(frames, 1);
     let s = dl.status();
     assert_eq!((s.state, s.entered), (SyncState::Lock, [0, 1, 1, 0]));
-    dl.push(&loss, |_| {});
+    dl.push(&loss, |_| {}).unwrap();
     let s = dl.status();
     assert_eq!((s.state, s.entered), (SyncState::Search, [1, 1, 1, 1]));
     // Searching three frames' worth of bits in vain inverts the stream
@@ -1119,10 +1119,197 @@ fn a_generated_stream_gives_its_sync_status() {
     std::thread::Builder::new()
         .stack_size(64 << 20)
         .spawn(|| {
-            let nested = Box::new(NestedStream::new(|d, f| f(d), |b| b ^ 1));
+            let nested = Box::new(NestedStream::new(
+                |d, f| {
+                    f(d);
+                    true
+                },
+                |b| Some(b ^ 1),
+            ));
             assert_eq!(nested.feeder().status().state, SyncState::Search);
         })
         .unwrap()
         .join()
         .unwrap();
+}
+
+/// The demo's Descramble: each byte XOR 0x55, in one piece.
+///
+/// # Arguments
+///
+/// * `data` - The scrambled bytes.
+/// * `out`  - Called with the descrambled bytes.
+///
+/// # Returns
+///
+/// True: every byte can be descrambled.
+fn descramble(data: &[u8], out: &mut dyn FnMut(&[u8])) -> bool {
+    let clear: Vec<u8> = data.iter().map(|b| b ^ 0x55).collect();
+    out(&clear);
+    true
+}
+
+/// Gives the bytes `tests/mission/streams.txt` gives a stream.
+///
+/// # Arguments
+///
+/// * `name` - The stream's name there.
+///
+/// # Returns
+///
+/// The bytes of its first line.
+fn stream_bytes(name: &str) -> Vec<u8> {
+    let path = support::top().join("tests/mission/streams.txt");
+    let text = std::fs::read_to_string(path).unwrap();
+    let line = text
+        .lines()
+        .find(|l| l.split_whitespace().next() == Some(name))
+        .unwrap();
+    unhex(line.split_whitespace().nth(1).unwrap())
+}
+
+/// A generated stream whose InvertAlgorithm can't answer, or answers
+/// neither 0 nor 1, stops with an error naming the stream and the
+/// algorithm, rather than going on with the bit's complement or the
+/// answer as given; so does one fed by it, and one whose InvertAlgorithm
+/// is given Constants. Nested holds a megabyte of bits, which a debug
+/// build copies on the stack as it moves, so the checks run on a thread
+/// with room for that, as [`a_generated_stream_gives_its_sync_status`]'s
+/// last check does.
+#[test]
+fn a_failing_decoding_algorithm_stops_a_generated_stream() {
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(failing_decode_checks)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+/// The checks of [`a_failing_decoding_algorithm_stops_a_generated_stream`]:
+/// a DecodingAlgorithm that can't decode the bytes it is given stops its
+/// CustomStream, and a stream it feeds, with an error naming the stream
+/// and the algorithm, rather than the stream going on without them.
+fn failing_decode_checks() {
+    /// A DecodingAlgorithm that can't decode.
+    fn fails(_: &[u8], _: &mut dyn FnMut(&[u8])) -> bool {
+        false
+    }
+    /// A DecodingAlgorithm with Constants that can't decode.
+    fn fails_in(
+        _: &VeiledDecodeInputs,
+        _: &[u8],
+        _: &mut dyn FnMut(&[u8]),
+    ) -> bool {
+        false
+    }
+    let want = Err(PacketError::DecodeFailed {
+        stream: "/Demo/Scrambled",
+        algorithm: "Descramble",
+    });
+    let data = stream_bytes("scrambled");
+    let mut frames = 0;
+    let got = ScrambledStream::new(fails).push(&data, |_| frames += 1);
+    assert_eq!(got, want);
+    assert_eq!(frames, 0);
+    let got = ClearStream::new(fails, |b| Some(b ^ 1))
+        .push(&stream_bytes("clear"), |_| {});
+    assert_eq!(got, want);
+    let got = NestedStream::new(fails, |b| Some(b ^ 1))
+        .push(&stream_bytes("nested"), |_| {});
+    assert_eq!(got, want);
+    let got = VeiledStream::new(fails_in).push(&stream_bytes("veiled"), |_| {});
+    assert_eq!(
+        got,
+        Err(PacketError::DecodeFailed {
+            stream: "/Demo/Veiled",
+            algorithm: "Unveil",
+        })
+    );
+}
+
+#[test]
+fn a_failing_invert_algorithm_stops_a_generated_stream() {
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(failing_invert_checks)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+/// The checks of [`a_failing_invert_algorithm_stops_a_generated_stream`].
+fn failing_invert_checks() {
+    /// An InvertAlgorithm that can't answer.
+    fn fails(_: u8) -> Option<u8> {
+        None
+    }
+    /// An InvertAlgorithm whose answer is no bit.
+    fn two(_: u8) -> Option<u8> {
+        Some(2)
+    }
+    /// An InvertAlgorithm with Constants whose answer is no bit.
+    fn three(_: &UnveiledInvertInputs, _: u8) -> Option<u8> {
+        Some(3)
+    }
+    /// The demo's Unveil: each byte XOR 0x0F, in one piece.
+    fn unveil(
+        _: &VeiledDecodeInputs,
+        data: &[u8],
+        out: &mut dyn FnMut(&[u8]),
+    ) -> bool {
+        let clear: Vec<u8> = data.iter().map(|b| b ^ 0x0f).collect();
+        out(&clear);
+        true
+    }
+    let data = stream_bytes("clear");
+    let mut frames = 0;
+    let got = ClearStream::new(descramble, fails).push(&data, |_| frames += 1);
+    match got {
+        Err(PacketError::InvertFailed {
+            stream: "/Demo/Clear",
+            algorithm: "Invert",
+            ..
+        }) => {}
+        e => panic!("{e:?}"),
+    }
+    assert_eq!(frames, 0);
+    let got = ClearStream::new(descramble, two).push(&data, |_| {});
+    match got {
+        Err(PacketError::InvertAnswer {
+            stream: "/Demo/Clear",
+            algorithm: "Invert",
+            answer: 2,
+            ..
+        }) => {}
+        e => panic!("{e:?}"),
+    }
+    let got = NestedStream::new(descramble, fails).push(&data, |_| {});
+    assert!(
+        matches!(
+            got,
+            Err(PacketError::InvertFailed {
+                stream: "/Demo/Clear",
+                ..
+            })
+        ),
+        "{got:?}"
+    );
+    let got = UnveiledStream::new(unveil, three)
+        .push(&stream_bytes("unveiled"), |_| {});
+    match got {
+        Err(PacketError::InvertAnswer {
+            stream: "/Demo/Unveiled",
+            algorithm: "Turn",
+            answer: 3,
+            ..
+        }) => {}
+        e => panic!("{e:?}"),
+    }
+    // The demo's own Invert finds the frames.
+    let mut frames = 0;
+    let got = ClearStream::new(descramble, |b| Some(b ^ 1))
+        .push(&data, |_| frames += 1);
+    assert_eq!(got, Ok(()));
+    assert!(frames > 0);
 }

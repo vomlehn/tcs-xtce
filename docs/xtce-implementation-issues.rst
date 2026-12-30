@@ -59,7 +59,7 @@ Bit and byte layout
    ``byteOrder`` is read only on integer and float encodings, and only as
    ``mostSignificantByteFirst`` or ``leastSignificantByteFirst``; a byte
    order list, which XTCE 1.2 and 1.3 allow in the attribute and XTCE 1.1
-   as ``ByteOrderList`` (`contradictory 3
+   (which tcs-xtce doesn't read) as ``ByteOrderList`` (`contradictory 3
    <xtce-issues.html#contradictory-3>`__), is refused ("Unsupported
    byteOrder").
 
@@ -145,13 +145,53 @@ A spline that doesn't extrapolate
    A spline calibrator extends its first or last segment to a raw value
    outside its points whatever its ``extrapolate`` says
    (``SplineCalibratorProc.calibrate``, lines 22 to 47, which never reads
-   it, and draws every segment as a straight line whatever its
-   ``order``), so a spline with ``extrapolate`` false, its default, gives
+   it), so a spline with ``extrapolate`` false, its default, gives
    such a value one, where neither reading of `undefined 96
    <xtce-issues.html#undefined-96>`__, refusing it or taking the nearer
    end point's value, does; the Element Description says only that with
    ``extrapolate`` true "the values after the end points of the specified
    spline will be extrapolated" (660.1-G-2, 4.3.2.2.6.2.5, p. 4-41).
+
+A spline's ``order`` is never read
+   Every segment of a spline calibrator is a straight line between its
+   two points, whatever the spline's ``order`` or a point's own
+   ``order`` says: ``XtceStaxReader.readSplineCalibrator`` and
+   ``readSplinePoint`` read only each point's ``raw`` and
+   ``calibrated``. A spline of order 0, which the schema defines as
+   flat between its points, is interpolated linearly, and so is one of
+   order 2 or more, which `ambiguous 6
+   <xtce-issues.html#ambiguous-6>`__ leaves open. Checked at Yamcs
+   5.14.2.
+
+Spline points sorted, and two at one raw value
+   The points are sorted by raw value, stably, so that two at one raw
+   value keep their order in the document (the ``SplineCalibrator``
+   constructor; ``SplinePoint.compareTo`` compares raw values alone).
+   ``SplineCalibratorProc.calibrate`` takes the first point whose raw
+   value is at least the one calibrated, and draws a line from the point
+   before it. So of two points at one raw value, the earlier in the
+   document gives the value at it and the later applies only above it,
+   one reading of `undefined 118 <xtce-issues.html#undefined-118>`__,
+   which tcs-xtce gives with ``--resolve-open
+   spline-point-order:step-above`` or ``--match-implementation
+   spline-point-order:yamcs``. Where the two lowest points share a raw
+   value, the line drawn between them for that raw value and every one
+   below it divides by zero, giving NaN (or an infinity), and so does
+   the line for a raw value above the two highest points where they
+   share one; an
+   integer type then gets 0, or some other integer, from
+   ``Math.round``, with no error. tcs-xtce refuses such splines rather
+   than copy it. Checked at Yamcs 5.14.2.
+
+A command's calibrator applied forwards
+   Encoding a command's argument evaluates its type's calibrator on the
+   engineering value to give the raw value
+   (``ProcessorData.getDecalibrator`` gives the same calibrator decoding
+   uses, and
+   ``NumericCalibratorProc.decalibrate`` evaluates it), the Element
+   Description's side of `contradictory 57
+   <xtce-issues.html#contradictory-57>`__, which tcs-xtce gives with
+   ``--resolve-open command-calibrator:direct``. Checked at Yamcs 5.14.2.
 
 The size of a string
    Yamcs's manual says a string's ``maxSizeInBits`` "refers to the size
@@ -213,6 +253,20 @@ Abstract containers and the bases of packets
    do not create concrete instances or new entities themselves"
    (660.1-G-2, 4.3.4.9.5.2, p. 4-152), and a packet that two derived
    containers match is reported as both.
+
+A container's checks are never made
+   A container's ``BinaryEncoding`` is read only for its size
+   (``XtceStaxReader.readSequenceContainer``, lines 2482 to 2484, checked
+   at Yamcs 5.14.2): its ``ErrorDetectCorrect`` checks are neither
+   verified when decoding nor computed when encoding, though the schema
+   says the check is "used with this container". So an abstract container
+   that Yamcs reports as a packet (see above) whose check's field only the
+   containers derived from it hold, where XTCE says nothing of what such a
+   packet does with the check (`undefined 178
+   <xtce-issues.html#undefined-178>`__), is read without it, as
+   tcs-xtce's ``abstract-packet-check:ignore`` reads it, but with no
+   warning; tcs-xtce offers no ``--match-implementation`` for it, as
+   Yamcs never makes any container's checks.
 
 Instance 0
    Since Yamcs 5.10.4 each reference counts its instance from where its
@@ -286,6 +340,91 @@ A base meta-command's verifier of a stage is kept
    Complete and Execution verifiers combine (`contradictory 66
    <xtce-issues.html#contradictory-66>`__). tcs-xtce offers each of
    those three readings, not Yamcs's.
+
+A ground parameter is a telemetered one
+   Yamcs's ``DataSource`` enumeration says that a parameter whose
+   ``dataSource`` is ``ground`` is, from Yamcs's point of view, the same
+   as a telemetered one (``DataSource.java``, lines 14-18), and a
+   container that places one decodes it as any other. XTCE doesn't say
+   what a container that places a ``ground``, ``derived`` or ``local``
+   parameter means (`undefined 170 <xtce-issues.html#undefined-170>`__);
+   ``--match-implementation packet-data-source:yamcs`` copies Yamcs's
+   reading of ``ground``. Checked at Yamcs 5.14.2.
+
+The condition of an argument's entry is never read
+   ``XtceStaxReader`` skips the ``IncludeCondition`` of an
+   ``ArgumentRefEntry`` and of a ``FixedValueEntry`` unread (lines
+   4018-4019 and 4050-4051), so the entry is always in the command,
+   whatever its condition compares; it reads that of a
+   ``ParameterRefEntry`` or a ``ContainerRefEntry``, and skips an
+   ``ArrayArgumentRefEntry`` whole (line 2556). Where the condition
+   compares an argument no entry places, what it gives is open in XTCE
+   (`undefined 171 <xtce-issues.html#undefined-171>`__);
+   ``--match-implementation condition-unplaced-argument:yamcs`` copies
+   Yamcs's leaving the condition out there, and only there. Checked at
+   Yamcs 5.14.2.
+
+A constant keeps its first value
+   Yamcs puts the initial value of each parameter whose ``dataSource`` is
+   ``constant`` in its last-value cache when the cache is made
+   (``ProcessorData.java``, lines 137-143), and gives that value for the
+   constant ever after (``LastValueCache.java``, lines 43-45). A packet
+   that holds another value of the constant delivers it to the
+   processor's subscribers (``ParameterProcessorManager.java``, line 256),
+   and the cache then refuses it with an exception (line 258;
+   ``LastValueCache.java``, lines 162-163), which also keeps the values
+   decoded after it in the packet out of the cache; Yamcs logs it. What
+   such a packet means is open in XTCE (`undefined 176
+   <xtce-issues.html#undefined-176>`__); ``--match-implementation
+   constant-changed:yamcs`` copies the delivering and the keeping of the
+   first value, not the exception's side effects. Checked at Yamcs
+   5.14.2.
+
+An assignment to part of an argument names no argument
+   ``MetaCommandProcessor`` matches each ``ArgumentAssignment`` of a
+   ``BaseMetaCommand`` to an argument by the argument's whole name, so
+   that one naming an element or member of an argument (``x[0]``,
+   ``x.m``), which XTCE 1.3 allows, assigns nothing. Where a list assigns
+   an argument whole and a part of it too, the whole value holds and the
+   part is left out. What the part's value is there is open in XTCE
+   (`undefined 173 <xtce-issues.html#undefined-173>`__);
+   ``--match-implementation assignment-whole-and-part:yamcs`` copies
+   Yamcs's reading, with ``--resolve-open assignment-whole-value:json``
+   to read the whole value. Checked at Yamcs 5.14.2.
+
+An argument assigned twice is refused only when the command is built
+   ``XtceStaxReader.readArgumentAssignmentList`` (yamcs-xtce, lines
+   3640-3655) adds each ``ArgumentAssignment`` of a list to the
+   meta-command as it is read (``MetaCommand.addArgumentAssignment``,
+   lines 278-283), without looking for one that names the same argument,
+   so a document whose list assigns an argument twice loads.
+   ``MetaCommand.getEffectiveArgumentAssignmentList`` (lines 172-184)
+   joins the lists of the meta-command and of each of its bases, the
+   topmost base's first. ``MetaCommandProcessor.buildCommand``
+   (yamcs-core, lines 62-72) then starts from the values given when the
+   command is sent and adds the joined list's assignments one by one,
+   refusing the command with "Cannot overwrite the argument ... which is
+   defined in the inheritance assignment list" when an argument already
+   has a value. The message thus comes from any of three clashes: a
+   value sent for an argument that a list assigns; a list that assigns
+   one argument twice, the second assignment finding the first's value
+   (`undefined 172 <xtce-issues.html#undefined-172>`__); and a derived
+   meta-command that assigns an argument a base meta-command assigns
+   too, though the class comment of ``MetaCommand`` (lines 25-27) and
+   the Element Description's Table 4-20 have the derived assignment
+   take the base's place. Each is refused when the command is built,
+   not when the document is read. Checked at Yamcs 5.14.2.
+
+An aggregate's whole value in an assignment may leave members out
+   ``AggregateDataType.convertType`` reads an aggregate argument's whole
+   value, an ``argumentValue`` among them, as JSON, and a member the JSON
+   leaves out takes the member's ``initialValue``, or its type's
+   (``fromJson``, lines 159-188). XTCE gives no form for such an
+   ``argumentValue`` (`undefined 179 <xtce-issues.html#undefined-179>`__);
+   tcs-xtce's ``--resolve-open assignment-whole-value:json`` reads it as
+   JSON too, but refuses a member left out, as the assignment fixes the
+   whole value. Nothing copies Yamcs's filling-in. Checked at Yamcs
+   5.14.2.
 
 Alarms
 ------

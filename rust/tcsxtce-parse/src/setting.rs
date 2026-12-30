@@ -63,6 +63,13 @@ pub enum Setting<'a> {
         /// The kind named, or `None` where the text names none.
         kind: Option<Kind>,
     },
+    /// Whether the run-time codec's mission is read with dynamic
+    /// allocations: `Options::dynamic_allocations`.
+    DynamicAllocations,
+    /// The most values before the latest that the run-time codec's
+    /// current value table keeps for a negative instance:
+    /// `Options::history_depth`.
+    HistoryDepth,
     /// The table of leap seconds: `Options::leap_seconds`,
     /// `--leap-seconds`.
     LeapSeconds,
@@ -88,6 +95,13 @@ pub enum Setting<'a> {
         /// where the text names none.
         reading: Option<&'a str>,
     },
+    /// The directory OMG's XTCE schemas are looked for in first, before
+    /// the user's data directory and a checkout's `references/`:
+    /// `Resolutions::set_schema_dir`, `--schema-dir`.
+    SchemaDir,
+    /// The room in bytes stated for a session variable's string or binary
+    /// value, by its parameter's path: `Options::session_room`.
+    SessionRoom,
 }
 
 /// A setting an error names, and what part it has in what it says.
@@ -111,7 +125,11 @@ impl<'a> From<Mark<'a>> for Mention<'a> {
                     KINDS.iter().find(|(n, _)| *n == v).map(|(_, k)| *k)
                 }),
             },
+            Name::DynamicAllocations => Setting::DynamicAllocations,
+            Name::HistoryDepth => Setting::HistoryDepth,
             Name::LeapSeconds => Setting::LeapSeconds,
+            Name::SchemaDir => Setting::SchemaDir,
+            Name::SessionRoom => Setting::SessionRoom,
             Name::MatchImplementation => Setting::MatchImplementation {
                 departure: pair.map(|p| p.0),
                 implementation: pair.map(|p| p.1),
@@ -148,7 +166,11 @@ impl Setting<'_> {
             Setting::AllowBehaviour { kind } => {
                 (Name::AllowBehaviour, kind.map(Kind::name))
             }
+            Setting::DynamicAllocations => (Name::DynamicAllocations, None),
+            Setting::HistoryDepth => (Name::HistoryDepth, None),
             Setting::LeapSeconds => (Name::LeapSeconds, None),
+            Setting::SchemaDir => (Name::SchemaDir, None),
+            Setting::SessionRoom => (Name::SessionRoom, None),
             Setting::MatchImplementation {
                 departure,
                 implementation,

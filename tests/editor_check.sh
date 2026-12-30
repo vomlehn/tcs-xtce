@@ -17,7 +17,7 @@ export XML_CATALOG_FILES=references/catalog.xml
 E=editor/target/release/tcs-xtcee
 fail=0
 ok=0
-for v in 1.1 1.2 1.3; do
+for v in 1.2 1.3; do
     for s in $(seq 0 $((seeds - 1))); do
         f=$out/s$v-$s.xtce
         $E sample "$v" "$s" > "$f"
@@ -26,7 +26,7 @@ for v in 1.1 1.2 1.3; do
             echo "xmllint rejects the $v sample of seed $s"
             fail=1
         fi
-        for t in 1.1 1.2 1.3; do
+        for t in 1.2 1.3; do
             [ "$t" = "$v" ] && continue
             o=$out/s$v-$s-to$t.xtce
             sets=""

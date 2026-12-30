@@ -385,19 +385,23 @@ fn orders() {
     }
     // The schema's ByteOrderArbitraryType: decimal places alone, separated
     // by commas alone, without the sign, space, `_` or leading zero
-    // Python's int() takes. 1_0 would be place 10 of 12 bytes.
+    // Python's int() takes. 1_0 would be place 10 of 12 bytes. The check
+    // against the schema refuses each, first.
     let twelve = "0,1,2,3,4,5,6,7,8,9,1_0,11";
-    for (bits, order, place) in [
-        (16, "1, 0", "' 0'"),
-        (16, "+1,0", "'+1'"),
-        (16, "01,0", "'01'"),
-        (16, "1,0 ", "'0 '"),
-        (96, twelve, "'1_0'"),
+    for (bits, order) in [
+        (16, "1, 0"),
+        (16, "+1,0"),
+        (16, "01,0"),
+        (16, "1,0 "),
+        (96, twelve),
     ] {
         let attrs = format!(r#"sizeInBits="{bits}" byteOrder="{order}""#);
         let got = invalid(&typed(&int_type(&attrs, ""), "T"));
         assert!(
-            got.contains(&format!("has {place}, which is not a byte's place")),
+            got.contains(&format!(
+                "attribute byteOrder of <IntegerDataEncoding> is \"{order}\", \
+                 which isn't mostSignificantByteFirst"
+            )),
             "{attrs}: {got}"
         );
     }
@@ -871,7 +875,18 @@ fn context_calibrators_pick_by_earlier_values() {
     let got = unsupported(
         &text.replace(r#"<ParameterRefEntry parameterRef="M"/>"#, ""),
     );
-    assert!(got.contains("not decoded before it"), "{got}");
+    // Without M in the packet, the Green Book reads M's last recorded
+    // value, which tcs-xtce doesn't keep yet (undefined 168).
+    assert!(
+        got.contains(
+            "a context calibrator's ContextMatch tests parameter M \
+             (/Sat/M), which is not decoded before it in this packet"
+        ),
+        "{got}"
+    );
+    assert!(got.contains("not yet supported"), "{got}");
+    assert!(got.contains("the document is valid"), "{got}");
+    assert!(got.contains("(undefined 168;"), "{got}");
 }
 
 #[test]
@@ -1377,7 +1392,11 @@ fn time_text_and_bytes() {
 
 // --- ContainerFeatureTests ----------------------------------------------
 
-/// Compiles the demo mission, `tests/mission/demo.xtce`.
+/// Compiles the demo mission, `tests/mission/demo.xtce`, with tcs-xtce
+/// 0's readings, `check-field:raw-bits`, which its checksum fields not
+/// of whole bytes, Par and SendCheck, need, and `invert-target:levels`,
+/// which its inverted Beacon needs, as
+/// `tests/mission/demo-resolve-open.txt` gives them.
 ///
 /// # Returns
 ///
@@ -1386,7 +1405,12 @@ fn demo() -> Mission {
     let path =
         concat!(env!("CARGO_MANIFEST_DIR"), "/../../tests/mission/demo.xtce");
     let text = std::fs::read_to_string(path).expect("the demo mission");
-    compile(&text)
+    let opts = Options {
+        resolve: vec!["check-field:raw-bits,invert-target:levels"],
+        ..Options::default()
+    };
+    try_compile_with(&[&text], &opts)
+        .unwrap_or_else(|e| panic!("{}: {e}", e.class()))
 }
 
 /// Gives the value an item reads or writes, if it has one.
@@ -2023,24 +2047,25 @@ fn a_partial_last_octet_is_refused() {
 
 #[test]
 fn crc_parameter_bits_above_the_width_are_refused() {
-    // Polynomial 107 sets bit 8 of an 8-bit CRC (incomplete 26).
+    // Polynomial 0107 sets bit 8 of an 8-bit CRC (incomplete 26); the
+    // schema's xs:hexBinary takes whole bytes, so it has a leading 0.
     let bad = checked_mission(
         r#"<CRC width="8" parameterRef="K">
-        <Polynomial>107</Polynomial></CRC>"#,
+        <Polynomial>0107</Polynomial></CRC>"#,
         "",
         "U8",
     );
-    let fine = bad.replace("<Polynomial>107<", "<Polynomial>07<");
+    let fine = bad.replace("<Polynomial>0107<", "<Polynomial>07<");
     assert_rejected(&bad, "crc-parameter-bits:reject");
     let got = resolved(&bad, "").unwrap_err();
-    assert!(got.contains("Polynomial, 107, sets bits above"), "{got}");
+    assert!(got.contains("Polynomial, 0107, sets bits above"), "{got}");
     assert!(got.contains("full-polynomial"), "{got}");
     assert_eq!(resolved(&fine, ""), Ok(()));
     // crcmod's full polynomial: bit 8 is the x^8 term, and dropped.
     let full = "crc-parameter-bits:full-polynomial";
     let spec = named_spec(
         r#"<CRC width="8" parameterRef="K">
-        <Polynomial>107</Polynomial></CRC>"#,
+        <Polynomial>0107</Polynomial></CRC>"#,
         "U8",
         "U8",
         full,
@@ -2048,9 +2073,9 @@ fn crc_parameter_bits_above_the_width_are_refused() {
     .unwrap();
     assert!(matches!(spec, Spec::Crc(8, 0x07, ..)), "{spec:?}");
     // A bit above that, or in InitRemainder or FinalXOR, has no reading.
-    for (poly, init) in [("207", "00"), ("07", "1ff")] {
+    for (poly, init) in [("0207", "00"), ("07", "01ff")] {
         let text = bad.replace(
-            "<Polynomial>107</Polynomial>",
+            "<Polynomial>0107</Polynomial>",
             &format!(
                 "<Polynomial>{poly}</Polynomial>\
                  <InitRemainder>{init}</InitRemainder>"

@@ -51,6 +51,3 @@ Why no option: read literally, the clause would make an ``IncludeCondition`` do
 nothing, which the schema's next sentence (XTCE 1.3 schema, line 689), XTCE
 1.1's annotation (XTCE 1.1 schema, line 392) and the Element Description
 (4.3.4.8.10.4, p. 4-149; 5.3.4, p. 5-8) all deny.
-
-Differences between XTCE versions that bear on it: `1112-405
-<xtce-version-differences.html#v1112-405>`__.

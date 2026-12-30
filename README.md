@@ -155,8 +155,8 @@ generates the schema-coverage samples into `tests/samples/`
 <dd>
 
 `tcs-xtcee`, a graphical XTCE editor that keeps a document valid for its XTCE
-version (1.1, 1.2 or 1.3), its comments and layout as written, and converts
-between versions
+version (1.2 or 1.3), its comments and layout as written, and converts
+between them
 
 </dd>
 
@@ -485,7 +485,8 @@ This is an alpha release: it is not fully tested and not feature
 complete. Comments and collaborators are very welcome. See
 [CONTRIBUTING.md](https://vomlehn.github.io/tcs-xtce/CONTRIBUTING.html)
 for how to report problems, ask for XTCE features, and build, test and send
-changes.
+changes. What each version changed is in
+[CHANGELOG.md](https://vomlehn.github.io/tcs-xtce/CHANGELOG.html).
 
 ## License
 
@@ -511,24 +512,6 @@ Unless you explicitly state otherwise, any contribution intentionally submitted
 for inclusion in the work by you, as defined in the Apache-2.0 license, shall be
 dual licensed as above, without any additional terms or conditions.
 
-## Fixes
-
-Faults fixed, by version, the newest first.
-
-**0.8.2: algorithm outputs and validity are reported by their XTCE names.**
-A silent wrong answer: in 0.8.1 and earlier, the run-time codec's
-`Mission::derived` (`xtce_dyn_derived` in C, `derived` in C++ and Python)
-reported each algorithm output by the identifier generated code gives its
-parameter, not by the parameter's name, and `Mission::validity`
-(`xtce_dyn_validity`, `validity`) did the same for each field. The two
-differ where the name is reserved in generated code, such as `w`, `r`,
-`value` or `len` (reported as `w_`, `r_`, `value_`, `len_`), or isn't in
-snake case, such as `seqCount` or `W` (reported as `seq_count`, `w`, or a
-longer name where two collide). An application that looked an output or
-a field up by its XTCE name silently found nothing. 0.8.2 reports each by
-its name as the document gives it, as the alarms already were; generated
-code keeps its identifiers.
-
 ## Deliverables
 
 - **crates.io:**
@@ -542,13 +525,36 @@ code keeps its identifiers.
       needs a C compiler and a C library.
   - [`tcsxtce-parse`](https://crates.io/crates/tcsxtce-parse), which reads
     XTCE into a tree or by typed callbacks, and is the run-time codec and
-    the digest. Needs:
+    the digest.
+    Its tests and examples come as source, for reference: they read
+    documents the package leaves out, so they build only in a checkout of
+    the repository.
+    Needs:
     - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
       supplied.
     - `tcsxtce`, the version it names exactly: crates.io; Cargo fetches
       it.
-    - `num-bigint`, `num-traits`, `regex-syntax` and `self_cell`:
-      crates.io; Cargo fetches them.
+    - `num-bigint`, `num-traits`, `regex-syntax`, `self_cell` and
+      `tcsxtce-validate`: crates.io; Cargo fetches them.
+    - libxml2 2.9 or later, with its development files, and libclang, to
+      build: the distribution (`libxml2-dev` and `libclang-dev`, or
+      `libxml2-devel` and `clang-devel`); not supplied. libxml2 itself is
+      needed to run too.
+    - OMG's XTCE 1.3 schema, which every document is checked against
+      before it is read: [OMG](https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd);
+      not supplied, since OMG doesn't allow it to be shipped. Save it as
+      `~/.local/share/tcs-xtcee/xtce-1.3.xsd`, or name its directory with
+      `--schema-dir` ([Finding OMG's schema](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html#finding-omg-s-schema)).
+  - [`tcsxtce-validate`](https://crates.io/crates/tcsxtce-validate), which
+    checks a document against an XML schema with libxml2 for
+    `tcsxtce-parse`. Needs:
+    - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
+      supplied.
+    - `libxml` and `pkg-config`: crates.io; Cargo fetches them.
+    - libxml2 2.9 or later, with its development files, and libclang, to
+      build: the distribution (`libxml2-dev` and `libclang-dev`, or
+      `libxml2-devel` and `clang-devel`); not supplied. libxml2 itself is
+      needed to run too.
   - [`tcs-xtce-format`](https://crates.io/crates/tcs-xtce-format), which
     lays out the C and Python that `tcs-xtce` generates, and `pyalign`,
     which checks hand-written Python against the same layout. Needs:
@@ -560,7 +566,11 @@ code keeps its identifiers.
     - rustfmt: [rustup](https://rustup.rs) or the system; not supplied.
   - [`tcs-xtce`](https://crates.io/crates/tcs-xtce), the parser: the
     `tcs-xtce` command, which generates Rust, C/C++ and Python packet
-    definitions, and `xtce-digest`. Needs:
+    definitions, and `xtce-digest`.
+    Its tests and examples come as source, for reference: they read
+    documents the package leaves out, so they build only in a checkout of
+    the repository.
+    Needs:
     - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
       supplied.
     - `tcsxtce`, `tcsxtce-parse` and `tcs-xtce-format`, the versions it
@@ -569,6 +579,15 @@ code keeps its identifiers.
       them.
     - rustfmt, for `--lang rust`: [rustup](https://rustup.rs) or the
       system; not supplied.
+    - libxml2 2.9 or later, with its development files, and libclang, to
+      build: the distribution (`libxml2-dev` and `libclang-dev`, or
+      `libxml2-devel` and `clang-devel`); not supplied. libxml2 itself is
+      needed to run too.
+    - OMG's XTCE 1.3 schema, which every document is checked against
+      before it is read: [OMG](https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd);
+      not supplied, since OMG doesn't allow it to be shipped. Save it as
+      `~/.local/share/tcs-xtcee/xtce-1.3.xsd`, or name its directory with
+      `--schema-dir` ([Finding OMG's schema](https://vomlehn.github.io/tcs-xtce/docs/tcs-xtce.html#finding-omg-s-schema)).
   - [`tcsccsds`](https://crates.io/crates/tcsccsds), CCSDS CUC and CDS time
     codes, with TAI and UTC, in Rust. Needs:
     - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
@@ -580,6 +599,16 @@ code keeps its identifiers.
     published). Needs:
     - Python 3.10 or later, for its Python packages: the distribution;
       recommended, so installed unless weak dependencies are off.
+    - libxml2, which reading XTCE checks documents with: the
+      distribution; installed with it.
+    - libxml2's development files (`libxml2-devel`), to link a C or C++ program
+      with `libtcsxtce-parse`, whose `pkg-config` file names libxml2:
+      the distribution; not installed.
+    - OMG's XTCE 1.3 schema, which reading XTCE checks every document
+      against: [OMG](https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd);
+      not supplied, since OMG doesn't allow it to be shipped. Save it as
+      `~/.local/share/tcs-xtcee/xtce-1.3.xsd`; the editor offers to
+      download it.
     - pkgconf: the distribution; suggested, not installed.
   - `tcs-xtce`, the tools: the `tcs-xtce` parser, `xtce-digest` and the
     `tcs-xtcee` editor, the documents and examples (not yet published).
@@ -598,6 +627,16 @@ code keeps its identifiers.
     published). Needs:
     - Python 3.10 or later, for its Python packages: the distribution;
       recommended, so installed unless recommends are off.
+    - libxml2, which reading XTCE checks documents with: the
+      distribution; installed with it.
+    - libxml2's development files (`libxml2-dev`), to link a C or C++ program
+      with `libtcsxtce-parse`, whose `pkg-config` file names libxml2:
+      the distribution; not installed.
+    - OMG's XTCE 1.3 schema, which reading XTCE checks every document
+      against: [OMG](https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd);
+      not supplied, since OMG doesn't allow it to be shipped. Save it as
+      `~/.local/share/tcs-xtcee/xtce-1.3.xsd`; the editor offers to
+      download it.
     - pkgconf: the distribution; suggested, not installed.
   - `tcs-xtce`, the tools: the `tcs-xtce` parser, `xtce-digest` and the
     `tcs-xtcee` editor, the documents and examples (not yet published).
@@ -615,8 +654,15 @@ code keeps its identifiers.
     crate (not yet published). Needs:
     - Python 3.10 or later: the system; not supplied.
     - `tcsxtce` 0.8: PyPI; pip installs it.
+    - libxml2, which it checks documents with: bundled in the wheel.
+    - OMG's XTCE 1.3 schema, which reading XTCE checks every document
+      against: [OMG](https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd);
+      not supplied, since OMG doesn't allow it to be shipped. Save it as
+      `~/.local/share/tcs-xtcee/xtce-1.3.xsd`.
     - to build from source, a Rust toolchain: [rustup](https://rustup.rs) or
       the system; not supplied.
+    - to build from source, libxml2 2.9 or later with its development
+      files, and libclang: the distribution; not supplied.
     - to build from source, maturin: PyPI; pip fetches it.
   - `tcsxtce`, the runtime that packs and unpacks the packets of generated
     Python, as a bridge to the Rust crate (not yet published). Needs:
@@ -647,8 +693,8 @@ code keeps its identifiers.
   documents that define XTCE say nothing, can be read more than one way or
   contradict each other, and how tcs-xtce reads each.
 * [Differences between XTCE versions](https://vomlehn.github.io/tcs-xtce/docs/xtce-version-differences.html):
-  where XTCE 1.1, 1.2 and 1.3 differ, and what each difference means for
-  reading an older document.
+  where XTCE 1.2 and 1.3 differ, and what each difference means for
+  reading a 1.2 document.
 * [Issues with other XTCE implementations](https://vomlehn.github.io/tcs-xtce/docs/xtce-implementation-issues.html):
   where other tools that read XTCE depart from those documents.
 * [Extensions to XTCE in other implementations](https://vomlehn.github.io/tcs-xtce/docs/xtce-extensions.html):
@@ -656,6 +702,8 @@ code keeps its identifiers.
   each.
 * [The tcs-xtce design](https://vomlehn.github.io/tcs-xtce/docs/design.html):
   the design and its rationale.
+* [The change log](https://vomlehn.github.io/tcs-xtce/CHANGELOG.html):
+  what each version changed, and what is changed since the last.
 * [The examples](https://vomlehn.github.io/tcs-xtce/examples/index.html):
   what each example shows, and how to build and run it.
 * [The tcs-xtce crate on crates.io](https://crates.io/crates/tcs-xtce):

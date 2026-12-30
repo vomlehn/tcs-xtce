@@ -82,6 +82,11 @@ these differences:
   members. C reads the same through ``xtce_dyn_inputs_*`` and
   ``xtce_dyn_input_*``, each returning a result; Python's callable gets
   keyword arguments, a list for an array and a dict for an aggregate.
+  A criterion's, ``CustomAlarm``'s and checksum's closure returns an
+  ``Option`` and a stream's DecodingAlgorithm a ``bool``, which says it
+  can't answer: that is the error ``CriterionFailed``, ``AlarmFailed``,
+  ``ChecksumFailed`` or ``DecodeFailed``, naming the algorithm, as the
+  generated code gives it, never a value put in its place.
   A checksum's, transform's or stream algorithm's closure is given
   ``&Inputs`` too, first, where its algorithm's ``InputSet`` has inputs:
   ``Algorithm::checksum_in``, ``binary_from_in``, ``binary_to_in``,
@@ -293,7 +298,19 @@ these differences:
   them, at the least of a few sizes that holds the stream. A
   CustomStream's DecodingAlgorithm and an InvertAlgorithm are set with
   ``set_algorithm`` like any other function. ``Deframer::push`` gives
-  each frame, whose container ``Mission::stream_container`` names.
+  each frame, whose container ``Mission::stream_container`` names, and
+  returns a ``StreamError`` when an InvertAlgorithm, of the stream or of
+  one feeding it, gives no answer or one that is neither 0 nor 1, or a
+  DecodingAlgorithm can't decode its bytes: a ``StreamFault``, the
+  runtime's ``InvertError`` or ``Decode``, and how many streams back it
+  arose, which
+  ``Deframer::describe`` and ``write_error`` turn into the message
+  naming the stream and the algorithm. The push stops there, taking
+  none of the rest of its bytes. ``OwnedDeframer::push_or_restore``
+  copies the stream first and puts the copy back when the push fails,
+  or when the front end says something it called failed, as the Python
+  bridge does for a function's exception, so that a failed push leaves
+  the stream as it was.
   ``Deframer::sync_status`` gives where a fixed stream's synchronizer,
   or that of a stream feeding it, stands: its state, its progress in
   Verify or Check, whether AutoInvert has inverted the stream and how

@@ -614,12 +614,15 @@ fn the_c_interface_deframes_without_allocating() {
         .collect();
     let before = allocs();
     for _ in 0..20 {
-        xtce_dyn_deframer_push(
+        let r = xtce_dyn_deframer_push(
             &mut d,
             c_slice::Ref::from(&frame[..]),
             count_frame,
             std::ptr::null_mut(),
+            no_room(),
+            None,
         );
+        assert_eq!(r.status, 0);
     }
     let made = allocs() - before;
     assert_eq!(made, 0, "{made} allocations");
@@ -1708,4 +1711,150 @@ fn a_reason_naming_a_setting_is_cut_short_without_allocating() {
     assert_eq!(k, n);
     assert_eq!(&small[..15], &text.as_bytes()[..15]);
     assert_eq!(small[15], 0);
+}
+
+#[test]
+fn a_changed_constant_says_another_value_through_the_c_bridge() {
+    // Undefined 176: the C bridge's result has no room for the text of
+    // the value the packet holds, so its message says "another value",
+    // and names the parameter, or the member checked, and the value it
+    // must have.
+    let doc = mission_file("constant-changed.xtce");
+    let mission = read_resolved(
+        &doc,
+        c"string-fixed-padding:keep-padding,boolean-value:boolean,\
+          unlisted-enum:runtime-error,absent-initial:absent,\
+          constant-no-initial:unchecked,calibrator-inverse:invert,\
+          calibrated-rounding:half-up",
+    );
+    let m = &*mission;
+    let r = unpack_as(m, c"/Kc/Int", &[1, 5]);
+    assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
+    for (c, data, name, expected) in [
+        (c"/Kc/Int", &[1u8, 7][..], "KI", "5"),
+        (c"/Kc/Partial", &[1, 1, 3], "KP.Hi", "2"),
+    ] {
+        let r = unpack_as(m, c, data);
+        assert_eq!(r.packet, tcsxtce_c::error::XTCE_PK_CHANGED, "{c:?}");
+        let got = msg(&r, Some(m));
+        assert!(
+            got.starts_with(&format!(
+                "the packet holds another value for {name}, but {name} is \
+                 held constant"
+            )),
+            "{got}"
+        );
+        assert!(
+            got.contains(&format!("initialValue, is {expected}:")),
+            "{got}"
+        );
+    }
+}
+
+/// A mission whose container P holds parameter Q twice.
+const TWICE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="Q" parameterTypeRef="U8"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="P">
+        <EntryList>
+          <ParameterRefEntry parameterRef="Q"/>
+          <ParameterRefEntry parameterRef="Q"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>
+"#;
+
+#[test]
+fn a_parameter_held_twice_fails_at_commit_through_the_c_bridge() {
+    // Contradictory 28: under instance-zero:reject committing a packet
+    // that holds two values of Q fails, naming Q (the user, 2026-12-27).
+    let mission = read_resolved(TWICE.as_bytes(), c"instance-zero:reject");
+    let m = &*mission;
+    let mut packet = xtce_dyn_node {
+        mission: 0,
+        index: 0,
+    };
+    let r = xtce_dyn_container(
+        m,
+        xtce_dyn_top(m),
+        path(c"/Sat/P"),
+        Some(&mut packet),
+        no_room(),
+        None,
+    );
+    assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
+    let mut store = made(|o| xtce_dyn_store_new(m, o));
+    let mut scratch = made(|o| xtce_dyn_scratch_new(m, o));
+    let data = [1u8, 2];
+    let r = xtce_dyn_unpack(
+        m,
+        packet,
+        c_slice::Ref::from(&data[..]),
+        &mut scratch,
+        None,
+    );
+    assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
+    let r = xtce_dyn_commit(&mut store, &scratch);
+    assert_eq!(
+        (r.status, r.error),
+        (XTCE_DYN_STATUS_SET, XTCE_DYN_ERROR_SET_HELD_TWICE)
+    );
+    let got = msg(&r, Some(m));
+    assert!(
+        got.starts_with(
+            "/Sat/Q: the packet holds more than one value of the parameter"
+        ),
+        "{got}"
+    );
+}
+
+#[test]
+fn a_parameter_held_twice_is_kept_without_allocating() {
+    // Under instance-zero:last the second value of Q, which a field
+    // other than the one holding Q's slot gives, is kept in the slot.
+    let mission = read_resolved(TWICE.as_bytes(), c"instance-zero:last");
+    let m = &*mission;
+    let mut packet = xtce_dyn_node {
+        mission: 0,
+        index: 0,
+    };
+    let r = xtce_dyn_container(
+        m,
+        xtce_dyn_top(m),
+        path(c"/Sat/P"),
+        Some(&mut packet),
+        no_room(),
+        None,
+    );
+    assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
+    let q = parameter(m, c"/Sat/Q");
+    let mut store = made(|o| xtce_dyn_store_new(m, o));
+    let mut scratch = made(|o| xtce_dyn_scratch_new(m, o));
+    let before = allocs();
+    for i in 0..10u8 {
+        let data = [i, i + 1];
+        let r = xtce_dyn_unpack(
+            m,
+            packet,
+            c_slice::Ref::from(&data[..]),
+            &mut scratch,
+            None,
+        );
+        assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
+        assert_eq!(xtce_dyn_commit(&mut store, &scratch).status, 0);
+        assert_eq!(get(m, &mut store, q).i, i64::from(i) + 1);
+    }
+    let made = allocs() - before;
+    assert_eq!(made, 0, "{made} allocations");
 }

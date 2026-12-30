@@ -6,9 +6,11 @@ use core::ffi::{c_int, c_uint, c_void};
 use safer_ffi::prelude::*;
 use tcsxtce::flat::stream::{
     kept_bit, pattern_at, pcm_of, FlagState, Flags, FrameState, Frames, Invert,
-    Line, SyncStatus,
+    InvertError, Line, SyncStatus,
 };
 use tcsxtce::packet::{FlagSpec, FrameSpec};
+
+use crate::error::{record_invert, xtce_pk_error, Name, XTCE_PK_OK};
 
 /// Decodes the levels of a PCM stream into data bits: its line code and
 /// state.
@@ -18,9 +20,23 @@ use tcsxtce::packet::{FlagSpec, FrameSpec};
 pub struct xtce_pk_line {
     /// The line code, `XTCE_PK_NRZL` to `XTCE_PK_BIPHASE_S`.
     pub pcm: c_int,
-    /// Whether the levels are inverted first.
+    /// Whether the stream is inverted.
     pub inverted: bool,
-    /// The level before, for NRZ-M and NRZ-S.
+    /// What `inverted` and AutoInvert invert, as `--resolve-open
+    /// invert-target` reads it: the decoded bits when true
+    /// (`decoded-bits`), the levels before decoding when false
+    /// (`levels`).
+    pub invert_bits: bool,
+    /// Whether inverting the levels inverts an NRZ-M or NRZ-S stream's
+    /// starting level too, as `--resolve-open
+    /// start-level:before-inversion` reads it, not leaves it as it is
+    /// after the inversion (`after-inversion`).
+    pub invert_start: bool,
+    /// Whether an NRZ-M or NRZ-S stream's starting level is 1, as
+    /// `--resolve-open start-level-value:one` reads it, not 0 (`zero`).
+    pub start_one: bool,
+    /// The level before, for NRZ-M and NRZ-S, after any inversion of the
+    /// levels.
     pub prev: u8,
     /// A bi-phase bit's first half, or `XTCE_PK_NO_BIT`.
     pub half: u8,
@@ -31,6 +47,9 @@ impl From<Line> for xtce_pk_line {
         Self {
             pcm: l.pcm,
             inverted: l.inverted,
+            invert_bits: l.invert_bits,
+            invert_start: l.invert_start,
+            start_one: l.start_one,
             prev: l.prev,
             half: l.half,
         }
@@ -42,6 +61,9 @@ impl From<xtce_pk_line> for Line {
         Self {
             pcm: l.pcm,
             inverted: l.inverted,
+            invert_bits: l.invert_bits,
+            invert_start: l.invert_start,
+            start_one: l.start_one,
             prev: l.prev,
             half: l.half,
         }
@@ -54,13 +76,17 @@ impl From<xtce_pk_line> for Line {
 pub type xtce_pk_frame_fn =
     Option<extern "C" fn(*mut c_void, *const u8, usize)>;
 
-/// An InvertAlgorithm: what a bit is once AutoInvert has inverted the
-/// stream.
-pub type xtce_pk_invert_fn = Option<extern "C" fn(u8) -> u8>;
+/// An InvertAlgorithm: given a bit, or a level under `--resolve-open
+/// invert-target:levels`, puts into `*out` what it is once AutoInvert has
+/// inverted the stream, 0 or 1, and returns true, or returns false if it
+/// can't say.  False stops the synchronizer with an error, as does an
+/// answer that is neither 0 nor 1.
+pub type xtce_pk_invert_fn = Option<extern "C" fn(u8, *mut u8) -> bool>;
 
 /// An InvertAlgorithm, as `xtce_pk_invert_fn`, given first the `ctx` its
 /// call was given, such as the algorithm's inputs.
-pub type xtce_pk_invert_ctx_fn = Option<extern "C" fn(*const c_void, u8) -> u8>;
+pub type xtce_pk_invert_ctx_fn =
+    Option<extern "C" fn(*const c_void, u8, *mut u8) -> bool>;
 
 /// Makes a Rust callback of a C frame callback.
 ///
@@ -88,9 +114,15 @@ fn frames_to(f: xtce_pk_frame_fn, ctx: *mut c_void) -> impl FnMut(&[u8]) {
 ///
 /// # Returns
 ///
-/// A function that calls `f`, or `None` for NULL.
-fn inverter(f: xtce_pk_invert_fn) -> Option<impl Fn(u8) -> u8 + Sync> {
-    f.map(|f| move |b| f(b))
+/// A function that calls `f`, giving its answer, or `None` if it
+/// returns false; or `None` for NULL.
+fn inverter(f: xtce_pk_invert_fn) -> Option<impl Fn(u8) -> Option<u8> + Sync> {
+    f.map(|f| {
+        move |b| {
+            let mut out = 0u8;
+            f(b, &mut out).then_some(out)
+        }
+    })
 }
 
 /// The parameters of a FixedFrameStream, as generated code lays them out.
@@ -122,13 +154,32 @@ pub struct xtce_pk_frame_spec<'a> {
     pub invert_after: u64,
     /// The line code, `XTCE_PK_NRZL` to `XTCE_PK_BIPHASE_S`.
     pub pcm: c_int,
-    /// Whether the levels are inverted first.
+    /// Whether the stream is inverted.
     pub inverted: bool,
     /// How many times Verify fails, since the stream was last locked or
     /// inverted, before AutoInvert inverts it; 0 never.
     pub invert_fails: c_uint,
     /// Whether losing the lock undoes AutoInvert's inversion.
     pub invert_revert: bool,
+    /// What `inverted` and AutoInvert invert, as `--resolve-open
+    /// invert-target` reads it: the decoded bits when true
+    /// (`decoded-bits`), the levels before decoding when false
+    /// (`levels`).
+    pub invert_bits: bool,
+    /// Whether inverting the levels inverts an NRZ-M or NRZ-S stream's
+    /// starting level too (`--resolve-open
+    /// start-level:before-inversion`), not leaves it as it is after the
+    /// inversion (`after-inversion`).
+    pub invert_start: bool,
+    /// Whether an NRZ-M or NRZ-S stream's starting level is 1
+    /// (`--resolve-open start-level-value:one`), not 0 (`zero`).
+    pub start_one: bool,
+    /// The stream's qualified name, a string constant, which an error of
+    /// its InvertAlgorithm names; or NULL.
+    pub stream: Name,
+    /// The name of the stream's InvertAlgorithm, a string constant, or
+    /// NULL for none.
+    pub inverter: Name,
 }
 
 /// Finds the frames of a FixedFrameStream; see
@@ -179,7 +230,9 @@ pub struct xtce_pk_frame_sync<'a> {
     /// counted.
     pub entered: [u64; 4],
     /// An InvertAlgorithm: what a bit is once AutoInvert has inverted the
-    /// stream, in place of its complement (NULL for that).
+    /// stream, in place of its complement, or what a level is, in place
+    /// of its inversion, when the spec's `invert_bits` is false (NULL for
+    /// the complement or the inversion).
     pub invert: xtce_pk_invert_fn,
     /// Where a frame's bytes are built.
     pub frame: c_slice::Mut<'a, u8>,
@@ -208,6 +261,9 @@ impl<'a> xtce_pk_frame_sync<'a> {
             invert_revert: sp.invert_revert,
             pcm: pcm_of(sp.pcm),
             inverted: sp.inverted,
+            invert_bits: sp.invert_bits,
+            invert_start: sp.invert_start,
+            start_one: sp.start_one,
         }
     }
 
@@ -263,9 +319,16 @@ impl<'a> xtce_pk_frame_sync<'a> {
     /// # Arguments
     ///
     /// * `op` - What to do with the Rust synchronizer.
-    fn with(&mut self, op: impl FnOnce(&mut Frames<'_, '_>)) {
+    ///
+    /// # Returns
+    ///
+    /// What `op` gives.
+    fn with<T>(
+        &mut self,
+        op: impl FnOnce(&mut Frames<'_, '_>) -> Result<T, InvertError>,
+    ) -> Result<T, InvertError> {
         let invert = inverter(self.invert);
-        self.with_invert(invert.as_ref().map(|i| i as Invert<'_>), op);
+        self.with_invert(invert.as_ref().map(|i| i as Invert<'_>), op)
     }
 
     /// Runs a function of the Rust synchronizer on this one, as
@@ -277,14 +340,22 @@ impl<'a> xtce_pk_frame_sync<'a> {
     /// * `invert` - What a bit is once AutoInvert inverts the stream, or
     ///              `None` to complement it.
     /// * `op`     - What to do with the Rust synchronizer.
-    fn with_invert(
+    ///
+    /// # Returns
+    ///
+    /// What `op` gives; the state it leaves is kept either way.
+    ///
+    /// # Errors
+    ///
+    /// What `op` gives when the InvertAlgorithm fails.
+    fn with_invert<T>(
         &mut self,
         invert: Option<Invert<'_>>,
-        op: impl FnOnce(&mut Frames<'_, '_>),
-    ) {
+        op: impl FnOnce(&mut Frames<'_, '_>) -> Result<T, InvertError>,
+    ) -> Result<T, InvertError> {
         let spec = self.rust_spec();
         let mut st = self.rust_state();
-        op(&mut Frames {
+        let got = op(&mut Frames {
             spec: &spec,
             st: &mut st,
             bits: &mut self.bits,
@@ -292,6 +363,37 @@ impl<'a> xtce_pk_frame_sync<'a> {
             invert,
         });
         self.keep(&st);
+        got
+    }
+
+    /// Gives C the status of something the Rust synchronizer did,
+    /// recording an error of the InvertAlgorithm, which names the stream
+    /// and the algorithm as the spec does.
+    ///
+    /// # Arguments
+    ///
+    /// * `err` - Where to record an error, or `None`.
+    /// * `got` - What the Rust synchronizer gave.
+    /// * `out` - Filled in with the value, if there is one.
+    ///
+    /// # Returns
+    ///
+    /// `XTCE_PK_OK`, or the error's code.
+    fn status<T>(
+        &self,
+        err: Option<&mut xtce_pk_error>,
+        got: Result<T, InvertError>,
+        out: &mut T,
+    ) -> c_int {
+        match got {
+            Ok(v) => {
+                *out = v;
+                XTCE_PK_OK
+            }
+            Err(e) => {
+                record_invert(err, e, self.spec.stream, self.spec.inverter)
+            }
+        }
     }
 }
 
@@ -384,7 +486,13 @@ pub fn xtce_pk_frame_sync_init<'a>(
     bits: c_slice::Mut<'a, u8>,
     frame: c_slice::Mut<'a, u8>,
 ) {
-    let st = FrameState::new(Line::new(spec.pcm, spec.inverted));
+    let st = FrameState::new(Line::new(
+        spec.pcm,
+        spec.inverted,
+        spec.invert_bits,
+        spec.invert_start,
+        spec.start_one,
+    ));
     let mut sync = xtce_pk_frame_sync {
         spec,
         pattern,
@@ -415,21 +523,30 @@ pub fn xtce_pk_frame_sync_init<'a>(
 ///
 /// # Arguments
 ///
-/// * `s` - The state.
-/// * `i` - The bit's position in the whole stream, at least the base.
+/// * `s`   - The state.
+/// * `i`   - The bit's position in the whole stream, at least the base.
+/// * `out` - Where the bit goes.
+/// * `err` - Where an error is recorded, or NULL.
 ///
 /// # Returns
 ///
-/// The bit.
+/// `XTCE_PK_OK`, or `XTCE_PK_INVERT_FAILED` or `XTCE_PK_INVERT_ANSWER`
+/// when the InvertAlgorithm's answer can't be used.
 #[ffi_export]
-pub fn xtce_pk_frame_bit<'a>(s: &'a xtce_pk_frame_sync<'a>, i: usize) -> u8 {
+pub fn xtce_pk_frame_bit<'a>(
+    s: &'a xtce_pk_frame_sync<'a>,
+    i: usize,
+    out: &mut u8,
+    err: Option<&mut xtce_pk_error>,
+) -> c_int {
     let invert = inverter(s.invert);
-    kept_bit(
+    let got = kept_bit(
         &s.bits,
         &s.rust_state(),
         invert.as_ref().map(|i| i as Invert<'_>),
         i,
-    )
+    );
+    s.status(err, got, out)
 }
 
 /// Checks for the sync pattern, allowing the spec's `max_errors` wrong
@@ -437,21 +554,28 @@ pub fn xtce_pk_frame_bit<'a>(s: &'a xtce_pk_frame_sync<'a>, i: usize) -> u8 {
 ///
 /// # Arguments
 ///
-/// * `s`  - The state.
-/// * `at` - The bit, in the whole stream, the frame would start at.
+/// * `s`   - The state.
+/// * `at`  - The bit, in the whole stream, the frame would start at.
+/// * `out` - Where whether the pattern is there, at its `location` in
+///           the frame, goes.
+/// * `err` - Where an error is recorded, or NULL.
 ///
 /// # Returns
 ///
-/// Whether the pattern is there, at its `location` in the frame.
+/// `XTCE_PK_OK`, or `XTCE_PK_INVERT_FAILED` or `XTCE_PK_INVERT_ANSWER`
+/// when the InvertAlgorithm's answer can't be used.
 #[ffi_export]
 pub fn xtce_pk_frame_matches<'a>(
     s: &'a xtce_pk_frame_sync<'a>,
     at: usize,
-) -> bool {
+    out: &mut bool,
+    err: Option<&mut xtce_pk_error>,
+) -> c_int {
     let invert = inverter(s.invert);
     let spec = s.rust_spec();
     let invert = invert.as_ref().map(|i| i as Invert<'_>);
-    pattern_at(&spec, &s.bits, &s.rust_state(), invert, at)
+    let got = pattern_at(&spec, &s.bits, &s.rust_state(), invert, at);
+    s.status(err, got, out)
 }
 
 /// Gives the frame at a position to a callback.
@@ -462,14 +586,22 @@ pub fn xtce_pk_frame_matches<'a>(
 /// * `at`  - The bit, in the whole stream, the frame starts at.
 /// * `f`   - The callback.
 /// * `ctx` - What to pass `f`.
+/// * `err` - Where an error is recorded, or NULL.
+///
+/// # Returns
+///
+/// `XTCE_PK_OK`, or `XTCE_PK_INVERT_FAILED` or `XTCE_PK_INVERT_ANSWER`
+/// when the InvertAlgorithm's answer can't be used, `f` not called.
 #[ffi_export]
 pub fn xtce_pk_frame_emit<'a>(
     s: &'a mut xtce_pk_frame_sync<'a>,
     at: usize,
     f: xtce_pk_frame_fn,
     ctx: *mut c_void,
-) {
-    s.with(|r| r.emit(at, &mut frames_to(f, ctx)));
+    err: Option<&mut xtce_pk_error>,
+) -> c_int {
+    let got = s.with(|r| r.emit(at, &mut frames_to(f, ctx)));
+    s.status(err, got, &mut ())
 }
 
 /// Runs the state machine of a FixedFrameStream's synchronizer over the
@@ -480,13 +612,22 @@ pub fn xtce_pk_frame_emit<'a>(
 /// * `s`   - The state.
 /// * `f`   - Given each frame found.
 /// * `ctx` - What to pass `f`.
+/// * `err` - Where an error is recorded, or NULL.
+///
+/// # Returns
+///
+/// `XTCE_PK_OK`, or `XTCE_PK_INVERT_FAILED` or `XTCE_PK_INVERT_ANSWER`
+/// when the InvertAlgorithm's answer can't be used, which stops it,
+/// keeping every bit it holds.
 #[ffi_export]
 pub fn xtce_pk_frame_run<'a>(
     s: &'a mut xtce_pk_frame_sync<'a>,
     f: xtce_pk_frame_fn,
     ctx: *mut c_void,
-) {
-    s.with(|r| r.run(&mut frames_to(f, ctx)));
+    err: Option<&mut xtce_pk_error>,
+) -> c_int {
+    let got = s.with(|r| r.run(&mut frames_to(f, ctx)));
+    s.status(err, got, &mut ())
 }
 
 /// Takes the next bytes of a FixedFrameStream, and gives `f` each frame
@@ -498,14 +639,23 @@ pub fn xtce_pk_frame_run<'a>(
 /// * `data` - The bytes.
 /// * `f`    - Given each frame found.
 /// * `ctx`  - What to pass `f`.
+/// * `err`  - Where an error is recorded, or NULL.
+///
+/// # Returns
+///
+/// `XTCE_PK_OK`, or `XTCE_PK_INVERT_FAILED` or `XTCE_PK_INVERT_ANSWER`
+/// when the InvertAlgorithm's answer can't be used, which stops it: the
+/// bytes after the one it was taking are not taken.
 #[ffi_export]
 pub fn xtce_pk_frame_sync_push<'a>(
     s: &'a mut xtce_pk_frame_sync<'a>,
     data: c_slice::Ref<'_, u8>,
     f: xtce_pk_frame_fn,
     ctx: *mut c_void,
-) {
-    s.with(|r| r.push(data.as_slice(), &mut frames_to(f, ctx)));
+    err: Option<&mut xtce_pk_error>,
+) -> c_int {
+    let got = s.with(|r| r.push(data.as_slice(), &mut frames_to(f, ctx)));
+    s.status(err, got, &mut ())
 }
 
 /// Takes the next bytes of a FixedFrameStream, as
@@ -522,6 +672,11 @@ pub fn xtce_pk_frame_sync_push<'a>(
 ///                  NULL to complement it.
 /// * `invert_ctx` - What `invert` is given first, such as the inputs of
 ///                  its algorithm; used only during the call.
+/// * `err`        - Where an error is recorded, or NULL.
+///
+/// # Returns
+///
+/// As `xtce_pk_frame_sync_push`.
 #[ffi_export]
 pub fn xtce_pk_frame_sync_push_ctx<'a>(
     s: &'a mut xtce_pk_frame_sync<'a>,
@@ -530,10 +685,18 @@ pub fn xtce_pk_frame_sync_push_ctx<'a>(
     ctx: *mut c_void,
     invert: xtce_pk_invert_ctx_fn,
     invert_ctx: *const c_void,
-) {
-    let inv = invert.map(|g| move |b| g(invert_ctx, b));
+    err: Option<&mut xtce_pk_error>,
+) -> c_int {
+    let inv = invert.map(|g| {
+        move |b| {
+            let mut out = 0u8;
+            g(invert_ctx, b, &mut out).then_some(out)
+        }
+    });
     let inv = inv.as_ref().map(|i| i as Invert<'_>);
-    s.with_invert(inv, |r| r.push(data.as_slice(), &mut frames_to(f, ctx)));
+    let got =
+        s.with_invert(inv, |r| r.push(data.as_slice(), &mut frames_to(f, ctx)));
+    s.status(err, got, &mut ())
 }
 
 /// The parameters of a VariableFrameStream, as generated code lays them
@@ -550,8 +713,20 @@ pub struct xtce_pk_flag_spec {
     pub max_bits: usize,
     /// The line code, `XTCE_PK_NRZL` to `XTCE_PK_BIPHASE_S`.
     pub pcm: c_int,
-    /// Whether the levels are inverted first.
+    /// Whether the stream is inverted.
     pub inverted: bool,
+    /// Whether `inverted` complements the decoded bits (`--resolve-open
+    /// invert-target:decoded-bits`), not inverts the levels before
+    /// decoding (`levels`).
+    pub invert_bits: bool,
+    /// Whether inverting the levels inverts an NRZ-M or NRZ-S stream's
+    /// starting level too (`--resolve-open
+    /// start-level:before-inversion`), not leaves it as it is after the
+    /// inversion (`after-inversion`).
+    pub invert_start: bool,
+    /// Whether an NRZ-M or NRZ-S stream's starting level is 1
+    /// (`--resolve-open start-level-value:one`), not 0 (`zero`).
+    pub start_one: bool,
 }
 
 /// Finds the frames of a VariableFrameStream; see
@@ -591,6 +766,9 @@ impl xtce_pk_flag_sync<'_> {
             max_bits: sp.max_bits,
             pcm: pcm_of(sp.pcm),
             inverted: sp.inverted,
+            invert_bits: sp.invert_bits,
+            invert_start: sp.invert_start,
+            start_one: sp.start_one,
         };
         let mut st = FlagState {
             line: self.line.into(),
@@ -629,7 +807,13 @@ pub fn xtce_pk_flag_sync_init<'a>(
     bits: c_slice::Mut<'a, u8>,
     frame: c_slice::Mut<'a, u8>,
 ) {
-    let st = FlagState::new(Line::new(spec.pcm, spec.inverted));
+    let st = FlagState::new(Line::new(
+        spec.pcm,
+        spec.inverted,
+        spec.invert_bits,
+        spec.invert_start,
+        spec.start_one,
+    ));
     s.write(xtce_pk_flag_sync {
         spec,
         line: st.line.into(),

@@ -11,7 +11,21 @@
     included container whose size only its entries give. ``--resolve-open
     end-not-last:fit``, ``end-self-sized:after-previous`` and
     ``end-unsized-container:packet-end`` read each of these instead (see
-    `Resolving open issues: --resolve-open`_). Though
+    `Resolving open issues: --resolve-open`_). Under ``end-not-last:fit``
+    decoding places the entry its distance back from the end of the data,
+    the schema's ``LocationInContainerInBitsType`` (XTCE 1.3, line 585)
+    making ``containerEnd`` an offset from the container's end, and reads
+    the entries after it from there, which must end by the end of the
+    data; encoding lays the entry out after the one before it, then the
+    entries after it, then zeros to the distance, so that decoding finds
+    each where encoding put it. Wherever the entry is placed from the end
+    of a packet whose size varies, a short packet may put it over the
+    entries before it, which ``--resolve-open overlap`` decides
+    (`undefined 8`_) where the distance and the entry's size are fixed;
+    where a value gives either, which ``overlap`` doesn't cover (the
+    user's decision, 2026-12-27), decoding such a packet fails with
+    ``BadPosition``. A long packet leaves a gap, which ``unused-bits``
+    decides (`undefined 6`_). Though
     ``nextEntry`` is proposed for deprecation, tcs-xtce still reads it,
     with a warning, and refuses it with no entry after it, which is an
     issue; an entry before the next whose size varies is

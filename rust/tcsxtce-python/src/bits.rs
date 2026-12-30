@@ -10,7 +10,7 @@ use tcsxtce::packet::{BitReader, BitWriter, ReaderState};
 
 use crate::buffer::{buffer_of, Buffer};
 use crate::numbers::{int_from_le, low_bits, low_u128, low_u64};
-use crate::{bytes_of, raise, Kept, OrRaise, F};
+use crate::{bytes_of, packet_error, raise, Kept, OrRaise, F};
 
 /// What `BitReader.save` gives and `restore` takes: the packet's length in
 /// bytes, the position, the furthest bit read, whether strings and binary
@@ -97,8 +97,9 @@ impl Order {
 pub(crate) enum Sum<'py> {
     /// One of the runtime's algorithms.
     Runtime(pk::Checksum),
-    /// A custom algorithm: the application's function, or `None`.
-    Custom(Bound<'py, PyAny>),
+    /// A custom algorithm: the application's function, or `None`, and
+    /// the algorithm's name, for errors.
+    Custom(Bound<'py, PyAny>, Bound<'py, PyAny>),
 }
 
 impl<'py> Sum<'py> {
@@ -118,7 +119,8 @@ impl<'py> Sum<'py> {
     ///            `("fletcher_a_first", bits)`, `("fletcher_le", bits)`,
     ///            `("xor", bits)`,
     ///            `("parity", odd)` or
-    ///            `("custom", function)`.
+    ///            `("custom", function, algorithm)`, `algorithm` the
+    ///            custom algorithm's name.
     ///
     /// # Returns
     ///
@@ -164,7 +166,7 @@ impl<'py> Sum<'py> {
             "unix_sum_sysv" => pk::Checksum::UnixSumSysv,
             "fletcher_a_first" => pk::Checksum::FletcherAFirst(bits()?),
             "fletcher_le" => pk::Checksum::FletcherLe(bits()?),
-            "custom" => return Ok(Self::Custom(arg(1)?)),
+            "custom" => return Ok(Self::Custom(arg(1)?, arg(2)?)),
             other => {
                 return Err(PyValueError::new_err(format!(
                     "{other:?} is not a checksum kind"
@@ -193,8 +195,10 @@ impl<'py> Sum<'py> {
     ///
     /// `PacketError`: `InvalidValue` for a non-digit under a decimal
     /// algorithm, `NoAlgorithm` for a custom one with no function or with
-    /// a hole, and `Truncated` if the bits run past the data; and what a
-    /// custom function raises.
+    /// a hole, `ChecksumFailed`, naming the field and the algorithm, for
+    /// a custom function that returns None, saying it can't compute the
+    /// checksum, and `Truncated` if the bits run past the data; and what
+    /// a custom function raises.
     pub(crate) fn compute(
         &self,
         data: &[u8],
@@ -205,11 +209,15 @@ impl<'py> Sum<'py> {
     ) -> PyResult<Bound<'py, PyAny>> {
         let py = field.py();
         match self {
-            Self::Custom(f) if f.is_none() || skip.1 != 0 => {
+            Self::Custom(f, _) if f.is_none() || skip.1 != 0 => {
                 Err(raise("NoAlgorithm", field))
             }
-            Self::Custom(f) => {
+            Self::Custom(f, algorithm) => {
                 let got = f.call1((PyBytes::new(py, data), start, end))?;
+                if got.is_none() {
+                    let what = [field.clone(), algorithm.clone()];
+                    return Err(packet_error(py, "ChecksumFailed", &what));
+                }
                 py.get_type::<pyo3::types::PyInt>().call1((got,))
             }
             Self::Runtime(spec) => {
@@ -588,6 +596,26 @@ impl Reader {
         field: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
         self.with(|r| r.seek_end(back, F)).or_raise(field)
+    }
+
+    /// Moves to a position before the end of the packet, which may be
+    /// before the current position, so that bits already read are read
+    /// again.
+    ///
+    /// # Arguments
+    ///
+    /// * `back`  - How many bits before the end.
+    /// * `field` - The entry placed there, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `BadPosition` if that is before the packet's start.
+    fn seek_end_back(
+        &mut self,
+        back: usize,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        self.with(|r| r.seek_end_back(back, F)).or_raise(field)
     }
 
     /// Reads an unsigned big-endian field.
@@ -2111,8 +2139,9 @@ fn segment_bits(w: &Bound<'_, Writer>, total: u32) -> PyResult<u64> {
 /// # Errors
 ///
 /// `PacketError` `InvalidValue` for a non-digit under a decimal
-/// algorithm, `NoAlgorithm` for a custom one with no function;
-/// `ValueError` for a kind there is none of.
+/// algorithm, `NoAlgorithm` for a custom one with no function,
+/// `ChecksumFailed` for a custom function that returns None; what a
+/// custom function raises; `ValueError` for a kind there is none of.
 #[pyfunction]
 fn checksum<'py>(
     spec: &Bound<'py, PyAny>,

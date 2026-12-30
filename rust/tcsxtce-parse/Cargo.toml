@@ -19,8 +19,20 @@ categories = [
 ]
 # What crates.io gets. Listing the files also packages src/generated.rs,
 # which .gitignore leaves out because `make generate` writes it, so run
-# `make generate` before `cargo publish`.
-include = ["src/**/*.rs", "README.md", "LICENSE-APACHE", "LICENSE-MIT"]
+# `make generate` before `cargo publish`. The tests' and the examples'
+# sources are shipped for reference: they read XTCE documents and other
+# files from the repository, which the package leaves out, so they build
+# and run only in a checkout of it. Listing them also keeps `cargo
+# publish` from warning that it drops each one from the published
+# manifest.
+include = [
+	"src/**/*.rs",
+	"tests/**/*.rs",
+	"examples/**/*.rs",
+	"README.md",
+	"LICENSE-APACHE",
+	"LICENSE-MIT",
+]
 
 [dependencies]
 # The packet runtime, whose buffers, values and packet types this crate
@@ -48,6 +60,9 @@ serde_json = "1"
 self_cell = "1.3"
 # Decodes the %-escapes of an XInclude href that names a local file.
 percent-encoding = "2.3"
+# Checks each document against OMG's schema for its version, with
+# libxml2, before it is read: libxml2 is needed to build and to run.
+tcsxtce-validate = { path = "../tcsxtce-validate", version = "=0.8.2" }
 
 [dev-dependencies]
 # The directories the XInclude tests write their files into.

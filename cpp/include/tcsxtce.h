@@ -508,10 +508,12 @@ enum {
 	 * missing-terminator:runtime-error, or a fixed size its terminator
 	 * always follows under string-size-includes:counted-apart). */
 	XTCE_PK_UNTERMINATED = 22,
-	/* When decoding, an include condition compares an argument whose
-	 * entry comes after it in the command, which decoding hasn't read
-	 * yet: such a command can be built but not decoded (--resolve-open
-	 * forward-condition:given-value). */
+	/* When decoding, an include condition compares an argument
+	 * decoding doesn't hold where the condition is, one whose entry
+	 * comes after it in the command (--resolve-open
+	 * forward-condition:given-value) or one no entry places
+	 * (--resolve-open condition-unplaced-argument:argument-value): such
+	 * a command can be built but not decoded. */
 	XTCE_PK_UNDECODABLE = 23,
 	/* A value can't be shown as text as its type's NumberFormat asks:
 	 * under a reject reading of one of the --resolve-open settings of
@@ -540,25 +542,100 @@ enum {
 	 * ToBinaryTransformAlgorithm to encode it, or the reverse to decode
 	 * it. */
 	XTCE_PK_ONE_WAY = 29,
+	/* When decoding, the value the packet holds of a parameter whose
+	 * ParameterProperties give dataSource constant, or of a member its
+	 * initialValue gives, isn't what its current value, its
+	 * initialValue, gives it (--resolve-open
+	 * constant-changed:runtime-error, undefined 176): the error's field
+	 * names the parameter or the member, such as "K.Hi", its detail is
+	 * the canonical text of that value, and its found the start of the
+	 * packet's. */
+	XTCE_PK_CHANGED = 30,
+	/* When encoding, an array argument whose size is known only when
+	 * the command is sent has too few elements to hold the one an
+	 * ArgumentAssignment gives a value (--resolve-open
+	 * assignment-variable-element:refuse-if-short, undefined 175): the
+	 * error's bits give the element's place, counted from 0, and its
+	 * word the elements the array has. */
+	XTCE_PK_SHORT_ARRAY = 31,
+	/* When decoding or encoding, a condition reads a parameter from
+	 * the current value table, which has no value of it yet
+	 * (--resolve-open no-value-yet-decode:packet-error, undefined
+	 * 129): the error's detail names the parameter. Only the run-time
+	 * codec gives it. */
+	XTCE_PK_NO_VALUE_YET = 32,
+	/* When finding a stream's frames, its InvertAlgorithm reported
+	 * that it can't say what a bit or level is once AutoInvert has
+	 * inverted the stream: the error's field names the stream, its
+	 * detail the algorithm, and its bits the bit or level it was
+	 * given. */
+	XTCE_PK_INVERT_FAILED = 33,
+	/* When finding a stream's frames, its InvertAlgorithm answered a
+	 * value that is neither 0 nor 1: the error's field names the
+	 * stream, its detail the algorithm, its bits the bit or level it
+	 * was given and its word the answer. */
+	XTCE_PK_INVERT_ANSWER = 34,
+	/* A custom algorithm in a criterion -- an include condition, a
+	 * ValidityCondition, an alarm's context or condition -- reported that
+	 * it can't say whether the criterion holds (its function returned
+	 * false): the error's field names the algorithm. */
+	XTCE_PK_CRITERION_FAILED = 35,
+	/* A value's custom alarm algorithm reported that it can't give a
+	 * level (its function returned false): the error's field names the
+	 * value and its detail the algorithm. */
+	XTCE_PK_ALARM_FAILED = 36,
+	/* A value's custom alarm algorithm gave a level above 5, severe,
+	 * which is no alarm level: the error's field names the value, its
+	 * detail the algorithm and its bits the level it gave. */
+	XTCE_PK_ALARM_LEVEL = 37,
+	/* A checksum's custom algorithm reported that it can't compute the
+	 * checksum (its function returned false): the error's field names the
+	 * checksum field and its detail the algorithm. */
+	XTCE_PK_CHECKSUM_FAILED = 38,
+	/* A CustomStream's DecodingAlgorithm reported that it can't decode
+	 * the bytes it was given (its function returned false), which stopped
+	 * the stream: the error's field names the stream and its detail the
+	 * algorithm. */
+	XTCE_PK_DECODE_FAILED = 39,
 };
+
+/* The size of an xtce_pk_error's found: the most bytes of a value's
+ * canonical text an error keeps (44), the "..." that marks a cut, and
+ * the NUL after them. */
+#define XTCE_PK_FOUND_SIZE 48
 
 /* An error: what went wrong, and where. */
 typedef struct xtce_pk_error {
 	/* An XTCE_PK_* code. */
 	int code;
-	/* The field or container involved, a string constant. */
+	/* The field, container or stream involved, a string constant. */
 	const char* field;
 	/* The criterion of a Mismatch, why an Excluded's field is left
 	 * out, the include condition an Undecodable can't test, why an
-	 * Unformattable's value can't be shown, or the operation an
-	 * Undefined applies, a string constant. */
+	 * Unformattable's value can't be shown, the operation an
+	 * Undefined applies, the canonical text of the value a Changed's
+	 * field must have, the parameter a NoValueYet's condition reads,
+	 * the InvertAlgorithm of an InvertFailed or an InvertAnswer, the
+	 * custom algorithm of an AlarmFailed, an AlarmLevel or a
+	 * ChecksumFailed, or the DecodingAlgorithm of a DecodeFailed, a
+	 * string constant. */
 	const char* detail;
-	/* For XTCE_PK_PART_WORD, the bits of data the CRC covers; 0 for
-	 * the others. */
+	/* For XTCE_PK_PART_WORD, the bits of data the CRC covers; for
+	 * XTCE_PK_SHORT_ARRAY, the place of the element assigned, counted
+	 * from 0; for XTCE_PK_INVERT_FAILED and XTCE_PK_INVERT_ANSWER, the
+	 * bit or level the InvertAlgorithm was given; for
+	 * XTCE_PK_ALARM_LEVEL, the level the algorithm gave; 0 for the
+	 * others. */
 	size_t bits;
 	/* For XTCE_PK_PART_WORD, the bits in each word the CRC takes its
-	 * data in; 0 for the others. */
+	 * data in; for XTCE_PK_SHORT_ARRAY, the elements the array has; for
+	 * XTCE_PK_INVERT_ANSWER, the InvertAlgorithm's answer; 0 for the
+	 * others. */
 	size_t word;
+	/* For XTCE_PK_CHANGED, the start of the canonical text of the value
+	 * the packet holds, "..." after it where it was cut, NUL-terminated;
+	 * empty for the others. */
+	uint8_t found[48];
 } xtce_pk_error;
 
 /** Names an error code as every runtime names it.
@@ -597,6 +674,22 @@ int xtce_pk_fail(xtce_pk_error* e, int code, const char* field,
 	do {                                         \
 		int xtce_pk_rc_ = (expr);            \
 		if (xtce_pk_rc_) return xtce_pk_rc_; \
+	} while (0)
+
+/* Returns XTCE_PK_CRITERION_FAILED from the enclosing function, recording
+ * it in `e` (an xtce_pk_error*, which may be NULL), when `failed` is not
+ * NULL.  Generated code evaluates criteria with a `const char*`, NULL
+ * at first, that the call of a custom algorithm whose function reports
+ * that it can't say whether its criterion holds sets to the algorithm's
+ * name, the first such only; this checks it once the criteria are
+ * evaluated, so that the failure is an error, never a criterion that
+ * silently doesn't hold.  No function reports such failures through
+ * hidden state: the name is the caller's own variable. */
+#define XTCE_PK_CRITERIA_TRY(failed, e)                                     \
+	do {                                                                \
+		if ((failed) != NULL)                                       \
+			return xtce_pk_fail((e), XTCE_PK_CRITERION_FAILED,  \
+					    (failed), NULL);                \
 	} while (0)
 
 /* Zero initializer for any struct; `{0}` draws warnings in C++ and `{}`
@@ -749,6 +842,19 @@ int xtce_pk_read_seek_ahead(xtce_pk_reader* r, size_t start, int64_t offset,
  * @return      0, XTCE_PK_BAD_POSITION if that is before the start of the
  *              packet or the current position, or XTCE_PK_UNUSED. */
 int xtce_pk_read_seek_end(xtce_pk_reader* r, size_t back, const char* f);
+
+/** Moves to `back` bits before the end of the packet, which may be before
+ * the position, so that bits already read are read again: for an entry
+ * located from the end of a packet whose size varies, under the reading
+ * that lets entries overlap.
+ *
+ * @param r     The reader.
+ * @param back  How many bits before the end of the packet to move to.
+ * @param f     The entry being located, for the error.
+ * @return      0, XTCE_PK_BAD_POSITION if that is before the start of the
+ *              packet, or XTCE_PK_UNUSED. */
+int xtce_pk_read_seek_end_back(xtce_pk_reader* r, size_t back,
+			       const char* f);
 
 /** Checks that the packet has `bits` bits left after the position.
  *
@@ -1691,15 +1797,17 @@ enum {
 	XTCE_PK_TAIL_LEAVE,
 };
 
-/* A custom checksum: the value of the bits from `start` to `end` of the
- * packet at `data`. */
-typedef uint64_t (*xtce_pk_checksum_fn)(const uint8_t* data, size_t start,
-					size_t end);
+/* A custom checksum: stores the value of the bits from `start` to `end`
+ * of the packet at `data` in `*out` and returns true, or returns false if
+ * it can't compute it, which fails the packet with
+ * XTCE_PK_CHECKSUM_FAILED. */
+typedef bool (*xtce_pk_checksum_fn)(const uint8_t* data, size_t start,
+				    size_t end, uint64_t* out);
 /* A custom checksum, as xtce_pk_checksum_fn, given first the `ctx` its
  * call was given, such as the inputs of its algorithm. */
-typedef uint64_t (*xtce_pk_checksum_ctx_fn)(const void* ctx,
-					    const uint8_t* data, size_t start,
-					    size_t end);
+typedef bool (*xtce_pk_checksum_ctx_fn)(const void* ctx, const uint8_t* data,
+					size_t start, size_t end,
+					uint64_t* out);
 
 /* An XTCE ErrorDetectCorrect algorithm and its parameters. */
 typedef struct xtce_pk_checksum_spec {
@@ -1734,6 +1842,11 @@ typedef struct xtce_pk_checksum_spec {
 	 * words, an XTCE_PK_TAIL_* (--resolve-open data-reflect-tail);
 	 * unused with XTCE_PK_DATA_IN_ORDER. */
 	int data_tail;
+	/* The name of the custom algorithm `custom` computes, which an
+	 * XTCE_PK_CHECKSUM_FAILED error gives as its detail, or NULL; last,
+	 * so that an initializer written before it was added leaves it
+	 * NULL. */
+	const char* custom_name;
 } xtce_pk_checksum_spec;
 
 /** Gets a word of data for a checksum, stopping at bit `end` and padding
@@ -1775,9 +1888,11 @@ uint64_t xtce_pk_reflect(uint64_t v, unsigned bits);
  * @param err    The error to fill in, or NULL.
  * @param out    Filled in with the checksum.
  * @return       0; XTCE_PK_INVALID_VALUE if a Luhn, Verhoeff or Damm
- *               digit is not a decimal digit; or XTCE_PK_NO_ALGORITHM if
+ *               digit is not a decimal digit; XTCE_PK_NO_ALGORITHM if
  *               XTCE_PK_CUSTOM has no function or `s->kind` is no kind
- *               this runtime has. */
+ *               this runtime has; or XTCE_PK_CHECKSUM_FAILED, naming
+ *               `s->custom_name`, if the custom function returns
+ *               false. */
 int xtce_pk_checksum(const xtce_pk_checksum_spec* s, xtce_bytes_ref data,
 		     size_t start, size_t end, const char* f,
 		     xtce_pk_error* err, uint64_t* out);
@@ -1832,11 +1947,14 @@ int xtce_pk_read_checksum_skip(xtce_pk_reader* r,
  * @param start  The first bit the checksum covers.
  * @param end    The bit past the last it covers.
  * @param f      The checksum field, for the error.
+ * @param alg    The custom algorithm, for the error.
  * @param out    Filled in with the checksum.
- * @return       0, or XTCE_PK_NO_ALGORITHM when `fn` is NULL. */
+ * @return       0, XTCE_PK_NO_ALGORITHM when `fn` is NULL, or
+ *               XTCE_PK_CHECKSUM_FAILED, naming `f` and `alg`, when it
+ *               returns false. */
 int xtce_pk_read_checksum_ctx(xtce_pk_reader* r, xtce_pk_checksum_ctx_fn fn,
 			      const void* ctx, size_t start, size_t end,
-			      const char* f, uint64_t* out);
+			      const char* f, const char* alg, uint64_t* out);
 
 /** Reads back a field of at most 64 bits already written, such as a
  * checksum field xtce_pk_patch_checksum has filled in, for criteria that
@@ -1906,12 +2024,15 @@ int xtce_pk_patch_checksum_skip(xtce_pk_writer* w,
  * @param bits   The checksum field's size in bits.
  * @param le     Whether the checksum field is little endian.
  * @param f      The checksum field, for the error.
- * @return       0, XTCE_PK_NO_ALGORITHM when `fn` is NULL, or an error
- *               from xtce_pk_write_be_or_le. */
+ * @param alg    The custom algorithm, for the error.
+ * @return       0, XTCE_PK_NO_ALGORITHM when `fn` is NULL,
+ *               XTCE_PK_CHECKSUM_FAILED, naming `f` and `alg`, when it
+ *               returns false, or an error from xtce_pk_write_be_or_le. */
 int xtce_pk_patch_checksum_ctx(xtce_pk_writer* w, xtce_pk_checksum_ctx_fn fn,
 			       const void* ctx, size_t start, size_t end,
 			       size_t at, unsigned bits, bool le,
-			       const char* f);
+			       const char* f, const char* alg);
+
 
 /** Fills in one segment of a checksum field split into segments: its
  * bits of the field's encoding, the low `total` bits of the checksum of
@@ -2918,6 +3039,30 @@ int xtce_pk_spline(double x, xtce_pk_points_ref p, unsigned order,
 		       XTCE_LIT_(xtce_pk_points_ref, (p), (size_t)(n)), \
 		       (order), (extrapolate), (f), (err), (out))
 
+/** Evaluates a spline calibrator of order 0 or 1 as xtce_pk_spline does,
+ * but where points share a raw value, the earliest of them gives the value
+ * at that raw value, and the latest applies only above it (--resolve-open
+ * spline-point-order:step-above); called as (x, p, n, order, extrapolate,
+ * f, err, out).
+ *
+ * @param x            The raw value.
+ * @param p            The points, at least two, sorted stably by raw
+ *                     value.
+ * @param order        The spline's order, 0 or 1.
+ * @param extrapolate  Whether to extrapolate beyond the points.
+ * @param f            The field, for the error.
+ * @param err          The error to fill in, or NULL.
+ * @param out          Filled in with the calibrated value.
+ * @return             0, or XTCE_PK_CALIBRATION if `x` is outside the
+ *                     points and `extrapolate` is false. */
+int xtce_pk_spline_step_above(double x, xtce_pk_points_ref p, unsigned order,
+			      bool extrapolate, const char* f,
+			      xtce_pk_error* err, double* out);
+#define xtce_pk_spline_step_above(x, p, n, order, extrapolate, f, err, out) \
+	xtce_pk_spline_step_above(                                          \
+		(x), XTCE_LIT_(xtce_pk_points_ref, (p), (size_t)(n)),       \
+		(order), (extrapolate), (f), (err), (out))
+
 /** Evaluates a spline calibrator whose segments have their own orders:
  * the segment from point i has order `orders[i]`, and one of order k
  * interpolates through k + 1 points.  Called as (x, p, n, orders,
@@ -3129,6 +3274,20 @@ int xtce_pk_spline_inverse(double y, xtce_pk_points_ref p, bool extrapolate,
  * @param err  The error to fill in, or NULL.
  * @return     0, or XTCE_PK_BAD_SIZE. */
 int xtce_pk_element(size_t len, size_t i, const char* f, xtce_pk_error* err);
+
+/** Checks, when a command is encoded, that an array argument of `len`
+ * elements, whose size is known only when the command is sent, holds the
+ * element at place `i` that an ArgumentAssignment gives a value
+ * (--resolve-open assignment-variable-element:refuse-if-short, undefined
+ * 175).
+ *
+ * @param len  The array's length.
+ * @param i    The element's place, counted from 0.
+ * @param f    The array, for the error.
+ * @param err  The error to fill in, or NULL.
+ * @return     0, or XTCE_PK_SHORT_ARRAY. */
+int xtce_pk_assigned_element(size_t len, size_t i, const char* f,
+			     xtce_pk_error* err);
 
 /** Checks that a multi-dimensional array of `len` elements, whose count
  * varies in a dimension after the first, has at least `need` in that
@@ -3590,13 +3749,14 @@ typedef double xtce_doubles_[];
 /* --- alarms ------------------------------------------------------------- */
 
 /* XTCE's concern levels, least to most, XTCE_PK_ABSENT for a field that
- * is absent, and XTCE_PK_UNJUDGED, which a generated monitor's level
- * function gives for an alarm it can't judge and its _monitor function
- * turns into an error, never stored as a level. */
+ * is absent, and XTCE_PK_UNJUDGED, which a generated level function gives
+ * for an alarm it can't judge, having recorded the error, never stored
+ * as a level. */
 enum {
 	/* The alarm can't be judged: a change range's change is a percentage
-	 * of a sample of 0. */
+	 * of a sample of 0, or a custom algorithm the alarm uses failed. */
 	XTCE_PK_UNJUDGED = -2,
+
 	/* The field is absent. */
 	XTCE_PK_ABSENT = -1,
 	/* No concern. */
@@ -3700,6 +3860,11 @@ typedef struct xtce_pk_alarm_state {
 	/* How many samples have been recorded, for --resolve-open
 	 * change-sample-span:decimate, which judges every `k`th. */
 	uint64_t seen;
+	/* Which of the alarm's definitions the last sample that set the
+	 * level reported came from, as xtce_pk_alarm_update_from was told: a
+	 * ContextAlarm's place among the alarm's, from 0, or their count for
+	 * the DefaultAlarm. */
+	uint32_t arm;
 } xtce_pk_alarm_state;
 
 /** Finds the level to report for a sample: an alarm is raised after
@@ -3715,6 +3880,40 @@ typedef struct xtce_pk_alarm_state {
  * @return                 The level to report. */
 int xtce_pk_alarm_update(xtce_pk_alarm_state* s, int level,
 			 uint32_t min_violations, uint32_t min_conformance);
+
+/** Finds the level to report for a sample, as xtce_pk_alarm_update does,
+ * and remembers which of the alarm's definitions gave the sample its
+ * level when it is in alarm and the level reported is raised, for
+ * --resolve-open context-held-alarm:alarm-state.
+ *
+ * @param s                The parameter's monitor state, updated.
+ * @param level            The sample's own level.
+ * @param min_violations   How many samples in a row must be in alarm to
+ *                         raise it.
+ * @param min_conformance  How many in a row must not be to clear it.
+ * @param arm              The definition that gave the sample its level:
+ *                         a ContextAlarm's place among the alarm's, from
+ *                         0, or their count for the DefaultAlarm.
+ * @return                 The level to report. */
+int xtce_pk_alarm_update_from(xtce_pk_alarm_state* s, int level,
+			      uint32_t min_violations,
+			      uint32_t min_conformance, uint32_t arm);
+
+/** Says whether a definition of an alarm holds the alarm raised and still
+ * waits for in-limits samples: the level reported is raised, the last
+ * sample that set it came from that definition, and a sample in limits now
+ * would leave the run of samples out of alarm short of the definition's
+ * minConformance. Under --resolve-open context-held-alarm:alarm-state such
+ * a context judges the sample itself.
+ *
+ * @param s                The parameter's monitor state.
+ * @param arm              The definition: a ContextAlarm's place among the
+ *                         alarm's, from 0, or their count for the
+ *                         DefaultAlarm.
+ * @param min_conformance  Its minConformance.
+ * @return                 Whether it holds the alarm. */
+bool xtce_pk_alarm_holds(const xtce_pk_alarm_state* s, uint32_t arm,
+			 uint32_t min_conformance);
 
 /* A change range's flags, or'ed, for xtce_pk_alarm_change. */
 enum {
@@ -4018,6 +4217,26 @@ void xtce_pk_text_label(xtce_pk_text* t, const char* s);
  * @param b  The bytes. */
 void xtce_pk_text_bytes(xtce_pk_text* t, xtce_bytes_ref b);
 #define xtce_pk_text_bytes(t, b, n) xtce_pk_text_bytes((t), XTCE_REF(b, n))
+
+/** Checks, when decoding, that the value a packet holds of a parameter
+ * whose ParameterProperties give dataSource constant is its current
+ * value, its initialValue, by their canonical texts, as code generated
+ * with --resolve-open constant-changed:runtime-error does (undefined
+ * 176), and records an error if it isn't.
+ *
+ * @param t         The canonical text of the packet's value, written into
+ *                  a buffer with room for more than the expected text and
+ *                  more than 60 bytes; a text cut short is longer than
+ *                  the expected one, and so differs.
+ * @param field     The parameter's name, or the member's path, such as
+ *                  "K.Hi", where its initialValue gives only some
+ *                  members, each checked alone; a string constant.
+ * @param expected  The canonical text of its initialValue, or of the
+ *                  member's part of it, a string constant.
+ * @param e         The error to fill in, or NULL to record nothing.
+ * @return          0 if the texts are the same, else XTCE_PK_CHANGED. */
+int xtce_pk_constant(const xtce_pk_text* t, const char* field,
+		     const char* expected, xtce_pk_error* e);
 
 /* Alarms the library reads: `len` of them at `ptr`, which is never
  * NULL. */
@@ -4534,9 +4753,22 @@ enum {
 typedef struct xtce_pk_line {
 	/* The line code, XTCE_PK_NRZL to XTCE_PK_BIPHASE_S. */
 	int pcm;
-	/* Whether the levels are inverted first. */
+	/* Whether the stream is inverted. */
 	bool inverted;
-	/* The level before, for NRZM and NRZS. */
+	/* What `inverted` and AutoInvert invert, as --resolve-open
+	 * invert-target reads it: the decoded bits when true (decoded-bits),
+	 * the levels before decoding when false (levels). */
+	bool invert_bits;
+	/* Whether inverting the levels inverts an NRZM or NRZS stream's
+	 * starting level too, as --resolve-open
+	 * start-level:before-inversion reads it, not leaves it as it is
+	 * after the inversion (after-inversion). */
+	bool invert_start;
+	/* Whether an NRZM or NRZS stream's starting level is 1, as
+	 * --resolve-open start-level-value:one reads it, not 0 (zero). */
+	bool start_one;
+	/* The level before, for NRZM and NRZS, after any inversion of the
+	 * levels. */
 	uint8_t prev;
 	/* A bi-phase bit's first half, or XTCE_PK_NO_BIT. */
 	uint8_t half;
@@ -4580,13 +4812,31 @@ typedef struct xtce_pk_frame_spec {
 	uint64_t invert_after;
 	/* The line code, XTCE_PK_NRZL to XTCE_PK_BIPHASE_S. */
 	int pcm;
-	/* Whether the levels are inverted first. */
+	/* Whether the stream is inverted. */
 	bool inverted;
 	/* How many times Verify fails, since the stream was last locked or
 	 * inverted, before AutoInvert inverts it; 0 never. */
 	unsigned invert_fails;
 	/* Whether losing the lock undoes AutoInvert's inversion. */
 	bool invert_revert;
+	/* What `inverted` and AutoInvert invert, as --resolve-open
+	 * invert-target reads it: the decoded bits when true (decoded-bits),
+	 * the levels before decoding when false (levels). */
+	bool invert_bits;
+	/* Whether inverting the levels inverts an NRZM or NRZS stream's
+	 * starting level too (--resolve-open
+	 * start-level:before-inversion), not leaves it as it is after the
+	 * inversion (after-inversion). */
+	bool invert_start;
+	/* Whether an NRZM or NRZS stream's starting level is 1
+	 * (--resolve-open start-level-value:one), not 0 (zero). */
+	bool start_one;
+	/* The stream's qualified name, a string constant, which an error of
+	 * its InvertAlgorithm names; or NULL. */
+	const char* stream;
+	/* The name of the stream's InvertAlgorithm, a string constant, or
+	 * NULL for none. */
+	const char* inverter;
 } xtce_pk_frame_spec;
 
 /* Finds the frames of a FixedFrameStream in a stream of bytes, by the state
@@ -4602,6 +4852,13 @@ typedef struct xtce_pk_frame_spec {
  * bits in `bits` and builds frames in `frame`; the generated stream types
  * hold both.  Only `invert` is set by the application, after
  * xtce_pk_frame_sync_init; the other fields are the library's. */
+/* An InvertAlgorithm: puts into *out what a bit is once AutoInvert has
+ * inverted the stream, in place of its complement, or what a level is, in
+ * place of its inversion, when the spec's invert_bits is false, 0 or 1, and
+ * returns true, or returns false if it can't say.  False stops the
+ * synchronizer with an error, as does an answer that is neither 0 nor 1. */
+typedef bool (*xtce_pk_invert_fn)(uint8_t bit, uint8_t* out);
+
 typedef struct xtce_pk_frame_sync {
 	/* The stream's parameters. */
 	const xtce_pk_frame_spec* spec;
@@ -4643,17 +4900,19 @@ typedef struct xtce_pk_frame_sync {
 	 * XTCE_PK_SEARCH to XTCE_PK_CHECK; starting in Search isn't
 	 * counted. */
 	uint64_t entered[4];
-	/* An InvertAlgorithm: what a bit is once AutoInvert has inverted
-	 * the stream, in place of its complement (NULL for that). */
-	uint8_t (*invert)(uint8_t bit);
+	/* The stream's InvertAlgorithm, as xtce_pk_invert_fn, or NULL for
+	 * the complement or the inversion. */
+	xtce_pk_invert_fn invert;
 	/* Where a frame's bytes are built. */
 	xtce_bytes_mut frame;
 } xtce_pk_frame_sync;
 
 /* A CustomStream's DecodingAlgorithm: gives `out` (with `out_ctx`) the
  * decoded bytes of the next `len` bytes of the encoded stream, in pieces of
- * any size; `ctx` is what the application gave the stream. */
-typedef void (*xtce_pk_stream_decode_fn)(void* ctx, const uint8_t* data,
+ * any size, and returns true, or returns false if it can't decode them,
+ * which stops the stream with XTCE_PK_DECODE_FAILED; `ctx` is what the
+ * application gave the stream. */
+typedef bool (*xtce_pk_stream_decode_fn)(void* ctx, const uint8_t* data,
 					 size_t len,
 					 void (*out)(void* out_ctx,
 						     const uint8_t* bytes,
@@ -4724,57 +4983,84 @@ void xtce_pk_frame_sync_init(xtce_pk_frame_sync* s,
 
 /** Gives a kept bit, inverted if AutoInvert has inverted the stream.
  *
- * @param s  The state.
- * @param i  The bit's position in the whole stream, at least the base.
- * @return   The bit. */
-uint8_t xtce_pk_frame_bit(const xtce_pk_frame_sync* s, size_t i);
+ * @param s    The state.
+ * @param i    The bit's position in the whole stream, at least the base.
+ * @param out  Where the bit goes.
+ * @param err  Where an error is recorded, or NULL.
+ * @return     XTCE_PK_OK, or XTCE_PK_INVERT_FAILED or
+ *             XTCE_PK_INVERT_ANSWER when the InvertAlgorithm's answer
+ *             can't be used. */
+int xtce_pk_frame_bit(const xtce_pk_frame_sync* s, size_t i, uint8_t* out,
+		      xtce_pk_error* err);
 
 /** Checks for the sync pattern, allowing the spec's `max_errors` wrong
  * bits.
  *
- * @param s   The state.
- * @param at  The bit, in the whole stream, the frame would start at.
- * @return    Whether the pattern is there, at its `location` in the
- *            frame. */
-bool xtce_pk_frame_matches(const xtce_pk_frame_sync* s, size_t at);
+ * @param s    The state.
+ * @param at   The bit, in the whole stream, the frame would start at.
+ * @param out  Where whether the pattern is there, at its `location` in
+ *             the frame, goes.
+ * @param err  Where an error is recorded, or NULL.
+ * @return     XTCE_PK_OK, or XTCE_PK_INVERT_FAILED or
+ *             XTCE_PK_INVERT_ANSWER when the InvertAlgorithm's answer
+ *             can't be used. */
+int xtce_pk_frame_matches(const xtce_pk_frame_sync* s, size_t at, bool* out,
+			  xtce_pk_error* err);
 
 /** Gives the frame at a position to a callback.
  *
  * @param s    The state.
  * @param at   The bit, in the whole stream, the frame starts at.
  * @param f    The callback.
- * @param ctx  What to pass `f`. */
-void xtce_pk_frame_emit(xtce_pk_frame_sync* s, size_t at, xtce_pk_frame_fn f,
-			void* ctx);
+ * @param ctx  What to pass `f`.
+ * @param err  Where an error is recorded, or NULL.
+ * @return     XTCE_PK_OK, or XTCE_PK_INVERT_FAILED or
+ *             XTCE_PK_INVERT_ANSWER when the InvertAlgorithm's answer
+ *             can't be used, `f` not called. */
+int xtce_pk_frame_emit(xtce_pk_frame_sync* s, size_t at, xtce_pk_frame_fn f,
+		       void* ctx, xtce_pk_error* err);
 
 /** Runs the state machine of xtce_pk_frame_sync over the bits it holds,
  * then drops the bits it no longer needs.
  *
  * @param s    The state.
  * @param f    Given each frame found.
- * @param ctx  What to pass `f`. */
-void xtce_pk_frame_run(xtce_pk_frame_sync* s, xtce_pk_frame_fn f, void* ctx);
+ * @param ctx  What to pass `f`.
+ * @param err  Where an error is recorded, or NULL.
+ * @return     XTCE_PK_OK, or XTCE_PK_INVERT_FAILED or
+ *             XTCE_PK_INVERT_ANSWER when the InvertAlgorithm's answer
+ *             can't be used, which stops it, keeping every bit it
+ *             holds. */
+int xtce_pk_frame_run(xtce_pk_frame_sync* s, xtce_pk_frame_fn f, void* ctx,
+		      xtce_pk_error* err);
 
 /** Takes the next bytes of a FixedFrameStream, and gives `f` each frame
- * they complete; called as (s, data, len, f, ctx).
+ * they complete; called as (s, data, len, f, ctx, err).
  *
  * @param s     The state.
  * @param data  The bytes.
  * @param f     Given each frame found.
- * @param ctx   What to pass `f`. */
-void xtce_pk_frame_sync_push(xtce_pk_frame_sync* s, xtce_bytes_ref data,
-			     xtce_pk_frame_fn f, void* ctx);
-#define xtce_pk_frame_sync_push(s, data, len, f, ctx) \
-	xtce_pk_frame_sync_push((s), XTCE_REF0((data), (len)), (f), (ctx))
+ * @param ctx   What to pass `f`.
+ * @param err   Where an error is recorded, or NULL.
+ * @return      XTCE_PK_OK, or XTCE_PK_INVERT_FAILED or
+ *              XTCE_PK_INVERT_ANSWER when the InvertAlgorithm's answer
+ *              can't be used, which stops it: the bytes after the one
+ *              it was taking are not taken. */
+int xtce_pk_frame_sync_push(xtce_pk_frame_sync* s, xtce_bytes_ref data,
+			    xtce_pk_frame_fn f, void* ctx, xtce_pk_error* err);
+#define xtce_pk_frame_sync_push(s, data, len, f, ctx, err)               \
+	xtce_pk_frame_sync_push((s), XTCE_REF0((data), (len)), (f), (ctx), \
+				(err))
 
 /* An InvertAlgorithm, as the synchronizer's `invert`, given first the
  * `ctx` its call was given, such as the inputs of its algorithm. */
-typedef uint8_t (*xtce_pk_invert_ctx_fn)(const void* ctx, uint8_t bit);
+typedef bool (*xtce_pk_invert_ctx_fn)(const void* ctx, uint8_t bit,
+				      uint8_t* out);
 
 /** Takes the next bytes of a FixedFrameStream, as xtce_pk_frame_sync_push
  * does, with an InvertAlgorithm given `invert_ctx` in place of the
  * synchronizer's `invert`; called as (s, data, len, f, ctx, invert,
- * invert_ctx).
+ * invert_ctx, err).
  *
  * @param s           The state.
  * @param data        The bytes.
@@ -4783,15 +5069,17 @@ typedef uint8_t (*xtce_pk_invert_ctx_fn)(const void* ctx, uint8_t bit);
  * @param invert      What a bit is once AutoInvert inverts the stream, or
  *                    NULL to complement it.
  * @param invert_ctx  What `invert` is given first, such as the inputs of
- *                    its algorithm; used only during the call. */
-void xtce_pk_frame_sync_push_ctx(xtce_pk_frame_sync* s, xtce_bytes_ref data,
-				 xtce_pk_frame_fn f, void* ctx,
-				 xtce_pk_invert_ctx_fn invert,
-				 const void* invert_ctx);
+ *                    its algorithm; used only during the call.
+ * @param err         Where an error is recorded, or NULL.
+ * @return            As xtce_pk_frame_sync_push. */
+int xtce_pk_frame_sync_push_ctx(xtce_pk_frame_sync* s, xtce_bytes_ref data,
+				xtce_pk_frame_fn f, void* ctx,
+				xtce_pk_invert_ctx_fn invert,
+				const void* invert_ctx, xtce_pk_error* err);
 #define xtce_pk_frame_sync_push_ctx(s, data, len, f, ctx, invert,      \
-				    invert_ctx)                        \
+				    invert_ctx, err)                   \
 	xtce_pk_frame_sync_push_ctx((s), XTCE_REF0((data), (len)), (f), \
-				    (ctx), (invert), (invert_ctx))
+				    (ctx), (invert), (invert_ctx), (err))
 
 /* The parameters of a VariableFrameStream; see xtce_pk_flag_sync. */
 typedef struct xtce_pk_flag_spec {
@@ -4803,8 +5091,20 @@ typedef struct xtce_pk_flag_spec {
 	size_t max_bits;
 	/* The line code, XTCE_PK_NRZL to XTCE_PK_BIPHASE_S. */
 	int pcm;
-	/* Whether the levels are inverted first. */
+	/* Whether the stream is inverted. */
 	bool inverted;
+	/* Whether `inverted` complements the decoded bits (--resolve-open
+	 * invert-target:decoded-bits), not inverts the levels before
+	 * decoding (levels). */
+	bool invert_bits;
+	/* Whether inverting the levels inverts an NRZM or NRZS stream's
+	 * starting level too (--resolve-open
+	 * start-level:before-inversion), not leaves it as it is after the
+	 * inversion (after-inversion). */
+	bool invert_start;
+	/* Whether an NRZM or NRZS stream's starting level is 1
+	 * (--resolve-open start-level-value:one), not 0 (zero). */
+	bool start_one;
 } xtce_pk_flag_spec;
 
 /* Finds the frames of a VariableFrameStream in a stream of bytes: frames lie
@@ -13057,6 +13357,9 @@ int xtce_tree_equal(const xtce_space_system_type* a,
 #define XTCE_DYN_STATUS_ARGUMENT (-6)
 /* The codec failed inside; this is a bug. */
 #define XTCE_DYN_STATUS_INTERNAL (-7)
+/* A current value table refused the call, or its save couldn't be
+ * restored. */
+#define XTCE_DYN_STATUS_TABLE (-8)
 
 /* The kind of value an xtce_dyn_datum holds: an XTCE_DYN_KIND_ constant. */
 typedef int32_t xtce_dyn_kind;
@@ -13114,6 +13417,10 @@ typedef struct xtce_dyn_read_error xtce_dyn_read_error;
 typedef struct xtce_dyn_store xtce_dyn_store;
 /* A packet decoded and not yet committed. */
 typedef struct xtce_dyn_scratch xtce_dyn_scratch;
+/* A current value table: the latest value of every slot of a mission,
+ * with what recorded it and when.  Any number of threads may use it at
+ * once. */
+typedef struct xtce_dyn_cvt xtce_dyn_cvt;
 /* The alarm state that change ranges and minimum violations count. */
 typedef struct xtce_dyn_monitor xtce_dyn_monitor;
 /* A stream's frame synchronizer, which keeps its mission alive. */
@@ -13230,11 +13537,17 @@ typedef struct xtce_dyn_result {
 	 * (COPIES), the criterion, as the mission numbers names
 	 * (REQUIRES), the input's name, numbered so (RAW_INPUT), the
 	 * type's or encoding's sizeInBits (SET_RANGE), or why the field
-	 * is left out, or the include condition that can't be tested, as
-	 * the mission numbers names (PACKET with XTCE_PK_EXCLUDED or
-	 * XTCE_PK_UNDECODABLE), or the bits of data a CRC covers (PACKET
-	 * with XTCE_PK_PART_WORD); SIZE_MAX for none, and for the other
-	 * PACKET errors. */
+	 * is left out, the include condition that can't be tested, or the
+	 * canonical text of the value a constant parameter must have, as
+	 * the mission numbers names (PACKET with XTCE_PK_EXCLUDED,
+	 * XTCE_PK_UNDECODABLE or XTCE_PK_CHANGED, whose value found the
+	 * scratch holds), the custom algorithm whose function failed, as
+	 * the mission numbers names (PACKET with XTCE_PK_CRITERION_FAILED,
+	 * XTCE_PK_ALARM_FAILED, XTCE_PK_ALARM_LEVEL or
+	 * XTCE_PK_CHECKSUM_FAILED), the bits of data a CRC covers (PACKET
+	 * with XTCE_PK_PART_WORD), or the place of the element assigned,
+	 * counted from 0 (PACKET with XTCE_PK_SHORT_ARRAY); SIZE_MAX for
+	 * none, and for the other PACKET errors. */
 	size_t n;
 	/* The number of the mission `at` is of, 0 for none. */
 	uint64_t mission;
@@ -13242,8 +13555,8 @@ typedef struct xtce_dyn_result {
 	 * numbers them (PACKET), the node, as its xtce_dyn_node's
 	 * `index` (UNSUPPORTED; SIZE_MAX for a value of a type), or the
 	 * slot, as its xtce_dyn_slot's
-	 * `index` (COPIES, COMPUTED, REQUIRES, RAW_INPUT, and SET_RANGE
-	 * from xtce_dyn_store_set); SIZE_MAX for none. */
+	 * `index` (COPIES, COMPUTED, REQUIRES, RAW_INPUT, SET_HELD_TWICE,
+	 * and SET_RANGE from xtce_dyn_store_set); SIZE_MAX for none. */
 	size_t at;
 	/* For XTCE_DYN_ERROR_REQUIRES, XTCE_DYN_ERROR_RAW_INPUT and
 	 * XTCE_DYN_ERROR_SET_RANGE, what the value is: an XTCE_DYN_GOT_
@@ -13251,7 +13564,10 @@ typedef struct xtce_dyn_result {
 	int32_t got_kind;
 	/* The value, for XTCE_DYN_GOT_INT and XTCE_DYN_GOT_BOOL (0 or 1);
 	 * for XTCE_DYN_ERROR_PACKET with XTCE_PK_PART_WORD, the bits in
-	 * each word the CRC takes its data in; 0 for the others. */
+	 * each word the CRC takes its data in, with XTCE_PK_SHORT_ARRAY,
+	 * the elements the array has, and with XTCE_PK_ALARM_LEVEL, the
+	 * level the algorithm gave; 0 for the others. */
+
 	int64_t got_i;
 	/* The value, for XTCE_DYN_GOT_FLOAT; 0 for the others. */
 	double got_f;
@@ -13506,6 +13822,123 @@ typedef struct xtce_dyn_result {
 /* No value that an ArgumentAssignment of the meta-command's included
  * containers assigns is at the place asked for. */
 #define XTCE_DYN_ERROR_NO_INCLUDED_ASSIGNMENT 71
+/* The packet committed holds more than one value of the parameter of
+ * slot `at`, and under --resolve-open instance-zero:reject which of
+ * them the store keeps is refused (contradictory 28); the store is left
+ * as it was. */
+#define XTCE_DYN_ERROR_SET_HELD_TWICE 72
+/* The scratch holds no packet decoded whole, so there is nothing to
+ * commit. */
+#define XTCE_DYN_ERROR_CVT_NO_PACKET 73
+/* A setter may not give a value of the origin `n`, an XTCE_DYN_ORIGIN_
+ * code, to the slot `at`. */
+#define XTCE_DYN_ERROR_CVT_ORIGIN 74
+/* The slot `at` is of a parameter marked readOnly, which only its data
+ * source may set. */
+#define XTCE_DYN_ERROR_CVT_READ_ONLY 75
+/* The packet of the node `node` holds the parameter of the slot `at` more
+ * than once under --resolve-open instance-zero:reject, which refuses it
+ * (`n` is 0), or one a condition reads from the table in an entry of its
+ * own, whose recording is not yet supported (`n` is 1). */
+#define XTCE_DYN_ERROR_CVT_HELD_TWICE 76
+/* The table keeps fewer than `n` values of the slot `at` before its
+ * latest. */
+#define XTCE_DYN_ERROR_CVT_NOT_KEPT 77
+/* The buffer given for a save is shorter than the `n` bytes it takes. */
+#define XTCE_DYN_ERROR_CVT_TOO_SMALL 78
+/* The save is of version `n` of the format; this library reads version
+ * `got_i`. */
+#define XTCE_DYN_ERROR_CVT_VERSION 79
+/* The save is of a table of another mission: its digest isn't the
+ * mission's.  The `why` of xtce_dyn_cvt_restored names both digests. */
+#define XTCE_DYN_ERROR_CVT_DIGEST 80
+/* The bytes aren't a save: at byte `n`, what `packet`, an XTCE_DYN_SAVE_
+ * code, says. */
+#define XTCE_DYN_ERROR_CVT_FORMAT 81
+/* A thread panicked while it was writing to the table, which can't be
+ * used again. */
+#define XTCE_DYN_ERROR_CVT_POISONED 82
+/* The buffer given for an entry's bytes is shorter than the `n` bytes its
+ * value and raw value take. */
+#define XTCE_DYN_ERROR_CVT_ENTRY_ROOM 83
+/* The save is of a table of the mission read with other --resolve-open
+ * readings: `n` is the place of the first point whose reading differs,
+ * from 0, in the list of points --resolve-open takes, which is
+ * alphabetical.  The `why` of xtce_dyn_cvt_restored names the point and
+ * both readings. */
+#define XTCE_DYN_ERROR_CVT_READINGS 84
+/* Two rooms given to xtce_dyn_mission_read_table name the same parameter:
+ * `n` is the second's place among them, from 0. */
+#define XTCE_DYN_ERROR_ROOM_TWICE 85
+/* A stream's InvertAlgorithm gave no answer, or one that is neither 0 nor
+ * 1, which stopped the stream: `packet` is XTCE_PK_INVERT_FAILED or
+ * XTCE_PK_INVERT_ANSWER, `at` which stream's (0 for the one pushed to, 1
+ * for the one its input comes from, and so on), `n` the bit or level the
+ * algorithm was given and `got_i` its answer, 0 for none; the push's
+ * `why` names the stream and the algorithm. */
+#define XTCE_DYN_ERROR_INVERT 86
+/* A CustomStream's DecodingAlgorithm returned false: it can't decode the
+ * bytes it was given, which stopped the stream: `packet` is
+ * XTCE_PK_DECODE_FAILED and `at` which stream's (0 for the one pushed
+ * to, 1 for the one its input comes from, and so on); the push's `why`
+ * names the stream and the algorithm. */
+#define XTCE_DYN_ERROR_DECODE 87
+
+
+/* What is wrong in bytes given as a save, in the `packet` of a result of
+ * XTCE_DYN_ERROR_CVT_FORMAT. */
+/* They don't start with a save's mark. */
+#define XTCE_DYN_SAVE_MARK 0
+/* They end in the middle of an entry. */
+#define XTCE_DYN_SAVE_SHORT 1
+/* A slot's number the mission doesn't have. */
+#define XTCE_DYN_SAVE_SLOT 2
+/* A slot of a parameter whose persistence is false. */
+#define XTCE_DYN_SAVE_NOT_PERSISTENT 3
+/* A slot given a second time. */
+#define XTCE_DYN_SAVE_TWICE 4
+/* A byte saying what follows that the format doesn't define. */
+#define XTCE_DYN_SAVE_TAG 5
+/* A string's bytes that aren't UTF-8. */
+#define XTCE_DYN_SAVE_TEXT 6
+/* Bytes after the last entry the save counts. */
+#define XTCE_DYN_SAVE_TRAILING 7
+/* A --resolve-open point or reading this library doesn't have, or a point
+ * given a second time: a save another tcs-xtce made. */
+#define XTCE_DYN_SAVE_POINT 8
+
+/* Whether a table's slot holds a value, and of which kind: an
+ * xtce_dyn_table_entry's `state`. */
+/* Nothing has given the slot a value, and it has no initialValue. */
+#define XTCE_DYN_STATE_UNSET 0
+/* The slot holds its initialValue, nothing having recorded a value. */
+#define XTCE_DYN_STATE_INITIAL 1
+/* A packet or a setter recorded the value. */
+#define XTCE_DYN_STATE_RECORDED 2
+
+/* What recorded a table's value: an xtce_dyn_table_entry's `origin`, and what
+ * xtce_dyn_cvt_set is given. */
+/* Nothing: the slot is unset or holds its initialValue. */
+#define XTCE_DYN_ORIGIN_NONE 0
+/* A packet, committed with xtce_dyn_cvt_commit, of the entry's `node`. */
+#define XTCE_DYN_ORIGIN_PACKET 1
+/* The program, speaking for the parameter's data source: the one origin
+ * that may set a readOnly parameter. */
+#define XTCE_DYN_ORIGIN_DATA_SOURCE 2
+/* An operator's setting, made through the program. */
+#define XTCE_DYN_ORIGIN_OPERATOR 3
+/* A save of an earlier table, restored with xtce_dyn_cvt_restored. */
+#define XTCE_DYN_ORIGIN_RESTORE 4
+
+/* What a table's value's ValidityCondition gave: an xtce_dyn_table_entry's
+ * `validity`. */
+/* The parameter has no ValidityCondition, or it wasn't evaluated for the
+ * value. */
+#define XTCE_DYN_VALIDITY_UNJUDGED 0
+/* The ValidityCondition held. */
+#define XTCE_DYN_VALIDITY_VALID 1
+/* The ValidityCondition didn't hold. */
+#define XTCE_DYN_VALIDITY_INVALID 2
 
 /* What limits an XTCE_DYN_ERROR_SET_RANGE value: a calibrated integer
  * type, or one held as text, with signed="false". */
@@ -13531,6 +13964,11 @@ typedef struct xtce_dyn_result {
  * type holding an array with no largest count may be decoded alone.
  * Without it, nothing allocates once the mission is read. */
 #define XTCE_DYN_DYNAMIC_ALLOCATIONS 1u
+
+/* The history depth xtce_dyn_mission_read_schema and the functions before
+ * it read a mission with: the most values before the latest a condition
+ * may read from a current value table by a negative `instance`. */
+#define XTCE_DYN_HISTORY_DEPTH 1024u
 
 /* The `packet` of XTCE_DYN_ERROR_COPIES: slot `at`, of a later copy, is
  * set, but slot `n`, of an earlier copy with nothing set, isn't. */
@@ -13811,6 +14249,146 @@ xtce_dyn_result xtce_dyn_mission_read_allow(xtce_dyn_documents docs,
 		XTCE_LIT_(xtce_dyn_documents, (docs), (size_t)(n)),        \
 		(resolve), (matched), (allowed), (flags), (leap), (out),    \
 		(err))
+
+/** Reads and resolves a mission from documents in memory, as
+ * xtce_dyn_mission_read_allow does, looking for OMG's XTCE schema, which
+ * each document is checked against before it is read, first in a
+ * directory of the caller's, as --schema-dir names one; called as (docs,
+ * n, resolve, matched, allowed, flags, leap, schema_dir, out, err).
+ *
+ * @param docs        The documents, with their names, in the order they
+ *                    build on one another.
+ * @param resolve     A --resolve-open value: a comma-separated list of
+ *                    `issue:resolution`, or NULL for the defaults; an
+ *                    empty value or item is refused.
+ * @param matched     A --match-implementation value: a comma-separated
+ *                    list of `departure:implementation`, or NULL for
+ *                    none.
+ * @param allowed     An --allow-behaviour value: a comma-separated list
+ *                    of kinds of behaviour, or `all`, or NULL for none;
+ *                    an empty value or item is refused.
+ * @param flags       XTCE_DYN_DYNAMIC_ALLOCATIONS, or 0 for none.
+ * @param leap        The text of a leap-seconds.list, as the IERS, NIST
+ *                    and IANA publish it, or NULL for the table built
+ *                    in.
+ * @param schema_dir  The directory to look for the schema in first, as
+ *                    xtce-1.3.xsd, before the user's data directory and
+ *                    a checkout's references/, or NULL to look only
+ *                    there.
+ * @param out         Where the mission goes, to free with
+ *                    xtce_dyn_mission_free; NULL on failure.
+ * @param err         Where why it couldn't be read goes on failure, to
+ *                    free with xtce_dyn_read_error_free, or NULL; NULL on
+ *                    success.
+ * @return            Success, XTCE_DYN_STATUS_ARGUMENT for a resolution,
+ *                    departure (XTCE_DYN_ERROR_MATCH), kind of behaviour
+ *                    (XTCE_DYN_ERROR_ALLOW) or flag that isn't known, a
+ *                    name or directory that isn't UTF-8 or a
+ *                    leap-seconds.list that isn't usable, or
+ *                    XTCE_DYN_STATUS_READ, which a document the schema
+ *                    doesn't allow, or a schema that isn't on this
+ *                    machine, gives. */
+xtce_dyn_result xtce_dyn_mission_read_schema(xtce_dyn_documents docs,
+					     const char* resolve,
+					     const char* matched,
+					     const char* allowed,
+					     uint32_t flags,
+					     const char* leap,
+					     const char* schema_dir,
+					     xtce_dyn_mission** out,
+					     xtce_dyn_read_error** err);
+#define xtce_dyn_mission_read_schema(docs, n, resolve, matched, allowed,    \
+				     flags, leap, schema_dir, out, err)     \
+	xtce_dyn_mission_read_schema(                                       \
+		XTCE_LIT_(xtce_dyn_documents, (docs), (size_t)(n)),        \
+		(resolve), (matched), (allowed), (flags), (leap),           \
+		(schema_dir), (out), (err))
+
+/* The room, in bytes, a program states for a session variable's string or
+ * binary value: a parameter whose type has no data encoding, which no
+ * packet holds, and whose value nothing else bounds. */
+typedef struct xtce_dyn_session_room {
+	/* The parameter's path, such as "/S/Name", as UTF-8. */
+	const char* path;
+	/* The room, in bytes; a string's in bytes of UTF-8. */
+	size_t bytes;
+} xtce_dyn_session_room;
+
+/* Rooms to give: `len` of them at `ptr`, or none where `ptr` is NULL. */
+typedef struct xtce_dyn_session_rooms {
+	/* The first room, or NULL for none. */
+	const xtce_dyn_session_room* ptr;
+	/* How many rooms there are. */
+	size_t len;
+} xtce_dyn_session_rooms;
+
+/** Reads and resolves a mission from documents in memory, as
+ * xtce_dyn_mission_read_schema does, with the room of each session
+ * variable's string or binary value that nothing else bounds, and how
+ * many values before the latest a current value table keeps; called as
+ * (docs, n, resolve, matched, allowed, flags, leap, schema_dir, rooms,
+ * n_rooms, history_depth, out, err), where `rooms` is an array of
+ * `n_rooms` xtce_dyn_session_room, or NULL for none.
+ *
+ * @param docs           The documents, with their names, in the order
+ *                       they build on one another.
+ * @param resolve        A --resolve-open value, or NULL for the defaults.
+ * @param matched        A --match-implementation value, or NULL for none.
+ * @param allowed        An --allow-behaviour value, or NULL for none.
+ * @param flags          XTCE_DYN_DYNAMIC_ALLOCATIONS, or 0 for none.
+ * @param leap           The text of a leap-seconds.list, or NULL for the
+ *                       table built in.
+ * @param schema_dir     The directory to look for the schema in first,
+ *                       or NULL, as xtce_dyn_mission_read_schema takes
+ *                       it.
+ * @param rooms          The room of each session variable's string or
+ *                       binary value that its type doesn't bound, by its
+ *                       parameter's path.  Such a value takes its room,
+ *                       in order, from its type's SizeRangeInCharacters
+ *                       maxInclusive under --resolve-open
+ *                       size-range:characters, four bytes a character;
+ *                       from the room given here; or, with
+ *                       XTCE_DYN_DYNAMIC_ALLOCATIONS, from nothing,
+ *                       starting empty and growing.  Without any, the
+ *                       mission is refused, naming each such parameter;
+ *                       a path that names no parameter, or one whose
+ *                       value takes its room from elsewhere, is refused
+ *                       too.
+ * @param history_depth  The most values before the latest a condition may
+ *                       read from a current value table by a negative
+ *                       `instance`; XTCE_DYN_HISTORY_DEPTH is the default
+ *                       the other read functions use.  A document that
+ *                       reaches further is refused.
+ * @param out            Where the mission goes, to free with
+ *                       xtce_dyn_mission_free; NULL on failure.
+ * @param err            Where why it couldn't be read goes on failure, to
+ *                       free with xtce_dyn_read_error_free, or NULL; NULL
+ *                       on success.
+ * @return               As xtce_dyn_mission_read_schema's, and
+ *                       XTCE_DYN_STATUS_ARGUMENT for a room's path that
+ *                       isn't UTF-8 (XTCE_DYN_ERROR_NOT_UTF8) or that an
+ *                       earlier room names (XTCE_DYN_ERROR_ROOM_TWICE). */
+xtce_dyn_result xtce_dyn_mission_read_table(xtce_dyn_documents docs,
+					    const char* resolve,
+					    const char* matched,
+					    const char* allowed,
+					    uint32_t flags,
+					    const char* leap,
+					    const char* schema_dir,
+					    xtce_dyn_session_rooms rooms,
+					    uint32_t history_depth,
+					    xtce_dyn_mission** out,
+					    xtce_dyn_read_error** err);
+#define xtce_dyn_mission_read_table(docs, n, resolve, matched, allowed,     \
+				    flags, leap, schema_dir, rooms,         \
+				    n_rooms, history_depth, out, err)       \
+	xtce_dyn_mission_read_table(                                        \
+		XTCE_LIT_(xtce_dyn_documents, (docs), (size_t)(n)),        \
+		(resolve), (matched), (allowed), (flags), (leap),           \
+		(schema_dir),                                               \
+		XTCE_LIT_(xtce_dyn_session_rooms, (rooms),                  \
+			  (size_t)(n_rooms)),                               \
+		(history_depth), (out), (err))
 
 /** Gives the number of issues a read error holds.
  *
@@ -14317,9 +14895,11 @@ typedef struct xtce_dyn_input {
  *
  * @param ctx     The context.
  * @param inputs  The inputs.
- * @return        Whether they meet it. */
+ * @param out     Receives whether they meet it.
+ * @return        True, or false if it can't say, which is an error,
+ *                XTCE_PK_CRITERION_FAILED, naming the algorithm. */
 typedef bool (*xtce_dyn_criterion_fn)(void* ctx,
-				      const xtce_dyn_inputs* inputs);
+				      const xtce_dyn_inputs* inputs, bool* out);
 
 /** A CustomAlgorithm of several outputs.
  *
@@ -14335,9 +14915,13 @@ typedef bool (*xtce_dyn_outputs_fn)(void* ctx, const xtce_dyn_inputs* inputs,
  *
  * @param ctx     The context.
  * @param inputs  The inputs.
- * @return        Their xtce_pk_level. */
-typedef uint8_t (*xtce_dyn_alarm_fn)(void* ctx,
-				     const xtce_dyn_inputs* inputs);
+ * @param out     Receives their level, XTCE_PK_NORMAL to XTCE_PK_SEVERE.
+ * @return        True, or false if it can't give one.  False is an
+ *                error, XTCE_PK_ALARM_FAILED, and a level above
+ *                XTCE_PK_SEVERE one too, XTCE_PK_ALARM_LEVEL, each
+ *                naming the value and the algorithm. */
+typedef bool (*xtce_dyn_alarm_fn)(void* ctx, const xtce_dyn_inputs* inputs,
+				  uint8_t* out);
 
 /** Gives how many inputs a custom algorithm has.
  *
@@ -14453,10 +15037,13 @@ xtce_dyn_result xtce_dyn_input_get(const xtce_dyn_inputs* inputs,
  * @param len    Its bytes.
  * @param start  The first bit covered.
  * @param end    The bit after the last.
- * @return       The checksum. */
-typedef uint64_t (*xtce_dyn_checksum_fn)(void* ctx, const uint8_t* data,
-					 size_t len, size_t start,
-					 size_t end);
+ * @param out    Receives the checksum.
+ * @return       True, or false if it can't compute it, which fails the
+ *               packet with XTCE_PK_CHECKSUM_FAILED, naming the field
+ *               and the algorithm. */
+typedef bool (*xtce_dyn_checksum_fn)(void* ctx, const uint8_t* data,
+				     size_t len, size_t start, size_t end,
+				     uint64_t* out);
 
 /** Decodes binary data.
  *
@@ -14516,16 +15103,23 @@ typedef bool (*xtce_dyn_time_to_fn)(void* ctx, double seconds, uint8_t* out,
  *
  * @param ctx   The context.
  * @param data  The bytes.
- * @param n     How many. */
-typedef void (*xtce_dyn_stream_decode_fn)(void* ctx, const uint8_t* data,
+ * @param n     How many.
+ * @return      True, or false if it can't decode them, which stops the
+ *              stream with XTCE_DYN_ERROR_DECODE, naming the stream and
+ *              the algorithm; what it gave xtce_dyn_emit first is still
+ *              taken. */
+typedef bool (*xtce_dyn_stream_decode_fn)(void* ctx, const uint8_t* data,
 					  size_t n);
 
-/** An InvertAlgorithm.
+/** An InvertAlgorithm: given a decoded bit under --resolve-open
+ * invert-target:decoded-bits, or a level of the line under levels.  False,
+ * or an answer that is neither 0 nor 1, stops the stream with an error.
  *
  * @param ctx  The context.
- * @param bit  A bit.
- * @return     The bit it stands for. */
-typedef uint8_t (*xtce_dyn_bit_invert_fn)(void* ctx, uint8_t bit);
+ * @param bit  A bit, or a level.
+ * @param out  Where the bit, or the level, it stands for goes, 0 or 1.
+ * @return     Whether it could say. */
+typedef bool (*xtce_dyn_bit_invert_fn)(void* ctx, uint8_t bit, uint8_t* out);
 
 /** A custom checksum, as xtce_dyn_checksum_fn, whose algorithm has
  * inputs, given them after `ctx`.
@@ -14536,11 +15130,14 @@ typedef uint8_t (*xtce_dyn_bit_invert_fn)(void* ctx, uint8_t bit);
  * @param len     Its bytes.
  * @param start   The first bit covered.
  * @param end     The bit after the last.
- * @return        The checksum. */
-typedef uint64_t (*xtce_dyn_checksum_in_fn)(void* ctx,
-					    const xtce_dyn_inputs* inputs,
-					    const uint8_t* data, size_t len,
-					    size_t start, size_t end);
+ * @param out     Receives the checksum.
+ * @return        True, or false if it can't compute it, as
+ *                xtce_dyn_checksum_fn. */
+typedef bool (*xtce_dyn_checksum_in_fn)(void* ctx,
+					const xtce_dyn_inputs* inputs,
+					const uint8_t* data, size_t len,
+					size_t start, size_t end,
+					uint64_t* out);
 
 /** A decoding of binary data, as xtce_dyn_binary_from_fn, whose algorithm has
  * inputs, given them after `ctx`.
@@ -14615,8 +15212,10 @@ typedef bool (*xtce_dyn_time_to_in_fn)(void* ctx, const xtce_dyn_inputs* inputs,
  * @param ctx     The context.
  * @param inputs  The inputs, valid during the call.
  * @param data    The bytes.
- * @param n       How many. */
-typedef void (*xtce_dyn_stream_decode_in_fn)(void* ctx,
+ * @param n       How many.
+ * @return        True, or false if it can't decode them, as
+ *                xtce_dyn_stream_decode_fn. */
+typedef bool (*xtce_dyn_stream_decode_in_fn)(void* ctx,
 					     const xtce_dyn_inputs* inputs,
 					     const uint8_t* data, size_t n);
 
@@ -14625,11 +15224,12 @@ typedef void (*xtce_dyn_stream_decode_in_fn)(void* ctx,
  *
  * @param ctx     The context.
  * @param inputs  The inputs, valid during the call.
- * @param bit     A bit.
- * @return        The bit it stands for. */
-typedef uint8_t (*xtce_dyn_bit_invert_in_fn)(void* ctx,
-					     const xtce_dyn_inputs* inputs,
-					     uint8_t bit);
+ * @param bit     A bit, or a level, as for xtce_dyn_bit_invert_fn.
+ * @param out     Where the bit, or the level, it stands for goes, 0 or 1.
+ * @return        Whether it could say. */
+typedef bool (*xtce_dyn_bit_invert_in_fn)(void* ctx,
+					  const xtce_dyn_inputs* inputs,
+					  uint8_t bit, uint8_t* out);
 
 /** Gives how many algorithms the mission's packets need functions for.
  *
@@ -15446,8 +16046,10 @@ xtce_dyn_result xtce_dyn_verifier_window_input_text(
 	xtce_dyn_verifier_window_input_text((m), (h), (i), (check), (j),   \
 		(which), XTCE_MUTN_(buf, cap), (len))
 
-/** Gives how many significances a meta-command has: its own
- * DefaultSignificance and ContextSignificances, then each base's in turn.
+/** Gives how many significances a meta-command has in force, as the
+ * Element Description's Table 4-20 gives them: its DefaultSignificance,
+ * else its nearest base's, then each ContextSignificance, its own and then
+ * each base's in turn.
  *
  * @param m  The mission.
  * @param h  The meta-command.
@@ -15608,7 +16210,7 @@ size_t xtce_dyn_default_significance_count(const xtce_dyn_mission* m,
 
 /** Gives one of the significances a meta-command has when no context's
  * holds, as xtce_dyn_default_significance_count counts them, by its place
- * among xtce_dyn_significance's, its own first.
+ * among xtce_dyn_significance's.
  *
  * @param m  The mission.
  * @param h  The meta-command.
@@ -17266,8 +17868,11 @@ xtce_dyn_result xtce_dyn_measure(const xtce_dyn_mission* m, xtce_dyn_node n,
  *
  * @param s        The store.
  * @param scratch  The scratch, unpacked into.
- * @return         Success, or XTCE_DYN_STATUS_ARGUMENT for a scratch of
- *                 another mission. */
+ * @return         Success; XTCE_DYN_STATUS_ARGUMENT for a scratch of
+ *                 another mission; or XTCE_DYN_STATUS_SET with
+ *                 XTCE_DYN_ERROR_SET_HELD_TWICE, the store left as it
+ *                 was, where the packet holds more than one value of a
+ *                 parameter under --resolve-open instance-zero:reject. */
 xtce_dyn_result xtce_dyn_commit(xtce_dyn_store* s,
 				const xtce_dyn_scratch* scratch);
 
@@ -17434,6 +18039,283 @@ xtce_dyn_datum xtce_dyn_bytes_datum(xtce_dyn_kind kind, xtce_bytes_ref bytes);
 #define xtce_dyn_bytes_datum(kind, bytes, n) \
 	xtce_dyn_bytes_datum((kind), XTCE_REF0(bytes, n))
 
+/* --- current value tables --- */
+
+/* One slot's entry, copied out of a table: its value, raw value and
+ * record.  Its bytes are in the buffer the caller gave. */
+typedef struct xtce_dyn_table_entry {
+	/* Whether the slot holds a value, and of which kind: an
+	 * XTCE_DYN_STATE_ code. */
+	int32_t state;
+	/* The engineering (calibrated) value; an integer 0 while the state
+	 * is XTCE_DYN_STATE_UNSET. */
+	xtce_dyn_datum value;
+	/* Whether the slot has a raw value: an XTCE_DYN_RAW_ code. */
+	xtce_dyn_raw_state raw_state;
+	/* The raw value, where raw_state is XTCE_DYN_RAW_VALUE; an integer 0
+	 * otherwise. */
+	xtce_dyn_datum raw;
+	/* What recorded the value: an XTCE_DYN_ORIGIN_ code. */
+	int32_t origin;
+	/* For XTCE_DYN_ORIGIN_PACKET, the packet's container or
+	 * meta-command; no node of any mission (mission 0) otherwise. */
+	xtce_dyn_node node;
+	/* The time the value was recorded with, in the nanoseconds from an
+	 * epoch the program chose that it gave; 0 unless the state is
+	 * XTCE_DYN_STATE_RECORDED. */
+	int64_t time;
+	/* What the value's ValidityCondition gave: an XTCE_DYN_VALIDITY_
+	 * code. */
+	int32_t validity;
+	/* How many values the slot has recorded: 0 while it is unset or
+	 * holds its initialValue, one more with each value recorded. */
+	uint64_t sequence;
+	/* The bytes the value and the raw value take in the buffer,
+	 * together: more than the buffer holds where the call failed with
+	 * XTCE_DYN_ERROR_CVT_ENTRY_ROOM. */
+	size_t need;
+} xtce_dyn_table_entry;
+
+/* Each function takes the table's lock for the call alone: an entry is
+ * copied out, a string's, binary value's or wide integer's bytes into a
+ * buffer the caller gives, so nothing the caller holds borrows from the
+ * table.  Two entries read by two calls may therefore be of two states of
+ * the table; a reader that must know compares their sequences. */
+
+/** Makes a current value table for a mission, with an entry for every
+ * slot, each holding its initialValue where it has one, and every ring of
+ * earlier values the mission's references read, so that nothing the table
+ * does afterwards allocates.
+ *
+ * @param m    The mission.
+ * @param out  Where the table goes, to free with xtce_dyn_cvt_free; NULL
+ *             on failure.
+ * @return     Success, XTCE_DYN_STATUS_TABLE, or
+ *             XTCE_DYN_STATUS_INTERNAL. */
+xtce_dyn_result xtce_dyn_cvt_new(const xtce_dyn_mission* m,
+				 xtce_dyn_cvt** out);
+
+/** Frees a current value table.
+ *
+ * @param t  The table, or NULL. */
+void xtce_dyn_cvt_free(xtce_dyn_cvt* t);
+
+/** Copies a slot's entry out of a table: its value, raw value and record,
+ * as one state of the table; called as (t, h, out, buf, cap).
+ *
+ * @param t    The table.
+ * @param h    The slot.
+ * @param out  Where the entry goes; an unset slot's on failure.
+ * @param buf  Where a string's, binary value's or wide integer's bytes go,
+ *             the value's first, then the raw value's; the entry's datums
+ *             point into it.
+ * @return     Success; XTCE_DYN_STATUS_ARGUMENT for a slot of another
+ *             mission, or with XTCE_DYN_ERROR_CVT_ENTRY_ROOM for a buffer
+ *             too small for the bytes, whose count the result's `n` and
+ *             the entry's `need` give, the rest of the entry given all the
+ *             same; XTCE_DYN_STATUS_TABLE for a poisoned table. */
+xtce_dyn_result xtce_dyn_cvt_entry(const xtce_dyn_cvt* t, xtce_dyn_slot h,
+				   xtce_dyn_table_entry* out,
+				   xtce_bytes_mut buf);
+#define xtce_dyn_cvt_entry(t, h, out, buf, cap) \
+	xtce_dyn_cvt_entry((t), (h), (out), XTCE_MUTN_(buf, cap))
+
+/** Copies a value recorded before a slot's latest out of a table, from the
+ * slot's ring of earlier values: what a negative instance reads; called
+ * as (t, h, back, out, buf, cap).
+ *
+ * @param t     The table.
+ * @param h     The slot.
+ * @param back  How many values before the latest: 1 for the one before
+ *              it.
+ * @param out   Where the entry goes: an unset one while fewer values than
+ *              that have come, and on failure.
+ * @param buf   Where its bytes go, as xtce_dyn_cvt_entry puts them.
+ * @return      As xtce_dyn_cvt_entry's; XTCE_DYN_STATUS_TABLE with
+ *              XTCE_DYN_ERROR_CVT_NOT_KEPT for more values back than the
+ *              table keeps of the slot, or 0. */
+xtce_dyn_result xtce_dyn_cvt_earlier(const xtce_dyn_cvt* t, xtce_dyn_slot h,
+				     uint32_t back, xtce_dyn_table_entry* out,
+				     xtce_bytes_mut buf);
+#define xtce_dyn_cvt_earlier(t, h, back, out, buf, cap) \
+	xtce_dyn_cvt_earlier((t), (h), (back), (out), XTCE_MUTN_(buf, cap))
+
+/** Records the values of the packet last unpacked into a scratch in a
+ * table, all at once: each slot the packet set gets the packet's value,
+ * origin XTCE_DYN_ORIGIN_PACKET, the time given, and one more in its
+ * sequence.
+ *
+ * @param t        The table.
+ * @param scratch  What unpacking gave.
+ * @param time     The time to record the values with, in nanoseconds from
+ *                 an epoch the program chooses.
+ * @return         Success; XTCE_DYN_STATUS_ARGUMENT for a scratch of
+ *                 another mission; XTCE_DYN_STATUS_TABLE for a scratch
+ *                 with no packet decoded whole, a packet holding a
+ *                 parameter conditions read from the table more than
+ *                 once, or a poisoned table.  The table is unchanged after
+ *                 a failure. */
+xtce_dyn_result xtce_dyn_cvt_commit(const xtce_dyn_cvt* t,
+				    const xtce_dyn_scratch* scratch,
+				    int64_t time);
+
+/** Records a value the program gives for a slot in a table: the value, the
+ * origin and time given, and one more in its sequence.  Its raw value is as
+ * xtce_dyn_store_set leaves it: the value itself where its type has no
+ * calibrator, and none until something encodes it for a calibrated value
+ * or a time.
+ *
+ * @param t       The table.
+ * @param h       The slot.
+ * @param d       The value.
+ * @param time    The time to record it with.
+ * @param origin  What gives it: XTCE_DYN_ORIGIN_DATA_SOURCE or
+ *                XTCE_DYN_ORIGIN_OPERATOR.
+ * @return        Success; XTCE_DYN_STATUS_ARGUMENT for a slot of another
+ *                mission or a NULL value; XTCE_DYN_STATUS_SET for a value
+ *                the slot can't hold; XTCE_DYN_STATUS_TABLE for another
+ *                origin, a readOnly parameter set other than as its data
+ *                source, or a poisoned table.  The table is unchanged
+ *                after a failure. */
+xtce_dyn_result xtce_dyn_cvt_set(const xtce_dyn_cvt* t, xtce_dyn_slot h,
+				 const xtce_dyn_datum* d, int64_t time,
+				 int32_t origin);
+
+/** Gives the most bytes a save of a table takes, fixed when it is made.
+ *
+ * @param t  The table.
+ * @return   The bytes. */
+size_t xtce_dyn_cvt_save_size(const xtce_dyn_cvt* t);
+
+/** Saves a table's persistent values into a buffer, as one state of the
+ * table, for xtce_dyn_cvt_restored to read back: every entry of a
+ * parameter whose persistence isn't false, with its record, and the
+ * mission's digest; called as (t, buf, cap, len).
+ *
+ * @param t    The table.
+ * @param buf  Where the save goes: xtce_dyn_cvt_save_size bytes are always
+ *             enough.
+ * @param len  Where the bytes the save took go, or NULL.
+ * @return     Success; XTCE_DYN_STATUS_TABLE for a buffer too small, with
+ *             the bytes needed in the result's `n`, or a poisoned
+ *             table. */
+xtce_dyn_result xtce_dyn_cvt_save(const xtce_dyn_cvt* t, xtce_bytes_mut buf,
+				  size_t* len);
+#define xtce_dyn_cvt_save(t, buf, cap, len) \
+	xtce_dyn_cvt_save((t), XTCE_MUTN_(buf, cap), (len))
+
+/** Makes a current value table from a save of one, as xtce_dyn_cvt_save
+ * wrote it: each saved entry with its value, raw value and record, of
+ * origin XTCE_DYN_ORIGIN_RESTORE; every other entry as xtce_dyn_cvt_new
+ * makes it; called as (m, bytes, n, out, why, why_cap, why_len).
+ *
+ * @param m        The mission, whose documents and --resolve-open
+ *                 readings must be those the save was made with.
+ * @param bytes    The save.
+ * @param out      Where the table goes, to free with xtce_dyn_cvt_free;
+ *                 NULL on failure.
+ * @param why      Where the whole message goes on failure, as snprintf
+ *                 writes it, naming both digests of a save of another
+ *                 mission, or the point and both readings of one made
+ *                 under other readings.
+ * @param why_len  Where the bytes the whole message takes go, without its
+ *                 NUL, or NULL.
+ * @return         Success; XTCE_DYN_STATUS_TABLE for bytes that aren't a
+ *                 save, a save of another version of the format, of
+ *                 another mission, or of the mission read with other
+ *                 --resolve-open readings; XTCE_DYN_STATUS_SET for a
+ *                 saved value its slot refuses. */
+xtce_dyn_result xtce_dyn_cvt_restored(const xtce_dyn_mission* m,
+				      xtce_bytes_ref bytes, xtce_dyn_cvt** out,
+				      xtce_bytes_mut why, size_t* why_len);
+#define xtce_dyn_cvt_restored(m, bytes, n, out, why, why_cap, why_len) \
+	xtce_dyn_cvt_restored((m), XTCE_REF0(bytes, n), (out),        \
+			      XTCE_MUTN_(why, why_cap), (why_len))
+
+/** Unpacks a packet as xtce_dyn_unpack does, reading each value a
+ * condition of it reads that the packet doesn't hold from a current value
+ * table, under the table's read lock for the call; called as (m, n, data,
+ * len, t, scratch, out).
+ *
+ * @param m        The mission.
+ * @param n        The container or meta-command.
+ * @param data     The packet.
+ * @param t        The table.
+ * @param scratch  Where its values go.
+ * @param out      Where the node it turned out to be goes, or NULL.
+ * @return         As xtce_dyn_unpack's; XTCE_DYN_STATUS_TABLE for a
+ *                 poisoned table. */
+xtce_dyn_result xtce_dyn_unpack_with(const xtce_dyn_mission* m,
+				     xtce_dyn_node n, xtce_bytes_ref data,
+				     const xtce_dyn_cvt* t,
+				     xtce_dyn_scratch* scratch,
+				     xtce_dyn_node* out);
+#define xtce_dyn_unpack_with(m, n, data, len, t, scratch, out)            \
+	xtce_dyn_unpack_with((m), (n), XTCE_REF0(data, len), (t), (scratch), \
+			     (out))
+
+/** Recognises and unpacks a packet as xtce_dyn_classify does, reading each
+ * value a condition of it reads that the packet doesn't hold from a
+ * current value table, under the table's read lock for the call; called
+ * as (m, n, data, len, t, scratch, out).
+ *
+ * @param m        The mission.
+ * @param n        The container or meta-command to start from.
+ * @param data     The packet.
+ * @param t        The table.
+ * @param scratch  Where its values go.
+ * @param out      Where the node it turned out to be goes, or NULL.
+ * @return         As xtce_dyn_classify's; XTCE_DYN_STATUS_TABLE for a
+ *                 poisoned table. */
+xtce_dyn_result xtce_dyn_classify_with(const xtce_dyn_mission* m,
+				       xtce_dyn_node n, xtce_bytes_ref data,
+				       const xtce_dyn_cvt* t,
+				       xtce_dyn_scratch* scratch,
+				       xtce_dyn_node* out);
+#define xtce_dyn_classify_with(m, n, data, len, t, scratch, out)       \
+	xtce_dyn_classify_with((m), (n), XTCE_REF0(data, len), (t),    \
+			       (scratch), (out))
+
+/** Measures a packet as xtce_dyn_measure does, reading each value a
+ * condition of it reads that the packet doesn't hold from a current value
+ * table, under the table's read lock for the call; called as (m, n, data,
+ * len, t, scratch, what, count).
+ *
+ * @param m        The mission.
+ * @param n        The container.
+ * @param data     The bytes so far.
+ * @param t        The table.
+ * @param scratch  Working space.
+ * @param what     Where what was found goes: an XTCE_DYN_MEASURED_
+ *                 constant.
+ * @param count    Where its count goes.
+ * @return         Success, or a failure's result. */
+xtce_dyn_result xtce_dyn_measure_with(const xtce_dyn_mission* m,
+				      xtce_dyn_node n, xtce_bytes_ref data,
+				      const xtce_dyn_cvt* t,
+				      xtce_dyn_scratch* scratch,
+				      xtce_dyn_measured* what, size_t* count);
+#define xtce_dyn_measure_with(m, n, data, len, t, scratch, what, count)  \
+	xtce_dyn_measure_with((m), (n), XTCE_REF0(data, len), (t),       \
+			      (scratch), (what), (count))
+
+/** Packs a packet as xtce_dyn_pack does, reading each value a condition of
+ * it reads that the packet doesn't carry, such as a command container
+ * entry's IncludeCondition on a parameter, from a current value table,
+ * under the table's read lock for the call.
+ *
+ * @param m    The mission.
+ * @param n    The container or meta-command.
+ * @param s    The store of the packet's values.
+ * @param t    The table.
+ * @param out  Where the packet's bytes go: the store's, valid until it is
+ *             next packed with or freed.
+ * @return     As xtce_dyn_pack's; XTCE_DYN_STATUS_TABLE for a poisoned
+ *             table. */
+xtce_dyn_result xtce_dyn_pack_with(const xtce_dyn_mission* m,
+				   xtce_dyn_node n, xtce_dyn_store* s,
+				   const xtce_dyn_cvt* t, xtce_bytes_ref* out);
+
 /* --- alarms and algorithms' outputs --- */
 
 /** Called with each alarm's level.
@@ -17512,7 +18394,16 @@ typedef void (*xtce_dyn_valid_fn)(void* ctx, const char* name, size_t len,
  * @param scratch  The scratch.
  * @param f        Called with each.
  * @param ctx      What `f` is given first.
- * @return         Success, or a failure's result. */
+ * @return         Success, or a failure's result: a packet error of kind
+ *                 AlarmFailed or AlarmLevel, naming the value and the custom
+ *                 alarm algorithm, when its function gives no level or one
+ *                 above 5, severe, or of kind CriterionFailed, naming the
+ *                 algorithm, when the function of a custom algorithm in an
+ *                 alarm's context or condition, or in a ValidityCondition
+ *                 the alarm reads, can't say whether it holds. `f` is still
+ *                 called for every value: that one with no level (-1), and
+ *                 the others with their levels. When more than one value
+ *                 fails, the result names the first. */
 xtce_dyn_result xtce_dyn_alarms(const xtce_dyn_mission* m,
 				const xtce_dyn_scratch* scratch,
 				xtce_dyn_level_fn f, void* ctx);
@@ -17543,7 +18434,13 @@ xtce_dyn_result xtce_dyn_set_alarms(const xtce_dyn_mission* m,
  * @param scratch  The scratch.
  * @param f        Called with each.
  * @param ctx      What `f` is given first.
- * @return         Success, or a failure's result. */
+ * @return         Success, or a failure's result: a packet error of kind
+ *                 CriterionFailed, naming the algorithm, when the function
+ *                 of a custom algorithm in a field's ValidityCondition, or
+ *                 in the condition of a field it withholds, can't say
+ *                 whether it holds: that field is given -1, and the others
+ *                 are still evaluated and given, the result naming the
+ *                 first. */
 xtce_dyn_result xtce_dyn_validity(const xtce_dyn_mission* m,
 				  const xtce_dyn_scratch* scratch,
 				  xtce_dyn_valid_fn f, void* ctx);
@@ -17582,8 +18479,10 @@ void xtce_dyn_monitor_free(xtce_dyn_monitor* mon);
  *                 "percent-change-baseline-zero:error". `f` is still
  *                 called for every value: that one with no level (-1),
  *                 its sample recorded but not counted, and the others
- *                 with their levels. When more than one value can't be
- *                 judged, the result names the first. */
+ *                 with their levels. A custom algorithm that fails, as
+ *                 xtce_dyn_alarms says, is such an error too. When more
+ *                 than one value can't be judged, the result names the
+ *                 first. */
 xtce_dyn_result xtce_dyn_monitor_alarms(const xtce_dyn_mission* m,
 					const xtce_dyn_scratch* scratch,
 					xtce_dyn_monitor* mon, double t,
@@ -17597,7 +18496,13 @@ xtce_dyn_result xtce_dyn_monitor_alarms(const xtce_dyn_mission* m,
  * @param scratch  The scratch.
  * @param f        Called with each.
  * @param ctx      What `f` is given first.
- * @return         Success, or a failure's result. */
+ * @return         Success, or a failure's result: a packet error of kind
+ *                 CriterionFailed, naming the algorithm, when, under the
+ *                 resolve argument "validity-effect:withhold", the function
+ *                 of a custom algorithm in the ValidityCondition of a value
+ *                 an algorithm reads can't say whether it holds: that output
+ *                 is given as absent, and the others are still given, the
+ *                 result naming the first. */
 xtce_dyn_result xtce_dyn_derived(const xtce_dyn_mission* m,
 				 const xtce_dyn_scratch* scratch,
 				 xtce_dyn_output_fn f, void* ctx);
@@ -17657,16 +18562,32 @@ typedef void (*xtce_dyn_frame_fn)(void* ctx, const uint8_t* frame,
 				  size_t len);
 
 /** Takes a stream's next bytes, calling a function with each frame they
- * complete; called as (d, data, len, f, ctx).
+ * complete, without allocating; called as (d, data, len, f, ctx, why,
+ * why_cap, why_len).
  *
- * @param d     The stream.
- * @param data  The bytes, in the order they arrive.
- * @param f     Called with each frame.
- * @param ctx   What `f` is given first. */
-void xtce_dyn_deframer_push(xtce_dyn_deframer* d, xtce_bytes_ref data,
-			    xtce_dyn_frame_fn f, void* ctx);
-#define xtce_dyn_deframer_push(d, data, len, f, ctx) \
-	xtce_dyn_deframer_push((d), XTCE_REF0(data, len), (f), (ctx))
+ * @param d        The stream.
+ * @param data     The bytes, in the order they arrive.
+ * @param f        Called with each frame.
+ * @param ctx      What `f` is given first.
+ * @param why      Where the whole message goes on failure, as snprintf
+ *                 writes it, naming the stream and its InvertAlgorithm.
+ * @param why_len  Where the bytes the whole message takes go, without its
+ *                 NUL, or NULL.
+ * @return         Success, or XTCE_DYN_STATUS_PACKET with
+ *                 XTCE_DYN_ERROR_INVERT when the InvertAlgorithm of the
+ *                 stream, or of one its input comes from, gives no
+ *                 answer, or one that is neither 0 nor 1, or with
+ *                 XTCE_DYN_ERROR_DECODE when the DecodingAlgorithm of such
+ *                 a CustomStream returns false; either stops it: the rest
+ *                 of the bytes are not taken. */
+xtce_dyn_result xtce_dyn_deframer_push(xtce_dyn_deframer* d,
+				       xtce_bytes_ref data,
+				       xtce_dyn_frame_fn f, void* ctx,
+				       xtce_bytes_mut why, size_t* why_len);
+#define xtce_dyn_deframer_push(d, data, len, f, ctx, why, why_cap,   \
+			       why_len)                              \
+	xtce_dyn_deframer_push((d), XTCE_REF0(data, len), (f), (ctx), \
+			       XTCE_MUT0((why), (why_cap)), (why_len))
 
 /** Gives where the synchronizer of a stream, or of one its input comes
  * from, stands: its state, how far Verify or Check has got, whether
@@ -18398,6 +19319,16 @@ public:
 	 *                 its file's path, one for each in the same order;
 	 *                 none, or a nullptr, to name it "document N".
 	 * @param allowed  An --allow-behaviour value, or nullptr for none.
+	 * @param schemas  The directory to look for OMG's XTCE schema in
+	 *                 first, as --schema-dir names one, or nullptr to
+	 *                 look only in the user's data directory and a
+	 *                 checkout's references/.
+	 * @param rooms    The room, in bytes, of each session variable's
+	 *                 string or binary value that its type doesn't
+	 *                 bound, by its parameter's path, as
+	 *                 xtce_dyn_mission_read_table takes them.
+	 * @param depth    The most values before the latest a condition may
+	 *                 read from a current value table.
 	 * @return         The mission, or why it couldn't be read, with
 	 *                 each issue and where it is. */
 	static Result<Mission>
@@ -18406,7 +19337,10 @@ public:
 	     DynamicAllocations dynamic = DynamicAllocations::Off,
 	     const char* matched = nullptr,
 	     std::span<const char* const> names = {},
-	     const char* allowed = nullptr) {
+	     const char* allowed = nullptr,
+	     const char* schemas = nullptr,
+	     std::span<const xtce_dyn_session_room> rooms = {},
+	     std::uint32_t depth = XTCE_DYN_HISTORY_DEPTH) {
 		std::vector<xtce_dyn_document> d;
 		for (std::size_t i = 0; i < docs.size(); i++)
 			d.push_back(XTCE_DYN_DOC(
@@ -18421,9 +19355,11 @@ public:
 			dynamic == DynamicAllocations::On
 				? XTCE_DYN_DYNAMIC_ALLOCATIONS
 				: 0;
-		xtce_dyn_result r = xtce_dyn_mission_read_allow(
+		xtce_dyn_result r = xtce_dyn_mission_read_table(
 			d.empty() ? &none : d.data(), d.size(), resolve,
-			matched, allowed, flags, nullptr, &m, &e);
+			matched, allowed, flags, nullptr, schemas,
+			rooms.empty() ? nullptr : rooms.data(), rooms.size(),
+			depth, &m, &e);
 		if (r.status != XTCE_DYN_STATUS_OK) {
 			Error err(r, e);
 			xtce_dyn_read_error_free(e);
@@ -19367,8 +20303,10 @@ public:
 			[&](std::size_t i) { return verifier_at(h, i); });
 	}
 
-	/** Gives a meta-command's significances, as data: its own, then
-	 * each base's in turn.
+	/** Gives a meta-command's significances in force, as data, as the
+	 * Element Description's Table 4-20 gives them: its
+	 * DefaultSignificance, else its nearest base's, then each
+	 * ContextSignificance, its own and then each base's in turn.
 	 *
 	 * @param h  The meta-command.
 	 * @return   The significances, none for a container, or why they
@@ -20746,20 +21684,35 @@ public:
 	}
 
 	/** Takes the stream's next bytes, calling a function with each
-	 * frame they complete, without allocating.
+	 * frame they complete, without allocating unless it fails.
 	 *
 	 * @param data  The bytes, in the order they arrive.
-	 * @param f     Called with each frame, a std::span of its bytes. */
+	 * @param f     Called with each frame, a std::span of its bytes.
+	 * @return      Nothing, or the error, XTCE_DYN_ERROR_INVERT with the
+	 *              message naming the stream and its InvertAlgorithm,
+	 *              when the InvertAlgorithm of the stream, or of one its
+	 *              input comes from, gives no answer, or one that is
+	 *              neither 0 nor 1, or XTCE_DYN_ERROR_DECODE, the message
+	 *              naming the stream and its DecodingAlgorithm, when the
+	 *              DecodingAlgorithm of such a CustomStream returns false;
+	 *              either stops it. */
+
 	template <class F>
-	void push(std::span<const std::uint8_t> data, F&& f) {
+	Result<void> push(std::span<const std::uint8_t> data, F&& f) {
 		using Fn = std::remove_reference_t<F>;
-		xtce_dyn_deframer_push(
-			get(), data.data(), data.size(),
-			[](void* ctx, const std::uint8_t* fr, std::size_t n) {
-				(*static_cast<Fn*>(ctx))(
-					std::span<const std::uint8_t>(fr, n));
-			},
-			const_cast<void*>(static_cast<const void*>(&f)));
+		return said([&](char* w, std::size_t room, std::size_t* l) {
+			return xtce_dyn_deframer_push(
+				get(), data.data(), data.size(),
+				[](void* ctx, const std::uint8_t* fr,
+				   std::size_t n) {
+					(*static_cast<Fn*>(ctx))(
+						std::span<const std::uint8_t>(
+							fr, n));
+				},
+				const_cast<void*>(
+					static_cast<const void*>(&f)),
+				w, room, l);
+		});
 	}
 
 	/** Gives where the synchronizer of the stream, or of one its input
@@ -20875,6 +21828,206 @@ inline Result<std::span<const std::uint8_t>> pack(const Mission& m,
 						  xtce_dyn_node n, Store& s) {
 	xtce_bytes_ref out;
 	xtce_dyn_result r = xtce_dyn_pack(m.get(), n, s.get(), &out);
+	return check(r, std::span<const std::uint8_t>(out.ptr, out.len));
+}
+
+/* A current value table: the latest value of every slot of a mission, with
+ * what recorded it and when, over xtce_dyn_cvt.  Each call takes the
+ * table's lock for the call alone, so any number of threads may use one
+ * table at once. */
+class Cvt : public Owned<xtce_dyn_cvt, xtce_dyn_cvt_free> {
+public:
+	/** Makes a table for a mission, with all the room it will need.
+	 *
+	 * @param m  The mission.
+	 * @return   The table, or why it couldn't be made. */
+	static Result<Cvt> make(const Mission& m) {
+		xtce_dyn_cvt* t = nullptr;
+		xtce_dyn_result r = xtce_dyn_cvt_new(m.get(), &t);
+		if (r.status != XTCE_DYN_STATUS_OK)
+			return std::unexpected(Error(r));
+		return Cvt(t);
+	}
+
+	/** Makes a table from a save of one, as save() wrote it.
+	 *
+	 * @param m      The mission, whose documents and --resolve-open
+	 *               readings must be those the save was made with.
+	 * @param bytes  The save.
+	 * @return       The table, or why it couldn't be made, with the whole
+	 *               message, which names both digests of a save of
+	 *               another mission, or the point and both readings of
+	 *               one made under other readings. */
+	static Result<Cvt> restored(const Mission& m,
+				    std::span<const std::uint8_t> bytes) {
+		auto t = look<xtce_dyn_cvt*>([&](xtce_dyn_cvt** out, char* b,
+						 std::size_t n,
+						 std::size_t* len) {
+			return xtce_dyn_cvt_restored(m.get(), bytes.data(),
+						     bytes.size(), out, b, n,
+						     len);
+		});
+		if (!t) return std::unexpected(std::move(t.error()));
+		return Cvt(*t);
+	}
+
+	/** Copies a slot's entry out, as one state of the table.
+	 *
+	 * @param h    The slot.
+	 * @param buf  Where a string's, binary value's or wide integer's
+	 *             bytes go; the entry's datums point into it.
+	 * @return     The entry, or why it can't be given. */
+	Result<xtce_dyn_table_entry> entry(xtce_dyn_slot h,
+					   std::span<std::uint8_t> buf = {})
+		const {
+		xtce_dyn_table_entry e{};
+		xtce_dyn_result r = xtce_dyn_cvt_entry(get(), h, &e, buf.data(),
+						       buf.size());
+		return check(r, std::move(e));
+	}
+
+	/** Copies a value recorded before a slot's latest out, from the
+	 * slot's ring of earlier values.
+	 *
+	 * @param h     The slot.
+	 * @param back  How many values before the latest: 1 for the one
+	 *              before it.
+	 * @param buf   Where its bytes go, as entry() puts them.
+	 * @return      The entry, unset while fewer values than that have
+	 *              come, or why it can't be given. */
+	Result<xtce_dyn_table_entry> earlier(xtce_dyn_slot h,
+					     std::uint32_t back,
+					     std::span<std::uint8_t> buf = {})
+		const {
+		xtce_dyn_table_entry e{};
+		xtce_dyn_result r = xtce_dyn_cvt_earlier(get(), h, back, &e,
+							 buf.data(),
+							 buf.size());
+		return check(r, std::move(e));
+	}
+
+	/** Records the values of the packet last unpacked into a scratch.
+	 *
+	 * @param s     The scratch.
+	 * @param time  The time to record them with, in nanoseconds from an
+	 *              epoch the program chooses.
+	 * @return      Nothing, or why they couldn't be. */
+	Result<void> commit(const Scratch& s, std::int64_t time) const {
+		return check(xtce_dyn_cvt_commit(get(), s.get(), time));
+	}
+
+	/** Records a value the program gives for a slot.
+	 *
+	 * @param h       The slot.
+	 * @param d       The value.
+	 * @param time    The time to record it with.
+	 * @param origin  XTCE_DYN_ORIGIN_DATA_SOURCE or
+	 *                XTCE_DYN_ORIGIN_OPERATOR.
+	 * @return        Nothing, or why it couldn't be. */
+	Result<void> set(xtce_dyn_slot h, const xtce_dyn_datum& d,
+			 std::int64_t time, std::int32_t origin) const {
+		return check(xtce_dyn_cvt_set(get(), h, &d, time, origin));
+	}
+
+	/** Gives the most bytes a save of the table takes.
+	 *
+	 * @return  The bytes. */
+	std::size_t save_size() const noexcept {
+		return xtce_dyn_cvt_save_size(get());
+	}
+
+	/** Saves the table's persistent values into a buffer.
+	 *
+	 * @param buf  Where the save goes: save_size() bytes are always
+	 *             enough.
+	 * @return     The bytes the save took, or why it couldn't be made. */
+	Result<std::size_t> save(std::span<std::uint8_t> buf) const {
+		std::size_t len = 0;
+		xtce_dyn_result r =
+			xtce_dyn_cvt_save(get(), buf.data(), buf.size(), &len);
+		return check(r, std::move(len));
+	}
+
+private:
+	/** Holds a table.
+	 *
+	 * @param t  The table, which this frees. */
+	explicit Cvt(xtce_dyn_cvt* t) noexcept : Owned(t) {}
+};
+
+/** Unpacks a packet as unpack() does, reading each value a condition of it
+ * reads that the packet doesn't hold from a current value table.
+ *
+ * @param m        The mission.
+ * @param n        The container or meta-command.
+ * @param data     The packet.
+ * @param t        The table.
+ * @param scratch  Where its values go.
+ * @return         The node it turned out to be, or why it didn't unpack. */
+inline Result<xtce_dyn_node> unpack_with(const Mission& m, xtce_dyn_node n,
+					 std::span<const std::uint8_t> data,
+					 const Cvt& t, Scratch& scratch) {
+	xtce_dyn_node got{};
+	return check(xtce_dyn_unpack_with(m.get(), n, data.data(),
+					  data.size(), t.get(), scratch.get(),
+					  &got),
+		     std::move(got));
+}
+
+/** Recognises and unpacks a packet as classify() does, reading each value
+ * a condition of it reads that the packet doesn't hold from a current
+ * value table.
+ *
+ * @param m        The mission.
+ * @param n        The container or meta-command to start from.
+ * @param data     The packet.
+ * @param t        The table.
+ * @param scratch  Where its values go.
+ * @return         The node it turned out to be, or why it didn't unpack. */
+inline Result<xtce_dyn_node> classify_with(const Mission& m, xtce_dyn_node n,
+					   std::span<const std::uint8_t> data,
+					   const Cvt& t, Scratch& scratch) {
+	xtce_dyn_node got{};
+	return check(xtce_dyn_classify_with(m.get(), n, data.data(),
+					    data.size(), t.get(),
+					    scratch.get(), &got),
+		     std::move(got));
+}
+
+/** Measures a packet as measure() does, reading each value a condition of
+ * it reads that the packet doesn't hold from a current value table.
+ *
+ * @param m        The mission.
+ * @param n        The container.
+ * @param data     The bytes so far.
+ * @param t        The table.
+ * @param scratch  Working space.
+ * @return         What they make, or why they couldn't be measured. */
+inline Result<Measured> measure_with(const Mission& m, xtce_dyn_node n,
+				     std::span<const std::uint8_t> data,
+				     const Cvt& t, Scratch& scratch) {
+	Measured got{XTCE_DYN_MEASURED_NOT, 0};
+	return check(xtce_dyn_measure_with(m.get(), n, data.data(),
+					   data.size(), t.get(),
+					   scratch.get(), &got.what,
+					   &got.count),
+		     std::move(got));
+}
+
+/** Packs a packet as pack() does, reading each value a condition of it
+ * reads that the packet doesn't carry from a current value table.
+ *
+ * @param m  The mission.
+ * @param n  The container or meta-command.
+ * @param s  The store.
+ * @param t  The table.
+ * @return   The packet's bytes, the store's until it is next packed with,
+ *           or why it didn't pack. */
+inline Result<std::span<const std::uint8_t>>
+pack_with(const Mission& m, xtce_dyn_node n, Store& s, const Cvt& t) {
+	xtce_bytes_ref out;
+	xtce_dyn_result r =
+		xtce_dyn_pack_with(m.get(), n, s.get(), t.get(), &out);
 	return check(r, std::span<const std::uint8_t>(out.ptr, out.len));
 }
 

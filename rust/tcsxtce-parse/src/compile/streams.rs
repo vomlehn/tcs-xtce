@@ -16,15 +16,15 @@ use crate::model::{
 /// stream is compiled: the SpaceSystem it is in, its StreamRef, and a
 /// CustomStream's decodedStreamRef and encodedStreamRef.
 #[derive(Debug, Clone)]
-pub struct StreamRefs {
+pub(crate) struct StreamRefs {
     /// The key of the SpaceSystem it is defined in.
-    pub path: Key,
+    pub(crate) path: Key,
     /// Its StreamRef, if any.
-    pub stream_ref: Option<String>,
+    pub(crate) stream_ref: Option<String>,
     /// A CustomStream's decodedStreamRef.
-    pub decoded: Option<String>,
+    pub(crate) decoded: Option<String>,
     /// A CustomStream's encodedStreamRef.
-    pub encoded: Option<String>,
+    pub(crate) encoded: Option<String>,
 }
 
 /// Reads a sync pattern's or mask's xs:hexBinary: hexadecimal digits
@@ -75,6 +75,85 @@ fn hex(s: &str, what: &str, where_: &str) -> Result<BigInt> {
 /// `v & ((1 << n) - 1)`.
 fn low(v: &BigInt, n: i64) -> BigInt {
     v & ((BigInt::from(1) << (n as usize)) - 1)
+}
+
+/// Reads a SyncPattern's mask: a 1 in it marks a bit of the pattern that
+/// the stream's bit there must match, and a 0 one that is ignored, as a
+/// bit mask is ANDed with the bits it masks (the user, Q-352-2). The mask
+/// is as long as its `maskLengthInBits`, or, without one, as its
+/// hexadecimal digits make it, four bits to a digit (the user, Q-352-4);
+/// either way it must be as long as the pattern (the user, Q-352-3). A
+/// mask that holds more than `maskLengthInBits` is truncated from the
+/// left, as the schema's annotation of `maskLengthInBits` says.
+///
+/// # Arguments
+///
+/// * `text`    - The mask's xs:hexBinary.
+/// * `length`  - Its `maskLengthInBits`, if given.
+/// * `n`       - The pattern's `patternLengthInBits`.
+/// * `where_`  - What the stream is, for error messages.
+///
+/// # Returns
+///
+/// The mask, `n` bits.
+///
+/// # Errors
+///
+/// Invalid, if the mask isn't hexadecimal digits, or if its length isn't
+/// the pattern's.
+fn sync_mask(
+    text: &str,
+    length: Option<i64>,
+    n: i64,
+    where_: &str,
+) -> Result<BigInt> {
+    let t = text.trim();
+    let digits = t
+        .strip_prefix("0x")
+        .or_else(|| t.strip_prefix("0X"))
+        .unwrap_or(t)
+        .len() as i64;
+    let value = hex(if t.is_empty() { "0" } else { t }, "mask", where_)?;
+    let (bits, said, fix) = match length {
+        Some(b) => (
+            b,
+            format!("maskLengthInBits=\"{b}\""),
+            format!("set maskLengthInBits to {n}"),
+        ),
+        None => (
+            digits * 4,
+            format!(
+                "{digits} hexadecimal digits and no maskLengthInBits, \
+                 which make it {} bits long",
+                digits * 4
+            ),
+            if n % 8 == 0 {
+                format!(
+                    "give the mask {} hexadecimal digits, or add \
+                     maskLengthInBits=\"{n}\" to truncate it from the \
+                     left to {n} bits",
+                    n / 4
+                )
+            } else {
+                format!(
+                    "add maskLengthInBits=\"{n}\", as xs:hexBinary \
+                     writes whole octets, two digits to each, and {n} \
+                     bits aren't a whole number of octets"
+                )
+            },
+        ),
+    };
+    if bits != n {
+        return invalid(format!(
+            "{where_}: a SyncPattern whose mask {} has {said}, but whose \
+             pattern has patternLengthInBits=\"{n}\"; a mask must be as \
+             long as its pattern, each 1 in it marking a bit of the \
+             stream that must match the pattern's bit there and each 0 \
+             one that is ignored, so {fix}",
+            crate::pyfmt::repr(text)
+        ));
+    }
+    Ok(low(&value, n))
 }
 
 /// Refuses, under `--resolve-open sync-pattern-length:reject`, a sync
@@ -144,7 +223,7 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Invalid, for a reference that names nothing.
-    pub fn service_containers(&self, skey: &Key) -> Result<Vec<String>> {
+    pub(crate) fn service_containers(&self, skey: &Key) -> Result<Vec<String>> {
         let (spath, sv) = self.services.get(skey).unwrap().clone();
         let mut refs: Vec<(Key, String)> = Vec::new();
         match &sv.choice {
@@ -184,10 +263,16 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if its flag or sync pattern isn't supported,
-    /// a variable stream has an InvertAlgorithm, a reference doesn't
-    /// resolve, or it holds AncillaryData kept for tcs-xtce.
-    pub fn stream(&mut self, key: &Key) -> Result<(Mut<Stream>, StreamRefs)> {
+    /// Unsupported, if its flag or sync pattern isn't supported, a
+    /// variable stream has an AutoInvert (undefined 186), a CustomStream
+    /// gives a `pcmType` or `inverted` other than the default (undefined
+    /// 187), a setting of undefined 29 that it relies on is read as
+    /// `reject`, a reference doesn't resolve, or it holds AncillaryData
+    /// kept for tcs-xtce.
+    pub(crate) fn stream(
+        &mut self,
+        key: &Key,
+    ) -> Result<(Mut<Stream>, StreamRefs)> {
         use x::StreamSetChoice as S;
         let (path, st) = self.streams.get(key).unwrap().clone();
         let where_ = format!("stream {}", qname(key));
@@ -200,6 +285,7 @@ impl Compiler<'_> {
         let pcm = pcm.map_or("NRZL", |p| p.as_str()).to_string();
         let inverted = inverted.unwrap_or(false);
         if let S::CustomStream(s) = st {
+            custom_line(&pcm, inverted, &where_)?;
             // Its input is bytes of the encoded stream, which the
             // application's DecodingAlgorithm decodes; it has no frames.
             let alg = &s.decoding_algorithm;
@@ -309,16 +395,27 @@ impl Compiler<'_> {
             ),
             S::CustomStream(_) => unreachable!("a CustomStream returned"),
         };
+        if !out.fixed && auto_invert.is_some() {
+            return crate::resolve::rejected_only(
+                "variable-stream-auto-invert",
+                &where_,
+                "a VariableFrameStream whose SyncStrategy has an AutoInvert, \
+                 which the schema allows, but XTCE has it invert the stream \
+                 after searching for the frame sync marker for \
+                 badFramesToAutoInvert frames, and a variable stream has no \
+                 sync marker, no frame length to count frames by and no \
+                 Verify state whose failures could be counted, so what it \
+                 would do is undefined (undefined 186); leave out the \
+                 AutoInvert, and give the stream inverted=\"true\" if its \
+                 levels are known to be inverted",
+            );
+        }
+        self.invert_target(&mut out, auto_invert.is_some(), &where_)?;
+        self.start_level_value(&mut out, &where_)?;
         if let Some(alg) = auto_invert
             .as_ref()
             .and_then(|a| a.invert_algorithm.as_ref())
         {
-            if !out.fixed {
-                return invalid(format!(
-                    "{where_}: an InvertAlgorithm on a variable stream, which \
-                     doesn't invert"
-                ));
-            }
             (out.inverter_inputs, out.inverter_values) = stream_inputs(
                 alg.input_set.as_ref(),
                 "InvertAlgorithm",
@@ -355,11 +452,36 @@ impl Compiler<'_> {
                 }
                 out.flag_ones =
                     flag.flag_bit_type.is_none_or(|t| t.as_str() == "ones");
+                if self.resolve.is("flag-pattern", "reject") {
+                    let (run, other) = if out.flag_ones {
+                        ("ones", "zero")
+                    } else {
+                        ("zeros", "one")
+                    };
+                    return crate::resolve::rejected(
+                        "flag-pattern",
+                        &where_,
+                        &format!(
+                            "a VariableFrameStream, whose flag XTCE calls \
+                             only a series of {n} {run} kept out of the \
+                             frames by bit insertion, without giving the \
+                             flag's whole pattern or which bits are \
+                             inserted (undefined 29); hdlc reads it as {n} \
+                             {run} with a {other} on each side, and a \
+                             {other} inserted after {m} {run} in a row",
+                            n = out.flag_bits,
+                            m = out.flag_bits - 1
+                        ),
+                    );
+                }
                 return Ok((Mut::new(&mut self.recs, out), refs));
             }
             S::FixedFrameStream(s) => s,
             S::CustomStream(_) => unreachable!("a CustomStream returned"),
         };
+        // frameLengthInBits counts data bits, a Bi-phase stream's too, as
+        // every other length in XTCE does and the Element Description's
+        // stream example has it (the user, Q-352-1).
         out.frame_bits = s.frame_length_in_bits;
         let sp = &s.sync_strategy.sync_pattern;
         let n = sp.pattern_length_in_bits;
@@ -381,17 +503,11 @@ impl Compiler<'_> {
             longer_pattern(text, &pattern, n, &where_)?;
         }
         out.pattern = low(&pattern, n);
-        let full = low(&BigInt::from(-1), n);
-        let mut mask = full.clone();
-        if let Some(m) = &sp.mask {
-            let ml = sp.mask_length_in_bits.filter(|b| *b != 0).unwrap_or(n);
-            let mt = m.trim();
-            let mv =
-                hex(if mt.is_empty() { "0" } else { mt }, "mask", &where_)?;
-            let ones = low(&BigInt::from(-1), ml);
-            mask = low(&mv, ml) | (&full & !ones);
-        }
-        out.mask = low(&mask, n);
+        let mask = match &sp.mask {
+            Some(m) => sync_mask(m, sp.mask_length_in_bits, n, &where_)?,
+            None => low(&BigInt::from(-1), n),
+        };
+        out.mask = mask;
         out.pattern_bits = n;
         out.location = sp.bit_location_from_start_of_container.unwrap_or(0);
         if out.location < 0
@@ -449,6 +565,44 @@ impl Compiler<'_> {
             self.auto_invert(&mut out, n, &where_)?;
         }
         Ok((Mut::new(&mut self.recs, out), refs))
+    }
+
+    /// Reads, as `--resolve-open start-level-value` says (undefined 29),
+    /// the level an NRZ-M or NRZ-S stream's first bit is decoded against,
+    /// which XTCE doesn't give: 0 (`zero`) or 1 (`one`); `reject` refuses
+    /// such a stream. Another line code has no starting level, so it is
+    /// left as it is.
+    ///
+    /// # Arguments
+    ///
+    /// * `out`    - The stream, its line code set.
+    /// * `where_` - What the stream is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject`, for an NRZ-M or NRZ-S stream.
+    fn start_level_value(&self, out: &mut Stream, where_: &str) -> Result<()> {
+        if !matches!(out.pcm.as_str(), "NRZM" | "NRZS") {
+            return Ok(());
+        }
+        out.start_one = match self.resolve.get("start-level-value") {
+            "zero" => false,
+            "one" => true,
+            _ => {
+                return crate::resolve::rejected(
+                    "start-level-value",
+                    where_,
+                    &format!(
+                        "pcmType=\"{}\", which decodes each bit from the \
+                         level before it, and XTCE doesn't give the level \
+                         before the first bit, so the readings give the \
+                         stream's first bit differently (undefined 29)",
+                        out.pcm
+                    ),
+                );
+            }
+        };
+        Ok(())
     }
 
     /// Reads a fixed stream's AutoInvert as `--resolve-open
@@ -513,6 +667,132 @@ impl Compiler<'_> {
         Ok(())
     }
 
+    /// Reads what a fixed or variable stream's `inverted` and a fixed
+    /// stream's AutoInvert invert as `--resolve-open invert-target` says
+    /// (undefined 29): the levels before decoding (`levels`) or the
+    /// decoded bits (`decoded-bits`). The readings differ only for a
+    /// line code that decodes a bit from a change of level, NRZ-M,
+    /// NRZ-S, Bi-phase-M and Bi-phase-S, whose bits inverting every
+    /// level leaves as they are; its `reject` refuses a stream of one of
+    /// them that is inverted or has an AutoInvert. Where the levels of an
+    /// NRZ-M or NRZ-S stream are inverted, it reads the starting level
+    /// as [`Self::start_level`] says.
+    ///
+    /// # Arguments
+    ///
+    /// * `out`         - The stream, its line code and `inverted` set.
+    /// * `auto_invert` - Whether it is a fixed stream with an AutoInvert.
+    /// * `where_`      - What the stream is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject`, where the readings differ, and as
+    /// [`Self::start_level`] refuses.
+    fn invert_target(
+        &self,
+        out: &mut Stream,
+        auto_invert: bool,
+        where_: &str,
+    ) -> Result<()> {
+        out.invert_bits = match self.resolve.get("invert-target") {
+            "levels" => false,
+            "decoded-bits" => true,
+            _ => {
+                let changes = matches!(
+                    out.pcm.as_str(),
+                    "NRZM" | "NRZS" | "BiPhaseM" | "BiPhaseS"
+                );
+                if changes && (out.inverted || auto_invert) {
+                    let what = match (out.inverted, auto_invert) {
+                        (true, true) => "inverted=\"true\" and an AutoInvert",
+                        (true, false) => "inverted=\"true\"",
+                        _ => "an AutoInvert",
+                    };
+                    return crate::resolve::rejected(
+                        "invert-target",
+                        where_,
+                        &format!(
+                            "pcmType=\"{}\" with {what}, and XTCE doesn't \
+                             say whether a stream is inverted by inverting \
+                             its levels before they are decoded, which for \
+                             {} changes {}, or by complementing the bits \
+                             decoded (undefined 29)",
+                            out.pcm,
+                            out.pcm,
+                            if out.pcm.starts_with("NRZ") {
+                                "only the stream's first bit"
+                            } else {
+                                "no bit"
+                            }
+                        ),
+                    );
+                }
+                false
+            }
+        };
+        if !out.invert_bits && (out.inverted || auto_invert) {
+            self.start_level(out, auto_invert, where_)?;
+        }
+        Ok(())
+    }
+
+    /// Reads, as `--resolve-open start-level` says (undefined 184),
+    /// whether an NRZ-M or NRZ-S stream whose levels are inverted, by its
+    /// `inverted` or its AutoInvert, inverts its starting level too,
+    /// against which its first bit is decoded: the starting level, 0 or 1
+    /// as [`Self::start_level_value`] reads it, is a level of the line as
+    /// it comes, inverted with the rest (`before-inversion`), or the level
+    /// after the inversion (`after-inversion`). The readings differ in the
+    /// stream's first bit; `reject` refuses such a stream. Another line
+    /// code has no starting level, so it is left as it is.
+    ///
+    /// # Arguments
+    ///
+    /// * `out`         - The stream, its line code and `inverted` set.
+    /// * `auto_invert` - Whether it is a fixed stream with an AutoInvert.
+    /// * `where_`      - What the stream is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject`, for an NRZ-M or NRZ-S stream.
+    fn start_level(
+        &self,
+        out: &mut Stream,
+        auto_invert: bool,
+        where_: &str,
+    ) -> Result<()> {
+        if !matches!(out.pcm.as_str(), "NRZM" | "NRZS") {
+            return Ok(());
+        }
+        out.invert_start = match self.resolve.get("start-level") {
+            "before-inversion" => true,
+            "after-inversion" => false,
+            _ => {
+                let what = match (out.inverted, auto_invert) {
+                    (true, true) => "inverted=\"true\" and an AutoInvert",
+                    (true, false) => "inverted=\"true\"",
+                    _ => "an AutoInvert",
+                };
+                return crate::resolve::rejected(
+                    "start-level",
+                    where_,
+                    &format!(
+                        "pcmType=\"{}\" with {what}, which invert the \
+                         stream's levels under invert-target:levels, and \
+                         XTCE doesn't say whether the starting level \
+                         that the first bit is decoded against is a level \
+                         of the line as it comes, which is inverted with \
+                         the others, or the level after the inversion; the \
+                         two give the stream's first bit differently \
+                         (undefined 184)",
+                        out.pcm
+                    ),
+                );
+            }
+        };
+        Ok(())
+    }
+
     /// Finds a compiled stream by reference.
     ///
     /// # Arguments
@@ -562,7 +842,7 @@ impl Compiler<'_> {
     ///
     /// Cycle, if streams feed one another in a loop, or a CustomStream
     /// decodes into itself.
-    pub fn link_streams(
+    pub(crate) fn link_streams(
         &mut self,
         streams: &[(Mut<Stream>, StreamRefs)],
         errors: &mut Vec<Issue>,
@@ -741,13 +1021,51 @@ fn two_sources<T>(
     )
 }
 
+/// Refuses a CustomStream whose `pcmType` or `inverted` asks for
+/// anything but the defaults, NRZ-L and not inverted, which pass its
+/// bytes on as they are, as `--resolve-open custom-stream-line-code:reject`,
+/// its only resolution, does (undefined 187): XTCE doesn't say whether
+/// they apply before or after the stream's DecodingAlgorithm, and no
+/// reading has yet been found reasonable. tcs-xtce gives the
+/// DecodingAlgorithm the bytes of its input as they come.
+///
+/// # Arguments
+///
+/// * `pcm`      - Its `pcmType`, `NRZL` when it gives none.
+/// * `inverted` - Its `inverted`, false when it gives none.
+/// * `where_`   - What the stream is, for error messages.
+///
+/// # Errors
+///
+/// Unsupported, for a line code other than NRZ-L or an inverted stream.
+fn custom_line(pcm: &str, inverted: bool, where_: &str) -> Result<()> {
+    let what = match (pcm != "NRZL", inverted) {
+        (false, false) => return Ok(()),
+        (true, false) => format!("pcmType=\"{pcm}\""),
+        (false, true) => "inverted=\"true\"".to_string(),
+        (true, true) => format!("pcmType=\"{pcm}\" and inverted=\"true\""),
+    };
+    crate::resolve::rejected_only(
+        "custom-stream-line-code",
+        where_,
+        &format!(
+            "a CustomStream with {what}, which the schema allows, as a \
+             CustomStream is a PCM stream, but XTCE doesn't say whether the \
+             line code and the inversion apply to the stream's input, \
+             before its DecodingAlgorithm, or to its output, after it \
+             (undefined 187); leave out pcmType and inverted, and decode \
+             the line code and any inversion in the DecodingAlgorithm"
+        ),
+    )
+}
+
 /// Gives a stream with the Python's defaults.
 ///
 /// # Returns
 ///
 /// The stream: no name, NRZL, 4 frames to verify and 1 to check, 6-bit
 /// flags of ones.
-pub fn stream_defaults() -> Stream {
+pub(crate) fn stream_defaults() -> Stream {
     Stream {
         pcm: "NRZL".into(),
         verify: 4,

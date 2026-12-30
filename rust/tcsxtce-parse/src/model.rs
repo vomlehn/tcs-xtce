@@ -2101,10 +2101,15 @@ impl Polynomial {
 /// A spline calibrator.
 #[derive(Debug, Clone)]
 pub struct Spline {
-    /// Its points, each (raw, calibrated), sorted by raw; under
-    /// `--resolve-open spline-point-order:step` two may share a raw
-    /// value, the later applying from that value on.
+    /// Its points, each (raw, calibrated), sorted stably by raw; under
+    /// `--resolve-open spline-point-order:step` or `step-above` two may
+    /// share a raw value, as `earlier_at_shared` says.
     pub points: Vec<(f64, f64)>,
+    /// Whether, of points that share a raw value, the earliest gives the
+    /// value at that raw value, and the latest applies only above it
+    /// (`--resolve-open spline-point-order:step-above`); when false, the
+    /// latest applies from that raw value on (`step`).
+    pub earlier_at_shared: bool,
     /// The order of every segment, when `orders` is empty.
     pub order: i64,
     /// Whether a raw value outside its points extends the interpolation
@@ -2124,7 +2129,7 @@ pub struct Spline {
 value_record!(
     Spline,
     "Spline",
-    [points, order, extrapolate, clamp, orders]
+    [points, earlier_at_shared, order, extrapolate, clamp, orders]
 );
 
 impl Spline {
@@ -3858,10 +3863,10 @@ pub struct Local {
     /// The value it starts with (the parameter's or argument's
     /// initialValue, else its type's).
     pub initial: Option<Lit>,
-    /// What fitting fills `initial` out with where another value gives
-    /// its count and `initial` holds fewer elements (see
-    /// [`crate::compile::fit`]). Not part of the model the parsers
-    /// compare: `initial` holds the value fitted.
+    /// What fitting, as the document is compiled, fills `initial` out
+    /// with where another value gives its count and `initial` holds
+    /// fewer elements. Not part of the model the parsers compare:
+    /// `initial` holds the value fitted.
     pub fill: InitialFill,
     /// For a value of a container a meta-command's container includes,
     /// the includes that copy it there, outermost first: each included
@@ -3900,6 +3905,151 @@ pub struct Local {
     /// argument-no-value:zero` reads undefined 37. Not part of the
     /// canonical text: the readings in force give it.
     pub zero_fill: bool,
+    /// For the value of a parameter whose ParameterProperties give
+    /// dataSource `constant`, under `--resolve-open
+    /// constant-changed:runtime-error` (undefined 176): the checks
+    /// decoding makes that the packet's value is its current value, its
+    /// initialValue, each comparing the text every runtime's describe
+    /// writes of the value, or of a member the initialValue gives, with
+    /// the text of the initialValue's, failing with Changed where they
+    /// differ. Empty for every other value, and for a constant
+    /// `--resolve-open constant-no-initial:unchecked` leaves unchecked.
+    /// Not part of the model the parsers compare: the readings in force
+    /// give it.
+    pub constant: Vec<ConstantCheck>,
+    /// For a value that a condition reads from the current value table
+    /// (CVT) rather than from its packet -- a parameter that no entry of
+    /// the packet holds before the condition, which the Green Book reads
+    /// as the parameter's last recorded value (undefined 168) -- where it
+    /// is in the parameter and what a comparison of it gives while the
+    /// table has no value of it. `None` for every other value, which a
+    /// packet decodes or a program gives. Only a mission read for the
+    /// run-time codec has such values ([`TableRead`]). Not part of the
+    /// model the parsers compare.
+    pub table: Option<TableRef>,
+}
+
+/// How a condition reads a value from the current value table (see
+/// [`Local::table`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TableRef {
+    /// The path from the parameter to the scalar read, empty for the
+    /// parameter itself.
+    pub path: Vec<PathStep>,
+    /// What a comparison of the value gives while the table has none.
+    pub unset: Unset,
+    /// How many values before the latest it reads: 0 for the latest, the
+    /// table's entry, or more for an earlier one, from the slot's ring of
+    /// earlier values (a negative `instance`).
+    pub back: u32,
+    /// Whether a value its ValidityCondition found invalid reads as no
+    /// value, which `unset` decides: under `--resolve-open
+    /// validity-effect:withhold` or `withhold-calibration` with
+    /// `withheld-across-packets:no-value` (undefined 119;
+    /// `docs/cvt-design.rst`, O3).
+    pub withheld: bool,
+    /// Whether the condition reads the value's raw value, one kept apart
+    /// from the value (useCalibratedValue false), so that a value with no
+    /// raw value, one no packet gave, reads as no value, which `unset`
+    /// decides: `--resolve-open raw-of-unencoded:no-value` (incomplete
+    /// 35; `docs/cvt-design.rst`, O5).
+    pub raw: bool,
+    /// Whether the condition is an alarm's or a ValidityCondition judged
+    /// with its own packet's values alone, under `--resolve-open
+    /// alarm-reevaluation:same-packet` (incomplete 17), the parameter
+    /// coming in a packet without the value judged: the table is never
+    /// read, the value is always absent, and `unset` decides. Such a
+    /// value is no [`TableRead`].
+    pub own_packet: bool,
+}
+
+/// What a comparison of a value read from the current value table gives
+/// while the table has no value of it (undefined 129), as the
+/// `--resolve-open` point of the condition's context reads it:
+/// `no-value-yet-decode`, `no-value-yet-context` or
+/// `no-value-yet-validity`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unset {
+    /// The value is absent, as a value its packet left out is: the
+    /// condition that reads it is not evaluated (`not-evaluated`). Also
+    /// for a value the table always has, one with an initialValue.
+    Absent,
+    /// The comparison doesn't hold (`false`).
+    False,
+    /// The comparison holds (`true`).
+    True,
+    /// The packet fails, naming the parameter (`packet-error`).
+    Error,
+}
+
+/// A check decoding makes of a parameter whose ParameterProperties give
+/// dataSource `constant` (undefined 176): that the packet's value, or a
+/// member of it, is what the parameter's current value, its
+/// initialValue, gives it. An aggregate initialValue that gives only
+/// some members is checked member by member, each it gives.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConstantCheck {
+    /// The path from the value to the part checked, each step a member's
+    /// place in its aggregate's MemberList; empty for the whole value.
+    pub members: Vec<usize>,
+    /// What an error names: the parameter's name, then each member's
+    /// name on the path after a `.`, such as `KA.Hi`.
+    pub name: String,
+    /// The canonical text the part must have: what every runtime's
+    /// describe writes of the initialValue's part, a float rounded to
+    /// what its encoding holds.
+    pub expected: String,
+}
+
+impl ConstantCheck {
+    /// Gives the type of the part a check compares.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type of the whole value.
+    ///
+    /// # Returns
+    ///
+    /// The type of the member the path leads to, or `vt` for an empty
+    /// path.
+    ///
+    /// # Panics
+    ///
+    /// If the path leads through something other than an aggregate's
+    /// members, which the compiler never makes.
+    pub fn part_type<'a>(&self, vt: &'a VType) -> &'a VType {
+        self.members.iter().fold(vt, |t, &j| match &t.enc {
+            Encoding::Aggregate(e) => &e.members[j].vtype,
+            _ => panic!("a constant's member path through a non-aggregate"),
+        })
+    }
+
+    /// Gives the identifiers of the members on the path, as the
+    /// generated code names the fields that hold them.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type of the whole value.
+    ///
+    /// # Returns
+    ///
+    /// Each member's identifier, outermost first.
+    ///
+    /// # Panics
+    ///
+    /// As [`ConstantCheck::part_type`].
+    pub fn idents<'a>(&self, vt: &'a VType) -> Vec<&'a str> {
+        let mut t = vt;
+        let mut out = Vec::new();
+        for &j in &self.members {
+            let Encoding::Aggregate(e) = &t.enc else {
+                panic!("a constant's member path through a non-aggregate")
+            };
+            out.push(e.members[j].ident.as_str());
+            t = &e.members[j].vtype;
+        }
+        out
+    }
 }
 shared_record!(
     Local,
@@ -4040,6 +4190,29 @@ pub struct Criterion {
     /// Whether it compares the raw value `other` keeps; `other_target` is
     /// then the raw value's type.
     pub other_raw: bool,
+    /// The earlier values of `local`'s parameter or argument that the
+    /// reference reads in its place, in order, where `local` is absent
+    /// from the packet: `local` is one the packet may leave out (an
+    /// entry with an IncludeCondition, or a parameter an
+    /// IndirectParameterRefEntry can choose), and the reference names
+    /// the value decoded last, or first, of those the packet holds
+    /// (XTCE 1.3 schema, ParameterInstanceRefType, instance 0 being the
+    /// current value; Element Description 5.3.4). The comparison reads
+    /// the first of `local` and these that the packet holds; where it
+    /// holds none, it compares the last as absent. Empty where `local`
+    /// is always the value read.
+    pub fallback: Vec<Shared<Local>>,
+    /// The same for `other`.
+    pub other_fallback: Vec<Shared<Local>>,
+    /// The values among the fallbacks of either side that are read at
+    /// another path than their side's `path` or `other_path`, each with
+    /// its own: a repeated entry's copies of a parameter, of which a
+    /// comparison reads the one copy that instance 0 names, as
+    /// `--resolve-open instance-zero` places it (contradictory 28), where
+    /// another of the side's values is the parameter laid out once. Empty
+    /// where every value of a side is read at its side's path. Not part of
+    /// the canonical text.
+    pub copy_paths: Vec<(Shared<Local>, Vec<PathStep>)>,
 }
 shared_record!(
     Criterion,
@@ -4055,9 +4228,107 @@ shared_record!(
         other_path,
         other_target,
         raw,
-        other_raw
+        other_raw,
+        fallback,
+        other_fallback
     ]
 );
+
+impl Criterion {
+    /// Gives the values a side of the criterion may read, in the order
+    /// they are tried: the value itself, then its fallbacks.
+    ///
+    /// # Arguments
+    ///
+    /// * `other` - Whether the side is the other value's, rather than
+    ///             `local`'s.
+    ///
+    /// # Returns
+    ///
+    /// The values; none for the other side of a comparison with a
+    /// constant.
+    pub fn tried(
+        &self,
+        other: bool,
+    ) -> impl Iterator<Item = Shared<Local>> + '_ {
+        let (first, rest) = if other {
+            (self.other, &self.other_fallback)
+        } else {
+            (Some(self.local), &self.fallback)
+        };
+        first.into_iter().chain(rest.iter().copied())
+    }
+
+    /// Gives the path into one of the values a side of the criterion may
+    /// read: its own, where [`Criterion::copy_paths`] gives one, else the
+    /// side's.
+    ///
+    /// # Arguments
+    ///
+    /// * `l`     - The value, one of those [`Criterion::tried`] gives.
+    /// * `other` - Whether it is the other value's side.
+    ///
+    /// # Returns
+    ///
+    /// The path.
+    pub fn path_of(&self, l: Shared<Local>, other: bool) -> &[PathStep] {
+        if let Some((_, p)) = self.copy_paths.iter().find(|(c, _)| c.same(&l)) {
+            return p;
+        }
+        if other {
+            &self.other_path
+        } else {
+            &self.path
+        }
+    }
+
+    /// Says whether which value the criterion reads depends on what the
+    /// packet holds, as its fallbacks make it.
+    ///
+    /// # Returns
+    ///
+    /// True if either side has fallbacks.
+    pub fn picks(&self) -> bool {
+        !self.fallback.is_empty() || !self.other_fallback.is_empty()
+    }
+
+    /// Makes the criterion that compares particular values of its sides,
+    /// with no fallbacks: the one that reads them once the packet says
+    /// which it holds.
+    ///
+    /// # Arguments
+    ///
+    /// * `local` - The value of its first side.
+    /// * `other` - The value of its other side, for a comparison of two.
+    ///
+    /// # Returns
+    ///
+    /// The criterion.
+    pub fn reading(
+        &self,
+        local: Shared<Local>,
+        other: Option<Shared<Local>>,
+    ) -> Criterion {
+        Criterion {
+            local,
+            op: self.op.clone(),
+            value: self.value.clone(),
+            text: self.text.clone(),
+            path: self.path_of(local, false).to_vec(),
+            target: self.target.clone(),
+            other,
+            other_path: other
+                .map_or(&self.other_path[..], |o| self.path_of(o, true))
+                .to_vec(),
+            other_target: self.other_target.clone(),
+            raw: self.raw,
+            other_raw: self.other_raw,
+            fallback: Vec::new(),
+            other_fallback: Vec::new(),
+            copy_paths: Vec::new(),
+        }
+    }
+}
 
 /// Holds when every term does (ANDedConditions).
 #[derive(Debug)]
@@ -4277,6 +4548,18 @@ impl Seek {
     }
 }
 
+/// While compiling: the copies of an entry with a RepeatEntry that is
+/// located back from an end, under `--resolve-open
+/// repeat-back-location:first-copy` (undefined 177), where the location
+/// gives the end of the first copy and the others follow it.
+#[derive(Debug, Clone)]
+pub struct FirstCopy {
+    /// How many copies: the RepeatEntry's Count, as repeat-count reads it.
+    pub count: Count,
+    /// The bits between each two copies: the RepeatEntry's Offset.
+    pub gap: Count,
+}
+
 /// While compiling: an entry whose end is `offset` bits before the end of
 /// the container that starts at Mark `start`.
 #[derive(Debug, Clone)]
@@ -4285,6 +4568,10 @@ pub struct EndSeek {
     pub start: i64,
     /// The bits before its end: a number, or what a value gives.
     pub offset: Count,
+    /// Under `repeat-back-location:first-copy`, the entry's copies, whose
+    /// first ends there; `None` where the entry's end, that of its last
+    /// copy, does.
+    pub first_copy: Option<FirstCopy>,
 }
 value_record!(EndSeek, "EndSeek", [start, offset]);
 
@@ -4294,12 +4581,19 @@ value_record!(EndSeek, "EndSeek", [start, offset]);
 pub struct TailSeek {
     /// The bits before the end.
     pub back: i64,
+    /// Whether decoding fails with `BadPosition` where the place is
+    /// before the current position, rather than reading the bits there
+    /// again: where a value gives the distance or the entry's size, which
+    /// `--resolve-open overlap` doesn't cover (the user's decision Q-333-1,
+    /// 2026-12-27), under `overlap:runtime-error`, and where the place is
+    /// only a check that an entry already read ended in time.
+    pub ahead: bool,
     /// The bits of entries before the end, when values give them.
     pub spans: Vec<Span>,
     /// The bits before the end that values give.
     pub dists: Vec<DynSize>,
 }
-value_record!(TailSeek, "TailSeek", [back, spans, dists]);
+value_record!(TailSeek, "TailSeek", [back, ahead, spans, dists]);
 
 /// The zero bits encoding writes after an entry placed by a TailSeek.
 #[derive(Debug, Clone)]
@@ -4387,6 +4681,10 @@ impl Transform {
 pub struct NextSeek {
     /// The bits: a number, or what a value gives.
     pub offset: Count,
+    /// Under `repeat-back-location:first-copy`, the entry's copies, whose
+    /// first ends there; `None` where the entry's end, that of its last
+    /// copy, does.
+    pub first_copy: Option<FirstCopy>,
 }
 value_record!(NextSeek, "NextSeek", [offset]);
 
@@ -4857,8 +5155,14 @@ pub struct Fill {
     pub size: Count,
     /// The container, for the message.
     pub container: String,
+    /// Whether entries may run past the size, which is then only the
+    /// least the container takes (`--resolve-open size-overrun:
+    /// entries-win`, incomplete 36): the container ends where they do,
+    /// with no padding. Otherwise entries that run past it fail with
+    /// BadSize.
+    pub floor: bool,
 }
-value_record!(Fill, "Fill", [start, size, container]);
+value_record!(Fill, "Fill", [start, size, container, floor]);
 
 impl Fill {
     /// Gives the most the size can be.
@@ -5539,6 +5843,24 @@ pub struct Node {
     pub ident: String,
     /// A concrete node's fields: (field name, value).
     pub fields: Vec<(String, Shared<Local>)>,
+    /// A meta-command's arguments that no entry places but an entry's
+    /// IncludeCondition compares, under `--resolve-open
+    /// condition-unplaced-argument:argument-value` (undefined 171): the
+    /// program gives each a value, as it does a field, which the
+    /// condition compares when the command is built; nothing of it is in
+    /// the packet. Those of its bases hold for it too.
+    pub given: Vec<Shared<Local>>,
+    /// A concrete meta-command's array arguments whose size is known only
+    /// when the command is sent and of which an ArgumentAssignment that
+    /// holds for it assigns an element, under `--resolve-open
+    /// assignment-variable-element:refuse-if-short` (undefined 175): each
+    /// the array's value, as the packet places it, and the place of the
+    /// element, counted from 0, least first. Encoding fails with
+    /// ShortArray, naming the array, the place and its length, where the
+    /// array the program gives is too short to hold the element; the
+    /// assignment's criterion then checks the element's value. Not part
+    /// of the canonical text.
+    pub assigned_elements: Vec<(Shared<Local>, usize)>,
     /// The values fixed by assignments.
     pub fixed: Dict<Shared<Local>, Lit>,
     /// The values that only give another's size or count.
@@ -5565,9 +5887,11 @@ pub struct Node {
     pub algorithms: Vec<Algorithm>,
     /// The hooks decoding or encoding it calls.
     pub hooks: Vec<Shared<Hook>>,
-    /// A meta-command's significances: its own, then each base's in
-    /// turn, each marked with the meta-command that gives it. Not part
-    /// of the canonical text.
+    /// A meta-command's significances in force (Table 4-20 of the
+    /// Element Description): its DefaultSignificance, else its nearest
+    /// base's, then each ContextSignificance, its own and then each
+    /// base's in turn, each marked with the meta-command that gives it.
+    /// Not part of the canonical text.
     pub significance: Vec<Significance>,
     /// A meta-command's verifiers, its bases' combined with its own as
     /// `--resolve-open verifier-inheritance` reads them. Not part of the
@@ -5821,6 +6145,38 @@ impl Term {
         }
     }
 
+    /// Lists the comparisons of a term that holds when each of them
+    /// does: a Criterion itself, or those of an AllOf, through any AllOf
+    /// inside it, as an argument assignment to parts of an argument
+    /// makes (see `compile::commands::Assignment`).
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// The comparisons, in the term's order; none for a term that is, or
+    /// holds, a Custom or AnyOf, which no list of comparisons each
+    /// holding stands for.
+    pub fn all_criteria(&self, recs: &Records) -> Vec<Shared<Criterion>> {
+        match self {
+            Term::Criterion(c) => vec![*c],
+            Term::AllOf(a) => {
+                let mut out = Vec::new();
+                for t in &a.get(recs).terms {
+                    let more = t.all_criteria(recs);
+                    if more.is_empty() {
+                        return Vec::new();
+                    }
+                    out.extend(more);
+                }
+                out
+            }
+            Term::Custom(_) | Term::AnyOf(_) => Vec::new(),
+        }
+    }
+
     /// Finds the values the term reads.
     ///
     /// # Arguments
@@ -5848,19 +6204,16 @@ impl Term {
         match self {
             Term::Criterion(t) => {
                 let c = t.get(recs);
-                let mut out = vec![(c.local, c.path.clone())];
-                out.extend(c.other.map(|o| (o, c.other_path.clone())));
+                let mut out: Vec<_> = c
+                    .tried(false)
+                    .map(|l| (l, c.path_of(l, false).to_vec()))
+                    .collect();
+                out.extend(
+                    c.tried(true).map(|o| (o, c.path_of(o, true).to_vec())),
+                );
                 out
             }
-            Term::Custom(t) => t
-                .get(recs)
-                .inputs
-                .iter()
-                .filter_map(|i| match i {
-                    Input::Value(l, p, ..) => Some((*l, p.clone())),
-                    Input::Const(_) => None,
-                })
-                .collect(),
+            Term::Custom(t) => input_paths(&t.get(recs).inputs),
             Term::AllOf(t) => t
                 .get(recs)
                 .terms
@@ -6021,31 +6374,9 @@ impl Term {
     /// # Returns
     ///
     /// Each value with the member and element steps into it, in the
-    /// term's order.
+    /// term's order, as [`Term::reads`] gives them.
     pub fn paths(&self, recs: &Records) -> Vec<(Shared<Local>, Vec<PathStep>)> {
-        match self {
-            Term::Criterion(t) => {
-                let c = t.get(recs);
-                let mut out = vec![(c.local, c.path.clone())];
-                if let Some(o) = c.other {
-                    out.push((o, c.other_path.clone()));
-                }
-                out
-            }
-            Term::Custom(t) => input_paths(&t.get(recs).inputs),
-            Term::AllOf(t) => t
-                .get(recs)
-                .terms
-                .iter()
-                .flat_map(|x| x.paths(recs))
-                .collect(),
-            Term::AnyOf(t) => t
-                .get(recs)
-                .terms
-                .iter()
-                .flat_map(|x| x.paths(recs))
-                .collect(),
-        }
+        self.reads(recs)
     }
 
     /// Finds every raw value the term compares.
@@ -6371,6 +6702,37 @@ impl Shared<Node> {
             .collect()
     }
 
+    /// Lists the arguments the program gives a meta-command that no entry
+    /// of its packet places but an IncludeCondition compares, under
+    /// `--resolve-open condition-unplaced-argument:argument-value`
+    /// (undefined 171): its own and its bases' [`Node::given`], each
+    /// once. One that a derived meta-command places, which
+    /// `--resolve-open forward-condition:given-value` reads as an
+    /// argument whose entry comes later (contradictory 79), is held by
+    /// the packet, and left out. A decoder never holds the values listed,
+    /// and so fails with Undecodable.
+    ///
+    /// # Arguments
+    ///
+    /// * `recs` - The records of the model.
+    ///
+    /// # Returns
+    ///
+    /// The arguments' values, bases' first.
+    pub fn never_held(&self, recs: &Records) -> Vec<Shared<Local>> {
+        let placed = self.scope(recs);
+        let mut out: Vec<Shared<Local>> = Vec::new();
+        for b in self.chain(recs) {
+            for lc in &b.get(recs).given {
+                let held = placed.iter().any(|p| p.same(lc));
+                if !held && !out.iter().any(|g| g.same(lc)) {
+                    out.push(*lc);
+                }
+            }
+        }
+        out
+    }
+
     /// Lists every node that inherits from this one.
     ///
     /// # Arguments
@@ -6434,6 +6796,21 @@ pub struct Stream {
     /// Whether losing the lock undoes AutoInvert's inversion, under
     /// `--resolve-open auto-invert-lock-loss:revert`.
     pub invert_revert: bool,
+    /// What `inverted` and AutoInvert invert, under `--resolve-open
+    /// invert-target` (undefined 29): the decoded bits when true
+    /// (`decoded-bits`), the levels before decoding when false
+    /// (`levels`).
+    pub invert_bits: bool,
+    /// Whether inverting the levels of an NRZ-M or NRZ-S stream inverts
+    /// its starting level too, under `--resolve-open
+    /// start-level:before-inversion` (undefined 184); false under
+    /// `after-inversion`, where it is the level after the inversion, and
+    /// where no level is inverted.
+    pub invert_start: bool,
+    /// Whether an NRZ-M or NRZ-S stream's starting level is 1, under
+    /// `--resolve-open start-level-value:one` (undefined 29); false under
+    /// `zero`, and for another line code.
+    pub start_one: bool,
     /// A variable stream's flag length.
     pub flag_bits: i64,
     /// Whether its flags are ones.
@@ -6514,6 +6891,9 @@ value_record!(
         invert_after,
         invert_fails,
         invert_revert,
+        invert_bits,
+        invert_start,
+        start_one,
         flag_bits,
         flag_ones,
         max_bits,
@@ -6715,6 +7095,11 @@ pub struct Mission {
     /// the key a MetaCommandRef has in its SpaceSystem, and that of the
     /// meta-command it imports, which is compiled only where defined.
     pub command_refs: Vec<(Vec<String>, Vec<String>)>,
+    /// The values that conditions read from the current value table (CVT),
+    /// each with the packet whose decoding, encoding or alarms read it;
+    /// empty unless the mission was read for the run-time codec. Not part
+    /// of the model the parsers compare.
+    pub table_reads: Vec<TableRead>,
 }
 value_record!(
     Mission,
@@ -6724,6 +7109,23 @@ value_record!(
         warnings, monitored, streams, hooks
     ]
 );
+
+/// A value that a condition reads from the current value table (CVT):
+/// a parameter its packet doesn't hold before the condition (undefined
+/// 168). The run-time codec binds it to the parameter's slot when the
+/// mission is read and copies the table's value into it before the packet
+/// is decoded or encoded.
+#[derive(Debug, Clone)]
+pub struct TableRead {
+    /// The value the condition reads: its key is the parameter's, its
+    /// type the scalar's, and its [`Local::table`] the path to the scalar.
+    pub local: Shared<Local>,
+    /// The packet being compiled when the condition was: the container or
+    /// meta-command whose entries, criteria or alarms hold it. Decoding
+    /// or encoding the packet, or a packet derived from it, reads the
+    /// table.
+    pub node: Shared<Node>,
+}
 
 /// Every shared record of a model, each kind in a table of its own, which
 /// the records' handles ([`Shared`] and [`Mut`]) are indices into. The

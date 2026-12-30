@@ -251,6 +251,15 @@ class DynamicTest(unittest.TestCase):
         with self.assertRaises(TypeError):
             Mission([doc], None, True)
 
+    def test_a_str_for_an_integer_is_the_wrong_kind(self):
+        # A str given for an integer slot was once taken for an int too
+        # wide for 128 bits, and raised AttributeError (no bit_length).
+        doc = (MISSION / "demo.xtce").read_bytes()
+        m = Mission([doc], resolve_open=DEMO_READINGS)
+        seq = m.parameter(m.top, "/Demo/SeqCount")
+        with self.assertRaisesRegex(TypeError, " value$"):
+            m.store().set(seq, "x")
+
     def test_utf16_reads_as_utf8(self):
         # Bytes in UTF-16, and a str whose declaration names UTF-16, read
         # as the same mission as the UTF-8 bytes.
@@ -272,6 +281,29 @@ class DynamicTest(unittest.TestCase):
             Mission([doc], resolve_open=DEMO_READINGS,
                     leap_seconds=published.replace("3692217600      37",
                                                    "3692217600      38"))
+
+    def test_the_schema_is_looked_for_first_in_schema_dir(self):
+        # A schema there that isn't one libxml2 can use is refused, which
+        # shows that it was the one looked at; a directory without one
+        # leaves the schema to be found where it is otherwise.
+        import tempfile
+        doc = (MISSION / "demo.xtce").read_bytes()
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "xtce-1.3.xsd").write_text("<html>Not found")
+            with self.assertRaisesRegex(ValueError, "download it again"):
+                Mission([doc], resolve_open=DEMO_READINGS, schema_dir=d)
+            Mission([doc], resolve_open=DEMO_READINGS,
+                    schema_dir=str(Path(d) / "none"))
+
+    def test_a_document_the_schema_refuses_is_refused(self):
+        # The check against the XTCE 1.3 schema comes before reading, and
+        # says where the document breaks it.
+        doc = re.sub(r'sizeInBits="\d+"', 'sizeInBits="0"',
+                     (MISSION / "demo.xtce").read_text(), count=1)
+        with self.assertRaises(ValueError) as e:
+            Mission([doc], resolve_open=DEMO_READINGS)
+        self.assertIn("less than 1", str(e.exception))
+        self.assertIsNotNone(e.exception.line)
 
     def test_a_name_is_looked_up_as_name_scope_says(self):
         # X is in /Sat; it is looked up by its name from /Sat/Sub, as
@@ -397,6 +429,41 @@ class DynamicTest(unittest.TestCase):
         self.assertEqual(m.pack(p, store), bytes([42]))
         with self.assertRaisesRegex(SetError, "256 is more than its encoding"):
             store.set(x, 256.0)
+
+    def test_a_parameter_held_twice_fails_at_commit(self):
+        # Contradictory 28: under instance-zero:reject, the default,
+        # committing a packet that holds two values of X fails, naming X
+        # and leaving the store as it was; instance-zero:last keeps the
+        # last (the user, 2026-12-27).
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat"><TelemetryMetaData><ParameterTypeSet>'
+               b'<IntegerParameterType name="U8" signed="false">'
+               b'<IntegerDataEncoding sizeInBits="8"/>'
+               b"</IntegerParameterType></ParameterTypeSet><ParameterSet>"
+               b'<Parameter name="X" parameterTypeRef="U8"/></ParameterSet>'
+               b'<ContainerSet><SequenceContainer name="P"><EntryList>'
+               b'<ParameterRefEntry parameterRef="X"/>'
+               b'<ParameterRefEntry parameterRef="X"/></EntryList>'
+               b"</SequenceContainer></ContainerSet>"
+               b"</TelemetryMetaData></SpaceSystem>")
+        m = Mission([doc])
+        x = m.parameter(m.top, "/Sat/X")
+        p = m.container(m.top, "/Sat/P")
+        store = m.store()
+        scratch = m.scratch()
+        m.unpack(p, bytes([1, 2]), scratch)
+        with self.assertRaisesRegex(
+                SetError, r"^/Sat/X: the packet holds more than one value"):
+            store.commit(scratch)
+        self.assertIsNone(store.get(x))
+        m = Mission([doc], resolve_open=["instance-zero:last"])
+        x = m.parameter(m.top, "/Sat/X")
+        p = m.container(m.top, "/Sat/P")
+        store = m.store()
+        scratch = m.scratch()
+        m.unpack(p, bytes([1, 2]), scratch)
+        store.commit(scratch)
+        self.assertEqual(store.get(x), 2)
 
     def test_a_calibrated_value_set_has_no_raw_value_until_unpacked(self):
         # A float type with a calibrator, 2x + 1, in an 8-bit unsigned
@@ -786,6 +853,65 @@ class DynamicTest(unittest.TestCase):
                                     r"custom-alarm-level"):
             Mission([text])
         Mission([text], resolve_open=["custom-alarm-level:hook-level"])
+
+    def test_a_raising_custom_alarm_leaves_the_monitor_as_it_was(self):
+        # W is in alarm only after two samples in a row are over 50. A
+        # call whose custom alarm Level raises must leave the monitor as
+        # it was: W's sample in it isn't counted, so the next call is
+        # W's first violation, as on a monitor that never saw it, not
+        # its second.
+        text = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/'
+                b'20250214" name="Sat"><TelemetryMetaData>'
+                b'<ParameterTypeSet><IntegerParameterType name="T" '
+                b'signed="false"><IntegerDataEncoding sizeInBits="8"/>'
+                b"<DefaultAlarm><CustomAlarm>"
+                b'<InputAlgorithm name="Level"><InputSet>'
+                b'<InputParameterInstanceRef parameterRef="X" '
+                b'inputName="x"/></InputSet></InputAlgorithm>'
+                b"</CustomAlarm></DefaultAlarm></IntegerParameterType>"
+                b'<IntegerParameterType name="U" signed="false">'
+                b'<IntegerDataEncoding sizeInBits="8"/>'
+                b'<DefaultAlarm minViolations="2" minConformance="1">'
+                b'<StaticAlarmRanges rangeForm="outside">'
+                b'<WarningRange maxInclusive="50"/></StaticAlarmRanges>'
+                b"</DefaultAlarm></IntegerParameterType>"
+                b'</ParameterTypeSet><ParameterSet><Parameter name="X" '
+                b'parameterTypeRef="T"/><Parameter name="W" '
+                b'parameterTypeRef="U"/></ParameterSet><ContainerSet>'
+                b'<SequenceContainer name="P"><EntryList>'
+                b'<ParameterRefEntry parameterRef="X"/>'
+                b'<ParameterRefEntry parameterRef="W"/></EntryList>'
+                b"</SequenceContainer></ContainerSet>"
+                b"</TelemetryMetaData></SpaceSystem>")
+        m = Mission([text], resolve_open=["custom-alarm-level:hook-level"])
+        raising = [True]
+
+        class Refused(Exception):
+            pass
+
+        def level(x):
+            """Gives X's level, 0, or raises while ``raising`` says so.
+
+            Args:
+                x: X's value.
+
+            Returns:
+                The level.
+            """
+            if raising[0]:
+                raise Refused(x)
+            return 0
+
+        m.set_algorithm("Level", level)
+        p = m.container(m.top, "/Sat/P")
+        scratch = m.scratch()
+        m.unpack(p, bytes([1, 99]), scratch)
+        monitor, fresh = m.monitor(), m.monitor()
+        with self.assertRaises(Refused):
+            m.monitor_alarms(scratch, monitor, 0.0)
+        raising[0] = False
+        self.assertEqual(m.monitor_alarms(scratch, monitor, 1.0),
+                         m.monitor_alarms(scratch, fresh, 1.0))
 
     def test_a_crc_with_little_endian_data(self):
         # Incomplete 23, on tests/mission/little-endian-crc.xtce, whose
@@ -2001,6 +2127,123 @@ class GivenInputsTest(unittest.TestCase):
             frames = stream.push(bytes.fromhex(lines[name]))
             self.assertEqual(" ".join(f.hex() for f in frames), expected[name])
 
+    def test_a_raising_function_leaves_the_stream_as_it_was(self):
+        # Unveiled searches the veiled bytes, inverts the stream, and asks
+        # Turn; Turn raising, or Unveil raising, must leave the stream and
+        # the one it is fed by as they were before the push, so that the
+        # same bytes pushed again give what a new stream gives.
+        lines = dict(line.split("#")[0].split()
+                     for line in (MISSION
+                                  / "streams.txt").read_text().splitlines()
+                     if line.split("#")[0].strip())
+        data = bytes.fromhex(lines["unveiled"])
+        m = Mission([(MISSION / "demo.xtce").read_bytes()],
+                    resolve_open=DEMO_READINGS)
+        set_algorithms(m, [])
+        raising = {"Turn": False, "Unveil": False}
+
+        class Refused(Exception):
+            pass
+
+        def turn(bit, ones):
+            """The demo's Turn, raising while ``raising`` says so.
+
+            Args:
+                bit:  The bit.
+                ones: Its Constant.
+
+            Returns:
+                The bit once inverted.
+            """
+            if raising["Turn"]:
+                raise Refused(bit)
+            return bit ^ int(ones)
+
+        def unveil(b, mask):
+            """The demo's Unveil, raising while ``raising`` says so.
+
+            Args:
+                b:    The bytes.
+                mask: Its Constant.
+
+            Returns:
+                The bytes unveiled.
+            """
+            if raising["Unveil"]:
+                raise Refused(b)
+            return bytes(x ^ int(mask) for x in b)
+
+        m.set_algorithm("Turn", turn)
+        m.set_algorithm("Unveil", unveil)
+        want = m.stream("/Demo/Unveiled").push(data)
+        self.assertTrue(want)
+        for name in ["Turn", "Unveil"]:
+            s = m.stream("/Demo/Unveiled")
+            before = repr(s.status())
+            raising[name] = True
+            with self.assertRaises(Refused):
+                s.push(data)
+            raising[name] = False
+            self.assertEqual(repr(s.status()), before, name)
+            self.assertEqual(s.push(data), want, name)
+
+    def test_a_stream_algorithm_that_fails_stops_the_stream(self):
+        # An exception Invert raises is raised from the push, and an
+        # answer of None, or of neither 0 nor 1, is a PacketError naming
+        # the stream and the algorithm, never the bit's complement; so is
+        # a DecodingAlgorithm's None.
+        lines = dict(line.split("#")[0].split()
+                     for line in (MISSION
+                                  / "streams.txt").read_text().splitlines()
+                     if line.split("#")[0].strip())
+
+        def push(path: str, name: str, algorithm: str, f) -> None:
+            """Pushes a line of streams.txt into a stream of a demo mission
+            whose algorithm is a function.
+
+            Args:
+                path:      The stream's qualified name.
+                name:      The line's stream name in streams.txt.
+                algorithm: The name of the algorithm of the stream, or of
+                           one its input comes from.
+                f:         Its function.
+            """
+            m = Mission([(MISSION / "demo.xtce").read_bytes()],
+                        resolve_open=DEMO_READINGS)
+            set_algorithms(m, [])
+            m.set_algorithm(algorithm, f)
+            m.stream(path).push(bytes.fromhex(lines[name]))
+
+        class Refused(Exception):
+            pass
+
+        def raises(bit):
+            raise Refused(bit)
+
+        with self.assertRaises(Refused):
+            push("/Demo/Clear", "clear", "Invert", raises)
+        with self.assertRaises(Refused):
+            push("/Demo/Nested", "clear", "Invert", raises)
+        with self.assertRaisesRegex(PacketError,
+                                    "/Demo/Clear.*InvertAlgorithm Invert"):
+            push("/Demo/Clear", "clear", "Invert", lambda bit: None)
+        with self.assertRaisesRegex(PacketError, "answered 2"):
+            push("/Demo/Clear", "clear", "Invert", lambda bit: 2)
+        with self.assertRaisesRegex(PacketError,
+                                    "/Demo/Unveiled.*InvertAlgorithm Turn"):
+            push("/Demo/Unveiled", "unveiled", "Turn", lambda bit, ones: 3)
+        with self.assertRaisesRegex(ValueError, "answered 256"):
+            push("/Demo/Clear", "clear", "Invert", lambda bit: 256)
+        # A DecodingAlgorithm that returns None, saying it can't decode
+        # the bytes, stops the stream it decodes and those it feeds.
+        for path in ("/Demo/Scrambled", "/Demo/Clear"):
+            with self.assertRaisesRegex(PacketError,
+                                        "/Demo/Scrambled.*DecodingAlgorithm "
+                                        "Descramble"):
+                push(path, "clear", "Descramble", lambda b: None)
+        with self.assertRaises(Refused):
+            push("/Demo/Clear", "clear", "Descramble", raises)
+
     def test_a_streams_sync_status_follows_its_state_machine(self):
         # As streams.txt's comments say: Downlink is locked by B's sync,
         # in Check where F's is missing, and locked again by G's.
@@ -2296,13 +2539,15 @@ class CommandingTest(unittest.TestCase):
             {"kind": "all",
              "conditions": [compare(param("T"), ">=", value("9"))]})
 
-    def test_significances_along_the_chain_its_own_first(self):
+    def test_significances_in_force_the_default_first(self):
+        """Base's DefaultSignificance, which Cmd's own overrides, isn't
+        in force (the Element Description's Table 4-20), and so isn't
+        given."""
         s = self.m.significance(self.cmd)
         self.assertEqual(
             [(x["by"], x["level"], x["reason"], x["at_risk"]) for x in s],
             [("/Sat/Sub/Cmd", "normal", "own", "/Sat/Sub"),
-             ("/Sat/Sub/Cmd", "critical", None, "/Sat/Sub"),
-             ("/Sat/Base", "vital", "base", "/Sat")])
+             ("/Sat/Sub/Cmd", "critical", None, "/Sat/Sub")])
         self.assertIsNone(s[0]["context"])
         self.assertEqual(s[1]["context"], compare(param("T"), "==", value("4")))
         self.assertEqual(self.m.default_significance(self.cmd), s[0])
@@ -2341,8 +2586,7 @@ class CommandingTest(unittest.TestCase):
                         resolve_open=[*COMMANDING_READINGS,
                                       f"significance-confirm:{reading}"])
             s = m.significance(m.meta_command(m.top, "/Sat/Sub/Cmd"))
-            self.assertEqual([x["confirm_required"] for x in s],
-                             [want, want, want])
+            self.assertEqual([x["confirm_required"] for x in s], [want, want])
 
     def test_check_window_start_reject(self):
         """--resolve-open check-window-start:reject (undefined 144)
@@ -2439,6 +2683,25 @@ class CommandingTest(unittest.TestCase):
             self.assertEqual([(x["set_on"], x["failed_when"]) for x in s],
                              [("failed", when), ("complete", None)],
                              (name, unverified))
+
+    def test_interlock_without_verifiers(self):
+        """--resolve-open stage-without-verifier (incomplete 12) on
+        interlock-no-verifier.xtce, whose meta-command Hold has no
+        verifiers and an Interlock waiting for complete: reject, the
+        default, refuses it, naming the Interlock and the setting that
+        relaxes it; assumed reads the Interlock as given."""
+        doc = (MISSION / "interlock-no-verifier.xtce").read_bytes()
+        with self.assertRaises(ValueError) as e:
+            Mission([doc])
+        for says in ["stage-without-verifier:reject", "meta-command /Sat/Hold",
+                     "its Interlock (given by /Sat/Hold)",
+                     "verificationToWaitFor=\"complete\"", "assumed"]:
+            self.assertIn(says, str(e.exception))
+        m = Mission([doc], resolve_open=["stage-without-verifier:assumed"])
+        self.assertEqual(m.interlock(m.meta_command(m.top, "/Sat/Hold")),
+                         {"by": "/Sat/Hold", "scope": "/Sat",
+                          "wait_for": "complete", "percent": None,
+                          "suspendable": False})
 
     def test_alarm_suspensions(self):
         self.assertEqual(

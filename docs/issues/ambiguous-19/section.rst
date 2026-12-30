@@ -30,6 +30,3 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 19 in the manual
 <tcs-xtce.html#reading-ambiguous-19>`__.
-
-Differences between XTCE versions that bear on it: `1112-438
-<xtce-version-differences.html#v1112-438>`__.

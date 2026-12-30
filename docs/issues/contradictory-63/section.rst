@@ -47,10 +47,6 @@ Why no option: tcs-xtce reports a ``consequenceLevel`` as written and never acts
 on it, so none of its output depends on the reading; a program that acts on it
 meets the point itself.
 
-Differences between XTCE versions that bear on it: `1112-512
-<xtce-version-differences.html#v1112-512>`__, `1112-513
-<xtce-version-differences.html#v1112-513>`__, `1112-514
-<xtce-version-differences.html#v1112-514>`__, `1112-515
-<xtce-version-differences.html#v1112-515>`__, `1213-149
+Differences between XTCE versions that bear on it: `1213-149
 <xtce-version-differences.html#v1213-149>`__, `1213-150
 <xtce-version-differences.html#v1213-150>`__.

@@ -29,6 +29,3 @@ tcs-xtce's reading: `contradictory 53 in the manual
 Why no option: tcs-xtce computes nothing from ``changeThreshold``, so none of
 its output depends on the reading; the schema's types (XTCE 1.3 schema,
 lines 4075 and 4167) decide only what a document may hold.
-
-Differences between XTCE versions that bear on it: `1112-192
-<xtce-version-differences.html#v1112-192>`__.

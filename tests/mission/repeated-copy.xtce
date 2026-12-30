@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Comparisons on a parameter that a RepeatEntry lays out several
+     times, for the readings of contradictory 28 (resolve-open point
+     instance-zero): a comparison reads one copy, the one instance 0
+     names, rather than the copies as a whole array. The Makefile
+     generates its Rust with instance-zero:last and the readings the
+     containers need (mk/repeated-copy.mk);
+     rust/tests/instance_zero_copies.rs tests that Rust, generates the C
+     and the Python itself, and reads the mission into the run-time
+     codec under each reading.
+
+     Plain holds three copies of H, then Y only where H is 1. Under last
+     the condition reads the last copy: 02 02 01 09 holds Y 9, and
+     01 02 03 holds no Y. Under first-in-packet it reads the first:
+     01 02 03 09 holds Y 9. Under reject, the default, Plain is refused,
+     as the packet holds H three times before the condition.
+
+     Mixed holds H, then S, a string of one character naming a parameter,
+     then two copies of the parameter S names (an
+     IndirectParameterRefEntry with a RepeatEntry), then Y only where H
+     is 1. Where S names H, the packet holds H three times: under last the
+     condition reads the last copy, and under first-in-packet the first,
+     the H before S. 00 48 07 01 09 holds Y 9 under last, and 00 48 07 01
+     no Y under first-in-packet; 01 58 05 06 09, where S names X, holds
+     Y 9 under both. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Rc">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <StringParameterType name="Name">
+        <StringDataEncoding encoding="US-ASCII">
+          <SizeInBits>
+            <Fixed>
+              <FixedValue>8</FixedValue>
+            </Fixed>
+          </SizeInBits>
+        </StringDataEncoding>
+      </StringParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="H" parameterTypeRef="U8"/>
+      <Parameter name="X" parameterTypeRef="U8"/>
+      <Parameter name="Y" parameterTypeRef="U8"/>
+      <Parameter name="S" parameterTypeRef="Name"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Plain">
+        <EntryList>
+          <ParameterRefEntry parameterRef="H">
+            <RepeatEntry>
+              <Count>
+                <FixedValue>3</FixedValue>
+              </Count>
+            </RepeatEntry>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="Y">
+            <IncludeCondition>
+              <Comparison parameterRef="H" value="1"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Mixed">
+        <EntryList>
+          <ParameterRefEntry parameterRef="H"/>
+          <ParameterRefEntry parameterRef="S"/>
+          <IndirectParameterRefEntry>
+            <RepeatEntry>
+              <Count>
+                <FixedValue>2</FixedValue>
+              </Count>
+            </RepeatEntry>
+            <ParameterInstance parameterRef="S"/>
+          </IndirectParameterRefEntry>
+          <ParameterRefEntry parameterRef="Y">
+            <IncludeCondition>
+              <Comparison parameterRef="H" value="1"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

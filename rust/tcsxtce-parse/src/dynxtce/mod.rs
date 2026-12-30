@@ -14,11 +14,13 @@
 
 mod alarms;
 pub mod api;
+mod cvt;
 mod funcs;
 mod inputs;
 pub mod interp;
 mod metadata;
 mod node_meta;
+mod persist;
 mod streams;
 mod text;
 mod values;
@@ -49,12 +51,16 @@ pub use api::{
     CopyFault, Datum, Measured, Place, RangeOf, RawValue, ReasonText, RunError,
     Scratch, SetError, Shown, Source, Store, Unsupported,
 };
+pub use cvt::{
+    Cvt, CvtError, CvtLook, CvtRead, Entry, Origin, Reading, SaveFormatError,
+    State, Time, Validity,
+};
 pub use funcs::{
     AlarmFn, Algorithm, BinaryFromFn, BinaryToFn, BitInvertFn, ChecksumFn,
     CriterionFn, OutputsFn, StreamDecodeFn, TimeFromFn, TimeToFn,
 };
 pub use inputs::{InputView, Inputs};
-pub use streams::{Deframer, OwnedDeframer};
+pub use streams::{Deframer, OwnedDeframer, StreamError, StreamFault};
 pub use text::{Form, ValueError};
 pub use values::ValueSpace;
 
@@ -183,8 +189,20 @@ const BOOL_TEXT: &str = "it holds a boolean whose value is the text of its \
      boolean-value:string), which a value decoded or encoded alone doesn't \
      give yet: decode it in a packet, or give boolean-value:boolean";
 
+/// The most values before the latest that a condition may read from the
+/// current value table by default, `Options::history_depth`'s default.
+/// Each value a negative instance may reach is kept, from the table's
+/// making, in a ring that deep, with a string's or binary value's whole
+/// room in every place, so a document's `instance="-1000000"` alone would
+/// make a table of a million copies of the parameter. 1024 is far deeper
+/// than a condition comparing a value with its recent ones needs, and
+/// small enough that a ring of 1024 values of the largest field tcs-xtce
+/// lays out, 64 KiB, stays within 64 MiB; a document that reaches further
+/// is refused, naming the option that raises the limit.
+pub const HISTORY_DEPTH: u32 = 1024;
+
 /// How a mission is read: the designations made when it is set up.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Options {
     /// How to resolve what XTCE leaves undefined, ambiguous or
     /// contradictory, as `--resolve-open` does.
@@ -207,6 +225,43 @@ pub struct Options {
     /// reads without evaluating them, as `--allow-behaviour` gives them,
     /// instead of refusing the documents: none by default.
     pub allow_behaviour: crate::behaviour::Allowed,
+    /// The room, in bytes, of each session variable's string or binary
+    /// value, by its parameter's path, such as `/S/Name`: a parameter
+    /// whose type has no data encoding, which no packet holds, and whose
+    /// string or binary value nothing else bounds. Such a value takes its
+    /// room, in order, from its type's SizeRangeInCharacters
+    /// `maxInclusive` under `--resolve-open size-range:characters`, four
+    /// bytes a character; from the room given here; or, with
+    /// [`Options::dynamic_allocations`], from nothing, starting empty and
+    /// growing. A mission with such a value that has none of them is
+    /// refused when it is read, naming each parameter
+    /// (`docs/cvt-design.rst`, D5); a path that names no parameter, or one
+    /// whose value takes its room from elsewhere, is refused too. A
+    /// string's room is UTF-8 bytes, not characters. Empty by default.
+    pub session_room: std::collections::BTreeMap<String, usize>,
+    /// The most values before the latest that a condition may read from
+    /// the current value table, by a negative `instance`: each is kept,
+    /// from the table's making, in a ring that deep. A document that
+    /// reaches further is refused when it is read, naming this option.
+    /// [`HISTORY_DEPTH`] by default.
+    pub history_depth: u32,
+}
+
+impl Default for Options {
+    /// The defaults: no `--resolve-open` readings but the defaults, no
+    /// dynamic allocations, the leap seconds built in, no kinds of
+    /// behaviour allowed, no session room stated, and a history depth of
+    /// [`HISTORY_DEPTH`].
+    fn default() -> Self {
+        Options {
+            resolve: Resolutions::default(),
+            dynamic_allocations: false,
+            leap_seconds: crate::leap::LeapTable::default(),
+            allow_behaviour: crate::behaviour::Allowed::default(),
+            session_room: std::collections::BTreeMap::new(),
+            history_depth: HISTORY_DEPTH,
+        }
+    }
 }
 
 impl From<ModelError> for Error {
@@ -658,6 +713,261 @@ struct NodeEntry {
     /// the bases it derives from that aren't abstract, nearest first;
     /// empty otherwise (ambiguous 24).
     also: Vec<usize>,
+    /// Where decoding or encoding a packet of it reads a value from the
+    /// current value table (CVT) -- a condition of it or of a base reads
+    /// a parameter the packet doesn't carry (undefined 168) -- the number
+    /// of the text saying so, which the codec's functions that take no
+    /// table give; `None` where it reads none.
+    table: Option<u32>,
+    /// The same, for a packet classified from it, where a container
+    /// derived from it may read one too.
+    table_below: Option<u32>,
+}
+
+/// A value that conditions read from the current value table (CVT): where
+/// the codec's workspace holds it, and where the table holds it.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct TableSlot {
+    /// The number of its Local, which the workspace holds it under.
+    pub(crate) id: i64,
+    /// The slot it is copied from.
+    pub(crate) slot: usize,
+    /// How many values before the slot's latest it reads: 0 for the
+    /// latest, more for one from the slot's ring of earlier values.
+    pub(crate) back: u32,
+    /// The number among the plan's names of the slot's path, which an
+    /// error about a value the table has none of names.
+    pub(crate) name: u32,
+    /// Whether a value its ValidityCondition found invalid is copied in
+    /// as no value (`--resolve-open withheld-across-packets:no-value`).
+    pub(crate) withheld: bool,
+    /// Whether its raw value is copied in too, the value being copied in
+    /// as no value where it has none (`--resolve-open
+    /// raw-of-unencoded:no-value`).
+    pub(crate) raw: bool,
+}
+
+/// A value a condition reads from the current value table, bound to the
+/// slot it is read from, as [`bind_table_reads`] gives it.
+struct BoundRead {
+    /// The number of its Local.
+    id: i64,
+    /// The slot.
+    slot: usize,
+    /// How many values before the slot's latest it reads.
+    back: u32,
+    /// Whether a value judged invalid reads as no value.
+    withheld: bool,
+    /// Whether it reads the raw value.
+    raw: bool,
+}
+
+/// Binds each value a condition reads from the current value table (CVT)
+/// to the slot of the parameter it reads, as the table holds it.
+///
+/// # Arguments
+///
+/// * `reads`  - The values read from the table, as compiling found them.
+/// * `params` - The mission's parameters, with their slots.
+/// * `c`      - The parser, whose records hold the values.
+///
+/// # Returns
+///
+/// Each value's Local's number, its slot, and how many values before the
+/// latest it reads, once each.
+///
+/// # Errors
+///
+/// Unsupported, for a value whose parameter has no slot the table holds,
+/// such as a string or binary value with no room, naming why.
+fn bind_table_reads(
+    reads: &[crate::model::TableRead],
+    params: &[Owner],
+    c: &Compiler<'_>,
+) -> Result<Vec<BoundRead>, Error> {
+    let by_key: std::collections::HashMap<&str, &Owner> =
+        params.iter().map(|o| (o.key.as_str(), o)).collect();
+    let mut out: Vec<BoundRead> = Vec::new();
+    for tr in reads {
+        let l = tr.local.get(&c.recs);
+        if out.iter().any(|b| b.id == l.id) {
+            continue;
+        }
+        let path = l.table.as_ref().map_or(&[][..], |t| &t.path);
+        let back = l.table.as_ref().map_or(0, |t| t.back);
+        let withheld = l.table.as_ref().is_some_and(|t| t.withheld);
+        let raw = l.table.as_ref().is_some_and(|t| t.raw);
+        let owner = by_key.get(l.key.as_str());
+        let slot = match owner.map(|o| (&o.slots, &o.vt)) {
+            Some((Ok(slots), Some(vt))) => {
+                api::slot_offset(vt, path).and_then(|i| slots.get(i).copied())
+            }
+            Some((Err(why), _)) => {
+                return Err(Error::Unsupported(
+                    format!(
+                        "{}: a condition reads parameter {} from the current \
+                         value table (CVT), which holds no value of it: {why}",
+                        tr.node.get(&c.recs).key,
+                        l.key
+                    )
+                    .into(),
+                ));
+            }
+            _ => None,
+        };
+        let Some(slot) = slot else {
+            return Err(Error::Unsupported(
+                format!(
+                    "{}: a condition reads {}, a member or element of \
+                     parameter {}, from the current value table (CVT), \
+                     where no slot holds it alone: compare a value whose \
+                     place in the parameter is fixed",
+                    tr.node.get(&c.recs).key,
+                    l.name,
+                    l.key
+                )
+                .into(),
+            ));
+        };
+        out.push(BoundRead {
+            id: l.id,
+            slot,
+            back,
+            withheld,
+            raw,
+        });
+    }
+    Ok(out)
+}
+
+/// Checks the room stated for session variables' string and binary
+/// values against the parameters that need it (`docs/cvt-design.rst`,
+/// D5): every such value must have room from some source, as nothing
+/// allocates after setup without dynamic allocations, and every room
+/// stated must be taken, as a room that changes nothing names the wrong
+/// parameter, or one that no longer needs it.
+///
+/// # Arguments
+///
+/// * `rooms`    - The rooms stated, by parameter path.
+/// * `params`   - The mission's parameters.
+/// * `roomed`   - The parameters whose values took the room stated.
+/// * `roomless` - The parameters with a string or binary value that no
+///                source gives room, in the order read.
+///
+/// # Errors
+///
+/// Unsupported, naming every parameter without room and the three ways
+/// to give it; or naming a path given room that is no parameter's, or a
+/// parameter whose values take no room stated.
+fn session_rooms(
+    rooms: &std::collections::BTreeMap<String, usize>,
+    params: &[Owner],
+    roomed: &std::collections::HashSet<String>,
+    roomless: &[String],
+) -> Result<(), Error> {
+    for path in rooms.keys() {
+        if !params.iter().any(|o| o.key == *path) {
+            return Err(Error::Unsupported(
+                format!(
+                    "\u{2}--session-room names {path}, which is no \
+                     parameter of the mission: give each parameter's \
+                     path as the mission names it, such as /S/Name"
+                )
+                .into(),
+            ));
+        }
+        if !roomed.contains(path) {
+            return Err(Error::Unsupported(
+                format!(
+                    "\u{2}--session-room gives room to parameter {path}, \
+                     whose values take none from it: only a parameter whose \
+                     type has no data encoding, holding a string or binary \
+                     value that nothing in its type bounds, takes it, and a \
+                     string whose type's SizeRangeInCharacters gives a \
+                     maxInclusive takes its room from that. Leave {path} \
+                     out"
+                )
+                .into(),
+            ));
+        }
+    }
+    if roomless.is_empty() {
+        return Ok(());
+    }
+    let names = roomless.join(", ");
+    let (them, have) = if roomless.len() == 1 {
+        ("parameter", "has")
+    } else {
+        ("parameters", "have")
+    };
+    Err(Error::Unsupported(
+        format!(
+            "{them} {names} {have} no data encoding, so no packet holds \
+             them, and a string or binary value that nothing bounds: the \
+             run-time codec makes every value's room when the mission is \
+             read, and allocates nothing afterwards unless told to, so it \
+             needs the most each may hold. Give a string's type a \
+             SizeRangeInCharacters with a maxInclusive, read under \
+             \u{1}--resolve-open size-range:characters (four bytes a \
+             character); state each parameter's room in bytes in \
+             \u{1}--session-room; or read the mission with \
+             \u{1}--dynamic-allocations, under which such values start \
+             empty and grow"
+        )
+        .into(),
+    ))
+}
+
+/// Marks the containers and meta-commands whose packets read values from
+/// the current value table (CVT), so that the codec's functions that take
+/// no table refuse them, naming those that do: a packet reads the table
+/// where a condition of it or of a base reads one, and a packet
+/// classified from a container may where one derived from it does.
+///
+/// # Arguments
+///
+/// * `nodes` - The mission's containers and meta-commands.
+/// * `reads` - The values read from the table, each with its packet.
+/// * `recs`  - The records of the model.
+/// * `plan`  - The plan, which numbers the texts.
+fn mark_table_nodes(
+    nodes: &mut [NodeEntry],
+    reads: &[crate::model::TableRead],
+    recs: &Records,
+    plan: &mut interp::Plan,
+) {
+    let readers: std::collections::HashSet<usize> =
+        reads.iter().map(|r| r.node.index()).collect();
+    if readers.is_empty() {
+        return;
+    }
+    for e in nodes {
+        let reads = |n: &Shared<Node>| readers.contains(&n.index());
+        let here = e.node.chain(recs).iter().any(reads);
+        let below = here || e.node.descendants(recs).iter().any(reads);
+        if !below {
+            continue;
+        }
+        let what = if e.command {
+            "meta-command"
+        } else {
+            "container"
+        };
+        let id = plan.register(&format!(
+            "{what} {}: a condition that decoding or encoding a packet of it \
+             reads, an IncludeCondition, a RestrictionCriteria, a context \
+             calibrator, a DiscreteLookup, an alarm or a ValidityCondition, \
+             reads a parameter that the packet doesn't carry, which is read \
+             from the current value table (CVT), the parameter's last \
+             recorded value, as the Green Book reads it (undefined 168); \
+             give the table to the function of the same name ending in \
+             _with: unpack_with, classify_with, measure_with or pack_with",
+            e.path
+        ));
+        e.table = here.then_some(id);
+        e.table_below = Some(id);
+    }
 }
 
 /// Lists, for each container, the bases it derives from that aren't
@@ -698,7 +1008,9 @@ fn set_also(nodes: &mut [NodeEntry], recs: &crate::model::Records) {
 /// assignment fixes, whose decoded values are as much the packet's as a
 /// field's are. A size, count or fixed value is left out where a field
 /// holds the same parameter or argument, which a second copy of it would
-/// overwrite.
+/// overwrite; a field that is an alternative, such as a parameter an
+/// IndirectParameterRefEntry can choose, doesn't leave it out, as the
+/// packet holds the alternative only when it is chosen.
 ///
 /// # Arguments
 ///
@@ -715,9 +1027,12 @@ fn kept_of(
     let nb = node.get(recs);
     let fields: Vec<i64> =
         nb.fields.iter().map(|(_, l)| l.get(recs).id).collect();
+    let chosen =
+        crate::compile::mission::chosen_locals(&node.packet_items(recs), recs);
     let field_keys: Vec<&str> = nb
         .fields
         .iter()
+        .filter(|(_, l)| !chosen.iter().any(|c| c.same(l)))
         .map(|(_, l)| l.get(recs).key.as_str())
         .collect();
     let mut out: Vec<Shared<crate::model::Local>> = Vec::new();
@@ -736,6 +1051,73 @@ fn kept_of(
             {
                 out.push(v.local);
             }
+        }
+    }
+    out
+}
+
+/// Finds the fields of a packet that hold their parameters' or
+/// arguments' own slots: of each parameter or argument, the first field
+/// outside a group of alternatives, or, where every field of it is in
+/// one, the first; in a container, under `--resolve-open
+/// instance-zero:last`, the last. A store's value of a parameter the
+/// packet holds more than once is so the one its instance 0 is
+/// (contradictory 28; the user, 2026-12-26): the first in the packet, as
+/// the schema has it, or the last decoded, as the Element Description
+/// has it. A meta-command's fields keep the first, as an argument has no
+/// instances. An alternative, such as a parameter an
+/// IndirectParameterRefEntry can select (Element Description 4.3.4.8.8),
+/// is in the packet only when it is chosen, so it holds the slots only
+/// where nothing else in the packet holds that parameter: a choice not
+/// taken would otherwise leave the slots without the value of the
+/// packet's own entry of it.
+///
+/// # Arguments
+///
+/// * `node` - The packet.
+/// * `recs` - The records of the model.
+/// * `last` - Whether instance 0 is the last value decoded
+///            (`instance-zero:last`).
+///
+/// # Returns
+///
+/// The numbers of the Locals of those fields.
+pub(crate) fn slot_holders(
+    node: &Shared<Node>,
+    recs: &Records,
+    last: bool,
+) -> std::collections::HashSet<i64> {
+    let fields = &node.get(recs).fields;
+    // instance 0 is a parameter's: a meta-command's fields keep the
+    // first, as an argument has no instances.
+    let last = last && node.get(recs).kind == "tm";
+    let chosen =
+        crate::compile::mission::chosen_locals(&node.packet_items(recs), recs);
+    let alternative =
+        |l: &Shared<crate::model::Local>| chosen.iter().any(|c| c.same(l));
+    let mut out = std::collections::HashSet::new();
+    for (i, (_, f)) in fields.iter().enumerate() {
+        let l = f.get(recs);
+        let same = |g: &Shared<crate::model::Local>| g.get(recs).key == l.key;
+        // The fields that come before it in the order instance 0 counts
+        // from: the earlier ones, or under `last` the later ones. Of the
+        // alternatives, such as the containers derived from an included
+        // abstract one, which a packet holds one of, the first holds the
+        // slots either way, so that the program's value of the parameter
+        // packs whichever is chosen.
+        let flip = last && !alternative(f);
+        let before = if flip { &fields[i + 1..] } else { &fields[..i] };
+        let before: Vec<&Shared<crate::model::Local>> =
+            before.iter().map(|(_, g)| g).collect();
+        let holds = if alternative(f) {
+            // Only where the packet has nothing else of it.
+            !fields.iter().any(|(_, g)| same(g) && !alternative(g))
+                && !before.iter().any(|g| same(g))
+        } else {
+            !before.iter().any(|g| same(g) && !alternative(g))
+        };
+        if holds {
+            out.insert(l.id);
         }
     }
     out
@@ -762,6 +1144,9 @@ fn kept_of(
 /// * `args`   - The arguments.
 /// * `recs`   - The records of the model.
 /// * `slots`  - The slots, which the entries' are added to.
+/// * `last`   - Whether instance 0 is the last value decoded
+///              (`--resolve-open instance-zero:last`), which decides the
+///              field of a parameter held twice that holds its slots.
 ///
 /// # Returns
 ///
@@ -776,6 +1161,7 @@ fn entry_owners(
     args: &[Owner],
     recs: &Records,
     slots: &mut Vec<SlotEntry>,
+    last: bool,
 ) -> EntryOwners {
     let mut entries = Vec::new();
     let mut by_id = std::collections::HashMap::new();
@@ -793,10 +1179,10 @@ fn entry_owners(
         for (name, why) in fixed_copies(n, recs) {
             copies.clashes.insert((ni, name), why);
         }
-        let mut seen = std::collections::HashSet::new();
+        let holders = slot_holders(&n.node, recs, last);
         for (_, l) in fields {
             let l = l.get(recs);
-            let first = seen.insert(l.key.clone());
+            let first = holders.contains(&l.id);
             let named = copy_name(l);
             let clashes = l.copy.first().is_some_and(|(c, _)| clash(c));
             if let Some(text) = &named {
@@ -1049,13 +1435,12 @@ fn fixed_copies(n: &NodeEntry, recs: &Records) -> Vec<(String, String)> {
         .filter_map(|(l, lit)| {
             let l = l.get(recs);
             let name = copy_name(l)?;
+            // An assignment to parts of an argument makes an AllOf.
             let by = requires.iter().find(|r| {
-                r.criteria.iter().any(|t| match t {
-                    crate::model::Term::Criterion(c) => {
-                        c.get(recs).local.get(recs).id == l.id
-                    }
-                    _ => false,
-                })
+                r.criteria
+                    .iter()
+                    .flat_map(|t| t.all_criteria(recs))
+                    .any(|c| c.get(recs).local.get(recs).id == l.id)
             })?;
             let why = fixed_text(l.vt(), lit, by);
             Some((name.clone(), format!("{}#{name} {why}", n.path)))
@@ -1382,6 +1767,14 @@ pub struct Mission {
     /// but not its pin `tcsxtce-0`, each scalar slot of an argument,
     /// outside an array, that has no initialValue (undefined 37).
     slot_zeros: Vec<usize>,
+    /// Whether each slot is of a parameter whose ParameterProperties
+    /// mark it `readOnly`, which a current value table lets only its data
+    /// source set.
+    slot_read_only: std::sync::Arc<Vec<bool>>,
+    /// Whether each slot is of a parameter whose `persistence` is true,
+    /// as it is where left out: the slots a current value table's save
+    /// writes (`docs/cvt-design.rst`, Persistence).
+    slot_persistent: std::sync::Arc<Vec<bool>>,
     /// Each slot's raw type.
     slot_raw_types: std::sync::Arc<Vec<Arc<VType>>>,
     /// Each slot's raw storage, as it starts.
@@ -1430,6 +1823,36 @@ pub struct Mission {
     /// The first slot of each parameter and argument, and how many it
     /// has, by its key.
     owner_slots: std::collections::HashMap<String, (usize, usize)>,
+    /// Each value that conditions read from the current value table
+    /// (CVT), and where it is copied from.
+    table_slots: Vec<TableSlot>,
+    /// For each slot, how many values before its latest the table keeps
+    /// of it, in a ring: the most that any reference reading it from the
+    /// table reaches back (a negative instance), 0 for none.
+    ring_depth: Arc<Vec<u32>>,
+    /// Whether a slot's initialValue is the first value its ring of
+    /// earlier values holds, as `--resolve-open initial-in-history:counts`
+    /// reads it (undefined 37; `docs/cvt-design.rst`, O4), rather than
+    /// only values recorded after the table is made, as `not-counted`
+    /// reads it. Under `reject` no reference that reads a ring reaches a
+    /// slot with an initialValue, so either serves.
+    history_initial: bool,
+    /// The `--resolve-open` readings the mission was read with, as given,
+    /// which a save of its current value table is bound to.
+    read_with: Arc<Resolutions>,
+    /// For each container and meta-command, by its place in `nodes`, the
+    /// first slot of a parameter that conditions read from the current
+    /// value table and that a packet of it holds in a way a table's
+    /// commit refuses (see [`Cvt::commit`]), and whether that is because
+    /// recording it is not yet supported, rather than `--resolve-open
+    /// instance-zero:reject`; `None` for one whose commit is accepted.
+    held_twice: Arc<Vec<Option<(usize, bool)>>>,
+    /// For each container and meta-command, by its place in `nodes`,
+    /// under `--resolve-open instance-zero:last`: each parameter that
+    /// conditions read from the current value table and that a packet of
+    /// it holds more than once, the last copy of which a table's commit
+    /// records.
+    last_copies: Vec<Vec<api::LastCopies>>,
     /// The entries whose values are of another shape than their
     /// parameter's or argument's -- a repeated entry, or a parameter's
     /// array entry that holds only some of the array's elements -- each
@@ -2240,6 +2663,18 @@ impl Mission {
         c.resolve = resolve.clone();
         c.leap = opts.leap_seconds.clone();
         c.allow_behaviour = opts.allow_behaviour;
+        // A condition's parameter its packet doesn't carry is read from
+        // the current value table (undefined 168).
+        c.table = true;
+        // Where a session variable's string or binary value takes its
+        // room from (D5), and how far back the table's rings may reach.
+        c.session_room = opts
+            .session_room
+            .iter()
+            .map(|(k, v)| (k.clone(), *v))
+            .collect();
+        c.value_dynamic = opts.dynamic_allocations;
+        c.history_depth = opts.history_depth;
         let mut model = c.compile()?;
         // The parser keeps the model's records while the mission is
         // made, as finding the parameters' types may add to them.
@@ -2251,9 +2686,24 @@ impl Mission {
         let widest = widest_bound(&model.nodes, &c.recs);
         let pad = c.resolve.is(crate::compile::fit::SHORT_ISSUE, "pad");
         let mut params = Vec::new();
+        // The slots of parameters marked readOnly.
+        let mut read_only = Vec::new();
+        // The slots of the parameters whose values persist.
+        let mut persistent = Vec::new();
+        // The session variables whose string or binary values have no
+        // room from any source, refused once all are known (D5); and
+        // those a room is stated for that their values take.
+        let mut roomless = Vec::new();
+        let mut roomed = std::collections::HashSet::new();
         for key in c.params.keys().to_vec() {
             let (ppath, p) = c.params.get(&key).unwrap().clone();
             let pkey = qname(&key);
+            let room = opts.session_room.get(&pkey).copied();
+            c.unbounded_value = false;
+            c.room_used = false;
+            // A type without a data encoding is a session variable's,
+            // which no packet lays out: compiled for a value only read or
+            // set, as the table holds it (D5).
             let got = c
                 .resolve_type(
                     &p.parameter_type_ref,
@@ -2261,7 +2711,14 @@ impl Mission {
                     TypeTable::Param,
                     "parameter type",
                 )
-                .and_then(|t| c.vtype(&t, TypeTable::Param))
+                .and_then(|t| c.value_vtype(&t, TypeTable::Param, room));
+            if std::mem::take(&mut c.unbounded_value) {
+                roomless.push(pkey.clone());
+            }
+            if std::mem::take(&mut c.room_used) {
+                roomed.insert(pkey.clone());
+            }
+            let got = got
                 .and_then(|vt| {
                     let init = starting(
                         &vt,
@@ -2292,6 +2749,23 @@ impl Mission {
                     expand(&pkey, &[], vt, init.as_ref(), false, &mut slots)?;
                     Ok((vt.clone(), (first..slots.len()).collect()))
                 });
+            let ro = p
+                .parameter_properties
+                .as_ref()
+                .is_some_and(|pp| pp.read_only == Some(true));
+            if let (true, Ok((_, s))) = (ro, &got) {
+                let s: &Vec<usize> = s;
+                read_only.extend_from_slice(s);
+            }
+            // persistence is true where it is left out (XTCE 1.3 schema).
+            let keep = p
+                .parameter_properties
+                .as_ref()
+                .is_none_or(|pp| pp.persistence != Some(false));
+            if let (true, Ok((_, s))) = (keep, &got) {
+                let s: &Vec<usize> = s;
+                persistent.extend_from_slice(s);
+            }
             params.push(Owner {
                 key: pkey,
                 vt: got.as_ref().ok().map(|g| g.0.clone()),
@@ -2299,6 +2773,7 @@ impl Mission {
                 fixed: Vec::new(),
             });
         }
+        session_rooms(&opts.session_room, &params, &roomed, &roomless)?;
         // Every ParameterType and every ArgumentType, those no parameter
         // or argument has too, which a program can name for values of its
         // own or ask the properties of.
@@ -2438,6 +2913,8 @@ impl Mission {
                 message: false,
                 args: names,
                 also: Vec::new(),
+                table: None,
+                table_below: None,
             });
         }
         // Messages, which packets are classified as.
@@ -2456,11 +2933,16 @@ impl Mission {
                 message: true,
                 args: Vec::new(),
                 also: Vec::new(),
+                table: None,
+                table_below: None,
             });
         }
         if c.resolve.is("non-abstract-base", "both") {
             set_also(&mut nodes, &c.recs);
         }
+        // Each value a condition reads from the current value table, bound
+        // to its parameter's slot.
+        let table_slots = bind_table_reads(&model.table_reads, &params, &c)?;
         let all: Vec<_> = c.nodes.iter().map(|(_, n)| *n).collect();
         let mut plan = interp::Plan::new(
             all.iter(),
@@ -2475,25 +2957,7 @@ impl Mission {
         plan.ignore_trailing = c.resolve.is("trailing-data", "ignore-trailing");
         plan.pick =
             crate::model::DerivedPick::of(c.resolve.get("derived-match"));
-        plan.rules = interp::Rules {
-            round_all: crate::resolve::round_all(
-                c.resolve.get("calibrated-rounding"),
-            ),
-            accept_out_of_range: c.resolve.is("valid-range", "accept"),
-            accept_unlisted: c.resolve.is("unlisted-enum", "accept"),
-            correctly_rounded: c
-                .resolve
-                .is("calibration-precision", "correctly-rounded"),
-            absent_false: c.resolve.is("absent-compare", "false"),
-            most_severe_contexts: c.resolve.is("context-alarms", "most-severe"),
-            fall_through_contexts: c
-                .resolve
-                .is("context-alarms", "fall-through"),
-            ieee_overflow: c.resolve.is("float-overflow", "ieee-overflow"),
-            float_result: c.resolve.is("undefined-arithmetic", "float-result"),
-            // A store's setting, not the mission's: packing copies it.
-            skip_raw_range: false,
-        };
+        plan.rules = interp::Rules::of(&c.resolve);
         if plan.rules.correctly_rounded && !cfg!(feature = "coremath-c") {
             return Err(Error::Unsupported(
                 "\x02--resolve-open calibration-precision:correctly-rounded \
@@ -2558,9 +3022,24 @@ impl Mission {
             by_id: entry_by_id,
             copies: copy_names,
             views,
-        } = entry_owners(&nodes, &params, &args, &c.recs, &mut slots);
+        } = entry_owners(
+            &nodes,
+            &params,
+            &args,
+            &c.recs,
+            &mut slots,
+            c.resolve.is("instance-zero", "last"),
+        );
         let slot_types: Vec<Arc<VType>> =
             slots.iter().map(|s| s.vt.clone()).collect();
+        let mut slot_read_only = vec![false; slots.len()];
+        for i in read_only {
+            slot_read_only[i] = true;
+        }
+        let mut slot_persistent = vec![false; slots.len()];
+        for i in persistent {
+            slot_persistent[i] = true;
+        }
         let slot_initials: Vec<Option<Lit>> =
             slots.iter().map(|s| s.initial.clone()).collect();
         // The pin tcsxtce-0 reads the issue as zero, but tcs-xtce 0's
@@ -2582,10 +3061,10 @@ impl Mission {
             .node_assign
             .values()
             .flat_map(|a| a.gate.values().chain(a.own.values()))
-            .filter_map(|t| match t {
-                crate::model::Term::Criterion(c) => Some(c.index()),
-                _ => None,
-            })
+            // An assignment to parts of an argument makes an AllOf of a
+            // comparison for each part.
+            .flat_map(|t| t.all_criteria(&c.recs))
+            .map(|c| c.index())
             .collect();
         let assignment_criteria = if wins {
             all_assignment_criteria.clone()
@@ -2598,6 +3077,37 @@ impl Mission {
             .collect();
         let slot_templates =
             slot_types.iter().map(|t| plan.template(t)).collect();
+        // A value read from the table has the room of the slot it is
+        // copied from.
+        // An error about a value the table has none of names its slot.
+        let table_slots: Vec<TableSlot> = table_slots
+            .into_iter()
+            .map(|b| {
+                let like = plan.template(&slot_types[b.slot]);
+                // Its raw value, where it reads one, has the room of the
+                // slot's raw value.
+                let raw_like = b.raw.then(|| {
+                    (
+                        slot_raw_types[b.slot].clone(),
+                        plan.template(&slot_raw_types[b.slot]),
+                    )
+                });
+                plan.read_from_table(b.id, &like, raw_like);
+                TableSlot {
+                    id: b.id,
+                    slot: b.slot,
+                    back: b.back,
+                    name: plan.register(&slots[b.slot].path),
+                    withheld: b.withheld,
+                    raw: b.raw,
+                }
+            })
+            .collect();
+        let mut ring_depth = vec![0u32; slots.len()];
+        for t in &table_slots {
+            ring_depth[t.slot] = ring_depth[t.slot].max(t.back);
+        }
+        mark_table_nodes(&mut nodes, &model.table_reads, &c.recs, &mut plan);
         let slot_raw_templates =
             slot_raw_types.iter().map(|t| plan.template(t)).collect();
         let slot_caps = slot_types
@@ -2727,6 +3237,8 @@ impl Mission {
             slot_templates,
             slot_initials,
             slot_zeros,
+            slot_read_only: Arc::new(slot_read_only),
+            slot_persistent: Arc::new(slot_persistent),
             slot_raw_types: Arc::new(slot_raw_types),
             slot_raw_templates,
             slot_types: Arc::new(slot_types),
@@ -2737,6 +3249,12 @@ impl Mission {
             atypes,
             slot_caps: Arc::new(slot_caps),
             owner_slots,
+            table_slots,
+            ring_depth: Arc::new(ring_depth),
+            history_initial: opts.resolve.is("initial-in-history", "counts"),
+            read_with: Arc::new(opts.resolve.clone()),
+            held_twice: Arc::new(Vec::new()),
+            last_copies: Vec::new(),
             entries,
             entry_by_id,
             views,
@@ -2768,6 +3286,7 @@ impl Mission {
         // compile/types.rs), so no packet's storage grows.
         debug_assert!(m.growing().is_none(), "{:?}", m.growing());
         m.find_wholes();
+        m.find_held_twice();
         m.find_required();
         m.find_checks(&c);
         m.find_included();
@@ -3442,17 +3961,31 @@ impl Mission {
             None => {
                 let (head, steps) =
                     member_path(name).map_err(|e| fail(e.marked()))?;
-                // By its name alone, the first copy of an included value.
-                let held = n
-                    .node
-                    .scope(&self.model.recs)
-                    .into_iter()
+                // By its name alone, the first copy of an included value;
+                // the packet's own value before a parameter an
+                // alternative, such as an IndirectParameterRefEntry's
+                // choice, holds, which the packet holds only when it is
+                // chosen.
+                let recs = &self.model.recs;
+                let scope = n.node.scope(recs);
+                let chosen = crate::compile::mission::chosen_locals(
+                    &n.node.packet_items(recs),
+                    recs,
+                );
+                let named = |l: &&Shared<crate::model::Local>| {
+                    let l = l.get(recs);
+                    l.name == head && !self.copy_names.later.contains(&l.id)
+                };
+                let own = |l: &&Shared<crate::model::Local>| {
+                    !chosen.iter().any(|c| c.same(l))
+                };
+                let held = scope
+                    .iter()
                     .rev()
-                    .map(|l| l.get(&self.model.recs))
-                    .find(|l| {
-                        l.name == head && !self.copy_names.later.contains(&l.id)
-                    })
-                    .map(|l| (l.id, l.key.clone()));
+                    .filter(own)
+                    .find(named)
+                    .or_else(|| scope.iter().rev().find(named))
+                    .map(|l| (l.get(recs).id, l.get(recs).key.clone()));
                 if held.is_none() && !n.command {
                     return Err(fail(format!("{} holds no {head}", n.path)));
                 }
@@ -4179,11 +4712,13 @@ impl Mission {
         (!n.abstract_).then_some(n.max_bytes as usize)
     }
 
-    /// Gives a meta-command's significances, as data: its own
-    /// DefaultSignificance and ContextSignificances, then each base's in
-    /// turn, each marked with the meta-command that gives it. Which holds
-    /// is the application's to decide; [`Mission::default_significance`]
-    /// gives the Green Book's reading of the default.
+    /// Gives a meta-command's significances in force, as data, as the
+    /// Element Description's Table 4-20 gives them: first its
+    /// DefaultSignificance, else its nearest base's (a base's that its
+    /// own overrides isn't given), then every ContextSignificance, its
+    /// own and then each base's in turn; each is marked with the
+    /// meta-command that gives it. Which holds is the application's to
+    /// decide; [`Mission::default_significance`] gives the default.
     ///
     /// # Arguments
     ///
@@ -4204,8 +4739,8 @@ impl Mission {
     /// Gives the significance a meta-command has when no context's holds:
     /// its own DefaultSignificance, else its nearest base's, as the
     /// Element Description's Table 4-20 says (incomplete 27);
-    /// [`Mission::significance`] gives every significance, its contexts'
-    /// too.
+    /// [`Mission::significance`] gives every significance in force, its
+    /// contexts' too.
     ///
     /// # Arguments
     ///
@@ -4497,6 +5032,8 @@ impl Mission {
             };
             let node = self.block_step_command(block, i);
             let mut store = self.store();
+            let (waived, runs) = self.step_waivers(node, &step.arguments);
+            self.fill_waived(node, &runs, &mut store);
             for (argument, (name, text)) in step.arguments.iter().enumerate() {
                 self.set_field_text(
                     &mut store,
@@ -4507,9 +5044,8 @@ impl Mission {
                 )
                 .map_err(|error| fail(BlockFault::Value { argument, error }))?;
             }
-            let waived = self.step_waivers(node, &step.arguments);
             let bytes = self
-                .pack_waiving(node, &store, &mut out, &waived)
+                .pack_waiving(node, &store, None, &mut out, &waived)
                 .map_err(|e| fail(BlockFault::Run(e)))?;
             packets.push(bytes.to_vec());
         }
@@ -4536,12 +5072,14 @@ impl Mission {
     ///
     /// # Returns
     ///
-    /// The waivers, for [`Mission::pack_waiving`].
+    /// The waivers, for [`Mission::pack_waiving`], and the slots of each
+    /// argument they leave as the step's store holds it, as its first slot
+    /// and how many, for [`Mission::fill_waived`].
     pub(crate) fn step_waivers(
         &self,
         node: NodeId,
         arguments: &[(String, String)],
-    ) -> Vec<interp::Waiver> {
+    ) -> (Vec<interp::Waiver>, Vec<(usize, usize)>) {
         let recs = self.plan.recs();
         // The slots the step's values go to; reading the mission checked
         // each name.
@@ -4558,30 +5096,73 @@ impl Mission {
             .chain(n.get(recs).own_criteria.clone())
             .collect::<Vec<_>>();
         let mut out: Vec<interp::Waiver> = Vec::new();
-        for t in &terms {
-            let crate::model::Term::Criterion(c) = t else {
-                continue;
-            };
+        let mut runs: Vec<(usize, usize)> = Vec::new();
+        // An assignment to parts of an argument is an AllOf of a
+        // comparison for each part: each part the step gives is waived
+        // alone.
+        for c in terms.iter().flat_map(|t| t.all_criteria(recs)) {
             if !self.all_assignment_criteria.contains(&c.index()) {
                 continue;
             }
-            let l = c.get(recs).local.get(recs);
+            let cr = c.get(recs);
+            let l = cr.local.get(recs);
             let Some((first, count)) = self.slot_run(l) else {
                 continue;
             };
-            if !(first..first + count).any(|s| given.contains(&s)) {
+            // The slots the comparison reads: the part's, or all the
+            // argument's.
+            let (from, n) = if cr.path.is_empty() {
+                (first, count)
+            } else {
+                match api::slot_offset(l.vt(), &cr.path) {
+                    Some(at) => (first + at, 1),
+                    None => continue,
+                }
+            };
+            let Some(&slot) =
+                given.iter().find(|s| (from..from + n).contains(*s))
+            else {
                 continue;
-            }
+            };
             let w = interp::Waiver {
                 criterion: c.index(),
                 local: l.id,
-                slot: first,
+                slot: if n == count { first } else { slot },
             };
             if !out.contains(&w) {
                 out.push(w);
             }
+            if !runs.contains(&(first, count)) {
+                runs.push((first, count));
+            }
         }
-        out
+        (out, runs)
+    }
+
+    /// Gives a block's step's store the values its meta-command's
+    /// ArgumentAssignments fix for the arguments a step overrides part of,
+    /// which packing then leaves as the store holds them: the parts the
+    /// step doesn't give keep the values assigned (undefined 60).
+    ///
+    /// # Arguments
+    ///
+    /// * `node`  - The step's meta-command.
+    /// * `runs`  - The slots of each argument packing leaves as the store
+    ///             holds it, as [`Mission::step_waivers`] gives them.
+    /// * `store` - The step's store, before its values are set.
+    fn fill_waived(
+        &self,
+        node: NodeId,
+        runs: &[(usize, usize)],
+        store: &mut Store,
+    ) {
+        for &(first, count) in runs {
+            for (slot, want, _) in &self.fixed_checks[node.index] {
+                if (first..first + count).contains(slot) {
+                    store.put_fixed(*slot, want);
+                }
+            }
+        }
     }
 
     /// Gives a block's model, after checking its handle.

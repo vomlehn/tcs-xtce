@@ -30,6 +30,7 @@ change-sign:signed
 change-too-few:normal
 charset-byte-order:charset-wins
 check-encode:compute
+check-field:raw-bits
 check-size:low-bits
 check-span:to-field
 checksum-sum:octets
@@ -44,8 +45,15 @@ derived-check-span:whole-packet
 derived-transform-span:own-entries
 string-fixed-padding:keep-padding
 fixed-value-check:ignore
+flag-pattern:hdlc
 included-assignment:checked
 instance-past:from-latest
+instance-zero:last
+# invert-target has no tcs-xtce 0 reading: tcs-xtce 0 inverted the levels
+# for inverted, as levels does, and the bits for AutoInvert. The demo's
+# inverted Beacon has no AutoInvert, so levels reads it as tcs-xtce 0 did.
+invert-target:levels
+left-out-read:absent
 min-conformance:one
 mixed-bit-order:share-octet
 modulo-sign:floored
@@ -56,14 +64,17 @@ overlap:overwrite
 percent-change-baseline-negative:absolute
 percent-change-baseline-zero:error
 range-form:outside
+repeat-back-location:last-copy
 repeat-count:count-all
 repeat-encode:each-copy
 restriction-encode:fill-missing
 calibrated-rounding:half-up
 segment-order:msb-first
+size-overrun:runtime-error
 size-tag-unit:bytes
 spline-extrapolate:end-segment
 spline-order:per-segment
+start-level-value:zero
 starting-index:offset
 string-bit-order:per-byte
 string-size-includes:counted-in

@@ -45,13 +45,3 @@ Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
 and the XTCE 1.3 schema has only the ``byteOrder`` attribute (line 3992), into
 which the Element Description itself says the element was reworked (4.3.2.2.5.4,
 p. 4-25); XTCE 1.1's ``ByteOrderList`` matters only for XTCE 1.1 documents.
-
-Differences between XTCE versions that bear on it: `1112-089
-<xtce-version-differences.html#v1112-089>`__, `1112-090
-<xtce-version-differences.html#v1112-090>`__, `1112-091
-<xtce-version-differences.html#v1112-091>`__, `1112-151
-<xtce-version-differences.html#v1112-151>`__, `1112-152
-<xtce-version-differences.html#v1112-152>`__, `1112-197
-<xtce-version-differences.html#v1112-197>`__, `1112-203
-<xtce-version-differences.html#v1112-203>`__, `1112-204
-<xtce-version-differences.html#v1112-204>`__.

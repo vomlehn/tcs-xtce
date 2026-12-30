@@ -32,11 +32,3 @@ Why no option: a document must validate with the schema (XTCE 1.3, 6.3, p. 16),
 which has only the ``ArgumentAssignmentList`` (XTCE 1.3 schema,
 ``MetaCommandStepType``, line 2033), so the example's form is invalid, with
 nothing to read; tcs-xtce's refusal already says what to write.
-
-Differences between XTCE versions that bear on it: `1112-447
-<xtce-version-differences.html#v1112-447>`__, `1112-448
-<xtce-version-differences.html#v1112-448>`__, `1112-449
-<xtce-version-differences.html#v1112-449>`__, `1112-450
-<xtce-version-differences.html#v1112-450>`__, `1112-451
-<xtce-version-differences.html#v1112-451>`__, `1112-452
-<xtce-version-differences.html#v1112-452>`__.

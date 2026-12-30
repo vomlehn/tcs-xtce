@@ -37,9 +37,15 @@ libs: tcsxtce-lib parse-lib
 # file whose only rule is a phony prerequisite with no recipe never counts
 # as newer, and its programs went on linking the old library.
 # Both libraries are built with the c profile, where a panic aborts, into
-# rust/target/c.
+# the c directory of cargo's target directory: rust/target, or
+# CARGO_TARGET_DIR where that is set, as the top Makefile's release_dir
+# (rust/tcs-xtce.mk) takes it, so that the libraries copied are the ones
+# cargo just built. cargo takes a relative CARGO_TARGET_DIR from where it
+# runs, ../rust here.
 CARGO       ?= cargo
-CARGO_OUT   := ../rust/target/c
+CARGO_REL   := $(if $(filter /%,$(CARGO_TARGET_DIR)),,../rust/)
+CARGO_DIR   := $(abspath $(CARGO_REL)$(or $(CARGO_TARGET_DIR),target))
+CARGO_OUT   := $(CARGO_DIR)/c
 TCSXTCE_LIB := $(BUILD)/libtcsxtce.a
 # What a program linked with the static library needs besides it: only
 # the maths library, since libtcsxtce is built without Rust's standard
@@ -69,8 +75,10 @@ $(TCSXTCE_LIB): FORCE | $(BUILD)
 # alone.
 PARSE_LIB   := $(BUILD)/libtcsxtce-parse.a
 # What a program linked with the static library needs besides it: the
-# maths and threads libraries and libdl, as Rust's standard library does.
-PARSE_LIBS  := $(PARSE_LIB) -lm -lpthread -ldl
+# maths and threads libraries and libdl, as Rust's standard library does,
+# and libxml2, which checks each document against its XTCE schema.
+PARSE_LIBS  := $(PARSE_LIB) $(shell pkg-config --libs libxml-2.0) -lm \
+	-lpthread -ldl
 
 .PHONY: parse-lib
 parse-lib: $(PARSE_LIB)
@@ -86,12 +94,13 @@ $(PARSE_LIB): FORCE | $(BUILD)
 # compiled with clang -flto and linked with one of them by an LLVM linker
 # is optimized with the runtime as one program, which inlines the
 # runtime's small functions into generated code.  They have a target
-# directory of their own, rust/target/lto, so that the two builds don't
-# rebuild each other's.  examples/lto.mk links them.
+# directory of their own, lto in cargo's (rust/target/lto by default), so
+# that the two builds don't rebuild each other's.  examples/lto.mk links
+# them.
 LTO_BUILD := $(BUILD)/lto
-LTO_CARGO := RUSTFLAGS=-Clinker-plugin-lto CARGO_TARGET_DIR=target/lto \
+LTO_CARGO := RUSTFLAGS=-Clinker-plugin-lto CARGO_TARGET_DIR=$(CARGO_DIR)/lto \
              $(CARGO) build --profile c
-LTO_OUT   := ../rust/target/lto/c
+LTO_OUT   := $(CARGO_DIR)/lto/c
 LTO_PARSE := $(LTO_BUILD)/libtcsxtce-parse.a
 
 .PHONY: lto-libs
@@ -133,6 +142,20 @@ $(BUILD)/dyn_test: tests/dyn_test.c $(PARSE_DEPS) | $(BUILD)
 		-o $@
 
 $(BUILD)/dyn_test_cxx: tests/dyn_test.cpp $(PARSE_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Werror -Iinclude $< \
+		$(PARSE_LIBS) -o $@
+
+# The current value table, from C (built both ways) and from C++'s
+# tcsxtce::Cvt, on tests/mission/cvt.xtce.
+$(BUILD)/cvt_test: tests/cvt_test.c $(PARSE_DEPS) | $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Werror -Iinclude $< $(PARSE_LIBS) \
+		-o $@
+
+$(BUILD)/cvt_test_cxx: tests/cvt_test.c $(PARSE_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Werror -Iinclude -x c++ $< \
+		-x none $(PARSE_LIBS) -o $@
+
+$(BUILD)/cvt_wrapper_test: tests/cvt_test.cpp $(PARSE_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Werror -Iinclude $< \
 		$(PARSE_LIBS) -o $@
 
@@ -239,6 +262,20 @@ $(BUILD)/type_width_test: tests/type_width_test.c $(TW_DEPS) | $(BUILD)
 	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests $< $(RT_LIBS) -o $@
 
 $(BUILD)/type_width_test_cxx: tests/type_width_test.c $(TW_DEPS) | $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
+		-x none $(RT_LIBS) -o $@
+
+# The codecs of tests/mission/int-float-cal.xtce, generated with
+# --resolve-open calibrated-rounding:half-away and
+# calibrator-inverse:invert.
+IFC_DEPS := tests/mission/int_float_cal.h include/tcsxtce.h $(TCSXTCE_LIB)
+
+$(BUILD)/int_float_cal_test: tests/int_float_cal_test.c $(IFC_DEPS) \
+		| $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests $< $(RT_LIBS) -o $@
+
+$(BUILD)/int_float_cal_test_cxx: tests/int_float_cal_test.c $(IFC_DEPS) \
+		| $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
 
@@ -374,6 +411,23 @@ $(BUILD)/multi_range_inside_test_cxx: tests/multi_range_inside_test.c \
 		$(MRI_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
+
+# The hook-failures codecs, generated with validity-effect:no-alarm and,
+# prefixed hfw_, validity-effect:withhold.
+# The test drives the run-time codec too, whose library holds the
+# generated code's runtime as well.
+HF_DEPS := tests/mission/hook_failures.h \
+	tests/mission/hook_failures_withhold.h $(PARSE_DEPS)
+
+$(BUILD)/hook_failures_test: tests/hook_failures_test.c $(HF_DEPS) \
+		| $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests $< $(PARSE_LIBS) \
+		-o $@
+
+$(BUILD)/hook_failures_test_cxx: tests/hook_failures_test.c $(HF_DEPS) \
+		| $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
+		-x none $(PARSE_LIBS) -o $@
 
 # The codecs generated with --resolve-open float-type-size:type-size.
 FTS_DEPS := tests/mission/float_type_size.h include/tcsxtce.h $(TCSXTCE_LIB)
@@ -572,6 +626,7 @@ $(BUILD)/int128_test_cxx: tests/int128_test.c include/tcsxtce.h \
 .PHONY: test
 test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/observe_test_cxx $(BUILD)/dyn_test $(BUILD)/dyn_test_cxx \
+      $(BUILD)/cvt_test $(BUILD)/cvt_test_cxx $(BUILD)/cvt_wrapper_test \
       $(BUILD)/packet_test $(BUILD)/packet_test_cxx \
       $(BUILD)/assigned_test $(BUILD)/assigned_test_cxx \
       $(BUILD)/check_span_test $(BUILD)/check_span_test_cxx \
@@ -580,6 +635,7 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/remainder_reflect_test $(BUILD)/remainder_reflect_test_cxx \
       $(BUILD)/little_endian_crc_test $(BUILD)/little_endian_crc_test_cxx \
       $(BUILD)/type_width_test $(BUILD)/type_width_test_cxx \
+      $(BUILD)/int_float_cal_test $(BUILD)/int_float_cal_test_cxx \
       $(BUILD)/repeat_each_test $(BUILD)/repeat_each_test_cxx \
       $(BUILD)/repeat_same_test $(BUILD)/repeat_same_test_cxx \
       $(BUILD)/nul_width_test $(BUILD)/nul_width_test_cxx \
@@ -591,6 +647,7 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/float_type_size_test $(BUILD)/float_type_size_test_cxx \
       $(BUILD)/multi_range_inside_test \
       $(BUILD)/multi_range_inside_test_cxx \
+      $(BUILD)/hook_failures_test $(BUILD)/hook_failures_test_cxx \
       $(BUILD)/int128_test $(BUILD)/int128_test_cxx \
       $(BUILD)/aov_typed_raw_test $(BUILD)/aov_typed_raw_test_cxx \
       $(BUILD)/aov_double_raw_test $(BUILD)/aov_double_raw_test_cxx \
@@ -613,6 +670,9 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/observe_test_cxx
 	$(BUILD)/dyn_test ../tests/mission
 	$(BUILD)/dyn_test_cxx ../tests/mission
+	$(BUILD)/cvt_test ../tests/mission
+	$(BUILD)/cvt_test_cxx ../tests/mission
+	$(BUILD)/cvt_wrapper_test ../tests/mission
 	$(BUILD)/packet_test
 	$(BUILD)/packet_test_cxx
 	$(BUILD)/assigned_test
@@ -627,6 +687,8 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/little_endian_crc_test_cxx
 	$(BUILD)/type_width_test
 	$(BUILD)/type_width_test_cxx
+	$(BUILD)/int_float_cal_test
+	$(BUILD)/int_float_cal_test_cxx
 	$(BUILD)/repeat_each_test
 	$(BUILD)/repeat_each_test_cxx
 	$(BUILD)/repeat_same_test
@@ -647,6 +709,8 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/float_type_size_test_cxx
 	$(BUILD)/multi_range_inside_test
 	$(BUILD)/multi_range_inside_test_cxx
+	$(BUILD)/hook_failures_test ../tests/mission
+	$(BUILD)/hook_failures_test_cxx ../tests/mission
 	$(BUILD)/int128_test
 	$(BUILD)/int128_test_cxx
 	$(BUILD)/aov_typed_raw_test

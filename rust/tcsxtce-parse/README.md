@@ -122,8 +122,14 @@ let mut doc = Document::new(SpaceSystemType::default());
 doc.read_from(std::fs::File::open("demo.xtce")?)?;
 let mut c = Compiler::new(vec![&doc.root], false)?;
 // The demo mission reaches points XTCE leaves open, which tcs-xtce
-// rejects by default; it is read as tcs-xtce 0 read them by default.
-c.resolve = Resolutions::parse(["all:tcsxtce-0"])?;
+// rejects by default; it is read as tcs-xtce 0 read them by default,
+// its checksum fields not of whole bytes as their raw bits, and its
+// inverted stream as inverted in its levels, which tcs-xtce 0 did too.
+c.resolve = Resolutions::parse([
+    "all:tcsxtce-0",
+    "check-field:raw-bits",
+    "invert-target:levels",
+])?;
 let mission = c.compile()?;
 println!("{} packets", mission.nodes.len());
 ```
@@ -135,8 +141,14 @@ use std::fs::File;
 use tcsxtce_parse::dynxtce::{Datum, Mission, Resolutions};
 
 // The demo mission reaches points XTCE leaves open, which tcs-xtce
-// rejects by default; it is read as tcs-xtce 0 read them by default.
-let old = Resolutions::parse(["all:tcsxtce-0"])?;
+// rejects by default; it is read as tcs-xtce 0 read them by default,
+// its checksum fields not of whole bytes as their raw bits, and its
+// inverted stream as inverted in its levels, which tcs-xtce 0 did too.
+let old = Resolutions::parse([
+    "all:tcsxtce-0",
+    "check-field:raw-bits",
+    "invert-target:levels",
+])?;
 // Each document goes with the name messages give it, here its file's.
 let m = Mission::read_from_with(
     [("demo.xtce", File::open("demo.xtce")?)],
@@ -187,12 +199,25 @@ MIT or Apache-2.0, at your choice: see LICENSE-MIT and LICENSE-APACHE.
 
 - **crates.io:**
   - `tcsxtce-parse`, which reads XTCE into a tree or by typed callbacks,
-    and is the run-time codec and the digest (not yet published). Needs:
+    and is the run-time codec and the digest (not yet published).
+    Its tests and examples come as source, for reference: they read
+    documents the package leaves out, so they build only in a checkout of
+    the repository.
+    Needs:
     - a Rust toolchain: [rustup](https://rustup.rs) or the system; not
       supplied.
     - `tcsxtce`, the same version: crates.io; Cargo fetches it.
     - `num-bigint`, `num-traits`, `regex-syntax` and `self_cell`:
       crates.io; Cargo fetches them.
+    - `tcsxtce-validate`, the same version: crates.io; Cargo fetches it.
+    - libxml2 2.9 or later with its development files, and libclang:
+      the distribution (`libxml2-dev` and `libclang-dev`, or
+      `libxml2-devel` and `clang-devel`); not supplied.
+    - OMG's XTCE 1.3 schema, which every document is checked against:
+      [OMG](https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd),
+      saved as `~/.local/share/tcs-xtcee/xtce-1.3.xsd` or found through
+      `Resolutions::set_schema_dir`; not supplied, as OMG doesn't allow
+      it to be shipped.
 - **rpm:**
   - `tcsxtce`, the operational code: `libtcsxtce` and `libtcsxtce-parse`,
     the C and C++ libraries, and their header `tcsxtce.h`; the `tcsxtce`
@@ -201,6 +226,9 @@ MIT or Apache-2.0, at your choice: see LICENSE-MIT and LICENSE-APACHE.
     - Python 3.10 or later, for its Python packages: the distribution;
       recommended, so installed unless weak dependencies are off.
     - pkgconf: the distribution; suggested, not installed.
+    - libxml2: the distribution; the installer installs it.
+    - OMG's XTCE 1.3 schema, to read XTCE: OMG; not supplied (see the
+      crates.io entry).
 - **deb:**
   - `tcsxtce`, the operational code: `libtcsxtce` and `libtcsxtce-parse`,
     the C and C++ libraries, and their header `tcsxtce.h`; the `tcsxtce`
@@ -209,6 +237,9 @@ MIT or Apache-2.0, at your choice: see LICENSE-MIT and LICENSE-APACHE.
     - Python 3.10 or later, for its Python packages: the distribution;
       recommended, so installed unless recommends are off.
     - pkgconf: the distribution; suggested, not installed.
+    - libxml2: the distribution; the installer installs it.
+    - OMG's XTCE 1.3 schema, to read XTCE: OMG; not supplied (see the
+      crates.io entry).
 - **PyPI:**
   - `tcsxtce-parse`, which reads XTCE into a tree or by typed callbacks,
     and is the run-time codec and the digest, as a bridge to the Rust
@@ -218,6 +249,10 @@ MIT or Apache-2.0, at your choice: see LICENSE-MIT and LICENSE-APACHE.
     - to build from source, a Rust toolchain: [rustup](https://rustup.rs) or
       the system; not supplied.
     - to build from source, maturin: PyPI; pip fetches it.
+    - libxml2: bundled in each wheel; to build from source, its
+      development files and libclang, from the distribution; not
+      supplied.
+    - OMG's XTCE 1.3 schema: OMG; not supplied (see the crates.io entry).
 
 ## See also
 

@@ -1,0 +1,329 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Parameters whose ParameterProperties give dataSource constant, each
+     with an initialValue, for the readings of undefined 176
+     (resolve-open point constant-changed): a packet whose value of one
+     differs from its current value, its initialValue. The Makefile
+     generates its Rust with the default, constant-changed:runtime-error
+     (mk/constant-changed.mk); rust/tests/constant_changed.rs tests that
+     Rust, generates the C and the Python itself, and reads the mission
+     into the run-time codec.
+
+     Each container holds T, a telemetered byte, then one constant of a
+     kind of type: Int, KI, an unsigned byte, 5; Flt, KF, a 64-bit IEEE
+     754 float, 1.5; Str, KS, a string of three bytes, "abc"; Bool, KB, a
+     boolean in a byte, true; Enum, KE, an enumeration in a byte, ON (1);
+     Bin, KX, two bytes, 0102; Agg, KA, an aggregate of the bytes Lo and
+     Hi, 1 and 2; Arr, KR, an array of two bytes, 1 and 2; Long, KL, a
+     string of 64 bytes, all "a". Cond holds KC, a byte, 9, only where T
+     is 1. Tele holds TI, a telemetered byte whose initialValue is 5,
+     which no part of the point checks.
+
+     Partial holds KP, a LoHi whose initialValue gives Hi alone, 2: only
+     KP.Hi is checked. Nested holds KQ, of the aggregate Nest, A a LoHi and
+     B a byte, whose initialValue gives A.Lo, 1, and B, 4, and not A.Hi.
+     Flt32 holds KG, a 32-bit IEEE 754 float whose initialValue, 0.1, it
+     can't hold exactly, and Mil32 KM, a 32-bit MILSTD_1750A float with the
+     same initialValue: each is compared rounded to its encoding. Cal32
+     holds KH, of C32, a 32-bit IEEE 754 float calibrated by 1 + 2x, whose
+     initialValue is 0.1, and CalMil KO, of CM32, the same in a 32-bit
+     MILSTD_1750A float: each is compared as the value a packet holds for
+     it, 0.1 taken back through the calibrator to its raw value, rounded
+     to the encoding and calibrated again, which needs
+     calibrator-inverse:invert (undefined 158), given in the readings the
+     Makefile and the tests give. CalInt holds KZ, of CI, an integer type
+     in a byte calibrated by the spline through (0, 0) and (10, 25), whose
+     initialValue, 7, is 2.8 raw, held as 3, which calibrates to 7.5 and
+     so is held as 8, rounding half up (calibrated-rounding:half-up,
+     undefined 14, given there too). NoInit
+     holds KN, a byte with no initialValue, which constant-no-initial,
+     unchecked in the readings the Makefile and the tests give, leaves
+     unchecked. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Kc">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <FloatParameterType name="F64" sizeInBits="64">
+        <FloatDataEncoding sizeInBits="64"/>
+      </FloatParameterType>
+      <StringParameterType name="Three">
+        <StringDataEncoding encoding="US-ASCII">
+          <SizeInBits>
+            <Fixed>
+              <FixedValue>24</FixedValue>
+            </Fixed>
+          </SizeInBits>
+        </StringDataEncoding>
+      </StringParameterType>
+      <StringParameterType name="Wide">
+        <StringDataEncoding encoding="US-ASCII">
+          <SizeInBits>
+            <Fixed>
+              <FixedValue>512</FixedValue>
+            </Fixed>
+          </SizeInBits>
+        </StringDataEncoding>
+      </StringParameterType>
+      <BooleanParameterType name="Flag">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </BooleanParameterType>
+      <EnumeratedParameterType name="Mode">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <EnumerationList>
+          <Enumeration value="0" label="OFF"/>
+          <Enumeration value="1" label="ON"/>
+        </EnumerationList>
+      </EnumeratedParameterType>
+      <BinaryParameterType name="Two">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <FixedValue>16</FixedValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
+      <FloatParameterType name="F32" sizeInBits="32">
+        <FloatDataEncoding sizeInBits="32"/>
+      </FloatParameterType>
+      <FloatParameterType name="M32" sizeInBits="32">
+        <FloatDataEncoding sizeInBits="32" encoding="MILSTD_1750A"/>
+      </FloatParameterType>
+      <FloatParameterType name="C32" sizeInBits="64">
+        <FloatDataEncoding sizeInBits="32">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="1" exponent="0"/>
+              <Term coefficient="2" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </FloatDataEncoding>
+      </FloatParameterType>
+      <FloatParameterType name="CM32" sizeInBits="64">
+        <FloatDataEncoding sizeInBits="32" encoding="MILSTD_1750A">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="1" exponent="0"/>
+              <Term coefficient="2" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+        </FloatDataEncoding>
+      </FloatParameterType>
+      <IntegerParameterType name="CI" signed="false">
+        <IntegerDataEncoding sizeInBits="8">
+          <DefaultCalibrator>
+            <SplineCalibrator order="1">
+              <SplinePoint raw="0" calibrated="0"/>
+              <SplinePoint raw="10" calibrated="25"/>
+            </SplineCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </IntegerParameterType>
+      <AggregateParameterType name="LoHi">
+        <MemberList>
+          <Member name="Lo" typeRef="U8"/>
+          <Member name="Hi" typeRef="U8"/>
+        </MemberList>
+      </AggregateParameterType>
+      <AggregateParameterType name="Nest">
+        <MemberList>
+          <Member name="A" typeRef="LoHi"/>
+          <Member name="B" typeRef="U8"/>
+        </MemberList>
+      </AggregateParameterType>
+      <ArrayParameterType name="Pair" arrayTypeRef="U8">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <FixedValue>0</FixedValue>
+            </StartingIndex>
+            <EndingIndex>
+              <FixedValue>1</FixedValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="T" parameterTypeRef="U8"/>
+      <Parameter name="TI" parameterTypeRef="U8" initialValue="5"/>
+      <Parameter name="KI" parameterTypeRef="U8" initialValue="5">
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KF" parameterTypeRef="F64" initialValue="1.5">
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KS" parameterTypeRef="Three" initialValue="abc">
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KB" parameterTypeRef="Flag" initialValue="true">
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KE" parameterTypeRef="Mode" initialValue="ON">
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KX" parameterTypeRef="Two" initialValue="0102">
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KA" parameterTypeRef="LoHi"
+          initialValue='{"Lo": 1, "Hi": 2}'>
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KR" parameterTypeRef="Pair" initialValue="[1, 2]">
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KL" parameterTypeRef="Wide" initialValue=
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa">
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KC" parameterTypeRef="U8" initialValue="9">
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KP" parameterTypeRef="LoHi"
+          initialValue='{"Hi": 2}'>
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KQ" parameterTypeRef="Nest"
+          initialValue='{"A": {"Lo": 1}, "B": 4}'>
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KG" parameterTypeRef="F32" initialValue="0.1">
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KM" parameterTypeRef="M32" initialValue="0.1">
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KH" parameterTypeRef="C32" initialValue="0.1">
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KO" parameterTypeRef="CM32" initialValue="0.1">
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KZ" parameterTypeRef="CI" initialValue="7">
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+      <Parameter name="KN" parameterTypeRef="U8">
+        <ParameterProperties dataSource="constant"/>
+      </Parameter>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Int">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KI"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Flt">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KF"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Str">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KS"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Bool">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KB"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Enum">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KE"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Bin">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KX"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Agg">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KA"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Arr">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ArrayParameterRefEntry parameterRef="KR"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Long">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KL"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Cond">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KC">
+            <IncludeCondition>
+              <Comparison parameterRef="T" value="1"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Tele">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="TI"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Partial">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KP"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Nested">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KQ"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Flt32">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KG"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Mil32">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KM"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Cal32">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KH"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="CalMil">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KO"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="CalInt">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KZ"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="NoInit">
+        <EntryList>
+          <ParameterRefEntry parameterRef="T"/>
+          <ParameterRefEntry parameterRef="KN"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

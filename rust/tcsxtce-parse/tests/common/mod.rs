@@ -47,9 +47,9 @@ fn number(x: &Inputs<'_>, i: usize) -> f64 {
 ///
 /// # Returns
 ///
-/// Whether it is.
-fn is_even(x: &Inputs<'_>) -> bool {
-    number(x, 0) % 2.0 == 0.0
+/// Whether it is; it always says.
+fn is_even(x: &Inputs<'_>) -> Option<bool> {
+    Some(number(x, 0) % 2.0 == 0.0)
 }
 
 /// Gives the least and greatest inputs, MinMax's outputs.
@@ -77,9 +77,9 @@ fn min_max(x: &Inputs<'_>, out: &mut [f64]) -> bool {
 ///
 /// # Returns
 ///
-/// The level.
-fn bands(x: &Inputs<'_>) -> u8 {
-    (number(x, 0) / 50.0) as u8
+/// The level; it always gives one.
+fn bands(x: &Inputs<'_>) -> Option<u8> {
+    Some((number(x, 0) / 50.0) as u8)
 }
 
 /// Gives the demo's Total: the sum of its inputs, b as 1000 when it is
@@ -141,12 +141,14 @@ fn total(x: &Inputs<'_>, out: &mut [f64]) -> bool {
 ///
 /// # Returns
 ///
-/// The checksum.
-fn twice(d: &[u8], start: usize, end: usize) -> u64 {
-    2 * d[start / 8..end / 8]
-        .iter()
-        .map(|&b| u64::from(b))
-        .sum::<u64>()
+/// The checksum; it always gives one.
+fn twice(d: &[u8], start: usize, end: usize) -> Option<u64> {
+    Some(
+        2 * d[start / 8..end / 8]
+            .iter()
+            .map(|&b| u64::from(b))
+            .sum::<u64>(),
+    )
 }
 
 /// Doubles every byte, Expand's transform.
@@ -390,8 +392,13 @@ fn var_to(s: f64, out: &mut [u8]) -> Option<usize> {
 ///
 /// * `data` - The bytes.
 /// * `out`  - Called with the bytes it decodes, in pieces.
-fn descramble(data: &[u8], out: &mut dyn FnMut(&[u8])) {
+///
+/// # Returns
+///
+/// True: it decodes every byte.
+fn descramble(data: &[u8], out: &mut dyn FnMut(&[u8])) -> bool {
     xor_pieces(0x55, data, out);
+    true
 }
 
 /// Flips a bit, the demo's Invert.
@@ -403,8 +410,8 @@ fn descramble(data: &[u8], out: &mut dyn FnMut(&[u8])) {
 /// # Returns
 ///
 /// The other bit.
-fn invert(bit: u8) -> u8 {
-    bit ^ 1
+fn invert(bit: u8) -> Option<u8> {
+    Some(bit ^ 1)
 }
 
 /// XORs each byte with its Constant mask, 0x0F, the demo's Unveil.
@@ -414,8 +421,13 @@ fn invert(bit: u8) -> u8 {
 /// * `x`    - Its Constants: the mask.
 /// * `data` - The bytes.
 /// * `out`  - Called with the bytes it decodes, in pieces.
-fn unveil(x: &Inputs<'_>, data: &[u8], out: &mut dyn FnMut(&[u8])) {
+///
+/// # Returns
+///
+/// True: it decodes every byte.
+fn unveil(x: &Inputs<'_>, data: &[u8], out: &mut dyn FnMut(&[u8])) -> bool {
     xor_pieces(number(x, 0) as u8, data, out);
+    true
 }
 
 /// XORs a bit with its Constant ones, 1, the demo's Turn.
@@ -428,8 +440,8 @@ fn unveil(x: &Inputs<'_>, data: &[u8], out: &mut dyn FnMut(&[u8])) {
 /// # Returns
 ///
 /// The bit once inverted.
-fn turn(x: &Inputs<'_>, bit: u8) -> u8 {
-    bit ^ number(x, 0) as u8
+fn turn(x: &Inputs<'_>, bit: u8) -> Option<u8> {
+    Some(bit ^ number(x, 0) as u8)
 }
 
 /// Supplies the demo mission's custom algorithms.

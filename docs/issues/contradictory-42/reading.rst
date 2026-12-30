@@ -6,4 +6,5 @@
 
     Why no option: a document must validate with the schema (XTCE 1.3, 6.3,
     p. 16), so an example the schema refuses is invalid, with nothing to read;
-    those valid in XTCE 1.1 matter only for XTCE 1.1 documents.
+    those valid in XTCE 1.1 matter only for XTCE 1.1 documents, which
+    tcs-xtce doesn't read.

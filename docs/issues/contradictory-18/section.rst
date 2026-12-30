@@ -44,7 +44,3 @@ Locations:
 
 tcs-xtce's reading: `contradictory 18 in the manual
 <tcs-xtce.html#reading-contradictory-18>`__.
-
-Differences between XTCE versions that bear on it: `1112-387
-<xtce-version-differences.html#v1112-387>`__, `1112-389
-<xtce-version-differences.html#v1112-389>`__.

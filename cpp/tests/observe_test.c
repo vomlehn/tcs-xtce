@@ -31,6 +31,11 @@ static const char xml[] =
 	" <SpaceSystem name='Inner'/>\n"
 	"</SpaceSystem>";
 
+/* A document of XTCE 1.2, which this library doesn't read. */
+static const char older[] =
+	"<SpaceSystem xmlns='http://www.omg.org/spec/XTCE/20180204' "
+	"name='Old'/>";
+
 /* What the callbacks saw. */
 typedef struct seen {
 	/* The elements seen, by a letter each, in order. */
@@ -143,6 +148,14 @@ int main(void) {
 	CHECK(xtce_observe("<SpaceSystem name='x'><Bogus/></SpaceSystem>",
 			   44, &obs, &s, &err) == XTCE_PARSE_FAILED);
 	CHECK(strstr(err.message, "Bogus") != NULL);
+
+	/* An earlier XTCE version's document is refused, naming the
+	 * tcs-xtce command, which reads it, and tcs-xtcee, which converts
+	 * it. */
+	CHECK(xtce_read(older, sizeof older - 1, NULL, NULL, &err) == NULL);
+	CHECK(strstr(err.message, "XTCE 1.2's namespace") != NULL);
+	CHECK(strstr(err.message, "tcs-xtce command") != NULL);
+	CHECK(strstr(err.message, "tcs-xtcee convert FILE --to 1.3") != NULL);
 
 	/* With no callbacks set, nothing is called. */
 	memset(&obs, 0, sizeof obs);

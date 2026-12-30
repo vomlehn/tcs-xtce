@@ -19,7 +19,7 @@ use crate::model::{
 /// # Returns
 ///
 /// The bits, or `None` if it varies.
-pub fn fixed_bits(vt: &VType) -> Option<i64> {
+pub(crate) fn fixed_bits(vt: &VType) -> Option<i64> {
     match &vt.enc {
         Encoding::Array(e) => {
             let b = fixed_bits(&e.elem)?;
@@ -98,7 +98,7 @@ pub fn own_bits(it: &Item, recs: &Records) -> i64 {
 ///
 /// (position, furthest bit) after them, in bits from the Mark, or `None`
 /// when they depend on the data.
-pub fn static_end(
+pub(crate) fn static_end(
     items: &[Item],
     start: i64,
     recs: &Records,
@@ -114,7 +114,10 @@ pub fn static_end(
                 let Count::Int(size) = f.size else {
                     return None;
                 };
-                pos = marks.get(&f.start)? + size;
+                let end = marks.get(&f.start)? + size;
+                // A size that entries may run past is the least the
+                // container takes (size-overrun:entries-win).
+                pos = if f.floor { pos.max(end) } else { end };
             }
             Item::Seek(s) => {
                 if s.varies() {
@@ -155,7 +158,7 @@ pub fn static_end(
 /// # Returns
 ///
 /// The terms, none for an item that isn't a Cond.
-pub fn conds(it: &Item) -> Vec<Term> {
+pub(crate) fn conds(it: &Item) -> Vec<Term> {
     let Item::Cond(c) = it else {
         return Vec::new();
     };
@@ -175,7 +178,7 @@ pub fn conds(it: &Item) -> Vec<Term> {
 /// # Returns
 ///
 /// The bytes, for the value and those inside it.
-pub fn work_bytes(vt: &VType) -> i64 {
+pub(crate) fn work_bytes(vt: &VType) -> i64 {
     if let Encoding::Aggregate(e) = &vt.enc {
         if let Some(b) = &e.body {
             return b.work;
@@ -207,7 +210,7 @@ pub fn work_bytes(vt: &VType) -> i64 {
 /// # Returns
 ///
 /// The Span, or `None` for a size that only decoding the value tells.
-pub fn span_of(vt: &VType) -> Option<Span> {
+pub(crate) fn span_of(vt: &VType) -> Option<Span> {
     match &vt.enc {
         Encoding::Array(e) => fixed_bits(&e.elem).map(|each| Span {
             count: e.count.clone(),
@@ -231,7 +234,7 @@ pub fn span_of(vt: &VType) -> Option<Span> {
 /// A position among items, or a list of alternatives, as `alternatives`
 /// groups them.
 #[derive(Debug, Clone)]
-pub enum Alt {
+pub(crate) enum Alt {
     /// One item.
     One(Item),
     /// Alternatives: each a branch of items.
@@ -249,7 +252,7 @@ pub enum Alt {
 /// The items as `walk(inner=false)` gives them, but with each run of
 /// Conds that are alternatives (the same nonzero group) as one list of
 /// branches.
-pub fn alternatives(items: &[Item]) -> Vec<Alt> {
+pub(crate) fn alternatives(items: &[Item]) -> Vec<Alt> {
     let mut out: Vec<Alt> = Vec::new();
     let mut group = 0;
     for it in items {
@@ -305,7 +308,51 @@ pub fn max_bits(items: &[Item], recs: &Records) -> i64 {
 ///
 /// The furthest position after them, and the most bits they may occupy
 /// and encoding may use while transforming data, in bits from the Mark.
-pub fn measure(items: &[Item], start: i64, recs: &Records) -> (i64, i64) {
+pub(crate) fn measure(
+    items: &[Item],
+    start: i64,
+    recs: &Records,
+) -> (i64, i64) {
+    walk_bounds(items, start, recs, true)
+}
+
+/// Bounds the furthest bit a list of items reaches: the most bits they
+/// may occupy, not counting what encoding uses while transforming data.
+///
+/// # Arguments
+///
+/// * `items` - The items.
+/// * `start` - The id of the Mark they are measured from.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// The furthest bit, in bits from the Mark.
+pub(crate) fn max_extent(items: &[Item], start: i64, recs: &Records) -> i64 {
+    walk_bounds(items, start, recs, false).1
+}
+
+/// Bounds where a list of items ends and the furthest bit it reaches, as
+/// [`measure`] and [`max_extent`] give them.
+///
+/// # Arguments
+///
+/// * `items` - The items.
+/// * `start` - The id of the Mark they are measured from.
+/// * `recs`  - The records of the model.
+/// * `work`  - Whether the bits encoding uses while transforming data
+///             count as reached.
+///
+/// # Returns
+///
+/// The furthest position after them, and the furthest bit, in bits from
+/// the Mark.
+fn walk_bounds(
+    items: &[Item],
+    start: i64,
+    recs: &Records,
+    work: bool,
+) -> (i64, i64) {
     /// Where the walk is.
     struct State {
         /// The position.
@@ -314,6 +361,8 @@ pub fn measure(items: &[Item], start: i64, recs: &Records) -> (i64, i64) {
         extent: i64,
         /// Where each Mark is.
         marks: HashMap<i64, i64>,
+        /// Whether the bits encoding uses while transforming data count.
+        work: bool,
     }
     /// Advances the state over items.
     ///
@@ -338,7 +387,7 @@ pub fn measure(items: &[Item], start: i64, recs: &Records) -> (i64, i64) {
                 }
                 Alt::One(it) => it,
             };
-            if let Item::Transform(t) = it {
+            if let (Item::Transform(t), true) = (it, st.work) {
                 let t = t.get(recs);
                 st.extent = st.extent.max(st.pos + 8 * (t.cap + t.out_cap));
             }
@@ -359,7 +408,9 @@ pub fn measure(items: &[Item], start: i64, recs: &Records) -> (i64, i64) {
                 Item::Value(v) => {
                     let vt = v.local.get(recs).vt().clone();
                     st.pos += if v.assembled != 0 { 0 } else { item_bits(&vt) };
-                    st.extent = st.extent.max(st.pos + 8 * work_bytes(&vt));
+                    if st.work {
+                        st.extent = st.extent.max(st.pos + 8 * work_bytes(&vt));
+                    }
                 }
                 other => st.pos += own_bits(other, recs),
             }
@@ -370,6 +421,7 @@ pub fn measure(items: &[Item], start: i64, recs: &Records) -> (i64, i64) {
         pos: 0,
         extent: 0,
         marks: HashMap::from([(start, 0)]),
+        work,
     };
     run(&mut st, &alternatives(items), recs);
     (st.pos, st.extent)
@@ -417,7 +469,7 @@ pub fn overlay_bytes(items: &[Item], group: i64, recs: &Records) -> i64 {
 /// # Returns
 ///
 /// The most bytes any group needs; 0 if there is none.
-pub fn most_overlay_bytes(items: &[Item], recs: &Records) -> i64 {
+pub(crate) fn most_overlay_bytes(items: &[Item], recs: &Records) -> i64 {
     items
         .iter()
         .map(|it| match it {
@@ -462,7 +514,7 @@ pub fn most_overlay_bytes(items: &[Item], recs: &Records) -> i64 {
 ///
 /// Unsupported, if transformed data in it may not start on a byte
 /// boundary even when the copy does.
-pub fn copy_alignment(
+pub(crate) fn copy_alignment(
     items: &[Item],
     start: i64,
     where_: &str,
@@ -516,7 +568,7 @@ fn misaligned<T>(where_: &str, name: &str) -> Result<T> {
 /// # Errors
 ///
 /// Unsupported, if transformed data may not start on a byte boundary.
-pub fn check_aligned(
+pub(crate) fn check_aligned(
     items: &[Item],
     where_: &str,
     recs: &Records,
@@ -544,7 +596,7 @@ pub fn check_aligned(
 /// # Returns
 ///
 /// Whether they do; false where that depends on the data.
-pub fn ends_on_byte(items: &[Item], recs: &Records) -> bool {
+pub(crate) fn ends_on_byte(items: &[Item], recs: &Records) -> bool {
     let mut marks: HashMap<i64, Option<i64>> = HashMap::from([(0, Some(0))]);
     let mut mix = Mix::default();
     let end = walk_aligned(items, Some(0), &mut marks, "", recs, &mut mix);
@@ -569,7 +621,7 @@ pub fn ends_on_byte(items: &[Item], recs: &Records) -> bool {
 /// # Errors
 ///
 /// As [`check_aligned`]'s.
-pub fn mixed_bit_order(
+pub(crate) fn mixed_bit_order(
     items: &[Item],
     where_: &str,
     recs: &Records,
@@ -605,7 +657,7 @@ pub fn mixed_bit_order(
 /// # Errors
 ///
 /// As [`check_aligned`]'s.
-pub fn fill_clash(
+pub(crate) fn fill_clash(
     items: &[Item],
     where_: &str,
     recs: &Records,
@@ -848,11 +900,34 @@ fn leftover(vt: &VType) -> bool {
     }
 }
 
+/// The most ways of including a packet's conditional entries that
+/// [`fully_occupied`] looks at; beyond it, a gap a location may leave is
+/// taken as one no later entry fills, as [`MANY_INCLUSIONS`] says. The
+/// manual's Limitations name the number, as [`MANY_INCLUSIONS`] does.
+const MAX_INCLUSIONS: usize = 4096;
+
+/// What [`unused_bits`] calls a gap a location may leave in a packet with
+/// more than [`MAX_INCLUSIONS`] ways of including its conditional
+/// entries, which [`fully_occupied`] doesn't look through for a later
+/// entry that fills it.
+pub(crate) const MANY_INCLUSIONS: &str =
+    "a gap a location may leave, as tcs-xtce looks for later entries that \
+     fill such gaps only in a packet with at most 4096 ways of including \
+     its conditional entries, and this one has more (see Limitations in \
+     the manual)";
+
+/// What [`unused_bits`] calls a gap a location may leave.
+const GAP: &str = "a gap a location may leave";
+
 /// Says whether every bit of a packet up to its last whole byte belongs
 /// to an entry, where the positions and sizes of its entries don't
 /// depend on the data, whatever the order the entries are listed in: a
 /// location may skip bits that a later entry, placed back over them,
-/// occupies.
+/// occupies. A packet with conditional entries must be so whichever of
+/// them are included: each Cond outside a group included or left out,
+/// and of each run of alternatives none or any one, as [`inclusions`]
+/// lists them, even where criteria that exclude one another make some of
+/// these impossible.
 ///
 /// # Arguments
 ///
@@ -861,9 +936,145 @@ fn leftover(vt: &VType) -> bool {
 ///
 /// # Returns
 ///
+/// Whether it is so; false where it depends on the data, the packet has
+/// padding, alternatives laid over one another
+/// (`--resolve-open dynamic-match:overlay`), or more than
+/// [`MAX_INCLUSIONS`] ways of including its conditional entries.
+fn fully_occupied(items: &[Item], recs: &Records) -> Occupied {
+    match inclusions(items) {
+        Some(ways) if ways.iter().all(|way| occupied(way, recs)) => {
+            Occupied::Yes
+        }
+        Some(_) => Occupied::No,
+        None if too_many(items) => Occupied::TooMany,
+        None => Occupied::No,
+    }
+}
+
+/// Whether every bit of a packet belongs to an entry, as
+/// [`fully_occupied`] finds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Occupied {
+    /// Every bit does, whichever conditional entries are included.
+    Yes,
+    /// Some may not, or the packet's layout can't be looked through.
+    No,
+    /// The packet has more than [`MAX_INCLUSIONS`] ways of including its
+    /// conditional entries, more than are looked through.
+    TooMany,
+}
+
+/// Says whether [`inclusions`] gives up on a packet's items because they
+/// have more than [`MAX_INCLUSIONS`] ways of including its conditional
+/// entries, rather than because they hold alternatives laid over one
+/// another.
+///
+/// # Arguments
+///
+/// * `items` - The items.
+///
+/// # Returns
+///
+/// True if it is so.
+fn too_many(items: &[Item]) -> bool {
+    !overlaid(items)
+}
+
+/// Says whether items hold alternatives laid over one another, at any
+/// depth of conditional entries.
+///
+/// # Arguments
+///
+/// * `items` - The items.
+///
+/// # Returns
+///
+/// True if they do.
+fn overlaid(items: &[Item]) -> bool {
+    items.iter().any(|it| match it {
+        Item::Cond(c) => c.choice == Choice::Overlay || overlaid(&c.items),
+        _ => false,
+    })
+}
+
+/// Lists the ways of including a packet's conditional entries, each the
+/// sequence of items, other than Conds, that encoding lays out when it
+/// includes some: each Cond outside a group included or left out, and of
+/// each run of alternatives (Conds with the same nonzero group) none or
+/// any one. Criteria are not looked at, so a way that they make
+/// impossible may be listed.
+///
+/// # Arguments
+///
+/// * `items` - The items.
+///
+/// # Returns
+///
+/// The ways, or `None` if there are more than [`MAX_INCLUSIONS`], or
+/// the items hold alternatives laid over one another
+/// (`--resolve-open dynamic-match:overlay`), which don't follow one
+/// another as the items of a way do.
+fn inclusions(items: &[Item]) -> Option<Vec<Vec<&Item>>> {
+    let mut ways: Vec<Vec<&Item>> = vec![Vec::new()];
+    let mut i = 0;
+    while i < items.len() {
+        let Item::Cond(c) = &items[i] else {
+            for way in &mut ways {
+                way.push(&items[i]);
+            }
+            i += 1;
+            continue;
+        };
+        // Each choice is what may come here: nothing, or one of the
+        // ways of a Cond's own items.
+        let mut choices: Vec<Vec<&Item>> = vec![Vec::new()];
+        if c.group == 0 {
+            choices.extend(inclusions(&c.items)?);
+            i += 1;
+        } else {
+            if c.choice == Choice::Overlay {
+                return None;
+            }
+            while let Some(Item::Cond(d)) = items.get(i) {
+                if d.group != c.group {
+                    break;
+                }
+                choices.extend(inclusions(&d.items)?);
+                i += 1;
+            }
+        }
+        if ways.len().saturating_mul(choices.len()) > MAX_INCLUSIONS {
+            return None;
+        }
+        ways = ways
+            .iter()
+            .flat_map(|way| {
+                choices.iter().map(move |ch| {
+                    let mut w = way.clone();
+                    w.extend(ch.iter().copied());
+                    w
+                })
+            })
+            .collect();
+    }
+    Some(ways)
+}
+
+/// Says whether every bit of a packet up to its last whole byte belongs
+/// to an entry, for one way of including its conditional entries, as
+/// [`fully_occupied`] does.
+///
+/// # Arguments
+///
+/// * `items` - The items laid out, as [`inclusions`] gives them: no
+///             Conds.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
 /// Whether it is so; false where it depends on the data, or the packet
 /// has padding.
-fn fully_occupied(items: &[Item], recs: &Records) -> bool {
+fn occupied(items: &[&Item], recs: &Records) -> bool {
     let mut pos = 0i64;
     let mut marks: HashMap<i64, i64> = HashMap::from([(0, 0)]);
     let mut spans: Vec<(i64, i64)> = Vec::new();
@@ -943,13 +1154,21 @@ fn fully_occupied(items: &[Item], recs: &Records) -> bool {
 /// # Returns
 ///
 /// What such bits are, or `None` if there are none.
-pub fn unused_bits(items: &[Item], recs: &Records) -> Option<&'static str> {
+pub(crate) fn unused_bits(
+    items: &[Item],
+    recs: &Records,
+) -> Option<&'static str> {
     // Before the walk, which takes any location that may skip bits as a
     // gap, though a later entry may fill it.
-    if fully_occupied(items, recs) {
+    let occupied = fully_occupied(items, recs);
+    if occupied == Occupied::Yes {
         return None;
     }
     if let Some(w) = unused_inside(items, recs) {
+        // A gap that a later entry may fill, which the walk wasn't made.
+        if w == GAP && occupied == Occupied::TooMany {
+            return Some(MANY_INCLUSIONS);
+        }
         return Some(w);
     }
     match packet_end(items, recs) {
@@ -960,7 +1179,7 @@ pub fn unused_bits(items: &[Item], recs: &Records) -> Option<&'static str> {
 
 /// What [`unused_bits`] calls the bits after a packet's last entry in its
 /// byte.
-pub const TAIL_BITS: &str = "bits after the last entry in its byte";
+pub(crate) const TAIL_BITS: &str = "bits after the last entry in its byte";
 
 /// Finds where a packet's items end, in bits after a byte boundary.
 ///
@@ -1037,10 +1256,10 @@ fn unused_inside(items: &[Item], recs: &Records) -> Option<&'static str> {
                     {
                         None
                     }
-                    _ => Some("a gap a location may leave"),
+                    _ => Some(GAP),
                 },
                 Item::EndSeek(_) | Item::NextSeek(_) | Item::TailSeek(_) => {
-                    Some("a gap a location may leave")
+                    Some(GAP)
                 }
                 Item::Cond(c) => walk(&c.items, recs),
                 _ => None,
@@ -1061,8 +1280,8 @@ fn unused_inside(items: &[Item], recs: &Records) -> Option<&'static str> {
 /// `--match-implementation partial-byte-order:yamcs` copies Yamcs, so
 /// that the bits after it are the byte's most significant ones, or bits
 /// placed from the byte's most significant bit, so that they are its
-/// least significant ones. [`fill_clash`] refuses a byte that may hold
-/// both.
+/// least significant ones. Compiling the document refuses a byte that
+/// may hold both.
 ///
 /// # Arguments
 ///
@@ -1073,7 +1292,7 @@ fn unused_inside(items: &[Item], recs: &Records) -> Option<&'static str> {
 ///
 /// `Some(true)` if the byte holds such a value; `Some(false)` if it holds
 /// none, or the packet ends on a byte boundary; `None` if it may hold
-/// either, or if the walk fails, as [`check_aligned`] refuses.
+/// either, or if the walk fails, as compiling the document refuses.
 pub fn tail_fill(items: &[Item], recs: &Records) -> Option<bool> {
     let mut marks: HashMap<i64, Option<i64>> = HashMap::from([(0, Some(0))]);
     let mut mix = Mix {
@@ -1151,7 +1370,10 @@ fn partial_binary_end(vt: &VType) -> Option<bool> {
 /// # Returns
 ///
 /// The name of the value that holds such data, or `None`.
-pub fn binary_span_differs(items: &[Item], recs: &Records) -> Option<String> {
+pub(crate) fn binary_span_differs(
+    items: &[Item],
+    recs: &Records,
+) -> Option<String> {
     /// Walks items.
     ///
     /// # Arguments
@@ -1210,7 +1432,10 @@ pub fn binary_span_differs(items: &[Item], recs: &Records) -> Option<String> {
 /// # Returns
 ///
 /// The name of the value that holds such data, or `None`.
-pub fn partial_binary_in(items: &[Item], recs: &Records) -> Option<String> {
+pub(crate) fn partial_binary_in(
+    items: &[Item],
+    recs: &Records,
+) -> Option<String> {
     for it in items {
         let found = match it {
             Item::Value(v) if v.assembled == 0 => {
@@ -1231,6 +1456,19 @@ pub fn partial_binary_in(items: &[Item], recs: &Records) -> Option<String> {
     None
 }
 
+/// How a packet's entries may overlap, as [`may_overlap`] finds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Overlap {
+    /// A location from the start of a container, the previous entry or
+    /// the next may place an entry back over bits already placed.
+    Location,
+    /// An entry located a fixed distance from the end of a packet whose
+    /// size varies, with bits placed before it, lies over them in a packet
+    /// too short to hold both: the packet's end, which places it, is known
+    /// only from the packet.
+    PacketEnd,
+}
+
 /// Says whether a packet's entries may overlap: whether a location the
 /// `overlap` issue governs may place an entry before the furthest bit
 /// already placed, found from the positions the items give when they
@@ -1243,8 +1481,8 @@ pub fn partial_binary_in(items: &[Item], recs: &Records) -> Option<String> {
 ///
 /// # Returns
 ///
-/// Whether they may.
-pub fn may_overlap(items: &[Item], recs: &Records) -> bool {
+/// How they may, the first way found; `None` if they may not.
+pub(crate) fn may_overlap(items: &[Item], recs: &Records) -> Option<Overlap> {
     /// Where the walk is.
     struct State {
         /// The position, when known.
@@ -1280,8 +1518,8 @@ pub fn may_overlap(items: &[Item], recs: &Records) -> bool {
     ///
     /// # Returns
     ///
-    /// Whether they may overlap.
-    fn walk(st: &mut State, items: &[Item], recs: &Records) -> bool {
+    /// How they may overlap, or `None`.
+    fn walk(st: &mut State, items: &[Item], recs: &Records) -> Option<Overlap> {
         // The group of alternatives laid over one another being walked,
         // and the position, furthest bit and whether they are one where
         // they start.
@@ -1298,8 +1536,8 @@ pub fn may_overlap(items: &[Item], recs: &Records) -> bool {
                     };
                     over = Some(o);
                     (st.pos, st.end, st.at_end) = (o.1, o.2, o.3);
-                    if walk(st, &c.items, recs) {
-                        return true;
+                    if let Some(o) = walk(st, &c.items, recs) {
+                        return Some(o);
                     }
                     st.at_end = true;
                     go(st, None);
@@ -1324,7 +1562,7 @@ pub fn may_overlap(items: &[Item], recs: &Records) -> bool {
                             }
                         };
                     if !fine {
-                        return true;
+                        return Some(Overlap::Location);
                     }
                     st.at_end = true;
                     go(st, target);
@@ -1342,15 +1580,28 @@ pub fn may_overlap(items: &[Item], recs: &Records) -> bool {
                 }
                 Item::Cond(c) => {
                     let (pos, at_end) = (st.pos, st.at_end);
-                    if walk(st, &c.items, recs) {
-                        return true;
+                    if let Some(o) = walk(st, &c.items, recs) {
+                        return Some(o);
                     }
                     if st.pos != pos {
                         st.at_end = st.at_end && at_end;
                         go(st, None);
                     }
                 }
-                Item::Fill(_) | Item::TailSeek(_) | Item::Transform(_) => {
+                // An entry located a fixed distance from the end of a
+                // packet whose size varies lies over the bits before it in
+                // a packet too short for both, unless nothing is placed
+                // before it, or it fails at run time under every reading,
+                // as it does where a value gives the distance or its size
+                // (the user's decision Q-333-1, 2026-12-27).
+                Item::TailSeek(t) => {
+                    if !t.ahead && st.end != Some(0) {
+                        return Some(Overlap::PacketEnd);
+                    }
+                    st.at_end = true;
+                    go(st, None);
+                }
+                Item::Fill(_) | Item::Transform(_) => {
                     st.at_end = true;
                     go(st, None);
                 }
@@ -1361,7 +1612,7 @@ pub fn may_overlap(items: &[Item], recs: &Records) -> bool {
                 }
             }
         }
-        false
+        None
     }
     let mut st = State {
         pos: Some(0),
@@ -1451,12 +1702,15 @@ fn walk_aligned(
             }
             Item::Fill(f) => {
                 let base = marks.get(&f.start).copied().flatten();
-                pos = match (base, &f.size) {
+                let end = match (base, &f.size) {
                     (Some(b), Count::Int(size)) => Some(m8(b + size)),
                     // A size in whole bytes keeps the alignment.
                     (Some(b), Count::Dyn(d)) if whole_bytes(d) => Some(m8(b)),
                     _ => None,
                 };
+                // Where entries may run past the size, the container ends
+                // at the size or after them: known only where both agree.
+                pos = if f.floor && end != pos { None } else { end };
                 mix.moved(pos);
             }
             Item::Value(v) => {
@@ -1464,6 +1718,13 @@ fn walk_aligned(
                     let l = v.local.get(recs);
                     pos = advance(l.vt(), pos, &l.name, where_, recs, mix)?;
                 }
+            }
+            // The packet ends on a byte boundary, the end of the data
+            // when decoding and where encoding moves the entry to put it,
+            // so a fixed distance back from it gives the position.
+            Item::TailSeek(t) if t.spans.is_empty() && t.dists.is_empty() => {
+                pos = Some(m8(-t.back));
+                mix.moved(pos);
             }
             Item::EndSeek(_) | Item::TailSeek(_) => pos = None,
             Item::Fixed(f) if f.varies() => {
@@ -1718,16 +1979,30 @@ impl super::Compiler<'_> {
         if yamcs || self.resolve.is("partial-byte-order", "lsb-first-fill") {
             self.check_fills(&items, where_, yamcs)?;
         }
-        if self.resolve.is("overlap", "reject")
-            && may_overlap(&items, &self.recs)
-        {
-            return crate::resolve::rejected(
-                "overlap",
-                where_,
-                "a location in it may place an entry back over bits \
-                 already placed, which overwrites them by one reading and \
-                 fails by another (undefined 8)",
-            );
+        if self.resolve.is("overlap", "reject") {
+            let why = match may_overlap(&items, &self.recs) {
+                Some(Overlap::Location) => {
+                    "a location in it may place an entry back over bits \
+                     already placed"
+                }
+                Some(Overlap::PacketEnd) => {
+                    "an entry in it is located a fixed distance from the \
+                     end of the packet, whose size varies, with bits placed \
+                     before it, so that in a packet too short to hold both \
+                     it lies over them"
+                }
+                None => "",
+            };
+            if !why.is_empty() {
+                return crate::resolve::rejected(
+                    "overlap",
+                    where_,
+                    &format!(
+                        "{why}, which overwrites them by one reading and \
+                         fails by another (undefined 8)"
+                    ),
+                );
+            }
         }
         if self.resolve.is("mixed-bit-order", "reject") {
             if let Some((a, b)) = mixed_bit_order(&items, where_, &self.recs)? {
@@ -1909,7 +2184,7 @@ impl super::Compiler<'_> {
 ///
 /// Invalid, if an entry follows such data; unsupported, if such data is
 /// in a transformed container's bytes.
-pub fn check_rest_last(
+pub(crate) fn check_rest_last(
     items: &[Item],
     where_: &str,
     recs: &Records,

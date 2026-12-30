@@ -34,6 +34,12 @@ document of its own, as it has a manual of its own:
     packets, command verification, constraints, interlocks, parameters
     to set and alarm suspension -- with its alternatives, its UAC points
     and its phases.
+`The current value table design <cvt-design.html>`__
+    A design for review, not built: a table of every parameter's last
+    recorded value, kept from one packet to the next, which conditions
+    on parameters a packet doesn't carry read, as the Green Book
+    settles; what an entry holds, how it is sized without allocating,
+    when it changes, and how threads share it.
 
 How to use each is in its manual: see `the tcs-xtce manuals
 <manual.html>`__.

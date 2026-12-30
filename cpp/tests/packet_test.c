@@ -292,7 +292,8 @@ static void test_member_alarms(void) {
 	CHECK(ix[0] == 8);
 	CHECK(demo_MemberAlarmed_decode(&p, packet, sizeof packet, &err)
 	      == 0);
-	n = demo_MemberAlarmed_alarms(&p, a);
+	n = 0;
+	CHECK(demo_MemberAlarmed_alarms(&p, a, &n, &err) == XTCE_PK_OK);
 	/* Two members, six of the grid, one record, four gains. */
 	CHECK(n == 13);
 	for (k = 0; k < n; k++) {
@@ -507,16 +508,125 @@ static void test_stream_status(void) {
 	demo_DownlinkStream_init(&dl);
 	st = xtce_pk_frame_sync_status(&dl.sync);
 	CHECK(st.state == XTCE_PK_SEARCH && st.entered[XTCE_PK_LOCK] == 0);
-	demo_DownlinkStream_push(&dl, lock, sizeof lock, count_frame, &frames);
+	CHECK(demo_DownlinkStream_push(&dl, lock, sizeof lock, count_frame,
+				       &frames, NULL) == XTCE_PK_OK);
 	CHECK(frames == 1);
 	st = xtce_pk_frame_sync_status(&dl.sync);
 	CHECK(st.state == XTCE_PK_LOCK && st.entered[XTCE_PK_VERIFY] == 1
 	      && st.entered[XTCE_PK_LOCK] == 1
 	      && st.entered[XTCE_PK_CHECK] == 0);
-	demo_DownlinkStream_push(&dl, loss, sizeof loss, count_frame, &frames);
+	CHECK(demo_DownlinkStream_push(&dl, loss, sizeof loss, count_frame,
+				       &frames, NULL) == XTCE_PK_OK);
 	st = xtce_pk_frame_sync_status(&dl.sync);
 	CHECK(st.state == XTCE_PK_SEARCH && st.entered[XTCE_PK_SEARCH] == 1
 	      && st.entered[XTCE_PK_CHECK] == 1 && st.inverted);
+}
+
+/** The demo's Descramble: XORs each byte with 0x55.
+ *
+ * @param ctx      Unused.
+ * @param data     The bytes to descramble.
+ * @param len      How many there are.
+ * @param out      Called with the descrambled bytes.
+ * @param out_ctx  What `out` is given first.
+ * @return         True: it can always descramble. */
+static bool descramble(void* ctx, const uint8_t* data, size_t len,
+		       void (*out)(void*, const uint8_t*, size_t),
+		       void* out_ctx) {
+	uint8_t buf[64];
+	(void)ctx;
+	while (len) {
+		size_t n = len < sizeof buf ? len : sizeof buf, i;
+		for (i = 0; i < n; ++i) buf[i] = (uint8_t)(data[i] ^ 0x55);
+		out(out_ctx, buf, n);
+		data += n;
+		len -= n;
+	}
+	return true;
+}
+
+/** The demo's Invert: the bit's complement.
+ *
+ * @param bit  The bit.
+ * @param out  Where its complement goes.
+ * @return     True. */
+static bool invert_ok(uint8_t bit, uint8_t* out) {
+	*out = (uint8_t)(bit ^ 1);
+	return true;
+}
+
+/** An Invert that can't say what a bit is once inverted.
+ *
+ * @param bit  Unused.
+ * @param out  Left alone.
+ * @return     False. */
+static bool invert_fails(uint8_t bit, uint8_t* out) {
+	(void)bit;
+	(void)out;
+	return false;
+}
+
+/** An Invert that answers 2, which is no bit.
+ *
+ * @param bit  Unused.
+ * @param out  Where 2 goes.
+ * @return     True. */
+static bool invert_two(uint8_t bit, uint8_t* out) {
+	(void)bit;
+	*out = 2;
+	return true;
+}
+
+/** Pushes the demo's scrambled, inverted Clear frames into a generated
+ * Clear stream, and into one fed through Nested, with an Invert.
+ *
+ * @param inv     The Invert.
+ * @param code    The code each push must give.
+ * @param frames  Where the frames Clear finds are counted.
+ * @param err     Where Clear's error goes.
+ * @param nerr    Where Nested's error goes. */
+static void push_clear(bool (*inv)(uint8_t, uint8_t*), int code,
+		       int* frames, xtce_pk_error* err, xtce_pk_error* nerr) {
+	static const uint8_t data[] = {
+		0x69, 0x0f, 0x3c, 0xf0, 0x7e, 0xe0, 0xf2, 0x95,
+		0x69, 0x0f, 0x3c, 0xf0, 0xba, 0xaa, 0x05, 0x65,
+		0x69, 0x0f, 0x3c, 0xf0, 0xf6, 0x49, 0x6c, 0x55,
+		0x69, 0x0f, 0x3c, 0xf0, 0x19, 0x7f, 0x0a, 0x2b,
+		0x69, 0x0f, 0x3c, 0xf0, 0xe2, 0xbf, 0x31, 0x9f,
+		0x69, 0x0f, 0x3c, 0xf0, 0x83, 0x58, 0x3e, 0xcc};
+	static demo_ClearStream clear;
+	static demo_NestedStream nested;
+	int none = 0;
+
+	demo_ClearStream_init(&clear, descramble, NULL, inv);
+	CHECK(demo_ClearStream_push(&clear, data, sizeof data, count_frame,
+				    frames, err) == code);
+	demo_NestedStream_init(&nested, descramble, NULL, inv);
+	CHECK(demo_NestedStream_push(&nested, data, sizeof data, count_frame,
+				     &none, nerr) == code);
+}
+
+/** Checks that a generated stream whose InvertAlgorithm can't answer, or
+ * answers neither 0 nor 1, stops with an error naming the stream and
+ * the algorithm, through a stream it feeds too, rather than going on
+ * with the bit's complement. */
+static void test_invert_failure(void) {
+	xtce_pk_error err, nerr;
+	char msg[512];
+	int frames = 0;
+
+	push_clear(invert_ok, XTCE_PK_OK, &frames, &err, &nerr);
+	CHECK(frames > 0);
+	push_clear(invert_fails, XTCE_PK_INVERT_FAILED, &frames, &err, &nerr);
+	xtce_pk_error_message(&err, msg, sizeof msg);
+	CHECK(strstr(msg, "/Demo/Clear") != NULL
+	      && strstr(msg, "InvertAlgorithm Invert") != NULL);
+	CHECK(nerr.code == XTCE_PK_INVERT_FAILED);
+	xtce_pk_error_message(&nerr, msg, sizeof msg);
+	CHECK(strstr(msg, "/Demo/Clear") != NULL);
+	push_clear(invert_two, XTCE_PK_INVERT_ANSWER, &frames, &err, &nerr);
+	xtce_pk_error_message(&err, msg, sizeof msg);
+	CHECK(err.word == 2 && strstr(msg, "answered 2") != NULL);
 }
 
 /** Runs the tests.
@@ -544,6 +654,7 @@ int main(void) {
 	test_gap_filled_later();
 	test_unused_after_fill();
 	test_stream_status();
+	test_invert_failure();
 	demo_CCSDSPacketKind_init(&kind);
 	demo_CCSDSCommandKind_init(&cmd_kind);
 	demo_Housekeeping_init(&hk2);

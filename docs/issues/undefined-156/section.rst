@@ -50,7 +50,10 @@ tcs-xtce's reading: `undefined 156 in the manual
 
 A reading to come: ``per-values``, the verifier counted as absent for
 the argument values its list leaves out, the rules of incomplete 12 and
-undefined 155 then applying to those values. It waits for a way to
+undefined 155 then applying to those values: an ``Interlock`` waiting
+for a stage that the values sent leave with no verifier is refused
+under ``stage-without-verifier:reject``, and under ``assumed`` is
+released when the stage before it is reached. It waits for a way to
 report a result that depends on the values a command is sent with,
 which tcs-xtce's reports, made when the document is read, can't give
 yet: a ``failed_when`` that says when a parameter to set at ``failed``

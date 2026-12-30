@@ -35,8 +35,5 @@ Locations:
 tcs-xtce's reading: `undefined 60 in the manual
 <tcs-xtce.html#reading-undefined-60>`__.
 
-Differences between XTCE versions that bear on it: `1112-440
-<xtce-version-differences.html#v1112-440>`__, `1112-442
-<xtce-version-differences.html#v1112-442>`__, `1112-444
-<xtce-version-differences.html#v1112-444>`__, `1213-091
+Differences between XTCE versions that bear on it: `1213-091
 <xtce-version-differences.html#v1213-091>`__.

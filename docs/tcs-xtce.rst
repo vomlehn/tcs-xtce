@@ -220,15 +220,10 @@ Fedora, on x86-64:
     ``tcs-xtcee`` commands, with the documents and examples. It requires
     the ``tcsxtce`` built with it.
 
-=======
+Both need libxml2, which the system's installer installs with them.
+Reading XTCE needs OMG's XTCE 1.3 schema too, which OMG doesn't allow
+them to carry: see `Finding OMG's schema`_.
 
-Requirements: the README's "Building" lists them all, and ``make
-install-tools`` installs them. In short: ``curl``, ``xmllint``, Python
-3.11 or later (the packages themselves run on 3.10), a Rust toolchain
-1.92 or later with ``rustfmt``, a C11 and a C++23 compiler, fontconfig's
-headers, ``rst2html``, and a checkout of tcs-helpers beside this one;
-and clang, only for the examples' link-time optimized builds.
-=======
 Install the two together, of the same version, with the system's own
 installer, which fetches what they depend on:
 
@@ -306,7 +301,11 @@ must be the version of ``tcs-xtce`` that generated the code, which the
 ``=`` keeps it at; ``cargo install --list`` shows that version. A program
 that reads XTCE itself, computes digests or runs the run-time codec adds
 ``tcsxtce-parse`` too, and one that uses the CCSDS time codes
-``tcsccsds``.
+``tcsccsds``. ``tcs-xtce`` and ``tcsxtce-parse`` build against libxml2,
+whose development files and libclang must be installed first
+(``libxml2-dev`` and ``libclang-dev``, or ``libxml2-devel`` and
+``clang-devel``), and read XTCE only with OMG's schema on the machine
+(see `Finding OMG's schema`_).
 
 Python
 ------
@@ -385,9 +384,16 @@ the run-time codec links ``libtcsxtce-parse`` alone, which carries
    c++ prog.cpp $(pkg-config --cflags --libs tcsxtce-parse)
    cc  prog.c   $(pkg-config --cflags --libs --static tcsxtce-parse)
 
-``tcsxtce-parse.pc`` names no other library: naming ``libtcsxtce`` too
-would link a second copy of Rust's standard library into a static
-program.
+``tcsxtce-parse.pc`` names no other library of tcs-xtce: naming
+``libtcsxtce`` too would link a second copy of Rust's standard library
+into a static program. It does name libxml2, which ``libtcsxtce-parse``
+checks each document against its schema with, as a private requirement,
+so ``pkg-config`` needs libxml2's development files (``libxml2-dev`` or
+``libxml2-devel``) to answer, and ``--static`` adds ``-lxml2``: a static
+program can't be linked without it. A Makefile that doesn't use
+``pkg-config`` links the static library with
+``$(pkg-config --libs libxml-2.0) -lm -lpthread -ldl`` after it, as the
+examples do.
 
 The headers are straight in the include directory, each named with its
 library's prefix: ``tcsxtce`` for both libraries of tcs-xtce, which share
@@ -495,6 +501,10 @@ does ``cd rust && cargo build --release --bin tcs-xtce``.
        be given more than once, and an empty value or item is an error
        (see `Structure and behaviour:
        --allow-behaviour`_)
+   * - ``--schema-dir DIR``
+     - Look for OMG's XTCE schema, which every document is checked against
+       before it is read, in ``DIR`` first, as ``xtce-1.3.xsd`` (see
+       `Finding OMG's schema`_)
    * - ``--size-report``
      - Write a size report instead of code (see `Size report`_), to
        ``OUTPUT`` or standard output
@@ -547,6 +557,100 @@ A string always states its maximum, as XTCE requires. ``--skip-unsupported``
 warns of each construct it leaves out too. ``--fatal-warnings`` turns every
 warning into a failure, for a build that must know each buffer's size.
 
+
+Checking documents against OMG's schema
+---------------------------------------
+
+Every document is checked against OMG's XTCE 1.3 schema before anything
+else is read from it, by the command, the run-time codec, the C and C++
+library and the Python package alike: they all read through the
+``tcsxtce-parse`` crate, which checks with libxml2's XML Schema
+validator (https://gitlab.gnome.org/GNOME/libxml2). A document the
+schema doesn't allow is refused, and every place the schema refuses is
+listed, the first as the error's place and each after it with its line
+and column, in plain words: what was found, where, what the schema
+expects and how to put it right, naming elements and attributes as the
+document writes them. For example::
+
+   mission.xtce:27:7: attribute name of <Parameter> is "a b", which isn't
+   a name: one or more characters, none of them '.', '[', ']', ':', '/',
+   a space or a tab, as the XTCE 1.3 schema requires there (its pattern
+   [^.\[\]:/ \t]+); correct the value
+
+So a document is either valid against the schema, or not read at all:
+what tcs-xtce says of a document's meaning is said only of one the
+schema allows. There is one exception, which is asked for: a
+``--resolve-open`` reading that takes a value the schema refuses has
+the reading, not the schema, decide it. That is
+``alias-refs:namespace``, which reads a reference with ``:`` as naming
+an item through an alias (`contradictory 70`_, and its reading in the
+list below).
+
+Where tcs-xtce's own reader refuses the document at an element the
+schema refuses too, its words are given for that place instead of the
+schema's, since they say more of what was found, such as where a
+spelling comes from or which form of XTCE it belongs to; every other
+place the schema refuses is listed after it. This refuses documents that earlier versions of
+tcs-xtce read, which broke the schema in ways their own reader didn't
+check.
+
+What is checked is the document with what it includes put in place
+(see `Including documents: XInclude`_), as XInclude has it checked; a
+place in an included file is given in that file, with the includes
+that reach it. A document that isn't XML libxml2 can read is refused
+with tcs-xtce's own reader's reason, as before.
+
+A document with an element outside XTCE 1.3's namespace isn't checked
+against the schema: no schema says what such a document may hold.
+Reading it refuses it, naming the element (an earlier XTCE version's
+document is converted to 1.3 with tcs-xtcee), unless
+``--match-implementation element-namespace:yamcs`` reads elements by
+their names alone, as Yamcs does; then it is read unchecked.
+
+libxml2 accepts a reference to an array's entry or an aggregate's member
+whose name is one character long, such as ``T[2]`` or ``T.m``, which the
+schema's pattern, read literally, refuses and the schema's description
+of the type allows; the check leaves it to ``--resolve-open
+path-short-name``, which refuses it by default as the document is read
+(`contradictory 89`_).
+
+Nothing is fetched from the network while checking: libxml2 reads each
+document without network access, expands no entity and loads no DTD,
+and the schema of XML's own namespace, which OMG's schema imports, is
+tcs-xtce's own. Checking is safe from several threads at once: each
+check collects libxml2's errors for itself, and libxml2 is initialised
+once.
+
+Finding OMG's schema
+~~~~~~~~~~~~~~~~~~~~
+
+OMG doesn't allow its XTCE schemas to be shipped with tcs-xtce, so each
+machine that reads XTCE needs a copy of the XTCE 1.3 schema, downloaded
+once from https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd and
+saved as ``xtce-1.3.xsd``. tcs-xtce looks for it, in this order:
+
+1. in the directory ``--schema-dir`` names (``Resolutions::set_schema_dir``
+   in Rust, the ``schema_dir`` argument of
+   ``xtce_dyn_mission_read_schema`` in C and C++, and ``schema_dir=`` in
+   Python);
+2. in the user's data directory, ``$XDG_DATA_HOME/tcs-xtcee`` or
+   ``~/.local/share/tcs-xtcee``, which it shares with the editor,
+   tcs-xtcee, which offers to download it there;
+3. in ``references/`` of the checkout it was built in, where ``make``
+   fetches it for the tests.
+
+To put it in place by hand:
+
+.. code-block:: sh
+
+   mkdir -p ~/.local/share/tcs-xtcee
+   curl -fsSL -o ~/.local/share/tcs-xtcee/xtce-1.3.xsd \
+       https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd
+
+Where it is nowhere, reading a document is refused with a message that
+says where to download it, where to save it, and every place looked.
+Each schema is read once, the first time a document of its version is
+checked, and kept while the program runs.
 
 Missions in several documents
 -----------------------------
@@ -692,6 +796,73 @@ mission read with its includes in place covers them. The editor,
 ``xi:include`` as written, reporting it as one it doesn't follow.
 
 
+Reading XTCE 1.2
+----------------
+
+The ``tcs-xtce`` command, and the ``tcs_xtce`` Rust library it is built
+on, read XTCE 1.2 documents as well as XTCE 1.3 ones. A document is
+taken to be of the version its root element's namespace names. An XTCE
+1.2 document is:
+
+1. checked against the XTCE 1.2 schema with libxml2, as an XTCE 1.3
+   document is checked against its schema, and refused, each problem
+   named by its line, if it isn't valid;
+2. converted to XTCE 1.3 in memory, by the same rules ``tcs-xtcee
+   convert`` uses (see `converting between versions
+   <tcs-xtcee.html#converting-between-versions>`__ in the tcs-xtcee
+   manual);
+3. read as XTCE 1.3, every message naming the line and column of the
+   document as it was written, not of the converted text.
+
+Nothing is written back: the document on disk stays as it is.
+
+**XTCE 1.1 isn't read.** A document in XTCE 1.1's namespace,
+``http://www.omg.org/space/xtce``, is refused, the message saying that
+tcs-xtce reads XTCE 1.2 and 1.3 only; tcs-xtcee refuses to open one too.
+Rewrite such a document in XTCE 1.3 by hand.
+
+**Schemas.** XTCE's schemas are OMG's, and tcs-xtce doesn't ship them.
+It looks for them where tcs-xtcee keeps them; where one is missing, it
+stops, naming the file, where to download it from and where to put it.
+``--download-schemas`` has tcs-xtce download it instead.
+
+**What the conversion can't decide.** Where XTCE 1.2's meaning differs
+from 1.3's and nothing says which a 1.2 document means, the point is a
+``--resolve-open`` issue of its own, its default, ``reject``, refusing
+the document and naming the readings that allow it (see `Resolving open
+issues: --resolve-open`_, the issues whose names start ``v12-`` or end
+``-12``, ``container-order`` and ``empty-context-alarm``). Each difference
+between the versions, and how it is read, is listed in `the differences
+between XTCE versions <xtce-version-differences.html>`__. A refusal also
+names ``tcs-xtcee convert FILE --to 1.3``, which converts the document
+for good, asking for what it can't decide.
+
+**Descriptive items left out.** Names, descriptions and ancillary data
+that XTCE 1.3 has no place for are left out, as they change no value.
+tcs-xtce says how many in a note on standard error; ``--list-dropped``
+lists each, where it was. Anything that would change a value is refused,
+never left out.
+
+**What stays as before.** ``--match-implementation
+element-namespace:yamcs`` reads an XTCE 1.2 document's elements by their
+names alone, as tcs-xtce did before it read XTCE 1.2, with no
+conversion. An ``xi:include`` in an XTCE 1.2 document is refused:
+convert the document and what it includes with ``tcs-xtcee convert``.
+
+**The parse libraries read XTCE 1.3 only.** ``tcsxtce-parse``, the
+operational library, and its C and Python bridges, ``libtcsxtce-parse``
+and ``tcsxtce_parse``, read XTCE 1.3 alone. Given an XTCE 1.2 document,
+they refuse it, naming ``tcs-xtce``, which reads it, and ``tcs-xtcee
+convert FILE --to 1.3``, which converts it.
+
+**Validation.** The check against the XTCE 1.2 schema is libxml2's,
+which reads ``xsi:type``: XTCE 1.2 can give a ``ParameterToSet``'s
+``Derivation`` only through it, as a ``TriggeredMathOperationType``
+(`undefined 183`_). tcs-xtcee still checks a document with its own
+validator, which doesn't read ``xsi:type`` and so refuses such a
+``Derivation``.
+
+
 Issues in the documents
 -----------------------
 
@@ -737,8 +908,7 @@ judged. These issues are
   rest of the packet with entries after it, an entry of a repeated
   container located from the end of the packet (under ``--resolve-open
   end-unsized-container:packet-end``), which every copy would place on
-  the same bits, an ``InvertAlgorithm`` on a
-  ``VariableFrameStream``, which can't be inverted, a sync pattern
+  the same bits, a sync pattern
   that lies outside its frame or is empty, though its
   ``patternLengthInBits`` must be positive, or an entry located from the
   next entry (``nextEntry``) with no entry after it in its entry list
@@ -997,6 +1167,287 @@ the caller's buffer and allocates nothing, refusing with ``TooLong`` a
 packet the buffer can't hold and writing nothing into it unless the
 text is good. This is apart from the ``hexBinary`` of a document's
 values.
+
+
+The current value table (CVT)
+-----------------------------
+
+The run-time codec decodes one packet at a time. A program that keeps
+the values of every packet it receives, the latest value of each
+parameter, keeps them in a current value table (CVT): a ``Cvt`` in
+Rust, made by ``Mission::cvt``. The name is ground systems' (OpenC3
+COSMOS uses it); the Green Book calls the same idea a "conceptual value
+table" (CCSDS 660.1-G-2, 3.4.4, p. 3-18), the place a reference to a
+parameter reads its last recorded value from where the packet being
+processed doesn't hold it. "Current" means the latest value received,
+which may be old: XTCE makes no value expire. The design, with the
+decisions behind it, is the `Current Value Table design
+<cvt-design.html>`__; this section describes what is built.
+
+**What an entry holds.** The table has an entry for each slot (see
+`Values as text, fields by name, and packets in hexadecimal`_), read
+through ``CvtLook::entry(slot)`` as an ``Entry``:
+
+.. list-table:: An entry of the current value table
+   :header-rows: 1
+   :widths: 18 82
+
+   * - Field
+     - What it holds
+   * - ``value``
+     - The engineering value, as a ``Datum``; ``None`` while the state is
+       ``Unset``.
+   * - ``raw``
+     - The raw value, as ``Store::get_raw`` gives it: a value no packet
+       gave has none until something encodes it
+       (``RawValue::NotYetEncoded``).
+   * - ``state``
+     - ``Unset`` (no value yet), ``Initial`` (its ``initialValue``,
+       nothing having replaced it) or ``Recorded``.
+   * - ``origin``
+     - What recorded the value: ``Origin::Packet`` with the container or
+       meta-command, ``Origin::DataSource`` or ``Origin::Operator``;
+       ``None`` unless ``Recorded``.
+   * - ``time``
+     - The ``Time`` the program gave with the value: integer nanoseconds
+       from an epoch the program names. The table never reads a clock,
+       so a program reprocessing an archive gives each packet's own
+       time, and a test a virtual clock's. ``None`` unless ``Recorded``.
+   * - ``validity``
+     - ``Valid`` or ``Invalid``, what the parameter's ValidityCondition
+       gave for the value, or ``Unjudged``: it has none, a value the
+       condition reads was absent, the program didn't judge the packet,
+       or a setter gave the value.
+   * - ``sequence``
+     - How many values the slot has recorded: 0 while ``Unset`` or
+       ``Initial``, one more with each value, so that a reader compares
+       two to see whether a slot changed.
+
+**Recording a packet.** A packet's values go into the table in three
+steps: ``Mission::unpack`` (or ``classify``) decodes it into a
+``Scratch``; ``Mission::judge(&mut scratch)`` evaluates the
+ValidityCondition of each of its fields that has one, keeping the
+outcome in the scratch; ``Cvt::commit(&scratch, time)`` records every
+slot the packet set, all at once. A slot the packet didn't set -- an
+entry its IncludeCondition left out, a parameter of another packet --
+keeps its entry. A scratch whose last unpacking failed, or into which
+nothing was unpacked, is refused with ``CvtError::NoPacket``, and the
+table is unchanged. Which copy is recorded of a parameter a packet
+holds more than once is ``--resolve-open instance-zero``'s point
+(contradictory 28), as it is a ``Store``'s. Under ``reject``, the
+default, the commit is refused with ``CvtError::HeldTwice``, as
+``Store::commit`` refuses it with ``SetError::HeldTwice``; under
+``first-in-packet`` the first copy is recorded; under ``last`` the
+last is the entry's value, and where a condition reads the parameter
+from the table each copy is recorded, in the packet's order, so that
+the sequence counts every copy. The commit of a packet that holds a
+parameter a condition reads from the table in an entry with slots of
+its own, such as a repeated one, whose values don't reach the
+parameter's slots, is refused under every reading, with
+``HeldTwice``'s ``unbuilt`` set.
+
+The value a slot holds is the last one committed, in the order the
+program commits, whatever the values' times: the Green Book's
+"decommutated last" (3.4.4, p. 3-18). A program that wants its
+packets' values in the order the packets came commits them in that
+order. A program reprocessing archived packets alongside live ones
+uses a second table for them.
+
+**Reading the table while decoding.** A condition that tests a
+parameter its packet doesn't carry reads the parameter's last recorded
+value from the table, as the Green Book reads such a reference
+(`reading-undefined-168`_ lists the conditions, and what is refused
+for now). ``Mission::unpack_with(node, bytes, &guard, &mut scratch)``
+decodes as ``unpack`` does, given a ``CvtLook`` such as a ``CvtRead``
+guard; ``classify_with``, ``measure_with`` and ``pack_with`` do the
+same for ``classify``, ``measure`` and ``pack``. The table's value of
+each parameter such a condition reads is copied in as decoding or
+encoding starts, into room made when the mission was read, so nothing
+allocates, and every condition of the packet reads that one state of
+the table: those of its alarms and ``ValidityCondition``\ s too, which
+``judge``, ``validity``, ``alarms`` and ``monitor_alarms`` evaluate
+afterwards from the scratch, with no table of their own. Drop the guard
+before committing the scratch. ``unpack``, ``classify``, ``measure``
+and ``pack``, given a packet whose conditions read the table, fail with
+``RunError::Unsupported``, the reason naming the ``_with`` functions,
+so that no program's results change without a word. A packet's own
+value always comes first: a parameter it holds before the condition is
+read from the packet, never from the table. A packet of a block
+command (``Mission::pack_block``) can't read the table yet.
+
+**Setting a value.** ``Cvt::set(slot, value, time, origin)`` records a
+value the program gives, as the data source (``Origin::DataSource``)
+or as an operator's setting (``Origin::Operator``); a packet's origin
+is refused with ``CvtError::Origin``, as only ``commit`` records a
+packet's values. A parameter whose ParameterProperties mark it
+``readOnly`` may be set only as its data source, as the XTCE 1.3
+schema's annotation of ``readOnly`` says; an operator's setting of one
+is refused with ``CvtError::ReadOnly``. A value the slot can't hold is
+refused with ``CvtError::Set``, saying why as ``Store::set`` does: a
+string longer than its room is refused, never cut short.
+
+**Threads.** A ``Cvt`` is ``Send`` and ``Sync``, and every method takes
+``&self``, so a program shares it as an ``Arc<Cvt>`` with no lock of
+its own: it holds one ``std::sync::RwLock`` inside. ``Cvt::read`` gives
+a ``CvtRead`` guard holding the read lock until it is dropped; any
+number may be held at once, on any threads, and every entry read
+through one is of the same state of the table, never half of a commit.
+``commit`` and ``set`` take the write lock only while they write, and
+wait for the guards held when they start. Two things to avoid, which
+Rust's borrow rules can't catch:
+
+- committing or setting on a thread that holds a guard, which waits
+  for itself: drop the guard first;
+- taking a second guard on a thread that holds one, which can deadlock
+  where a writer is waiting between the two.
+
+Which of a waiting reader and a waiting writer goes first is the
+operating system's choice, as Rust's ``RwLock`` promises no order. A
+lock left poisoned by a thread that panicked while writing is reported
+as ``CvtError::Poisoned`` by every later call, never by a panic.
+
+**Allocation.** ``Mission::cvt`` makes every entry, with the room each
+string or binary value needs, when the table is made; nothing the table
+does afterwards allocates, its errors included:
+``Mission::describe_cvt_into`` writes an error's message, naming the
+slot by its path, into the caller's buffer.
+
+**Session variables.** A parameter whose type has no data encoding is
+one no packet holds, a session variable (660.1-G-2, 5.10, p. 5-30), and the
+table gives it an entry like any other. Its value's room is known from
+its type, but for a string or binary value nothing in the type may
+bound: a string type without a ``SizeRangeInCharacters`` ``maxInclusive``
+(or one read without ``--resolve-open size-range:characters``), and any
+binary type. Such a value takes its room, in order, from its type's
+``SizeRangeInCharacters`` ``maxInclusive`` under ``size-range:characters``,
+four bytes of UTF-8 a character; from ``Options::session_room``, the room
+in bytes the program states for the parameter by its path, such as
+``/S/Name`` (a string's in bytes of UTF-8, not characters); or, with
+``Options::dynamic_allocations``, from nothing, starting empty and
+growing as it is set. A mission with such a value that has none of them
+is refused when it is read, naming every such parameter and the three
+ways to give it room, so that nothing allocates once the mission runs
+unless the program said it may; a stated room for a path that names no
+parameter, or for one whose value takes its room from elsewhere, is
+refused too, as a sign of a mistyped path. A value longer than its room
+is refused when it is set (``CvtError::Set``). C gives the rooms to
+``xtce_dyn_mission_read_table`` as an array of
+``xtce_dyn_session_room``, and Python to ``Mission`` as
+``session_room``, a ``dict``.
+
+**How far back.** ``Options::history_depth`` bounds how many values
+before the latest a condition may read from the table by a negative
+``instance``, each kept in room made with the table: 1024 by default
+(``HISTORY_DEPTH``), so that a ring of a 64 KiB field, the largest the
+codec lays out, takes at most 64 MiB, and a typing slip such as
+``instance="-1000000"`` is refused rather than allocated. A document
+that reaches further is refused when it is read, naming the option,
+which can raise or lower it (C: ``xtce_dyn_mission_read_table``'s
+``history_depth``; Python: ``Mission``'s ``history_depth``).
+
+**A parameter with no value yet.** A parameter with no
+``initialValue`` has no value in the table until a packet holds it or
+the program sets it. A condition that reads one is refused when the
+document is read, unless ``--resolve-open`` gives a reading for the
+condition's context (undefined 129): ``no-value-yet-decode`` for a
+condition read as a packet is decoded or encoded, whose ``false`` and
+``true`` decide the comparison and whose ``packet-error`` fails the
+packet with ``NoValueYet``; ``no-value-yet-context`` for an alarm's
+``ContextMatch`` and ``no-value-yet-validity`` for a
+``ValidityCondition``, whose ``not-evaluated`` leaves the alarm level or
+the validity unjudged, and whose ``false`` and ``true`` decide the
+comparison. An ``AlarmConditions`` reading one is refused.
+
+**Earlier values.** A condition that reads a negative ``instance`` of
+a parameter from the table reads an earlier value: -1 the value
+recorded before the latest, counting every value recorded, a packet's
+or a setter's. The table keeps the earlier values of each such
+parameter in a ring as deep as the furthest such reference reaches,
+made with the table, and ``CvtLook::earlier(slot, back)`` gives one
+to the program as an ``Entry``, in state ``Unset`` while fewer values
+have come, or ``CvtError::NotKept`` for more values back than the table
+keeps. A value further back than those that have come has none, which
+the context's ``no-value-yet-`` reading decides, as above, even for a
+parameter with an ``initialValue``, and a value its
+``ValidityCondition`` withheld or one with no raw value reads as none
+under the ``no-value`` readings of ``withheld-across-packets`` and
+``raw-of-unencoded``; whether the ``initialValue`` is one
+of the earlier values is ``--resolve-open initial-in-history``'s
+(`reading-undefined-37`_), refused by default. Under
+``instance-zero:last`` a packet that holds such a parameter twice puts
+its first copy among the earlier values; one that holds it more than
+twice is refused with ``HeldTwice``'s ``unbuilt`` set.
+
+**Saving and restoring.** A parameter's ``persistence``, true where it
+is left out, asks for its value to survive a restart as far as the
+implementation can or defines (XTCE 1.3 schema; CCSDS 660.1-G-2,
+4.3.3.8). tcs-xtce's extent: ``Cvt::save_into(&mut buf)`` writes, under
+the read lock and allocating nothing, the latest value of each slot of
+such a parameter that something recorded, with its raw value where it
+has one apart from it, its time, validity and sequence, after a header
+naming the format's version, the mission's digest, as ``xtce-digest``
+computes it, and the ``--resolve-open`` reading of every point the
+mission was read with. ``Cvt::save_size`` gives the most bytes a
+save takes, known when the table is made, so that the buffer can be
+made at setup; a buffer too small is refused with
+``CvtError::TooSmall``, naming the size. ``Mission::cvt_restored(&bytes)``
+makes a table at setup, as ``Mission::cvt`` does, and gives it
+the saved values, each checked as ``Cvt::set`` checks one, with the
+origin ``Origin::Restore`` and the saved time, validity and sequence;
+every other slot starts with its ``initialValue``, or no value, and the
+earlier values a negative instance reads start empty. It refuses, and
+makes no table from, a save of another mission (``CvtError::Digest``,
+naming both digests), of the mission read with other ``--resolve-open``
+readings (``CvtError::Readings``, naming the first point that differs
+and both readings), of another version of the format
+(``CvtError::Version``), bytes that aren't exactly a save
+(``CvtError::Format``, saying at which byte and what is wrong there),
+and a value the slot refuses (``CvtError::Set``). The format is
+described in ``tcsxtce-parse``'s ``dynxtce/persist.rs``. A save is
+bound to the readings as well as to the documents, as the user decided
+on 2026-12-28: a reading can change what a saved value means, or the
+type of the slot that holds it, so a save restored under other readings
+could give values that are silently wrong. A reading a
+``tcsxtce-<major>`` pin chose counts as differing from the same reading
+given by name, as a pin may read other points too. The
+``--match-implementation`` departures the mission was read with aren't
+part of the save.
+
+**From C, C++ and Python.** The C interface in ``tcsxtce.h`` gives
+the table as an ``xtce_dyn_cvt``, made by ``xtce_dyn_cvt_new`` or
+``xtce_dyn_cvt_restored`` and freed by ``xtce_dyn_cvt_free``; any
+number of threads may use one at once. Each function takes the
+table's lock for the call alone: ``xtce_dyn_cvt_entry`` and
+``xtce_dyn_cvt_earlier`` copy an entry into an
+``xtce_dyn_table_entry``, a string's, binary value's or wide integer's
+bytes into a buffer the caller gives (one too small is refused with
+``XTCE_DYN_ERROR_CVT_ENTRY_ROOM``, and the entry's ``need`` says how
+large to make it), so two entries read by two calls may be of two
+states of the table, which their sequences tell apart.
+``xtce_dyn_unpack_with``, ``xtce_dyn_classify_with``,
+``xtce_dyn_measure_with`` and ``xtce_dyn_pack_with`` hold the read lock
+for the call. ``xtce_dyn_cvt_commit``, ``xtce_dyn_cvt_set`` (with an
+``XTCE_DYN_ORIGIN_`` code), ``xtce_dyn_cvt_save_size`` and
+``xtce_dyn_cvt_save`` do what their Rust namesakes do. A refusal is the
+status ``XTCE_DYN_STATUS_TABLE`` with an ``XTCE_DYN_ERROR_CVT_`` code,
+or ``XTCE_DYN_STATUS_SET`` for a value a slot can't hold, and
+``xtce_dyn_describe`` gives its message; a result can't hold a save's
+digest or readings, so ``xtce_dyn_cvt_restored``'s ``why`` gives the
+message naming both digests, or the point and both readings
+(``XTCE_DYN_ERROR_CVT_READINGS``). C++ wraps the table as ``tcsxtce::Cvt``, whose calls give
+``std::expected`` and never throw, with ``tcsxtce::unpack_with`` and
+the rest beside ``unpack``. Python's ``Mission.cvt()`` gives a ``Cvt``,
+whose ``entry`` and ``earlier`` give an ``Entry`` of Python values, and
+``Mission.unpack_with`` and the rest read it; refusals raise
+``SetError`` for a value a set can't give, ``PacketError`` (or
+``UnsupportedError``) for a packet a commit refuses, and ``ValueError``
+otherwise.
+
+**What isn't built yet.** ``withheld-across-packets:last-valid`` and
+``raw-of-unencoded:encode`` (`reading-undefined-119`_,
+`reading-incomplete-35`_), and the readings of ``derivation-order``
+other than ``reject``, which wait for a processor that runs algorithms
+(`reading-undefined-185`_); snapshots, as the design says.
 
 
 Showing values as text: NumberFormat
@@ -1498,15 +1949,27 @@ location is relative to the start of each copy.
 **Container sizes.** A ``BinaryEncoding`` with a fixed ``SizeInBits`` on
 a container (other than one with a ``BaseContainer``) makes it take
 exactly that many bits. The bits its entries leave are padding:
-encoding writes zeros, and decoding ignores their value but fails with
-``Truncated`` if they are missing. Its entries must fit. When their
-size varies, or the ``SizeInBits`` is a ``DynamicValue``, it is padded
-up to its size at run time, and decoding and encoding fail with
-``BadSize`` if its entries take more. A repeated container's size may
-come only from an earlier entry of the same copy, and each copy is
-padded up to its own: in the demo, each ``SizedRec`` in ``SizedRecs``
-is ``SrSize`` bytes, and each ``PadRec`` 6 bytes whatever the size of
-its ``PrData``. A repeated container with transform algorithms is the
+encoding writes zeros, and decoding fails with ``Truncated`` if they
+are missing; whether it looks at their value is ``--resolve-open
+unused-bits``'s reading. When its entries' size varies, or the
+``SizeInBits`` is a ``DynamicValue``, it is padded up to its size at run
+time. Entries that may take more bits than the size are read as
+``--resolve-open size-overrun`` says (`reading-incomplete-36`_): by
+default, ``reject``, such a container is refused, a ``DynamicValue``
+size being judged by the least its value can give; under
+``runtime-error``, decoding and encoding fail with ``BadSize`` in a
+packet whose entries do take more; under ``entries-win``, the size is
+only the least the container takes, and one whose entries take more
+ends where they do. Entries that take more than a fixed size in every
+packet are refused under every reading but ``entries-win``, and under
+``entries-win`` so is a container that may take more than its size and
+has an entry located from its end (``referenceLocation="containerEnd"``),
+as the entries after it would move that end. A repeated container's
+size may come only from an earlier entry of the same copy, and each
+copy is padded up to its own: in the demo, each ``SizedRec`` in
+``SizedRecs`` is ``SrSize`` bytes, and each ``PadRec`` 6 bytes whatever
+the size of its ``PrData``. The demo reads these containers under
+``size-overrun:runtime-error``. A repeated container with transform algorithms is the
 other way about: its size, on the wire, may come only from a value
 read before the copies (see Transform algorithms).
 
@@ -1522,7 +1985,12 @@ fixed count, which decoding always fills. Whether encoding takes a value
 for each copy of a repeated entry, as here, or one value it writes into
 every copy, is a reading of ``--resolve-open repeat-encode``; a
 ``RepeatEntry`` whose count can be above 1 is refused until one is
-chosen (see `reading-ambiguous-107`_).
+chosen (see `reading-ambiguous-107`_). A repeated
+``ParameterSegmentRefEntry``, ``ContainerSegmentRefEntry`` or
+``StreamSegmentEntry`` is not such an entry: its copies are successive
+segments of one whole value, each holding other bits of it, so
+``repeat-encode`` doesn't concern it under any reading, ``reject``
+included (see Segments under `Supported XTCE`_).
 
 An array entry with a ``DimensionList`` carries part of the array: the
 elements from each dimension's ``StartingIndex`` to its
@@ -1752,26 +2220,29 @@ type, shown here for ``T`` = ``demo_Housekeeping``.
      - dataclass ``==``
      - Comparison
    * - ``alarms(&mut pk::Alarms<N>)``, ``ALARMS``
-     - ``size_t T_alarms(const T*, xtce_pk_alarm* out)``, ``T_ALARMS``
+     - ``int T_alarms(const T*, xtce_pk_alarm* out, size_t* n, xtce_pk_error* err)``, ``T_ALARMS``
      - ``alarms()``
      - The alarm level of each value with one: field, member or element
        (see Alarms)
    * - ``monitor(&mut AlarmMonitor, t, &mut pk::Alarms<N>)``
-     - ``size_t T_monitor(const T*, P_AlarmMonitor*, double t, xtce_pk_alarm* out)``
+     - ``int T_monitor(const T*, P_AlarmMonitor*, double t, xtce_pk_alarm* out, size_t* n, xtce_pk_error* err)``
      - ``monitor(m, t)``
      - The same, counting earlier samples
    * - ``validity() -> pk::Validities<N>``, ``VALIDITY``
-     - ``size_t T_validity(const T*, xtce_pk_validity* out)``, ``T_VALIDITY``
+     - ``int T_validity(const T*, xtce_pk_validity* out, size_t* n, xtce_pk_error* err)``, ``T_VALIDITY``
      - ``validity()``
      - Whether each field's ValidityCondition holds (see Validity
        conditions)
    * - ``algorithms() -> pk::Outputs<N>``, ``ALGORITHMS``
-     - ``size_t T_algorithms(const T*, xtce_pk_output* out)``, ``T_ALGORITHMS``
+     - ``int T_algorithms(const T*, xtce_pk_output* out, size_t* n, xtce_pk_error* err)``, ``T_ALGORITHMS``
      - ``algorithms()``
      - The output of each MathAlgorithm it triggers
 
 The C/C++ functions return ``0`` on success, or an ``XTCE_PK_*`` error
-code after filling in ``*err`` (``err`` may be ``NULL``); ``T_parse``
+code after filling in ``*err`` (``err`` may be ``NULL``); ``T_alarms``,
+``T_monitor``, ``T_validity`` and ``T_algorithms`` give in ``*n`` how
+many entries they wrote to ``out`` (see Custom algorithms for what
+they give when a custom algorithm fails); ``T_parse``
 returns an ``XTCE_PK_SCAN_*`` code and fills in an
 ``xtce_pk_scan_error``. ``T_describe`` works like ``snprintf``: it
 returns the full length of the text and writes as much as fits in
@@ -1976,8 +2447,10 @@ they are the code a function returns, plus the ``xtce_pk_error`` it
 fills in: ``code``, the ``field`` involved and, for ``Mismatch``, the
 criterion in ``detail``, for ``Excluded``, why the field is left out,
 for ``Undecodable``, the include condition that can't be tested, for
-``Unformattable``, why the value can't be shown as text, or for
-``Undefined``, the operation that is undefined and its operand.
+``Unformattable``, why the value can't be shown as text, for
+``Undefined``, the operation that is undefined and its operand, or for
+``Changed``, the constant's current value, with the packet's value in
+``found``.
 Each error carries a *kind* that is the same in every language:
 ``kind()`` in Rust, ``.kind`` in Python, and
 ``xtce_pk_error_kind(code)`` in C/C++. ``xtce_pk_error_message()``
@@ -2078,11 +2551,14 @@ formats the message.
        ``string-size-includes:counted-apart`` (``XTCE_PK_UNTERMINATED``,
        22, in C)
    * - ``Undecodable``
-     - With ``--resolve-open forward-condition:given-value``, decoding
-       reaches an include condition that compares an argument whose entry
-       comes after it in the command, which it hasn't read yet: such a
-       command can be built but not decoded (`contradictory 79`_;
-       ``XTCE_PK_UNDECODABLE``, 23, in C)
+     - Decoding reaches an include condition that compares an argument
+       it doesn't hold there: with ``--resolve-open
+       forward-condition:given-value``, one whose entry comes after the
+       condition in the command (`contradictory 79`_); with
+       ``--resolve-open condition-unplaced-argument:argument-value``, one
+       no entry places, where decoding a command that has such an
+       argument always fails (`undefined 171`_). Such a command can be
+       built but not decoded (``XTCE_PK_UNDECODABLE``, 23, in C)
    * - ``Unformattable``
      - A value can't be shown as text as its type's ``NumberFormat``
        asks: the ``reject`` reading of one of its ``--resolve-open``
@@ -2131,6 +2607,53 @@ formats the message.
        as a ``FromBinaryTransformAlgorithm``, or decoding one it gives only
        as a ``ToBinaryTransformAlgorithm``: tcs-xtce doesn't make one
        from the other (``XTCE_PK_ONE_WAY``, 29, in C)
+   * - ``Changed``
+     - With ``--resolve-open constant-changed:runtime-error``, the
+       default, a packet holds a value of a parameter whose
+       ``dataSource`` is ``constant`` other than its current value, its
+       ``initialValue`` (`undefined 176`_; ``XTCE_PK_CHANGED``, 30, in
+       C). ``field`` names the parameter, or the member checked, such as
+       ``K.Hi``, where its ``initialValue`` gives only some members;
+       ``detail`` its current value as text, and ``found`` the packet's
+       value as text, cut to 44 bytes with ``...`` after a longer one;
+       ``found()`` gives it in Rust, and the third item of ``what`` in
+       Python
+   * - ``ShortArray``
+     - With ``--resolve-open assignment-variable-element:refuse-if-short``,
+       encoding a command one of whose ``ArgumentAssignment`` elements
+       gives a value to an element of an array argument whose size is
+       known only when the command is sent, where the array the program
+       gives has no element at that place; the error names the argument,
+       the element's place, counted from 0, and the number of elements
+       the array has (`undefined 175`_; ``XTCE_PK_SHORT_ARRAY``, 31, in
+       C, with the place in ``bits`` and the number of elements in
+       ``word``). To fix it, give the array enough elements to hold the
+       one assigned, with the value assigned
+   * - ``NoValueYet``
+     - With ``--resolve-open no-value-yet-decode:packet-error``, the
+       run-time codec decoding or encoding a packet one of whose
+       conditions reads from the current value table a parameter that
+       the table has no value of yet: one with no ``initialValue`` that
+       no packet has held and the program hasn't set (`undefined 129`_;
+       ``XTCE_PK_NO_VALUE_YET``, 32, in C). ``field`` names the
+       container or meta-command, and ``detail`` the parameter. To fix
+       it, record a value of the parameter first, give it an
+       ``initialValue``, or choose another reading of
+       ``no-value-yet-decode``
+   * - ``InvertFailed``
+     - A stream's ``InvertAlgorithm``, given a bit or a level once
+       ``AutoInvert`` has inverted the stream, reported that it can't say
+       what that bit or level stands for: its function returned ``None``
+       in Rust or Python, or false in C (``XTCE_PK_INVERT_FAILED``, 33, in
+       C). The stream stops; the error names the stream and the
+       algorithm, and the bit or level it was given (in ``bits`` in C).
+       To fix it, have the function answer 0 or 1 for each of 0 and 1
+   * - ``InvertAnswer``
+     - A stream's ``InvertAlgorithm`` answered neither 0 nor 1, which is
+       no bit or level (``XTCE_PK_INVERT_ANSWER``, 34, in C, with the bit
+       or level it was given in ``bits`` and its answer in ``word``). The
+       stream stops, naming the stream and the algorithm. To fix it, have
+       the function answer 0 or 1
 
 
 Canonical text
@@ -3124,8 +3647,8 @@ Conformance to XTCE
 tcs-xtce implements XTCE, the XML Telemetric and Command Exchange standard. Its
 sources, in order of precedence, are:
 
-1. the OMG XTCE specification and its XML schema, version 1.3 (and 1.1 and 1.2,
-   for documents of those versions);
+1. the OMG XTCE specification and its XML schema, version 1.3 (and 1.2, for
+   documents of that version; tcs-xtce doesn't read XTCE 1.1);
 2. the CCSDS documents about XTCE, notably its Element Description, CCSDS
    660.1-G-2, which explains the specification and gives examples.
 
@@ -3207,6 +3730,31 @@ Gaps waiting to be checked
    (`reading-undefined-6`_). A gap skipped over while eight wait is
    checked at once, so a packet with more such gaps, some filled only by
    entries placed later, may fail with ``Unused``.
+
+Packets with many conditional entries
+   A packet whose entries are placed by locations, such as an entry
+   under an ``IncludeCondition`` placed from the container's start, may
+   leave bits no entry occupies, unless a later entry fills them. To
+   know, tcs-xtce lays the packet out once for each way of including
+   its conditional entries (each ``IncludeCondition`` holding or
+   failing, and each choice among alternatives) and checks each, but
+   only where there are at most 4096 such ways, 12 independent
+   conditional entries; a packet with more is taken as one whose
+   locations may leave a gap. Under ``--resolve-open unused-bits:reject``,
+   the default (`reading-undefined-6`_), such a packet is refused as
+   unsupported, the message saying "a gap a location may leave, as
+   tcs-xtce looks for later entries that fill such gaps only in a
+   packet with at most 4096 ways of including its conditional entries,
+   and this one has more"; ``idle-pattern:reject`` and, under
+   ``partial-byte-order:lsb-first-fill``, ``unused-bits:must-be-zero``
+   refuse it saying the same. The limit keeps reading a document from
+   taking time and memory that grow twofold with each conditional entry.
+   To read such a packet, give ``unused-bits`` another reading, such as
+   ``unchecked``, or place fewer conditional entries in one packet, for
+   instance by moving some into a container of their own that a
+   ``ContainerRefEntry`` includes under one condition. A packet with no
+   location that may leave a gap is not affected, however many
+   conditional entries it has.
 
 Maximum field size
    A value whose size, count or location another value gives takes at
@@ -3383,16 +3931,37 @@ Locations from the next entry
    An entry located from the next entry goes back from that entry's
    place when it is located from its container's start or end; tcs-xtce
    refuses as unsupported an entry whose size IncludeConditions or
-   transformed data vary (it can't work it out before reading it); one
-   located from the next entry when that entry gives its own
-   ``previousEntry`` distance as well and values give one of the two
-   (tcs-xtce can't tell they agree: give the distance in one entry
-   only); one before an entry with an ``IncludeCondition`` located from
+   transformed data vary (it can't work it out before reading it),
+   among them an ``IndirectParameterRefEntry`` that can name a
+   parameter whose size isn't fixed (when each has a fixed size, it is
+   placed by the size of the one it holds; a string selector, which may
+   name any parameter of the mission, makes every parameter one it can
+   name); one before an entry with an ``IncludeCondition`` located from
    the end of a packet whose size varies (where it ends when that entry
    is absent isn't known); and one before an
    ``IndirectParameterRefEntry`` located from its container's end, which
-   places each parameter it may name in another place. XTCE sets no such
-   limit.
+   places each parameter it may name in another place. Of entries with
+   an ``IncludeCondition`` located from the next entry, it refuses one
+   before an entry located from its container's end (it places only one
+   entry, with those located from it, from that end), and one in a chain
+   of entries located from the next entry (where the others are would
+   depend on whether it is there). XTCE sets no such limit.
+
+Segments put together
+   tcs-xtce refuses as unsupported the segments of a container that make
+   up all of it but whose ``IncludeCondition`` isn't the same for all of
+   them, or whose shared condition reads a value read again between
+   them; and the copies, without an ``order``, of a parameter's segment
+   entry whose ``RepeatEntry`` count or ``Offset`` another value gives,
+   for a parameter of at most 64 bits (see Segments under `Supported
+   XTCE`_). It also refuses as unsupported the segments of a container,
+   its ``ContainerSegmentRefEntry`` entries, where one of them is repeated
+   by a ``RepeatEntry`` whose ``Count`` or ``Offset`` is a
+   ``DynamicValue`` or a ``DiscreteLookupList``: it puts a container
+   back together only when it can tell, before decoding, that its
+   segments hold the whole of it, and a number of copies known only from
+   the packet leaves that open. Give such a ``RepeatEntry`` a
+   ``FixedValue`` ``Count`` and ``Offset``. XTCE sets no such limits.
 
 Checks in raw bits least significant bit first
    Under ``--resolve-open check-field:raw-bits``, a checksum field whose bits
@@ -3786,11 +4355,16 @@ Bit and byte order
 Calibrators
    ``PolynomialCalibrator``, ``SplineCalibrator`` and
    ``MathOperationCalibrator``, as the ``DefaultCalibrator`` of an integer
-   or float encoding on a float type, or of an integer encoding on an
-   integer type, and a ``ContextCalibratorList``. Encoding a telemetry
-   value from its engineering value needs the calibrator inverted, which
-   XTCE doesn't say a tool does: by default it fails with
-   ``NotInvertible``, and the raw value must be set instead; under
+   or float encoding on a float or integer type, and a
+   ``ContextCalibratorList``. An integer type held in a float encoding
+   needs one: decoding calibrates the float the encoding holds and rounds
+   the result to an integer, and encoding takes the integer back through
+   the calibrator into the float, as an integer type in an integer
+   encoding with a calibrator does (see `reading-undefined-65`_).
+   Encoding a telemetry value from its engineering value needs the
+   calibrator inverted, which XTCE doesn't say a tool does: by default
+   it fails with ``NotInvertible``, and the raw value must be set
+   instead; under
    ``--resolve-open calibrator-inverse:invert`` encoding uses the
    inverse calibrator (see `reading-undefined-158`_). Inverting works for
    polynomials of degree 1 with a non-zero slope, and for linear splines
@@ -3816,14 +4390,14 @@ Calibrators
    0, and given in any order (`reading-contradictory-86`_). Two or more
    terms of one exponent are refused by default; ``--resolve-open
    polynomial-terms:accumulate`` counts every one, so their coefficients
-   add, and ``polynomial-terms:override`` lets a later term replace an
-   earlier one.
+   add, and ``polynomial-terms:override``, or ``--match-implementation
+   polynomial-terms:yamcs``, lets a later term replace an earlier one.
 
    A spline whose points aren't given in increasing order of raw value
    is refused by default, as XTCE doesn't say how it is read
    (`reading-undefined-118`_); ``--resolve-open spline-point-order:sort``
-   sorts its points, and ``spline-point-order:step`` reads two at one raw
-   value as a step. A spline of order above 1, or whose points' orders
+   sorts its points, and ``spline-point-order:step`` and ``step-above``
+   read two at one raw value as a step. A spline of order above 1, or whose points' orders
    differ, is refused
    by default, as XTCE doesn't say how such a curve is drawn
    (`ambiguous 6`_); under ``--resolve-open spline-order:per-segment``, a
@@ -3843,7 +4417,8 @@ Calibrators
 
    A ``MathOperationCalibrator`` is its postfix expression, compiled into
    ordinary code in each language: ``ThisParameterOperand`` is the raw
-   value, ``ValueOperand`` a constant, and ``ParameterInstanceRefOperand``
+   value under ``--resolve-open calibrator-this:raw``, and is refused
+   otherwise (`reading-ambiguous-5`_), ``ValueOperand`` a constant, and ``ParameterInstanceRefOperand``
    another value of the packet decoded before this one (a number, an
    enumeration's value or a boolean as 1 or 0), as for a criterion; an
    absolute time only under ``--resolve-open time-operand:type-epoch``,
@@ -3977,8 +4552,9 @@ Calibrators
 Rounding to an integer
    XTCE doesn't say how a calibrated value, or a float, becomes an
    integer (`undefined 14`_), so tcs-xtce does as Yamcs's source does. A
-   value through a calibrator, decoded into an integer type or encoded
-   through the inverse calibrator into an integer encoding, is rounded
+   value through a calibrator, decoded into an integer type, whatever its
+   encoding, or encoded through the inverse calibrator into an integer
+   encoding, is rounded
    half up, towards +infinity (Java's ``Math.round``: 2.5 is 3, -2.5 is
    -2, -0.5 is 0); a time's units, ``scale`` and ``offset`` count as a
    calibrator here. tcs-xtce departs from Yamcs in one place: a value
@@ -4242,8 +4818,9 @@ Containers
    refused by default, as its own packet would share the size with
    theirs (`reading-ambiguous-9`_). Under ``--resolve-open
    inherited-size:shared`` they share it: its own packet is padded to
-   it when no derived container matches, and each derived packet's
-   entries must fit it too.
+   it when no derived container matches, and each derived packet is
+   padded to it too, its entries read against it as ``--resolve-open
+   size-overrun`` says (`reading-incomplete-36`_).
 
 Error detection
    The ``ErrorDetectCorrect`` of a container's ``BinaryEncoding`` (of a
@@ -4253,8 +4830,8 @@ Error detection
    value. One without a ``parameterRef`` is refused as unsupported by
    default, as no XTCE document says which field then holds its value
    (`reading-undefined-104`_); ``--resolve-open check-location:ignore``
-   leaves it out, with a warning. A document converted from XTCE 1.1 or
-   1.2, which had no ``parameterRef``, needs one added for the check to be
+   leaves it out, with a warning. A document converted from XTCE 1.2,
+   which had no ``parameterRef``, needs one added for the check to be
    made. Decoding computes the check and fails with ``BadChecksum`` if the
    field differs. Who fills in the field when encoding is as
    ``--resolve-open check-encode`` says (`reading-undefined-93`_): by
@@ -4542,17 +5119,22 @@ Criteria
    ``300`` on an 8-bit value 44; tcs-xtce takes the first reading, which
    fails on invalid data.
 
-   A comparison of a value that may be absent, with a constant or with
-   another value of the packet, is refused unless ``--resolve-open
-   absent-compare`` says how (`undefined 34`_). Under
+   A condition reading a value that an entry before it holds, which the
+   packet may leave out, is refused unless ``--resolve-open
+   left-out-read`` says what it reads (`undefined 37`_): ``absent``
+   reads it as absent, and ``last-value`` reads the current value
+   table's value, in the run-time codec only. A comparison of a value
+   that may be absent, with a constant or with another value of the
+   packet, is refused unless ``--resolve-open absent-compare`` says how
+   (`undefined 34`_). Under
    ``absent-compare:absent-lowest``, as with C++'s ``std::optional``, an
    absent value is below every value: it is ``!=``, ``<`` and ``<=`` any
    constant, and not ``==``, ``>`` or ``>=`` it; under
    ``absent-compare:false`` every comparison with it is false.
    ``Compared``'s ``CmpFive`` is included when ``CmpOpt`` is present and
    5, and ``CmpNotFive`` otherwise, as the demo reads it with
-   ``absent-compare:absent-lowest``. Values that may be absent can't be used
-   by a calibrator. Only a plain ``==``
+   ``left-out-read:absent`` and ``absent-compare:absent-lowest``. Values
+   that may be absent can't be used by a calibrator. Only a plain ``==``
    comparison with a constant fixes a field's value, so derived packets
    chosen by other criteria keep those fields, and encoding checks them.
 
@@ -4583,12 +5165,24 @@ Locations
    data; there it must be the packet's last entry: only checks may follow
    it, or the other choices of the same indirect entry. It may have an
    ``IncludeCondition``; when it is absent, the packet ends after the
-   entries before it. Decoding moves there (failing with
-   ``BadPosition`` if that is before the previous entry's end) and treats
-   the bits after it as the packet's; encoding writes it after the
-   previous entry, moved on by the fewest zero bits that end the packet
-   on a byte boundary, then the offset's bits as zeros. Bits that the
-   decoded packet had before it are left out, as gaps are. The demo's
+   entries before it. Decoding moves there, back from the end of the
+   data, and treats the bits after it as the packet's; encoding writes
+   it after the previous entry, moved on by the fewest zero bits that
+   end the packet on a byte boundary, then the offset's bits as zeros,
+   so that decoding finds it there again. Bits that the decoded packet
+   had before it are left out, as gaps are. In a packet too short for
+   it and the entries before it, the place lies over their bits. Where
+   the distance and the entry's size are fixed, ``--resolve-open
+   overlap`` decides (`undefined 8`_): ``reject`` refuses the document,
+   as the packet's end, known only from the data, can't rule that out
+   unless nothing is placed before the entry; ``overwrite`` reads those
+   bits again; ``runtime-error`` fails with ``BadPosition``. Where a
+   value gives the distance or the entry's size, ``overlap`` doesn't
+   cover the place (the user's decision, 2026-12-27): decoding fails
+   with ``BadPosition`` under every reading of it, and no reading
+   refuses the document for it. A gap it leaves before it, and the bits after it,
+   are bits no entry occupies, which ``--resolve-open unused-bits``
+   decides (`undefined 6`_). The demo's
    ``EndGap`` places ``GapMid`` and ``GapLast`` ``GapLen`` bytes before
    the ends of the 32-bit ``GapTray`` and of the packet, ``GapLast`` only
    when ``GapFirst`` isn't 255.
@@ -4616,10 +5210,10 @@ Locations
    values first, and fail with ``BadPosition`` if it would start before
    the previous entry's end, even in a container of fixed size. The
    demo's ``VaryEnd`` packet ends the 64-bit ``VaryBlock`` with
-   ``VaryCount`` 4-bit segments of ``VarySeg``, 4 bits apart; ends the
-   ``VaryBoxLen``-byte ``VaryBox`` with ``VaryBytes``, ``VaryBytesLen``
-   bytes; and ends ``VaryText``, ``VaryTextLen`` bytes, a byte before the
-   end of the packet.
+   ``VaryCount`` 4-bit segments of the 100-bit ``VarySeg``, 4 bits
+   apart; ends the ``VaryBoxLen``-byte ``VaryBox`` with ``VaryBytes``,
+   ``VaryBytesLen`` bytes; and ends ``VaryText``, ``VaryTextLen`` bytes,
+   a byte before the end of the packet.
 
    A ``nextEntry`` location puts the end of the entry that many bits
    before the start of the entry after it in the same entry list: a
@@ -4632,15 +5226,36 @@ Locations
    size varies, encoding writes it after the entry before it, then the
    distance's bits as zeros. Several entries in a row located from the
    next entry go back, one after another, from the first entry after them
-   located otherwise. Before an entry located from the entry before it,
-   the distance is the gap between them, and the next entry's own
-   ``previousEntry`` offset, if it gives one, must be the same; where
-   values give either, tcs-xtce can't tell they are, and refuses it (see
-   `Limitations`_). In ``tests/mission/next-entry.xtce``, ``NextBack``
-   ends ``NbA`` ``NbN`` bits before ``NbB``, and ``NextPair`` ends
+   located otherwise. An entry with an ``IncludeCondition`` is placed
+   this way when its condition holds; when it doesn't, the entry isn't
+   there (the XTCE 1.3 schema's ``IncludeCondition``, line 687), nor is
+   its distance: the entry after it is placed as though it weren't in
+   the list. The next entry must have a fixed address: one placed from
+   its container's start or end, or, through a chain of entries located
+   from the next entry, the first after them placed so. One that follows
+   on from the entry before it, with no location or a ``previousEntry``
+   one, gives nothing fixed to count back from, and the document is
+   refused, as CCSDS 660.1-G-2 5.3.2.2.5 (p. 5-5) says ``nextEntry``
+   "needs to be used in conjunction with a fixed address" (the
+   specification and schema leave the point open, and the Green Book
+   settles it). tcs-xtce 0.8.1 and earlier read the distance there as the
+   gap between the two, which contradicts the Green Book. In
+   ``tests/mission/next-entry.xtce``, ``NextBack`` ends ``NbA`` ``NbN``
+   bits before ``NbB``, and ``NextPair`` ends
    ``NpBox``, of
    ``NpA`` and binary data that ``NpN`` sizes, a byte before ``NpB``,
-   the packet's last byte. An entry whose size only decoding it tells, such as
+   the packet's last byte; ``NextIndirect`` ends its
+   ``IndirectParameterRefEntry``, ``NiA`` or ``NiB`` as ``NiSel`` names,
+   both 8 bits, a byte before ``NiZ``; and ``NextSized`` ends its
+   ``IndirectParameterRefEntry``, ``NsX``, ``NsQ``, ``NsP`` or ``NsY``
+   as ``NsSel`` names, of 8, 7, 1 and 4 bits, ``NsD`` bits before
+   ``NsZ``. An ``IndirectParameterRefEntry`` goes back by the fixed size
+   of the parameter it names, worked out once the value that names it is
+   read; where that size and the distance would start it before the end
+   of the entry before it, decoding and encoding fail with
+   ``BadPosition``, as for any start that values give (``overlap`` does
+   not cover it). One that can name a parameter whose size isn't fixed
+   is refused. An entry whose size only decoding it tells, such as
    a terminated string, has no start to go back to (`undefined 55`_),
    and is refused, unless ``--resolve-open
    next-self-sized:after-previous`` reads it after the entry before it,
@@ -4650,9 +5265,26 @@ Locations
    demo's ``Tail`` packet has ``TailSum`` a byte before the end of a
    packet whose size varies.
 
+   An entry with a ``RepeatEntry`` whose count may be above 1 (a fixed
+   count above 1, or one a value gives), located from its container's end
+   or from the next entry, is refused by default, as XTCE doesn't say
+   which copy's end the location gives (`reading-undefined-177`_).
+   ``--resolve-open repeat-back-location:last-copy`` ends the run of
+   copies there, with the gaps between them, as a value of an array type
+   ends, which is what the paragraphs above describe and how tcs-xtce 0
+   read it; the demo reads its ``EndSegBlock``, ``EndSegs`` and
+   ``VaryBlock`` so. ``first-copy`` ends the first copy there, the others
+   following it.
+
    ``containerStart`` is the start of the
    packet for inherited entries, and the inclusion point for entries of
-   an included container. A ``FixedValue`` offset may be negative,
+   an included container. That follows the annotation of
+   ``LocationInContainerInBits`` in ``SequenceEntryType`` and
+   ``ArgumentSequenceEntryType`` (XTCE 1.3 schema, lines 679 and 716;
+   XTCE 1.2 schema, lines 642 and 679): a container's bit 0 counts the
+   bits its inherited containers take, while an included container's
+   entries are placed from where the container that includes it puts
+   it, "as opposed to inherited". A ``FixedValue`` offset may be negative,
    but one from ``containerStart`` or ``containerEnd``, which places the
    entry outside its container, draws a warning, as XTCE says such
    locations "should be flagged as likely errors". A
@@ -4698,6 +5330,34 @@ Commands
    An assignment holds for the commands derived from the one that makes
    it, unless one of them assigns the same argument: as the Green Book's
    Table 4-20 says, the derived command's assignment then replaces it.
+   An ``ArgumentAssignment``'s ``argumentName`` may name an element or
+   member of an argument rather than the whole of it -- ``x[0]``,
+   ``x.m``, ``x[1][2].m`` -- as the schema's
+   ``ExpandedNameReferenceNoPathType`` allows: an array's indexes in the
+   order of its type's ``DimensionList``, one for each dimension, each
+   from its ``StartingIndex`` to its ``EndingIndex``, and an aggregate's
+   members by name. The assignments of one ``ArgumentAssignmentList`` to
+   the parts of an argument must together give every element and member
+   of it, each part one whose value an ``argumentValue`` can give
+   (neither an array nor an aggregate); they then fix the argument
+   whole, as an assignment to it would, and decoding checks each part.
+   Where an ``ArrayArgumentRefEntry``'s ``DimensionList`` places part of
+   the argument, the packet holds the elements it places. A reference to
+   a part the argument hasn't -- a member its aggregate type hasn't, an
+   index outside its array type's, too few indexes, an index into a
+   value that isn't an array, or a member of one that isn't an
+   aggregate -- is refused as invalid. These are refused as not yet
+   supported, naming the case: an argument assigned only in part, the
+   rest left to the program (see `Not implemented`_); an element of an
+   array whose size or layout another value gives; an argument assigned
+   both whole and by parts in one list; parts of an argument assigned in
+   more than one meta-command of a chain, or the argument whole in one
+   and by parts in another; a part named in a ``BlockMetaCommand``
+   step's ``ArgumentAssignmentList``; and, under ``--resolve-open
+   included-assignment:fixed``, an argument assigned by parts in a
+   container included repeated. A verifier's or a transmission
+   constraint's ``ArgumentRestrictionList`` may name a part too: it is
+   checked the same way, and reported as written.
    An assignment applies wherever its argument is encoded, in a base
    meta-command's container, the command's own or a derived command's.
    Decoding checks it once the argument is read; one that a derived
@@ -4802,9 +5462,12 @@ Verifiers and significance
    `reading-contradictory-66`_); a ``CheckWindow`` without
    ``timeToStartChecking`` is read as ``--resolve-open
    check-window-start`` says (see `reading-undefined-144`_).
-   ``Mission::significance`` gives each
-   significance along the chain of base meta-commands, its own first,
-   with its context's condition, ``reasonForWarning`` (``None`` when
+   ``Mission::significance`` gives each significance in force, as the
+   Element Description's Table 4-20 says: the meta-command's own
+   ``DefaultSignificance``, else its nearest base's (a base's that its
+   own overrides isn't given), then each ``ContextSignificance`` along
+   the chain of base meta-commands, its own first; each with its
+   context's condition, ``reasonForWarning`` (``None`` when
    not given, which the schemas give no default, told from one given
    empty), ``consequenceLevel`` (see `reading-contradictory-63`_), the
    SpaceSystem at risk (see `reading-undefined-54`_) and whether sending
@@ -4871,9 +5534,12 @@ Sending a command
    Element Description has it for a parameter to set; an ``Interlock``
    or an alarm suspension that waits for one is refused unless
    ``--resolve-open stage-without-verifier:assumed`` reads it so too,
-   but for those of a meta-command with no verifiers at all, whose
-   suspensions start at its release and whose ``Interlock`` is
-   released at once (see `reading-incomplete-12`_). Where every
+   but for the alarm suspensions of a meta-command with no verifiers at
+   all, which start at its release. Such a meta-command's
+   ``Interlock`` is refused like any other, and under ``assumed`` is
+   released when the command is; tcs-xtce 0.8.1 and earlier read it
+   so, as they read every such wait (see `reading-incomplete-12`_).
+   Where every
    verifier of such a stage, or every ``FailedVerifier`` of a command
    with a parameter to set at ``failed``, has an
    ``ArgumentRestrictionList``, the command is refused unless
@@ -4963,7 +5629,7 @@ Segments
    error or warning should be produced"). A parameter's are not checked
    when the size of its encoding is known only when it is decoded, nor
    for an encoding of more than 64 bits or segments with an
-   ``IncludeCondition``.
+   ``IncludeCondition`` that don't hold all of it.
 
    When the ``ContainerSegmentRefEntry`` segments of a container in one
    entry list add up to exactly its size, the container is put back
@@ -4984,27 +5650,43 @@ Segments
    another value, and a 20-bit segment with ``order`` 1, the first part
    of ``Halves``; ``HalfW`` is split between the two.
 
+   When every one of the segments has the same ``IncludeCondition``
+   (written alike), a single segment of the whole container among them,
+   the container is put back together under that one condition: its
+   parameters are there when it holds and absent when it doesn't. The
+   condition must read only values that come before the first segment,
+   so that it holds for all the segments or for none; one that reads a
+   value read again between them is refused as unsupported.
+
    A container is put together so only when its size is fixed and it
    holds parameters of fixed size that are always there,
    ``FixedValueEntry`` entries and padding, one after another, with any
    ``FixedValueEntry`` within one segment and any parameter split
    between segments at most 64 bits. Other segments that make up the
    whole container are refused as unsupported, saying why: those of a
-   container with other entries, those with an ``IncludeCondition`` or
-   repeated as many times as a value says, and those adding up to two
-   copies of the container or more. So are the segments of a container
+   container with other entries; those whose ``IncludeCondition`` isn't
+   the same for all of them, some having one and others none, or two
+   having different ones (what such a container holds when one segment
+   is there and another isn't, XTCE doesn't say); those repeated as many
+   times as a value says; and those adding up to two copies of the
+   container or more. So are the segments of a container
    whose size is known only when it is decoded, as which of its bits
    each segment holds can't be told. Segments that add up to more than
    their container, but less than two copies of it, are refused by
    default (``--resolve-open container-segment-bits:reject``), as XTCE
    doesn't say which of them is left short; ``first-bits`` leaves the
    last short and ``last-bits`` the first, and the short segment takes
-   only the bits of the container it holds (see `reading-ambiguous-20`_).
+   only the bits of the container it holds, down to none: cut to no
+   bits, it holds none of the container and takes no bits of the packet.
+   Segments with more bits over than the short segment has, so that
+   another would be short too, are refused as unsupported under either
+   reading (see `reading-ambiguous-20`_).
 
    XTCE's segments may also be spread over several packets, which a
    packet codec can't put together. So a segment of a parameter that the
    entry list doesn't complete (or that varies in size, or has more than
-   64 bits, or has an ``IncludeCondition``), a segment of a container
+   64 bits, or has an ``IncludeCondition`` and doesn't hold all of it
+   with its entry's other copies), a segment of a container
    that the entry list holds only part of, and every stream segment, is
    a field of its own that holds the segment's bits as they are: an
    unsigned integer of up to 64 bits, or else binary data,
@@ -5017,12 +5699,26 @@ Segments
    parameter's bytes the same way. ``WideSegs`` sends 100 bits of binary
    data as a 70-bit segment and a 30-bit one around another value.
 
-   A segment entry repeated a fixed number of times, one right after
-   another, is that many segments, so they can still make up a value.
-   One whose ``RepeatEntry`` count another value gives, or with an
-   ``Offset`` between the repeats, is a list of raw segments, like an
-   array, unless they are segments of a container that the entry list
-   holds the whole of. A repeated segment located from the end of its
+   A segment entry repeated a fixed number of times is that many
+   segments, so they can still make up a value: without an ``order``,
+   its copies are successive segments of the value in packet order (the
+   schema's annotation of ``ParameterSegmentRefEntryType`` has
+   "parameter segments happen sequentially in time", XTCE 1.3 schema,
+   line 631), and the bits of an ``Offset`` between them aren't the
+   value's. The copies of one entry with an ``IncludeCondition`` that
+   hold all of the value, as one such segment of the whole value does,
+   make it up under that condition. Copies of a parameter of at most 64
+   bits whose ``RepeatEntry`` count or ``Offset`` another value gives,
+   without an ``order``, are refused as unsupported: tcs-xtce doesn't
+   yet put together a value whose segments' number or places are known
+   only when the packet is decoded. Those of a wider parameter, or of
+   one whose size varies, and those of an entry with an ``order`` and an
+   ``Offset``, are a list of raw segments, like an array, as are those
+   of a stream; a container's are put together when the entry list
+   holds the whole of it. Under ``--resolve-open segment-order:reject``,
+   the default, any parameter with two or more segments in an entry
+   list, its entries' copies among them, is refused, whether or not it
+   is put together. A repeated segment located from the end of its
    container takes
    its repeats' bits and the gaps between them, which may be fixed or
    given by values decoded before it. XTCE doesn't say which parts of a
@@ -5032,11 +5728,12 @@ Segments
    repeat, and the rest are N + 1 and on, so no other entry of the value
    may have those orders (see `reading-undefined-87`_). The demo's
    ``Repeated`` packet assembles ``RepWord`` from four repeated 8-bit
-   segments, sends ``RepCount`` 4-bit segments of ``RepTail``, and puts
-   the 16-bit container ``Section`` back together from two 8-bit
-   segments 4 bits apart. In ``EndSegs``, two 4-bit
-   segments of ``EndPair``, 4 bits apart, end the 16-bit
-   ``EndSegBlock``, and ``EndWord``'s two 8-bit segments end a byte
+   segments, sends ``RepCount`` 4-bit segments of the 100-bit
+   ``RepTail``, raw, and puts the 16-bit container ``Section`` back
+   together from two 8-bit segments 4 bits apart. In ``EndSegs``, two
+   4-bit segments of ``EndPair``, 4 bits apart, end the 16-bit
+   ``EndSegBlock`` and make up ``EndPair``, and ``EndWord``'s two 8-bit
+   segments end a byte
    before the end of the packet. In ``Ordered``, ``OrdWord``'s two 4-bit
    segments with ``order`` 3 are its parts 3 and 4, its low byte, and
    the 8-bit one with ``order`` 1 after them its high byte.
@@ -5057,7 +5754,10 @@ Indirect entries
    ``zeroStringValue`` as the name, as an enumeration's label
    (`undefined 33`_). An entry may not choose a checksum field
    (`undefined 76`_), nor be chosen by a value decoded after it
-   (`contradictory 79`_). A
+   (`contradictory 79`_). Choosing a parameter whose
+   ``ParameterProperties`` give ``dataSource`` ``derived``, ``local`` or
+   ``ground`` fails when the packet is decoded or encoded, by default,
+   as ``--resolve-open packet-data-source`` says (`undefined 170`_). A
    value that is none of the enumeration's labels, or (for an integer or
    string) names no parameter, fails with ``Mismatch``, when decoding
    and when encoding, before anything after it. In the demo's ``Dwell`` packet, ``DwellSel`` chooses
@@ -5088,6 +5788,25 @@ Indirect entries
    can choose that has the same name as one of them gets a number
    after it (``dwell_end2``). Only one of the choices is ever there, so
    ``MAX_BYTES`` counts the largest of them.
+
+   A choice that isn't there is no value of the packet: a parameter the
+   entry could choose keeps the value of its own entry in the packet,
+   or the value a base container's ``RestrictionCriteria`` fix, when the
+   selector names another, and that value is the parameter's in the
+   run-time codec's store. Where a comparison after the entry, such as
+   an ``IncludeCondition`` or a message's ``MatchCriteria``, names a
+   parameter the entry may choose, instance 0 is the latest value of it
+   the packet holds as it is decoded (XTCE 1.3 schema,
+   ``ParameterInstanceRefType``; Element Description 5.3.4): the choice
+   where the selector names it, and the parameter's earlier entry where
+   not. The same holds after an entry with an ``IncludeCondition``, and
+   under ``instance-zero:first-in-packet`` it reads the first such value
+   instead. Other uses of such a value are refused as not yet supported,
+   the document being valid: a size (``DynamicValue``), an algorithm's
+   input or another indirect entry's selector that would need the choice
+   made as the packet is decoded, an instance counted back (a negative
+   ``instance``) over a value the packet may leave out, and a reference
+   to a member or element whose candidates differ in their layout.
 
 Alarms
    A parameter type's ``DefaultAlarm`` and ``ContextAlarmList``. The
@@ -5346,7 +6065,7 @@ Alarms
 
 Validity conditions
    A parameter's ``ParameterProperties/ValidityCondition``, the same
-   ``MatchCriteriaType`` in XTCE 1.1, 1.2 and 1.3: a ``Comparison``, a
+   ``MatchCriteriaType`` in XTCE 1.2 and 1.3: a ``Comparison``, a
    ``ComparisonList``, a ``BooleanExpression`` or a ``CustomAlgorithm``
    (a criterion hook, see Custom algorithms), on any values of the
    packet, before or after the field, compared as restriction criteria
@@ -5395,6 +6114,10 @@ Validity conditions
 
    * one that reads a value the packet doesn't hold or computes from its
      data (a checksum field is read as received, as for alarms);
+   * under ``--resolve-open alarm-reevaluation:reject``, the default,
+     one that reads a parameter that comes in a packet without the
+     value it judges, as an alarm that does is refused
+     (`reading-incomplete-17`_);
    * one on a parameter that the packet only fixes, by the
      ``RestrictionCriteria`` of a container it derives from;
    * one on a parameter inside an aggregate or array of the packet, such
@@ -5595,13 +6318,14 @@ Custom algorithms
    snake case from the algorithm's name (``IsEven`` gives ``is_even``):
 
    * a criterion (a ``CustomAlgorithm`` in a ``RestrictionCriteria``,
-     ``IncludeCondition``, ``ContextMatch`` or other match criteria):
-     whether it holds for its inputs;
+     ``IncludeCondition``, ``ValidityCondition``, ``ContextMatch`` or
+     other match criteria): whether it holds for its inputs;
    * a ``CustomAlgorithm`` of an ``AlgorithmSet``: its outputs, which
      ``algorithms()`` gives as it gives a ``MathAlgorithm``'s;
    * a ``CustomAlarm``: the alarm level, 0 (normal) to 5 (severe),
      raised to at least that, under ``--resolve-open
-     custom-alarm-level:hook-level`` (see `reading-undefined-42`_);
+     custom-alarm-level:hook-level`` (see `reading-undefined-42`_); one
+     whose hook isn't set gives 0, normal;
    * a ``Checksum`` named ``custom``, by its ``InputAlgorithm``: the
      value of the bits it covers;
    * a ``FromBinaryTransformAlgorithm``: how many of the bytes given it
@@ -5634,21 +6358,21 @@ Custom algorithms
         - C/C++ (``P_hook_is_even = f``)
         - Python (``HOOKS["is_even"] = f``)
       * - criterion
-        - ``fn(&IsEvenInputs) -> bool``
-        - ``bool f(const P_is_even_inputs*)``
-        - ``f(**inputs) -> bool``
+        - ``fn(&IsEvenInputs) -> Option<bool>``
+        - ``bool f(const P_is_even_inputs*, bool* out)``
+        - ``f(**inputs) -> bool or None``
       * - algorithm
         - ``fn(&IsEvenInputs, &mut [f64]) -> bool``
         - ``bool f(const P_is_even_inputs*, double* out)``
         - ``f(**inputs) -> outputs or None``
       * - alarm
-        - ``fn(&IsEvenInputs) -> u8``
-        - ``int f(const P_is_even_inputs*)``
-        - ``f(**inputs) -> int``
+        - ``fn(&IsEvenInputs) -> Option<u8>``
+        - ``bool f(const P_is_even_inputs*, uint8_t* out)``
+        - ``f(**inputs) -> int or None``
       * - checksum
-        - ``fn(&[u8], usize, usize) -> u64``
-        - ``uint64_t f(const uint8_t*, size_t, size_t)``
-        - ``f(data, start, end) -> int``
+        - ``fn(&[u8], usize, usize) -> Option<u64>``
+        - ``bool f(const uint8_t*, size_t, size_t, uint64_t* out)``
+        - ``f(data, start, end) -> int or None``
       * - from binary
         - ``fn(&[u8], &mut [u8]) -> Option<(usize, usize)>``, how many
           it took and made
@@ -5673,7 +6397,41 @@ Custom algorithms
 
    A checksum hook gets the packet's bytes and the range of bits, from
    ``start`` to ``end``; an algorithm hook returns false (or None) when it
-   has no outputs. Each algorithm's inputs have a type of their own
+   has no outputs. A criterion, alarm or checksum hook that can't answer
+   for the inputs it is given says so (in Rust and Python by returning
+   ``None``, in C by returning false, its answer otherwise going through
+   the out-parameter ``out``), and that is an error naming the algorithm,
+   never a false, a level or a checksum made up for it:
+
+   * a criterion's is ``CriterionFailed``: decoding or encoding fails
+     where the criterion decides the packet's layout, and ``validity()``,
+     ``algorithms()`` (which read a value withheld under ``--resolve-open
+     validity-effect:withhold`` as absent), ``alarms()`` and
+     ``monitor()`` fail where they evaluate it;
+   * an alarm's is ``AlarmFailed``, naming the value too, and a level it
+     gives above 5 is ``AlarmLevel``, which no level is;
+   * a checksum's is ``ChecksumFailed``, naming the checksum field too:
+     decoding or encoding the packet fails.
+
+   ``alarms()`` and ``monitor()`` still judge the other values when one
+   fails, giving that one no level, and return the first error once all
+   are judged; a value whose own ``ValidityCondition`` can't be evaluated
+   has no level either. In C each of ``P_alarms``, ``P_monitor``,
+   ``P_validity`` and ``P_algorithms`` returns ``XTCE_PK_OK`` or the
+   error's ``XTCE_PK_`` code, with the error in its ``xtce_pk_error*``
+   argument and the count of what it gave in its ``size_t* n``:
+   ``int P_alarms(const P* p, xtce_pk_alarm* out, size_t* n,
+   xtce_pk_error* err)``; ``P_validity`` and ``P_algorithms`` give
+   nothing (``*n`` 0) when they fail, as ``validity()`` and
+   ``algorithms()`` give no list in Rust. No C function keeps an error for
+   a later call to fetch: each returns its own. In Python each error is a
+   ``PacketError`` of that ``kind``, raised; the one ``alarms()`` or
+   ``monitor()`` raises holds in its attribute ``levels`` the list it
+   would have returned. An exception a Python hook raises is raised as it
+   is, and an alarm level below 0 or above 255, which no byte holds, is a
+   ``ValueError``.
+
+   Each algorithm's inputs have a type of their own
    (``IsEvenInputs`` in Rust, ``P_is_even_inputs`` in C), with a field
    for each input: in Rust an ``Option`` for one that may be absent, and
    a borrowed ``&str``, ``&[u8]``, slice or aggregate for text, binary
@@ -5693,9 +6451,10 @@ Custom algorithms
    inputs is given them too, as a criterion's is, before what the table
    gives it; one whose algorithm has none keeps the signature the table
    gives. In Rust the inputs struct comes first, ``fn(&KeySumInputs,
-   &[u8], usize, usize) -> u64``, and in C the inputs struct's pointer,
-   ``uint64_t f(const P_key_sum_inputs*, const uint8_t*, size_t,
-   size_t)``, the hook's type being ``P_key_sum_fn``; in Python the
+   &[u8], usize, usize) -> Option<u64>``, and in C the inputs struct's
+   pointer, ``bool f(const P_key_sum_inputs*, const uint8_t*, size_t,
+   size_t, uint64_t* out)``, the hook's type being ``P_key_sum_fn``; in
+   Python the
    inputs are keyword arguments after the others, ``f(data, start, end,
    key=..., bias=...)``. An input is the value decoded, or when
    encoding the value given, by the time the hook runs:
@@ -5732,9 +6491,11 @@ Streams
    (padded with zeros to whole bytes), to decode as the stream's
    ``ContainerRef`` (``CONTAINER``), or as one of the containers of its
    ``ServiceRef``'s service (``CONTAINER`` then names the service). In
-   Rust ``push(&data, |frame| ...)``; in C ``P_DownlinkStream_init(&s)``
-   then ``P_DownlinkStream_push(&s, data, len, fn, ctx)``; in Python
-   ``s.push(data)`` returns the frames. Neither allocates.
+   Rust ``push(&data, |frame| ...)?``; in C ``P_DownlinkStream_init(&s)``
+   then ``P_DownlinkStream_push(&s, data, len, fn, ctx, &err)``, which
+   returns an ``XTCE_PK_`` code; in Python ``s.push(data)`` returns the
+   frames. Neither allocates. The push fails only when an
+   ``InvertAlgorithm`` does (see below).
 
    Both read the bits most significant first, invert them when
    ``inverted`` says to, and decode the ``pcmType``: ``NRZL`` (the
@@ -5743,15 +6504,31 @@ Streams
    ``BiPhaseL`` (Manchester: a one is high then low, a zero low then
    high), ``BiPhaseM`` (every bit starts with a change of level, and a
    one has another in mid bit) or ``BiPhaseS`` (a zero has). A bi-phase
-   stream must start on the first half of a bit.
+   stream must start on the first half of a bit. An NRZ-M or NRZ-S
+   stream's first bit is decoded against a starting level, which XTCE
+   doesn't give: by default such a stream is refused, and under
+   ``--resolve-open start-level-value:zero`` the level is 0, under
+   ``one`` 1 (see `reading-undefined-29`_). Where its levels are
+   inverted, by ``inverted`` or ``AutoInvert`` under ``--resolve-open
+   invert-target:levels``, whether the starting level is the line's,
+   inverted with the other levels, or the level after the inversion is
+   ``--resolve-open start-level``'s: by default such a stream is refused,
+   under ``start-level:before-inversion`` inverting the levels changes no
+   bit, and under ``after-inversion`` it changes the first (see
+   `reading-undefined-184`_).
 
    A fixed stream finds its frames by the ``SyncPattern``
-   (``patternLengthInBits`` of ``pattern``, and of ``mask`` when given,
-   both truncated from the left, a pattern that holds more than its
-   length only under ``--resolve-open sync-pattern-length:truncate-left``
-   (see `reading-contradictory-43`_); bits of the pattern that a shorter
-   mask doesn't reach are compared), at ``bitLocationFromStartOfContainer``
-   in each ``frameLengthInBits`` frame, with up to
+   (``patternLengthInBits`` of ``pattern``, truncated from the left, a
+   pattern that holds more than its length only under ``--resolve-open
+   sync-pattern-length:truncate-left``, see
+   `reading-contradictory-43`_; and the ``mask``, when given, whose 1s
+   mark the bits of the stream that must match the pattern and whose 0s
+   the bits ignored; the mask is ``maskLengthInBits`` long, truncated
+   from the left, or without it as long as its hexadecimal digits make
+   it, and a mask whose length isn't ``patternLengthInBits`` is refused
+   as invalid; see `reading-undefined-29`_), at
+   ``bitLocationFromStartOfContainer`` in each frame of
+   ``frameLengthInBits`` data bits, a Bi-phase stream's too, with up to
    ``maxBitErrorsInSyncPattern`` bits wrong. The pattern may have any
    length. It works as the schema
    says: in Search it looks for the pattern at every bit; in Verify it
@@ -5773,11 +6550,21 @@ Streams
    a pattern found do, counted since the stream last locked or was
    inverted; under ``auto-invert-lock-loss:revert`` losing the lock then
    undoes the inversion, and under ``keep`` it doesn't (see
-   `reading-ambiguous-114`_). The demo's ``Downlink`` has 128-bit
-   frames led by the CCSDS sync marker; ``Deep`` has Bi-phase-L frames led by an 80-bit pattern
-   with a byte masked out, and ``Beacon`` inverted Bi-phase-S frames led
-   by a 72-bit one, which may slip up to 100 bits. A frame is given once
-   the bits that could hold the next pattern have come.
+   `reading-ambiguous-114`_). Whether ``inverted`` and ``AutoInvert``
+   invert the levels before decoding or the bits once decoded is
+   ``--resolve-open invert-target``'s: by default a stream of NRZ-M,
+   NRZ-S, Bi-phase-M or Bi-phase-S, for which the two differ, is refused
+   when it is inverted or has an ``AutoInvert``; inverting the levels of
+   those four codes changes no bit but NRZ-M's and NRZ-S's first, so
+   under ``invert-target:levels`` their ``AutoInvert`` can't find a
+   pattern that wasn't there before (see `reading-undefined-29`_). The
+   demo's ``Downlink`` has 128-bit frames led by the CCSDS sync marker;
+   ``Deep`` has Bi-phase-L frames led by an 80-bit pattern with a byte
+   masked out, and ``Beacon`` inverted Bi-phase-S frames led by a 72-bit
+   one, which may slip up to 100 bits, read with
+   ``invert-target:levels``, so that its inversion changes no bit, as
+   tcs-xtce 0 read it. A frame is given once the bits that could hold
+   the next pattern have come.
 
    Between pushes, a fixed stream's synchronizer tells where it stands:
    its state (Search, Verify, Lock or Check, as the schema's
@@ -5803,14 +6590,19 @@ Streams
    Python returns. A variable stream or a ``CustomStream`` has no sync
    states, and tells none.
 
-   A variable stream's frames lie between flags of ``flagSizeInBits``
-   ones (or zeros), with a bit of the other kind on either side, as
-   HDLC's are with six ones: the bit of the other kind stuffed after
-   ``flagSizeInBits - 1`` in a row in a frame is removed, and more in a
-   row abort the frame, as does a frame larger than the container's
-   largest packet; frames are found again from the next flag. A
-   variable stream has no sync states, so its ``SyncStrategy``'s other
-   settings don't apply. The demo's ``Uplink`` carries CCSDS packets
+   A variable stream is refused by default, as XTCE doesn't give its
+   flag's whole pattern (see `reading-undefined-29`_). Under
+   ``--resolve-open flag-pattern:hdlc`` its frames lie between flags of
+   ``flagSizeInBits`` ones (or zeros), with a bit of the other kind on
+   either side, as HDLC's are with six ones: the bit of the other kind
+   stuffed after ``flagSizeInBits - 1`` in a row in a frame is removed,
+   and more in a row abort the frame, as does a frame larger than the
+   container's largest packet; frames are found again from the next
+   flag. A variable stream has no sync states, so its
+   ``SyncStrategy``'s other settings don't apply, and an ``AutoInvert``
+   in it is refused under ``--resolve-open
+   variable-stream-auto-invert:reject``, its only resolution (see
+   `reading-undefined-186`_). The demo's ``Uplink`` carries CCSDS packets
    between flags, NRZ-M coded, and ``Relay`` Bi-phase-M coded. A flag of
    fewer than 2 bits is refused (`reading-undefined-29`_).
 
@@ -5830,11 +6622,36 @@ Streams
    loop in order, such as ``/Sat/C <- /Sat/T <- /Sat/C``; a stream that
    a custom stream decodes into and another stream feeds is refused as
    unsupported, in whatever order they are written (see `Known
-   limitations`_, which says how to work around it).
+   limitations`_, which says how to work around it). A ``CustomStream``'s
+   bytes are given to its ``DecodingAlgorithm`` as they come, and one
+   whose ``pcmType`` isn't ``NRZL``, or whose ``inverted`` is ``true``, is
+   refused under ``--resolve-open custom-stream-line-code:reject``, its
+   only resolution (see `reading-undefined-187`_): decode the line code
+   and any inversion in the ``DecodingAlgorithm`` instead. The function
+   reports bytes it can't decode (in Rust and C by returning ``false``,
+   in Python ``None``), which
+   stops the stream with ``DecodeFailed``, naming the stream and the
+   algorithm, as an ``InvertAlgorithm`` that can't answer stops it.
 
-   An ``InvertAlgorithm`` under ``AutoInvert`` replaces the complement of
-   each bit once the stream is inverted: the application's function gives
-   each bit instead.
+   An ``InvertAlgorithm`` under ``AutoInvert`` replaces the inversion once
+   the stream is inverted: the application's function is given what the
+   inversion would have inverted, and gives what stands for it. Under
+   ``--resolve-open invert-target:decoded-bits`` that is each decoded bit,
+   in place of its complement; under ``invert-target:levels`` it is each
+   level of the line, before the levels are decoded, in place of its
+   inversion, and under ``start-level:before-inversion`` an NRZ-M or NRZ-S
+   stream's starting level too.
+
+   The function answers 0 or 1, or says it can't answer: it returns
+   ``None`` in Rust or Python, or false in C, its answer going through an
+   out-parameter. Saying it can't, or answering anything but 0 or 1,
+   stops the stream with an ``InvertFailed`` or ``InvertAnswer`` error
+   (see `Errors`_) naming the stream and the algorithm, never
+   with a value put in its place; an exception a Python function raises
+   is raised from ``push``. The push that fails takes none of the rest of
+   its bytes. A stream's ``push`` returns the error: ``pk::Result<()>`` in
+   Rust, an ``XTCE_PK_`` code with the error in its ``xtce_pk_error`` in
+   C, and the exception in Python.
 
    A stream type whose chain needs functions takes them when it is made,
    named for their streams (``scrambled_decode``, ``clear_invert``):
@@ -5847,27 +6664,32 @@ Streams
         - Decoding function
         - Inverting function
       * - Rust
-        - ``fn(&[u8], &mut dyn FnMut(&[u8]))``: gives the decoded bytes
-          to the second argument, in pieces of any size
-        - ``fn(u8) -> u8``
+        - ``fn(&[u8], &mut dyn FnMut(&[u8])) -> bool``: gives the
+          decoded bytes to the second argument, in pieces of any size,
+          and returns true, or false when it can't decode them
+        - ``fn(u8) -> Option<u8>``
       * - C/C++
         - ``xtce_pk_stream_decode_fn``, and a context it is called with:
-          ``void f(void* ctx, const uint8_t* data, size_t len, void
+          ``bool f(void* ctx, const uint8_t* data, size_t len, void
           (*out)(void* out_ctx, const uint8_t* bytes, size_t n), void*
-          out_ctx)``
-        - ``uint8_t (*)(uint8_t bit)``
+          out_ctx)``: gives the decoded bytes to ``out`` and returns
+          true, or false when it can't decode them
+        - ``xtce_pk_invert_fn``: ``bool f(uint8_t bit, uint8_t* out)``
       * - Python
-        - a function from ``bytes`` to the decoded ``bytes``
-        - a function from a bit to a bit
+        - a function from ``bytes`` to the decoded ``bytes``, or ``None``
+          when it can't decode them
+        - a function from a bit or level to a bit or level, or ``None``
 
    A ``DecodingAlgorithm`` or ``InvertAlgorithm`` whose ``InputSet`` has
    ``Constant`` inputs is given them, each as its text, before its
    other arguments: in Rust ``fn(&VeiledDecodeInputs, &[u8], &mut dyn
-   FnMut(&[u8]))`` and ``fn(&UnveiledInvertInputs, u8) -> u8``, the
-   stream type's ``DECODE_INPUTS`` and ``INVERT_INPUTS`` holding them;
-   in C ``P_veiled_decode_fn``, ``void f(const P_veiled_decode_inputs*,
-   void* ctx, ...)``, and ``P_unveiled_invert_fn``, ``uint8_t f(const
-   P_unveiled_invert_inputs*, uint8_t bit)``; in Python as keyword
+   FnMut(&[u8])) -> bool`` and ``fn(&UnveiledInvertInputs, u8) ->
+   Option<u8>``, the stream type's ``DECODE_INPUTS`` and
+   ``INVERT_INPUTS`` holding them;
+   in C ``P_veiled_decode_fn``, ``bool f(const P_veiled_decode_inputs*,
+   void* ctx, ...)``, and ``P_unveiled_invert_fn``, ``bool f(const
+   P_unveiled_invert_inputs*, uint8_t bit, uint8_t* out)``; in Python as
+   keyword
    arguments after the others. A stream's algorithm given a parameter's
    value is refused, as it has none yet when the algorithm runs
    (`undefined 85`_).
@@ -6087,7 +6909,14 @@ High priority
    None left.
 
 Medium priority
-   None left.
+   * An argument that a meta-command's ``ArgumentAssignment``\ s assign
+     only in part, such as ``x.m`` of an aggregate ``x`` whose member
+     ``n`` is left to the program (see Commands under `Supported
+     XTCE`_), is refused as not yet supported: the run-time codec and
+     the generated code fix an argument only whole, and its field would
+     need to hold the parts left. Assign every element and member of the
+     argument, or none of it. Evidence: none; core; cost: medium, as
+     every generator's field for the argument changes.
 
 Low priority
    None left.
@@ -6140,6 +6969,19 @@ Medium priority
      the value each names from the last packet that held it, as Yamcs
      tests them (see `Issues with other XTCE implementations
      <xtce-implementation-issues.html#yamcs>`__). Evidence: none; core;
+     cost: medium.
+   * The Green Book's reading of a condition on a parameter the packet
+     doesn't carry before it (`undefined 168`_) in the generated codecs:
+     the parameter's last recorded value, from "a conceptual value
+     table" (660.1-G-2, 3.4.4, pp. 3-17 and 3-18; 5.8.3 and 5.8.4, p.
+     5-29). The run-time codec reads it from its current value table;
+     the generated codecs keep no table, so they refuse such a condition
+     as not supported, though the document is valid, until a processor
+     fed the packets' bytes gives them one (the `Current Value Table
+     design <cvt-design.html>`__, D9). The run-time codec still refuses
+     what `reading-undefined-168`_ lists. ``--match-implementation
+     include-condition-outside-packet:yamcs`` reads a telemetry entry's
+     ``IncludeCondition`` as Yamcs does instead. Evidence: none; core;
      cost: medium.
    * ``--resolve-open inherited-size:own-packet``, a reading of
      `ambiguous 9`_: a concrete base container's ``SizeInBits`` gives its
@@ -6233,7 +7075,10 @@ Low priority
      ``ArgumentRestrictionList`` counts as absent for the argument values
      its list leaves out, the rules for a missing verifier then applying
      to those values (`reading-incomplete-12`_,
-     `reading-undefined-155`_). It needs a way to report a result that
+     `reading-undefined-155`_): an ``Interlock`` whose stage those values
+     leave with no verifier is refused under
+     ``stage-without-verifier:reject``, and under ``assumed`` the stage
+     is taken as reached when the stage before it is. It needs a way to report a result that
      depends on the values a command is sent with: a ``failed_when``
      for the values the list leaves out as well as for those it takes,
      and a flag on each verifier saying whether it counts as absent for
@@ -6263,6 +7108,25 @@ Low priority
      ``units-per-second`` would read them as the parameter's units per second,
      ``seconds-per-unit`` as seconds per unit, and ``dimensionless`` as pure
      numbers. Evidence: none; not core; cost: small.
+   * A reading of an ``AutoInvert`` in a ``VariableFrameStream``'s
+     ``SyncStrategy`` (`undefined 186`_), which the schema allows, as
+     every ``SyncStrategyType`` has one, but which XTCE describes only by
+     frames and the frame sync marker, which a variable stream lacks.
+     Until one is found reasonable, ``--resolve-open
+     variable-stream-auto-invert:reject``, its only resolution, refuses
+     such a stream as unsupported, naming it (see
+     `reading-undefined-186`_). Evidence: none; not core; cost: small,
+     once a reading is chosen.
+   * A reading of a ``CustomStream``'s ``pcmType`` other than ``NRZL``,
+     or its ``inverted="true"`` (`undefined 187`_), which the schema
+     allows, as a ``CustomStream`` is a ``PCMStreamType``, but which XTCE
+     doesn't place before or after the stream's ``DecodingAlgorithm``.
+     Until one is found reasonable, ``--resolve-open
+     custom-stream-line-code:reject``, its only resolution, refuses such
+     a stream as unsupported, naming it (see `reading-undefined-187`_).
+     Decode the line code and any inversion in the ``DecodingAlgorithm``
+     instead. Evidence: none; not core; cost: small, once a reading is
+     chosen.
 
 Not planned
 ~~~~~~~~~~~
@@ -6346,9 +7210,9 @@ Not a codec's work
      ``magnitude`` the absolute difference; and its earlier value would be the
      value ``at-release`` or ``at-window``, the window's start. A verifier is
      given to the application as data, and none is run.
-   * .. _planned-undefined-162:
+   * .. _planned-undefined-189:
 
-     ``--resolve-open check-window-algorithms``, for `undefined 162`_, a
+     ``--resolve-open check-window-algorithms``, for `undefined 189`_, a
      verifier's ``CheckWindowAlgorithms``: ``reject`` is the only resolution, as
      no reading names a unit and an origin for what its ``StartCheck`` and
      ``StopTime`` algorithms give; a verifier that has them is refused by a
@@ -6715,7 +7579,11 @@ Where a packet whose size varies ends, with an entry located from its end
    moved on by the fewest zero bits that end the packet on a byte
    boundary, then the distance's bits as zeros. Such an entry must be the
    packet's last; when it is absent under its ``IncludeCondition``, the
-   packet ends after the entries before it.
+   packet ends after the entries before it. Where the entry, placed back
+   from the end of a short packet, would lie over the entries before it,
+   ``--resolve-open overlap`` decides, as for any entry placed over bits
+   already placed, if the distance and the entry's size are fixed; if a
+   value gives either, decoding fails with ``BadPosition``.
 
 Readings of locations from an end, chosen with ``--resolve-open``
    Where XTCE gives a ``containerEnd`` location no meaning
@@ -6725,7 +7593,13 @@ Readings of locations from an end, chosen with ``--resolve-open``
    by its location; ``end-unsized-container:packet-end`` takes the end of
    an included container without a size of its own as the packet's; and
    ``end-not-last:fit`` lets entries follow one located from the end of a
-   packet whose size varies, inside its distance from the end (see
+   packet whose size varies, inside its distance from the end: decoding
+   places the entry that distance back from the end of the data, as the
+   XTCE 1.3 schema's ``LocationInContainerInBitsType`` (line 585) makes
+   ``containerEnd`` an offset from the container's end, and reads the
+   entries after it from there; encoding writes it after the entry before
+   it, then the entries after it, then zeros to the distance, so that
+   decoding finds each where encoding put it (see
    `Resolving open issues: --resolve-open`_).
 
 
@@ -6952,9 +7826,9 @@ that depart differently.
      - Reads every element by its name alone, whatever namespace it is
        in. Without it, an element outside XTCE 1.3's namespace,
        ``http://www.omg.org/spec/XTCE/20250214``, is an error that names
-       it, where it is, and the namespace it is in; for XTCE 1.1's or
-       1.2's, it says that ``tcs-xtcee`` converts the document to XTCE
-       1.3.
+       it, where it is, and the namespace it is in; for XTCE 1.2's, it
+       says that ``tcs-xtcee`` converts the document to XTCE 1.3, and for
+       XTCE 1.1's, that tcs-xtce reads XTCE 1.2 and 1.3 only.
    * - ``bit-order``
      - ``yamcs``, ``spp``
      - Ignores ``bitOrder``, as both implementations do: a value is read
@@ -7099,6 +7973,118 @@ that depart differently.
        type with no units of its own has its base type's, as every
        ``--resolve-open base-type-merge`` reading has it
        (`contradictory 9`_).
+   * - ``include-condition-outside-packet``
+     - ``yamcs``
+     - Takes a comparison in a telemetry entry's ``IncludeCondition`` on a
+       parameter the packet doesn't carry as false, as Yamcs does
+       (``skip-entry``), so that an entry whose condition is then false
+       is left out; a warning, which Yamcs doesn't give, names each such
+       comparison's container, entry and parameter when the document is
+       read. Yamcs evaluates the ``Comparison`` with its
+       ``ParameterInstanceRef``'s default ``relativeTo``,
+       ``CURRENT_ENTRY_WITHIN_PACKET`` (``ParameterInstanceRef.java``,
+       line 53), for which ``ProcessingContext.get`` ignores the cache of
+       values from other packets (lines 211-217), so the result is
+       ``UNDEF``; its ``ANDedConditions`` and ``ORedConditions`` carry
+       ``UNDEF`` up, and ``SequenceContainerProcessor`` includes an entry
+       only where the result is ``OK`` (lines 48-50). As a condition has
+       no negation, that is the same as taking the comparison as false.
+       Checked at Yamcs 5.14.2. No XTCE source reads it so: the Green
+       Book takes the parameter's last recorded value (660.1-G-2, 3.4.4,
+       pp. 3-17 and 3-18; 5.8.3 and 5.8.4, p. 5-29), and its 4.3.4.8.10.4 (p. 4-149) and Figure
+       5-2, "Using IncludeConditions" (5.5, p. 5-17), give no outcome for
+       an unknown value; the schema only defines the element. Without
+       it, such a condition is refused as not supported yet
+       (`reading-undefined-168`_).
+   * - ``packet-data-source``
+     - ``yamcs``
+     - Reads a container entry that places a parameter whose
+       ``dataSource`` is ``ground`` as one that places a telemetered
+       parameter (``ground-telemetered``), as Yamcs does: its
+       ``DataSource`` enumeration says that a ground parameter is, from
+       Yamcs's point of view, the same as a telemetered one
+       (``DataSource.java``, lines 14-18), and it decodes one in a
+       container as any other. Checked at Yamcs 5.14.2. A ``derived`` or
+       ``local`` parameter still follows ``--resolve-open
+       packet-data-source`` (`reading-undefined-170`_); the two can't
+       both be given.
+   * - ``condition-unplaced-argument``
+     - ``yamcs``
+     - Leaves out the ``IncludeCondition`` of an ``ArgumentRefEntry`` or
+       a ``FixedValueEntry`` that compares an argument no entry places,
+       so that the entry is always there (``include-entry``), as Yamcs
+       does: its ``XtceStaxReader`` skips the ``IncludeCondition`` of
+       those two entries unread (lines 4018-4019 and 4050-4051), and
+       reads that of a ``ParameterRefEntry`` or a ``ContainerRefEntry``.
+       A warning, which Yamcs doesn't give, names each such condition's
+       meta-command, entry and argument when the document is read.
+       Checked at Yamcs 5.14.2. Such a condition on another entry is
+       refused as unsupported; Yamcs leaves the condition of an
+       ``ArgumentRefEntry`` that compares a placed argument out too, which
+       is not copied. Without it, ``--resolve-open
+       condition-unplaced-argument`` says what such a condition gives
+       (`reading-undefined-171`_); the two can't both be given.
+   * - ``constant-changed``
+     - ``yamcs``
+     - Delivers the value a packet holds of a parameter whose
+       ``dataSource`` is ``constant`` for that packet, and keeps the first
+       value, its ``initialValue``, as its current value
+       (``keep-first``), as Yamcs does: its ``ProcessorData`` puts each
+       constant's initial value in the last-value cache when the cache is
+       made (``ProcessorData.java``, lines 137-143), and the cache gives
+       that value for a constant ever after (``LastValueCache.java``,
+       lines 43-45); a decoded value of a constant reaches the
+       processor's subscribers (``ParameterProcessorManager.java``, line
+       256) before the cache refuses to take it, throwing an exception
+       (line 258, and ``LastValueCache.java``, lines 162-163). That
+       exception also keeps the values decoded after the constant in the
+       same packet out of the cache, and Yamcs logs it; neither is copied.
+       A constant with no initial value is left out of the cache, and
+       never has a current value. Checked at Yamcs 5.14.2. Until tcs-xtce
+       keeps a table of current values, it delivers what ``--resolve-open
+       constant-changed:update`` does (`reading-undefined-176`_); the two
+       can't both be given.
+   * - ``assignment-whole-and-part``
+     - ``yamcs``
+     - Takes, of a ``BaseMetaCommand``'s ``ArgumentAssignmentList`` that
+       assigns an argument whole and an element or member of it too, the
+       whole value, and leaves the parts out (``whole-only``), as Yamcs
+       does: its ``MetaCommandProcessor`` matches each assignment to an
+       argument by the argument's whole name, so that an assignment to a
+       part names no argument. Checked at Yamcs 5.14.2. It needs the
+       whole value of an aggregate or an array from an
+       ``argumentValue``, which is read as ``--resolve-open
+       assignment-whole-value`` says (`reading-undefined-179`_), and so
+       refused unless that is ``json``. Without it,
+       ``--resolve-open assignment-whole-and-part`` says which value the
+       part has (`reading-undefined-173`_); the two can't both be given.
+   * - ``polynomial-terms``
+     - ``yamcs``
+     - Reads a ``PolynomialCalibrator`` with two or more ``Term``
+       elements of one ``exponent`` as ``--resolve-open
+       polynomial-terms:override`` does: a later term replaces an
+       earlier one, so only the last counts, as Yamcs 5.14.2's
+       ``XtceStaxReader.readPolynomialCalibrator`` keeps the coefficients
+       in a map keyed by exponent. This is not a departure from XTCE,
+       which leaves the point open (`contradictory 86`_), but Yamcs's
+       reading of it, offered here too so that a document written for
+       Yamcs needs only this option. It agrees with
+       ``polynomial-terms:override``, so the two may both be given; with
+       any other resolution of ``polynomial-terms``, ``reject`` too, it
+       is refused. Without either, such a calibrator is refused as
+       unsupported.
+   * - ``spline-point-order``
+     - ``yamcs``
+     - Reads a spline's points as ``--resolve-open
+       spline-point-order:step-above`` does, Yamcs's reading of what
+       XTCE leaves open (`reading-undefined-118`_): sorted by raw value,
+       and of two at one raw value, the earlier in the document gives the
+       value at it, the later only above it. It covers the order of the
+       points alone: Yamcs's ignoring of a spline's ``order`` and
+       ``extrapolate``, and its encoding through a calibrator applied
+       forwards, are not copied. Given with ``--resolve-open
+       spline-point-order:step-above`` it agrees; with another reading of
+       ``spline-point-order`` it is an error.
 
 The generated code's header names the departures copied. The run-time
 codec takes the same values: in Rust, ``Resolutions::match_implementations``
@@ -7107,7 +8093,10 @@ on the ``Resolutions`` it is read with; in C,
 resolve, dynamic, matched)``; in Python, ``Mission(docs,
 match_implementation=[...])``. ``xtce_dyn_mission_read_allow`` takes
 ``--allow-behaviour`` too (`Structure and behaviour:
---allow-behaviour`_).
+--allow-behaviour`_). ``xtce_dyn_mission_read_schema`` takes, besides,
+the directory ``--schema-dir`` names (`Finding OMG's schema`_), as
+``tcsxtce::Mission::make``'s last argument does in C++ and
+``Mission(docs, schema_dir=path)`` in Python.
 
 Structure and behaviour: --allow-behaviour
 ------------------------------------------
@@ -7199,6 +8188,7 @@ Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it::
    --resolve-open=fixed-value-short:reject,negative-size:rest-of-packet
    --resolve-open=calibrated-rounding:half-up,path-scope:upward
    --resolve-open=check-window-start:window-origin
+   --resolve-open=spline-point-order:step-above
 
 and space_packet_parser's with
 ``partial-byte-order:padded-bytes-reversed,charset-byte-order:attribute-wins``.
@@ -7275,6 +8265,22 @@ page names it.
        <#reading-undefined-13>`__ of `undefined 13`_).
    * - Rounding to an integer
      - Does the same by default (`undefined 14`_).
+   * - A spline that doesn't extrapolate
+     - Refuses a raw value outside such a spline's points, or with
+       ``--resolve-open spline-outside:clamp`` gives it the nearer end
+       point's value (`undefined 96`_).
+   * - A spline's ``order`` is never read
+     - Reads ``order``: order 0 is flat between the points, and a higher
+       order is read as ``--resolve-open spline-order`` says
+       (`ambiguous 6`_).
+   * - Spline points sorted, and two at one raw value
+     - Takes Yamcs's reading of `undefined 118`_ with ``--resolve-open
+       spline-point-order:step-above`` or ``--match-implementation
+       spline-point-order:yamcs``, but refuses the splines Yamcs gives
+       NaN for.
+   * - A command's calibrator applied forwards
+     - Takes Yamcs's reading of `contradictory 57`_ with
+       ``--resolve-open command-calibrator:direct``.
    * - The size of a string
      - Reads it the same way: the size tag and terminator are inside
        ``maxSizeInBits`` (`undefined 12`_).
@@ -7806,6 +8812,10 @@ Requirements
   ``make install-tools`` checks;
 * a C11 compiler, a C++23 compiler with ``<expected>`` (GCC 12 or later),
   and fontconfig's headers;
+* libxml2 2.9 or later with its development files (``libxml2-dev``,
+  ``libxml2-devel``), which every document is checked against its schema
+  with, and libclang (``libclang-dev``, ``clang-devel``), which the
+  ``libxml`` crate's bindgen reads libxml2's headers with;
 * clang, only for the examples' link-time optimized builds, which
   ``make examples`` makes beside the others where clang is installed, and
   ``make size-report``, which compares their sizes; any clang no newer than the
@@ -7815,6 +8825,12 @@ Requirements
   ``pip install docutils``) for ``make xref-check``, and Doxygen, with Graphviz's ``dot`` for its graphs, for the C
   and C++ program documentation, which ``make test`` makes to check that
   no documentation tool warns;
+* Pygments (python3-pygments, or ``pip install pygments``), which docutils
+  highlights the manuals' code blocks with; the committed pages are built
+  with docutils 0.22.4 and Pygments 2.19.2, and other versions write
+  different pages, which ``make test``'s page check reports;
+* ``pdftotext`` (poppler-utils), which ``make test``'s copy check reads the
+  XTCE references' PDFs with;
 * a checkout of `tcs-helpers <https://github.com/vomlehn/tcs-helpers>`__,
   0.15.0 or later, beside this one: ``make test``'s page and name checks,
   installing and packaging all use it;

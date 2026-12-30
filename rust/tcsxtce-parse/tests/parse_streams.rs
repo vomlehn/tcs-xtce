@@ -7,7 +7,8 @@ mod xtce;
 use tcsxtce_parse::model::{stream_functions, Mission, Stream};
 use xtce::{
     assert_invalid, assert_loop, assert_reject_only, assert_rejected,
-    assert_rejects, assert_unsupported, compile, mission, resolved,
+    assert_rejects, assert_unsupported, compile, compile_with, mission,
+    resolved, Options,
 };
 
 /// Builds telemetry with a container F and a StreamSet.
@@ -80,22 +81,27 @@ fn only(m: &Mission) -> &Stream {
 
 #[test]
 fn a_fixed_frame_stream() {
-    let m = compile(&stream_mission(&fixed(
-        concat!(
-            r#"pattern="FF1ACFFC1D" patternLengthInBits="32" "#,
-            r#"mask="F0F0" maskLengthInBits="12""#,
-        ),
-        r#"<AutoInvert badFramesToAutoInvert="2"/>"#,
-        r#"syncApertureInBits="2" pcmType="NRZS" inverted="true""#,
-        64,
-    )));
+    // An inverted NRZ-S stream with an AutoInvert reaches undefined 29's
+    // invert-target, which tcs-xtce 0 took no reading of, and under its
+    // levels undefined 184's start-level.
+    let m = compile_with(
+        &[&stream_mission(&fixed(
+            concat!(
+                r#"pattern="FF1ACFFC1D" patternLengthInBits="32" "#,
+                r#"mask="0FFFFFF0F0" maskLengthInBits="32""#,
+            ),
+            r#"<AutoInvert badFramesToAutoInvert="2"/>"#,
+            r#"syncApertureInBits="2" pcmType="NRZS" inverted="true""#,
+            64,
+        ))],
+        &Options::resolving("invert-target:levels,start-level:after-inversion"),
+    );
     let st = only(&m);
     assert_eq!(
         (st.ident.as_str(), st.container.as_str(), st.fixed),
         ("SStream", "/Sat/F", true)
     );
-    // Truncated from the left: the pattern to 32 bits, the mask to 12, and
-    // the bits the mask doesn't reach are compared.
+    // Truncated from the left: the pattern and the mask each to 32 bits.
     assert_eq!(
         (format!("{:X}", st.pattern), format!("{:X}", st.mask)),
         ("1ACFFC1D".to_owned(), "FFFFF0F0".to_owned())
@@ -396,6 +402,74 @@ fn a_verify_of_one_frame_or_more_is_rejected() {
 }
 
 #[test]
+fn a_mask_as_long_as_its_pattern_is_taken() {
+    let doc = |attrs: &str| stream_mission(&fixed(attrs, "", "", 64));
+    // Without maskLengthInBits, the mask is as long as its digits make
+    // it: FFFF00FF is 32 bits, the pattern's length.
+    let m = compile(&doc(concat!(
+        r#"pattern="1ACFFC1D" patternLengthInBits="32" "#,
+        r#"mask="FFFF00FF""#,
+    )));
+    assert_eq!(format!("{:X}", only(&m).mask), "FFFF00FF");
+    // With it, the mask is that long, truncated from the left, and a mask
+    // of fewer digits has zeros on the left.
+    for (mask, want) in [("0FF0F0", "FF0F0"), ("F0", "F0")] {
+        let m = compile(&doc(&format!(
+            r#"pattern="01ACFF" mask="{mask}" maskLengthInBits="20"
+               patternLengthInBits="20""#
+        )));
+        assert_eq!(format!("{:X}", only(&m).mask), want, "{mask}");
+    }
+}
+
+#[test]
+fn a_mask_whose_length_is_not_its_patterns_is_invalid() {
+    let doc = |attrs: &str| stream_mission(&fixed(attrs, "", "", 64));
+    // maskLengthInBits shorter, and longer, than patternLengthInBits.
+    for length in [12, 40] {
+        assert_invalid(
+            &doc(&format!(
+                r#"pattern="1ACFFC1D" patternLengthInBits="32"
+                   mask="FFFFFFFF" maskLengthInBits="{length}""#
+            )),
+            &format!(
+                "a SyncPattern whose mask 'FFFFFFFF' has \
+                 maskLengthInBits=\"{length}\", but whose pattern has \
+                 patternLengthInBits=\"32\"; a mask must be as long as \
+                 its pattern"
+            ),
+        );
+    }
+    // No maskLengthInBits, and digits for fewer, or more, bits than the
+    // pattern's.
+    for (mask, digits) in [("FFFF", 4), ("FFFFFFFFFF", 10)] {
+        assert_invalid(
+            &doc(&format!(
+                r#"pattern="1ACFFC1D" patternLengthInBits="32"
+                   mask="{mask}""#
+            )),
+            &format!(
+                "has {digits} hexadecimal digits and no maskLengthInBits, \
+                 which make it {} bits long, but whose pattern has \
+                 patternLengthInBits=\"32\"",
+                digits * 4
+            ),
+        );
+    }
+    // The fix offered: digits where the pattern is whole octets, and
+    // maskLengthInBits where it isn't.
+    assert_invalid(
+        &doc(r#"pattern="1ACFFC1D" patternLengthInBits="32" mask="FF""#),
+        "give the mask 8 hexadecimal digits, or add \
+         maskLengthInBits=\"32\"",
+    );
+    assert_invalid(
+        &doc(r#"pattern="1D" patternLengthInBits="5" mask="1F""#),
+        "add maskLengthInBits=\"5\", as xs:hexBinary writes whole octets",
+    );
+}
+
+#[test]
 fn a_sync_pattern_longer_than_its_length_is_rejected() {
     // Contradictory 43: the Element Description's example gives the
     // 32-bit marker 1ACFFC1D a patternLengthInBits of 8, and the schema
@@ -559,9 +633,10 @@ fn a_custom_stream_fed_by_another_and_its_own_input_is_refused() {
 #[test]
 fn a_sync_pattern_or_mask_is_hexadecimal_digits_alone() {
     // xs:hexBinary has no sign and no `_`, which Python's int(s, 16)
-    // takes; the space around it the schema's whiteSpace collapse
-    // removes, and the 0x tcs-xtce always took, are taken.
-    for pattern in ["1A_CF", "-1ACF", "+1ACF", "1A CF", "0x_1ACF"] {
+    // takes, and no 0x, which tcs-xtce took before documents were checked
+    // against the schema; the check refuses each. The space around it
+    // the schema's whiteSpace collapse removes is taken.
+    for pattern in ["1A_CF", "-1ACF", "+1ACF", "1A CF", "0x_1ACF", "0x1ACF"] {
         assert_invalid(
             &stream_mission(&fixed(
                 &format!(r#"pattern="{pattern}" patternLengthInBits="16""#),
@@ -569,7 +644,7 @@ fn a_sync_pattern_or_mask_is_hexadecimal_digits_alone() {
                 "",
                 64,
             )),
-            "is not hexadecimal: the schema gives it as xs:hexBinary",
+            "which isn't an even number of hexadecimal digits",
         );
     }
     assert_invalid(
@@ -579,9 +654,9 @@ fn a_sync_pattern_or_mask_is_hexadecimal_digits_alone() {
             "",
             64,
         )),
-        "mask 'F_F' is not hexadecimal",
+        "attribute mask of <SyncPattern> is \"F_F\", which isn't",
     );
-    for pattern in [" 1ACF ", "0x1ACF", "1acf"] {
+    for pattern in [" 1ACF ", "1acf"] {
         let m = compile(&stream_mission(&fixed(
             &format!(r#"pattern="{pattern}" patternLengthInBits="16""#),
             "",

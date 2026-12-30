@@ -367,6 +367,17 @@ pub trait Exprs {
     /// The operator, with a space each side.
     fn joiner(&self, any: bool) -> &'static str;
 
+    /// Gives the language's boolean constant.
+    ///
+    /// # Arguments
+    ///
+    /// * `b` - The value.
+    ///
+    /// # Returns
+    ///
+    /// The constant, such as `true` or `False`.
+    fn truth(&self, b: bool) -> &'static str;
+
     /// Gives the expression for a custom criterion: false while its hook
     /// isn't set.
     ///
@@ -394,6 +405,72 @@ pub trait Exprs {
     /// `std::optional` does, less than any value.
     fn criterion(&self, c: &Criterion, place: PlaceOf<'_, Self::Acc>)
         -> String;
+
+    /// Gives the expression telling whether the packet holds a value.
+    ///
+    /// # Arguments
+    ///
+    /// * `lc`    - The value.
+    /// * `place` - Gives how the code reaches a Local.
+    ///
+    /// # Returns
+    ///
+    /// The boolean expression; true for one that is always there.
+    fn held(&self, lc: &Shared<Local>, place: PlaceOf<'_, Self::Acc>)
+        -> String;
+
+    /// Gives the expression that is one of two, as a condition says.
+    ///
+    /// # Arguments
+    ///
+    /// * `cond` - The boolean condition.
+    /// * `a`    - The expression where it holds.
+    /// * `b`    - The expression where it doesn't.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    fn either(&self, cond: &str, a: &str, b: &str) -> String;
+
+    /// Gives the expression for a comparison whose sides may read other
+    /// values where the packet leaves theirs out (see
+    /// [`Criterion::fallback`]): the comparison of the first value of
+    /// each side that the packet holds, the last where it holds none.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`      - The criterion.
+    /// * `locals` - The values its first side may still read, in order.
+    /// * `others` - The same for its other side; `[None]` for a
+    ///              comparison with a constant.
+    /// * `place`  - Gives how the code reaches a Local.
+    ///
+    /// # Returns
+    ///
+    /// The boolean expression.
+    fn picked(
+        &self,
+        c: &Criterion,
+        locals: &[Shared<Local>],
+        others: &[Option<Shared<Local>>],
+        place: PlaceOf<'_, Self::Acc>,
+    ) -> String {
+        if let [first, ..] = locals {
+            if locals.len() > 1 {
+                let a = self.picked(c, &locals[..1], others, place);
+                let b = self.picked(c, &locals[1..], others, place);
+                return self.either(&self.held(first, place), &a, &b);
+            }
+        }
+        if let [Some(first), ..] = others {
+            if others.len() > 1 {
+                let a = self.picked(c, locals, &others[..1], place);
+                let b = self.picked(c, locals, &others[1..], place);
+                return self.either(&self.held(first, place), &a, &b);
+            }
+        }
+        self.criterion(&c.reading(locals[0], others[0]), place)
+    }
 
     /// Gives the expression for a MathOperationCalibrator or MathAlgorithm
     /// tree.
@@ -467,6 +544,11 @@ pub trait Exprs {
     fn term(&self, t: &Term, place: PlaceOf<'_, Self::Acc>) -> String {
         let recs = self.recs();
         let join = |terms: &[Term], any: bool| {
+            if terms.is_empty() {
+                // All of none hold; any of none doesn't, as a Require
+                // that never holds has it (undefined 178).
+                return self.truth(!any).to_string();
+            }
             terms
                 .iter()
                 .map(|x| format!("({})", self.term(x, place)))
@@ -477,7 +559,18 @@ pub trait Exprs {
             Term::AllOf(a) => join(&a.get(recs).terms, false),
             Term::AnyOf(a) => join(&a.get(recs).terms, true),
             Term::Custom(c) => self.custom(c.get(recs), place),
-            Term::Criterion(c) => self.criterion(c.get(recs), place),
+            Term::Criterion(c) => {
+                let c = c.get(recs);
+                if !c.picks() {
+                    return self.criterion(c, place);
+                }
+                let locals: Vec<Shared<Local>> = c.tried(false).collect();
+                let others: Vec<Option<Shared<Local>>> = match c.other {
+                    Some(_) => c.tried(true).map(Some).collect(),
+                    None => vec![None],
+                };
+                self.picked(c, &locals, &others, place)
+            }
         }
     }
 }
@@ -767,7 +860,14 @@ pub trait ValueExprs: Exprs<Acc = String> + Sized + Sync {
                 let x = clamped.as_deref().unwrap_or(x);
                 let call = if s.orders.is_empty() {
                     let order = s.order.to_string();
-                    self.call("spline", &[x, &points, &order, ext, f])
+                    // Under spline-point-order:step-above (undefined 118),
+                    // the earliest of points at one raw value gives it.
+                    let name = if s.earlier_at_shared {
+                        "spline_step_above"
+                    } else {
+                        "spline"
+                    };
+                    self.call(name, &[x, &points, &order, ext, f])
                 } else {
                     let orders = self.list(
                         &s.orders

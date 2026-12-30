@@ -10,7 +10,33 @@
      too; ``no-value-yet-constraint``, a ``TransmissionConstraint``'s
      condition; ``no-value-yet-significance``, a
      ``ContextSignificance``'s condition; and ``no-value-yet-time``, a
-     ``TimeAssociation``'s time. Each has the readings the issue
+     ``TimeAssociation``'s time. Three more name the contexts in which
+     a condition reads a parameter from the current value table
+     (`reading-undefined-168`_), which has no value of one with no
+     ``initialValue`` until a packet holds it or the program sets it:
+     ``no-value-yet-decode``, a condition read as a packet is decoded
+     or encoded (an entry's ``IncludeCondition``, a
+     ``RestrictionCriteria``, a context calibrator's ``ContextMatch`` or
+     a ``DiscreteLookup``'s criteria); ``no-value-yet-context``, an
+     alarm's ``ContextMatch``; and ``no-value-yet-validity``, a
+     ``ValidityCondition``. ``reject``, their default, refuses such a
+     condition when the document is read; their other readings are
+     built, and a ``wait`` doesn't fit them, as decoding can't wait for
+     a later packet: ``no-value-yet-decode`` has ``false``, as Yamcs
+     reads an ``IncludeCondition``, ``true`` and ``packet-error``, the
+     packet failing with ``NoValueYet``; the other two have
+     ``not-evaluated``, ``false`` and ``true``. The current value
+     table's design gives the readings (`Current Value Table design
+     <cvt-design.html>`__, O2). Under ``alarm-reevaluation:same-packet``
+     the last two decide too what a parameter gives that the packet
+     holding the value judged doesn't hold, which has no value there
+     whatever the table holds (`reading-incomplete-17`_).
+     ``no-value-yet-validity``'s ``reject`` refuses as well the
+     ``ValidityCondition`` of a parameter no container holds, whose
+     value is one set or its ``initialValue``, which a processor may
+     judge at its start, as the user ruled on 2026-12-25, where it
+     reads a parameter with no ``initialValue``, or an earlier value of
+     one. The other six have the readings the issue
      offers: ``reject``, refusing what can read a parameter without an
      ``initialValue`` before it has come; ``not-evaluated``, the
      algorithm or condition not evaluated until a value exists;

@@ -402,12 +402,45 @@ impl Document {
     /// The text of the document, the same as was read except where it was
     /// edited.
     pub fn write(&self) -> String {
+        self.write_marked(None)
+    }
+
+    /// Writes the document out, as [`Document::write`] does, saying where
+    /// each element's start tag is in the text written, so that a place
+    /// in a converted document can be traced to the element it was
+    /// converted from.
+    ///
+    /// # Returns
+    ///
+    /// The text, and each element's id with the byte offset of its start
+    /// tag, in the order they are written.
+    pub fn write_with_starts(&self) -> (String, Vec<(usize, Id)>) {
+        let mut starts = Vec::new();
+        let text = self.write_marked(Some(&mut starts));
+        (text, starts)
+    }
+
+    /// Writes the document out, recording where each element starts if
+    /// asked to.
+    ///
+    /// # Arguments
+    ///
+    /// * `starts` - Where to record each element's start offset and id,
+    ///              or `None`.
+    ///
+    /// # Returns
+    ///
+    /// The text.
+    fn write_marked(
+        &self,
+        mut starts: Option<&mut Vec<(usize, Id)>>,
+    ) -> String {
         let mut out = String::new();
         if self.bom {
             out.push('\u{feff}');
         }
         for n in &self.top {
-            write_node(n, &mut out);
+            write_into(n, &mut out, starts.as_deref_mut());
         }
         out
     }
@@ -771,12 +804,32 @@ fn write_end(e: &Element, out: &mut String) {
 /// * `n`   - The node, with everything inside it.
 /// * `out` - The text it is added to.
 pub fn write_node(n: &Node, out: &mut String) {
+    write_into(n, out, None);
+}
+
+/// Writes one node out, as [`write_node`] does, recording where each
+/// element starts if asked to.
+///
+/// # Arguments
+///
+/// * `n`      - The node, with everything inside it.
+/// * `out`    - The text it is added to.
+/// * `starts` - Where to record each element's start offset and id, or
+///              `None`.
+fn write_into(
+    n: &Node,
+    out: &mut String,
+    mut starts: Option<&mut Vec<(usize, Id)>>,
+) {
     match n {
         Node::Element(e) => {
+            if let Some(s) = starts.as_deref_mut() {
+                s.push((out.len(), e.id));
+            }
             write_start(e, out);
             if !e.empty {
                 for c in &e.children {
-                    write_node(c, out);
+                    write_into(c, out, starts.as_deref_mut());
                 }
                 write_end(e, out);
             }

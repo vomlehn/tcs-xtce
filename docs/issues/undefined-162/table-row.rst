@@ -1,4 +1,4 @@
 * - `162 <undefined 162_>`__
-  - The unit and origin of a ``CheckWindowAlgorithms`` window
+  - A path to an argument in XTCE 1.2
   - Commands
-  - `planned <tcs-xtce.html#planned-undefined-162>`__
+  - `reading <tcs-xtce.html#reading-undefined-162>`__

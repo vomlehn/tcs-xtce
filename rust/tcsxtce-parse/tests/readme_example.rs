@@ -7,8 +7,14 @@ use tcsxtce_parse::dynxtce::{Datum, Mission, Resolutions};
 #[test]
 fn readme_example() -> Result<(), Box<dyn std::error::Error>> {
     // The demo mission reaches points XTCE leaves open, which tcs-xtce
-    // rejects by default; it is read as tcs-xtce 0 read them by default.
-    let old = Resolutions::parse(["all:tcsxtce-0"])?;
+    // rejects by default; it is read as tcs-xtce 0 read them by default,
+    // its checksum fields not of whole bytes as their raw bits, and its
+    // inverted stream as inverted in its levels, which tcs-xtce 0 did too.
+    let old = Resolutions::parse([
+        "all:tcsxtce-0",
+        "check-field:raw-bits",
+        "invert-target:levels",
+    ])?;
     // Each document goes with the name messages give it, here its file's.
     let m = Mission::read_from_with(
         [(

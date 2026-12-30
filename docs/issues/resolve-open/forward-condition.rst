@@ -20,8 +20,9 @@
 * -
   - ``given-value``
   - A command's ``IncludeCondition`` on an argument whose entry comes
-    after it in the command tests, when the command is built, the value
-    the program gives that argument; decoding such a command fails with
+    after it in the command, or one a base meta-command's condition
+    compares that a derived meta-command places, tests, when the command
+    is built, the value the program gives that argument; decoding such a command fails with
     ``Undecodable``, as the argument isn't read yet (see
     `reading-contradictory-79`_). Telemetry's conditions and criteria
     are read as under ``reject``. Source: the Green Book's example in
