@@ -7419,6 +7419,18 @@ and <tt class="docutils literal">hold</tt> would hold it until an operator lifts
 released only by a failure. tcs-xtce gives an Interlock to the application
 as data and acts on none; a command's outcome is a processor's to watch.</p>
 </li>
+<li><p id="planned-undefined-121"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">end-on-timeout</span></tt> and <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">failed-verifier-end</span></tt>, for <a class="reference external" href="xtce-issues.html#undefined-121">undefined 121</a>. <tt class="docutils literal"><span class="pre">end-on-timeout</span></tt>, a
+verifier's window closing without a pass: <tt class="docutils literal">reject</tt> would refuse a
+verifier with a window, <tt class="docutils literal">fails</tt> would fail the command,
+<tt class="docutils literal"><span class="pre">stage-timed-out</span></tt> would time out that stage and still check later ones,
+and <tt class="docutils literal">abandon</tt> would drop the later stages; <tt class="docutils literal"><span class="pre">--match-implementation</span>
+yamcs</tt> would give <tt class="docutils literal"><span class="pre">stage-timed-out</span></tt>. <tt class="docutils literal"><span class="pre">failed-verifier-end</span></tt>, a
+<tt class="docutils literal">FailedVerifier</tt> passing: <tt class="docutils literal">reject</tt> would refuse a command with one,
+<tt class="docutils literal"><span class="pre">ends-all</span></tt> would cancel the other verifiers, and <tt class="docutils literal">continue</tt> would let
+them go on. A verifier is given to the application as data, and none is
+run.</p>
+</li>
 <li><p id="planned-undefined-122"><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">window-origin</span></tt>, for <a class="reference external" href="xtce-issues.html#undefined-122">undefined 122</a>, what
 <tt class="docutils literal">timeLastVerifierPassed</tt> is for a <tt class="docutils literal">CheckWindow</tt> when no verifier has
 passed, when the stage before has no verifier or is left out by an

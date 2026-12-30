@@ -980,8 +980,8 @@ reserved issue numbers, and U7, U9, U13, U21, U32, U33 and U52-U61 on 2026-12-19
 (superseding parts of U1, U2, U4 and U5). Of the decided points, those
 given an issue number are now listed in ``docs/xtce-issues.rst``: on the
 main branch U1, U2, U4, U5, U7, U9, U13, U23, U52-U54, U56, U57, U60
-and U61, and on this branch U21, U24, U26, U27, U32, U33, U43-U45, U55,
-U58 and U59; U25's reserved undefined 121 is not listed yet. The rest
+and U61, and on this branch U21, U24, U25 (undefined 121), U26, U27, U32, U33,
+U43-U45, U55, U58 and U59. The rest
 are not classified, listed or read: per the rules, each waits for the
 user. Each gives the
 point, its sources, the readings, and a recommendation; "reject" means
@@ -1211,7 +1211,8 @@ U14. A value from another packet never received -- a context alarm's,
      item 5): undefined 129's options, with ``no-value-yet-context`` and
      ``no-value-yet-validity`` (`U7`_) and, for conditions read while
      decoding, ``no-value-yet-decode``, answer it per context, and act in
-     today's codec. Whether U14 is closed is for the user.
+     today's codec. Closed (the user, 2026-12-30): undefined 129's
+     options answer it, refusing by default.
 
 .. _U15:
 
@@ -1225,8 +1226,9 @@ U15. Which value a packet reads of a parameter it also holds, before
      the value later, it is ``forward-condition`` (contradictory 79),
      whose planned ``history`` reading reads the current value table;
      where earlier, the Green Book's container precedence (3.4.4)
-     settles it. The CVT design proposes that U15 point to those and
-     close, which is for the user.
+     settles it. Closed (the user, 2026-12-30): a context's
+     ``ContextMatch`` is read as a condition too (``Reader::Condition``
+     in ``compile/criteria.rs``), so ``forward-condition`` covers it.
 
 .. _U16:
 

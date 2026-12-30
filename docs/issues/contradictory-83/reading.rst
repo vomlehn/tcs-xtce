@@ -217,6 +217,7 @@
 .. _undefined 48: xtce-issues.html#undefined-48
 .. _undefined 49: xtce-issues.html#undefined-49
 .. _undefined 50: xtce-issues.html#undefined-50
+.. _undefined 121: xtce-issues.html#undefined-121
 .. _undefined 161: xtce-issues.html#undefined-161
 .. _undefined 189: xtce-issues.html#undefined-189
 .. _ambiguous 1: xtce-issues.html#ambiguous-1

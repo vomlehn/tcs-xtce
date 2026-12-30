@@ -7176,6 +7176,19 @@ Not a codec's work
      ``suspendable``; for ``verificationToWaitFor="failed"``, ``reject`` or
      released only by a failure. tcs-xtce gives an Interlock to the application
      as data and acts on none; a command's outcome is a processor's to watch.
+   * .. _planned-undefined-121:
+
+     ``--resolve-open end-on-timeout`` and ``--resolve-open
+     failed-verifier-end``, for `undefined 121`_. ``end-on-timeout``, a
+     verifier's window closing without a pass: ``reject`` would refuse a
+     verifier with a window, ``fails`` would fail the command,
+     ``stage-timed-out`` would time out that stage and still check later ones,
+     and ``abandon`` would drop the later stages; ``--match-implementation
+     yamcs`` would give ``stage-timed-out``. ``failed-verifier-end``, a
+     ``FailedVerifier`` passing: ``reject`` would refuse a command with one,
+     ``ends-all`` would cancel the other verifiers, and ``continue`` would let
+     them go on. A verifier is given to the application as data, and none is
+     run.
    * .. _planned-undefined-122:
 
      ``--resolve-open window-origin``, for `undefined 122`_, what
