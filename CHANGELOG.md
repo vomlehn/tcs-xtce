@@ -999,6 +999,12 @@ fail; each says how to get the old behaviour back where there is a way.
 Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
 branch since are left out.
 
+- In the run-time codec, a function supplied with `Mission::set_algorithm`
+  (C `xtce_dyn_set_*`, Python `Mission.set_algorithm`) after a packet was
+  unpacked into a scratch, or after a store was made, didn't reach that
+  scratch's `alarms`, `monitor_alarms`, `validity`, `judge` and `derived`,
+  or that store's `set_alarms`, which called the function the scratch or
+  store had taken before; they now call the one in force when called.
 - An entry located from the next entry (`referenceLocation="nextEntry"`)
   whose next entry has no fixed address of its own, following on from the
   entries before it with no location or a `previousEntry` one, was placed

@@ -463,7 +463,13 @@ Where the runtime takes a plain function pointer, the codec passes an
 adapter that calls the closure installed for that one call;
 <tt class="docutils literal"><span class="pre">Mission::algorithms</span></tt> lists them, and a packet that needs one not
 set fails with <tt class="docutils literal">NoAlgorithm</tt>. They are set after the mission is read, not before
-it resolves.</li>
+it resolves. A function set replaces the one before it for every
+scratch and store: <tt class="docutils literal"><span class="pre">Mission::alarms</span></tt>, <tt class="docutils literal">monitor_alarms</tt>,
+<tt class="docutils literal">validity</tt>, <tt class="docutils literal">judge</tt>, <tt class="docutils literal">derived</tt> and <tt class="docutils literal">set_alarms</tt> call the
+function in force when they are called, even for a packet unpacked,
+or values set, before it was set, though a scratch or store takes a
+copy of the functions each time it decodes or encodes, so that doing
+so allocates nothing.</li>
 <li><tt class="docutils literal"><span class="pre">Mission::alarms</span></tt> gives the alarm level of each value with an alarm
 of the packet last unpacked into a scratch -- a field, or a member or
 element in it -- as the generated code's <tt class="docutils literal">alarms()</tt> does, one entry

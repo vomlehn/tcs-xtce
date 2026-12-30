@@ -17384,6 +17384,11 @@ xtce_dyn_result xtce_dyn_pack_block(const xtce_dyn_mission* m,
  * message goes on failure, naming the algorithm, its room, and where the
  * bytes it takes go, or NULL; it returns success, XTCE_DYN_STATUS_LOOKUP
  * if the mission has no such algorithm, or XTCE_DYN_STATUS_ARGUMENT.
+ * The function replaces any set before, for every scratch and store of
+ * the mission: xtce_dyn_alarms, xtce_dyn_monitor_alarms,
+ * xtce_dyn_validity, xtce_dyn_derived and xtce_dyn_set_alarms call the
+ * function in force when they are called, even for a packet unpacked,
+ * or values set, before it was set.
  * Each is called as (m, name, f, ctx, free, why, why_cap, why_len). */
 
 /** Sets the function of a custom algorithm's criterion.
