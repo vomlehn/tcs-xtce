@@ -46,7 +46,6 @@ derived-transform-span:own-entries
 string-fixed-padding:keep-padding
 fixed-value-check:ignore
 flag-pattern:hdlc
-frame-length-units:bits
 included-assignment:checked
 instance-past:from-latest
 instance-zero:last
@@ -80,7 +79,6 @@ string-bit-order:per-byte
 string-size-includes:counted-in
 string-sizes:tag-or-terminator
 sync-check:consecutive
-sync-mask-ones:compare
 trailing-data:ignore-trailing
 transform-check:before
 trigger-update:every-sample

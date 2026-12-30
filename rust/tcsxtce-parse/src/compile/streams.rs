@@ -77,6 +77,85 @@ fn low(v: &BigInt, n: i64) -> BigInt {
     v & ((BigInt::from(1) << (n as usize)) - 1)
 }
 
+/// Reads a SyncPattern's mask: a 1 in it marks a bit of the pattern that
+/// the stream's bit there must match, and a 0 one that is ignored, as a
+/// bit mask is ANDed with the bits it masks (the user, Q-352-2). The mask
+/// is as long as its `maskLengthInBits`, or, without one, as its
+/// hexadecimal digits make it, four bits to a digit (the user, Q-352-4);
+/// either way it must be as long as the pattern (the user, Q-352-3). A
+/// mask that holds more than `maskLengthInBits` is truncated from the
+/// left, as the schema's annotation of `maskLengthInBits` says.
+///
+/// # Arguments
+///
+/// * `text`    - The mask's xs:hexBinary.
+/// * `length`  - Its `maskLengthInBits`, if given.
+/// * `n`       - The pattern's `patternLengthInBits`.
+/// * `where_`  - What the stream is, for error messages.
+///
+/// # Returns
+///
+/// The mask, `n` bits.
+///
+/// # Errors
+///
+/// Invalid, if the mask isn't hexadecimal digits, or if its length isn't
+/// the pattern's.
+fn sync_mask(
+    text: &str,
+    length: Option<i64>,
+    n: i64,
+    where_: &str,
+) -> Result<BigInt> {
+    let t = text.trim();
+    let digits = t
+        .strip_prefix("0x")
+        .or_else(|| t.strip_prefix("0X"))
+        .unwrap_or(t)
+        .len() as i64;
+    let value = hex(if t.is_empty() { "0" } else { t }, "mask", where_)?;
+    let (bits, said, fix) = match length {
+        Some(b) => (
+            b,
+            format!("maskLengthInBits=\"{b}\""),
+            format!("set maskLengthInBits to {n}"),
+        ),
+        None => (
+            digits * 4,
+            format!(
+                "{digits} hexadecimal digits and no maskLengthInBits, \
+                 which make it {} bits long",
+                digits * 4
+            ),
+            if n % 8 == 0 {
+                format!(
+                    "give the mask {} hexadecimal digits, or add \
+                     maskLengthInBits=\"{n}\" to truncate it from the \
+                     left to {n} bits",
+                    n / 4
+                )
+            } else {
+                format!(
+                    "add maskLengthInBits=\"{n}\", as xs:hexBinary \
+                     writes whole octets, two digits to each, and {n} \
+                     bits aren't a whole number of octets"
+                )
+            },
+        ),
+    };
+    if bits != n {
+        return invalid(format!(
+            "{where_}: a SyncPattern whose mask {} has {said}, but whose \
+             pattern has patternLengthInBits=\"{n}\"; a mask must be as \
+             long as its pattern, each 1 in it marking a bit of the \
+             stream that must match the pattern's bit there and each 0 \
+             one that is ignored, so {fix}",
+            crate::pyfmt::repr(text)
+        ));
+    }
+    Ok(low(&value, n))
+}
+
 /// Refuses, under `--resolve-open sync-pattern-length:reject`, a sync
 /// pattern that holds more than its patternLengthInBits (contradictory
 /// 43): the schema says to truncate it from the left, while the Element
@@ -400,8 +479,10 @@ impl Compiler<'_> {
             S::FixedFrameStream(s) => s,
             S::CustomStream(_) => unreachable!("a CustomStream returned"),
         };
-        out.frame_bits =
-            self.frame_length(&out, s.frame_length_in_bits, &where_)?;
+        // frameLengthInBits counts data bits, a Bi-phase stream's too, as
+        // every other length in XTCE does and the Element Description's
+        // stream example has it (the user, Q-352-1).
+        out.frame_bits = s.frame_length_in_bits;
         let sp = &s.sync_strategy.sync_pattern;
         let n = sp.pattern_length_in_bits;
         if n < 1 {
@@ -422,32 +503,11 @@ impl Compiler<'_> {
             longer_pattern(text, &pattern, n, &where_)?;
         }
         out.pattern = low(&pattern, n);
-        let full = low(&BigInt::from(-1), n);
-        let mut mask = full.clone();
-        if let Some(m) = &sp.mask {
-            let ml = sp.mask_length_in_bits.filter(|b| *b != 0).unwrap_or(n);
-            let mt = m.trim();
-            let mv =
-                hex(if mt.is_empty() { "0" } else { mt }, "mask", &where_)?;
-            let ones = low(&BigInt::from(-1), ml);
-            let given = match self.resolve.get("sync-mask-ones") {
-                "compare" => low(&mv, ml),
-                "ignore" => &ones & !low(&mv, ml),
-                _ => {
-                    return crate::resolve::rejected(
-                        "sync-mask-ones",
-                        &where_,
-                        "a SyncPattern with a mask, and XTCE doesn't say \
-                         whether a 1 in the mask means that the pattern's \
-                         bit there is compared or that it is ignored \
-                         (undefined 29); bits past the mask's \
-                         maskLengthInBits are compared under both readings",
-                    );
-                }
-            };
-            mask = given | (&full & !ones);
-        }
-        out.mask = low(&mask, n);
+        let mask = match &sp.mask {
+            Some(m) => sync_mask(m, sp.mask_length_in_bits, n, &where_)?,
+            None => low(&BigInt::from(-1), n),
+        };
+        out.mask = mask;
         out.pattern_bits = n;
         out.location = sp.bit_location_from_start_of_container.unwrap_or(0);
         if out.location < 0
@@ -543,64 +603,6 @@ impl Compiler<'_> {
             }
         };
         Ok(())
-    }
-
-    /// Gives a fixed stream's frame length in data bits, reading a
-    /// Bi-phase stream's `frameLengthInBits` as `--resolve-open
-    /// frame-length-units` says (undefined 29): data bits (`bits`) or
-    /// half-bit levels, two to a bit (`half-bits`); `reject` refuses a
-    /// Bi-phase stream. Another line code has a level to a bit, so its
-    /// length is its bits.
-    ///
-    /// # Arguments
-    ///
-    /// * `out`    - The stream, its line code set.
-    /// * `length` - Its `frameLengthInBits`.
-    /// * `where_` - What the stream is, for error messages.
-    ///
-    /// # Returns
-    ///
-    /// The frame's data bits.
-    ///
-    /// # Errors
-    ///
-    /// Unsupported, for a Bi-phase stream under `reject`, or under
-    /// `half-bits` where the length is odd, which would end the frame in
-    /// the middle of a bit.
-    fn frame_length(
-        &self,
-        out: &Stream,
-        length: i64,
-        where_: &str,
-    ) -> Result<i64> {
-        if !out.pcm.starts_with("BiPhase") {
-            return Ok(length);
-        }
-        match self.resolve.get("frame-length-units") {
-            "bits" => Ok(length),
-            "half-bits" if length % 2 == 0 => Ok(length / 2),
-            "half-bits" => unsupported(format!(
-                "{where_}: frameLengthInBits=\"{length}\", an odd number of \
-                 half bits, under --resolve-open \
-                 frame-length-units:half-bits, which counts a {} stream's \
-                 frame in half-bit levels, two to each bit, so the frame \
-                 would end in the middle of a bit; give an even length, or \
-                 --resolve-open frame-length-units:bits to count the frame \
-                 in bits",
-                out.pcm
-            )),
-            _ => crate::resolve::rejected(
-                "frame-length-units",
-                where_,
-                &format!(
-                    "pcmType=\"{}\", whose bits each take two levels of the \
-                     line, and XTCE doesn't say whether frameLengthInBits, \
-                     {length}, counts the frame's bits or its half-bit \
-                     levels (undefined 29)",
-                    out.pcm
-                ),
-            ),
-        }
     }
 
     /// Reads a fixed stream's AutoInvert as `--resolve-open
