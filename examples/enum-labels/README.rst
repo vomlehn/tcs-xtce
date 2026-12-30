@@ -199,7 +199,7 @@ level, and ``SafeStatus`` has it too, for the mode it fixes.
      - ``StatusKind.decode(data)``
    * - Alarms
      - ``p.alarms()``, displayed as ``mode=warning``
-     - ``probe_StatusKind_alarms(&k, out)``
+     - ``probe_StatusKind_alarms(&k, out, &n, &err)``
      - ``p.alarms()``, a list of (field, level)
 
 Running the programs

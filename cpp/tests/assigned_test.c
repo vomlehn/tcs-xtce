@@ -1322,10 +1322,12 @@ static void segmented_check(void) {
 
 /** SumLevel: a warning when SwS is 7.
  *
- * @param in  The inputs.
- * @return    The level. */
-static int sum_level(const asg_sum_level_inputs* in) {
-	return in->s == 7 ? XTCE_PK_WARNING : XTCE_PK_NORMAL;
+ * @param in   The inputs.
+ * @param out  Receives the level.
+ * @return     True: it can always give one. */
+static bool sum_level(const asg_sum_level_inputs* in, uint8_t* out) {
+	*out = in->s == 7 ? XTCE_PK_WARNING : XTCE_PK_NORMAL;
+	return true;
 }
 
 /** Gives an alarm level in a decoded SumWatch.
@@ -1337,8 +1339,9 @@ static int watch_level(const uint8_t* data, size_t k) {
 	xtce_pk_error err;
 	xtce_pk_alarm a[asg_SumWatch_ALARMS];
 	asg_SumWatch p;
+	size_t n = 0;
 	if (asg_SumWatch_decode(&p, data, 4, &err) != XTCE_PK_OK
-	    || asg_SumWatch_alarms(&p, a) != 2)
+	    || asg_SumWatch_alarms(&p, a, &n, &err) != XTCE_PK_OK || n != 2)
 		return -1;
 	return (int)a[k].level;
 }
@@ -1351,8 +1354,10 @@ static int watch_valid(const uint8_t* data) {
 	xtce_pk_error err;
 	xtce_pk_validity v[asg_SumWatch_VALIDITY];
 	asg_SumWatch p;
+	size_t n = 0;
 	if (asg_SumWatch_decode(&p, data, 4, &err) != XTCE_PK_OK
-	    || asg_SumWatch_validity(&p, v) != 1)
+	    || asg_SumWatch_validity(&p, v, &n, &err) != XTCE_PK_OK
+	    || n != 1)
 		return -1;
 	return v[0].valid;
 }
@@ -1456,13 +1461,15 @@ static size_t clock_(const asg_clock_inputs* i, double s, uint8_t* out,
  * @param data   The packet's bytes.
  * @param start  The first bit covered.
  * @param end    The bit after the last.
- * @return       The sum. */
-static uint64_t key_sum(const asg_key_sum_inputs* i, const uint8_t* data,
-	size_t start, size_t end) {
+ * @param out    Receives the sum.
+ * @return       True: it can always compute it. */
+static bool key_sum(const asg_key_sum_inputs* i, const uint8_t* data,
+	size_t start, size_t end, uint64_t* out) {
 	uint64_t sum = i->key + constant(i->bias, i->bias_len);
 	for (size_t k = start / 8; k < end / 8; k++)
 		sum += data[k];
-	return sum;
+	*out = sum;
+	return true;
 }
 
 /** Checks that Keyed's transforms and checksum are given their inputs:

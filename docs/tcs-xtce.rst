@@ -2208,26 +2208,29 @@ type, shown here for ``T`` = ``demo_Housekeeping``.
      - dataclass ``==``
      - Comparison
    * - ``alarms(&mut pk::Alarms<N>)``, ``ALARMS``
-     - ``size_t T_alarms(const T*, xtce_pk_alarm* out)``, ``T_ALARMS``
+     - ``int T_alarms(const T*, xtce_pk_alarm* out, size_t* n, xtce_pk_error* err)``, ``T_ALARMS``
      - ``alarms()``
      - The alarm level of each value with one: field, member or element
        (see Alarms)
    * - ``monitor(&mut AlarmMonitor, t, &mut pk::Alarms<N>)``
-     - ``size_t T_monitor(const T*, P_AlarmMonitor*, double t, xtce_pk_alarm* out)``
+     - ``int T_monitor(const T*, P_AlarmMonitor*, double t, xtce_pk_alarm* out, size_t* n, xtce_pk_error* err)``
      - ``monitor(m, t)``
      - The same, counting earlier samples
    * - ``validity() -> pk::Validities<N>``, ``VALIDITY``
-     - ``size_t T_validity(const T*, xtce_pk_validity* out)``, ``T_VALIDITY``
+     - ``int T_validity(const T*, xtce_pk_validity* out, size_t* n, xtce_pk_error* err)``, ``T_VALIDITY``
      - ``validity()``
      - Whether each field's ValidityCondition holds (see Validity
        conditions)
    * - ``algorithms() -> pk::Outputs<N>``, ``ALGORITHMS``
-     - ``size_t T_algorithms(const T*, xtce_pk_output* out)``, ``T_ALGORITHMS``
+     - ``int T_algorithms(const T*, xtce_pk_output* out, size_t* n, xtce_pk_error* err)``, ``T_ALGORITHMS``
      - ``algorithms()``
      - The output of each MathAlgorithm it triggers
 
 The C/C++ functions return ``0`` on success, or an ``XTCE_PK_*`` error
-code after filling in ``*err`` (``err`` may be ``NULL``); ``T_parse``
+code after filling in ``*err`` (``err`` may be ``NULL``); ``T_alarms``,
+``T_monitor``, ``T_validity`` and ``T_algorithms`` give in ``*n`` how
+many entries they wrote to ``out`` (see Custom algorithms for what
+they give when a custom algorithm fails); ``T_parse``
 returns an ``XTCE_PK_SCAN_*`` code and fills in an
 ``xtce_pk_scan_error``. ``T_describe`` works like ``snprintf``: it
 returns the full length of the text and writes as much as fits in
@@ -6333,7 +6336,7 @@ Custom algorithms
         - Python (``HOOKS["is_even"] = f``)
       * - criterion
         - ``fn(&IsEvenInputs) -> Option<bool>``
-        - ``bool f(const P_is_even_inputs*)``
+        - ``bool f(const P_is_even_inputs*, bool* out)``
         - ``f(**inputs) -> bool``
       * - algorithm
         - ``fn(&IsEvenInputs, &mut [f64]) -> bool``
@@ -6341,11 +6344,11 @@ Custom algorithms
         - ``f(**inputs) -> outputs or None``
       * - alarm
         - ``fn(&IsEvenInputs) -> Option<u8>``
-        - ``int f(const P_is_even_inputs*)``
+        - ``bool f(const P_is_even_inputs*, uint8_t* out)``
         - ``f(**inputs) -> int``
       * - checksum
         - ``fn(&[u8], usize, usize) -> Option<u64>``
-        - ``uint64_t f(const uint8_t*, size_t, size_t)``
+        - ``bool f(const uint8_t*, size_t, size_t, uint64_t* out)``
         - ``f(data, start, end) -> int``
       * - from binary
         - ``fn(&[u8], &mut [u8]) -> Option<(usize, usize)>``, how many
@@ -6372,9 +6375,10 @@ Custom algorithms
    A checksum hook gets the packet's bytes and the range of bits, from
    ``start`` to ``end``; an algorithm hook returns false (or None) when it
    has no outputs. A criterion, alarm or checksum hook that can't answer
-   for the inputs it is given says so (in Rust by returning ``None``),
-   and that is an error naming the algorithm, never a false, a level or
-   a checksum made up for it:
+   for the inputs it is given says so (in Rust by returning ``None``, in
+   C by returning false, its answer otherwise going through the
+   out-parameter ``out``), and that is an error naming the algorithm,
+   never a false, a level or a checksum made up for it:
 
    * a criterion's is ``CriterionFailed``: decoding or encoding fails
      where the criterion decides the packet's layout, and ``validity()``,
@@ -6389,7 +6393,15 @@ Custom algorithms
    ``alarms()`` and ``monitor()`` still judge the other values when one
    fails, giving that one no level, and return the first error once all
    are judged; a value whose own ``ValidityCondition`` can't be evaluated
-   has no level either. Each algorithm's inputs have a type of their own
+   has no level either. In C each of ``P_alarms``, ``P_monitor``,
+   ``P_validity`` and ``P_algorithms`` returns ``XTCE_PK_OK`` or the
+   error's ``XTCE_PK_`` code, with the error in its ``xtce_pk_error*``
+   argument and the count of what it gave in its ``size_t* n``:
+   ``int P_alarms(const P* p, xtce_pk_alarm* out, size_t* n,
+   xtce_pk_error* err)``; ``P_validity`` and ``P_algorithms`` give
+   nothing (``*n`` 0) when they fail, as ``validity()`` and
+   ``algorithms()`` give no list in Rust. No C function keeps an error for
+   a later call to fetch: each returns its own. Each algorithm's inputs have a type of their own
    (``IsEvenInputs`` in Rust, ``P_is_even_inputs`` in C), with a field
    for each input: in Rust an ``Option`` for one that may be absent, and
    a borrowed ``&str``, ``&[u8]``, slice or aggregate for text, binary
@@ -6409,9 +6421,10 @@ Custom algorithms
    inputs is given them too, as a criterion's is, before what the table
    gives it; one whose algorithm has none keeps the signature the table
    gives. In Rust the inputs struct comes first, ``fn(&KeySumInputs,
-   &[u8], usize, usize) -> Option<u64>``, and in C the inputs struct's pointer,
-   ``uint64_t f(const P_key_sum_inputs*, const uint8_t*, size_t,
-   size_t)``, the hook's type being ``P_key_sum_fn``; in Python the
+   &[u8], usize, usize) -> Option<u64>``, and in C the inputs struct's
+   pointer, ``bool f(const P_key_sum_inputs*, const uint8_t*, size_t,
+   size_t, uint64_t* out)``, the hook's type being ``P_key_sum_fn``; in
+   Python the
    inputs are keyword arguments after the others, ``f(data, start, end,
    key=..., bias=...)``. An input is the value decoded, or when
    encoding the value given, by the time the hook runs:
@@ -6585,7 +6598,7 @@ Streams
    refused under ``--resolve-open custom-stream-line-code:reject``, its
    only resolution (see `reading-undefined-187`_): decode the line code
    and any inversion in the ``DecodingAlgorithm`` instead. The function
-   reports bytes it can't decode (in Rust by returning ``false``), which
+   reports bytes it can't decode (by returning false in Rust and C), which
    stops the stream with ``DecodeFailed``, naming the stream and the
    algorithm, as an ``InvertAlgorithm`` that can't answer stops it.
 
@@ -6626,9 +6639,10 @@ Streams
         - ``fn(u8) -> Option<u8>``
       * - C/C++
         - ``xtce_pk_stream_decode_fn``, and a context it is called with:
-          ``void f(void* ctx, const uint8_t* data, size_t len, void
+          ``bool f(void* ctx, const uint8_t* data, size_t len, void
           (*out)(void* out_ctx, const uint8_t* bytes, size_t n), void*
-          out_ctx)``
+          out_ctx)``: gives the decoded bytes to ``out`` and returns
+          true, or false when it can't decode them
         - ``xtce_pk_invert_fn``: ``bool f(uint8_t bit, uint8_t* out)``
       * - Python
         - a function from ``bytes`` to the decoded ``bytes``
@@ -6637,9 +6651,10 @@ Streams
    A ``DecodingAlgorithm`` or ``InvertAlgorithm`` whose ``InputSet`` has
    ``Constant`` inputs is given them, each as its text, before its
    other arguments: in Rust ``fn(&VeiledDecodeInputs, &[u8], &mut dyn
-   FnMut(&[u8])) -> bool`` and ``fn(&UnveiledInvertInputs, u8) -> Option<u8>``, the
-   stream type's ``DECODE_INPUTS`` and ``INVERT_INPUTS`` holding them;
-   in C ``P_veiled_decode_fn``, ``void f(const P_veiled_decode_inputs*,
+   FnMut(&[u8])) -> bool`` and ``fn(&UnveiledInvertInputs, u8) ->
+   Option<u8>``, the stream type's ``DECODE_INPUTS`` and
+   ``INVERT_INPUTS`` holding them;
+   in C ``P_veiled_decode_fn``, ``bool f(const P_veiled_decode_inputs*,
    void* ctx, ...)``, and ``P_unveiled_invert_fn``, ``bool f(const
    P_unveiled_invert_inputs*, uint8_t bit, uint8_t* out)``; in Python as
    keyword
