@@ -337,6 +337,7 @@ fail; each says how to get the old behaviour back where there is a way.
   integer back through the calibrator as `calibrator-inverse` (undefined
   158), or for a command's type `command-calibrator` (contradictory 57),
   says. Without a calibrator, such a type is still refused.
+  ([#355](https://github.com/vomlehn/tcs-xtce/pull/355))
 
 ### Added
 
