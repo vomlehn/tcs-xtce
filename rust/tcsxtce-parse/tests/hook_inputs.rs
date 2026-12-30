@@ -184,8 +184,8 @@ fn a_checksum_field_input_is_the_value_received() {
             let b = i.named("b");
             keep.lock().unwrap().push(format!("{b:?}"));
             match b {
-                Some(Datum::Int(v)) => v as u64,
-                _ => 0,
+                Some(Datum::Int(v)) => Some(v as u64),
+                _ => Some(0),
             }
         }),
     )

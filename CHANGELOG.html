@@ -684,6 +684,93 @@ give. C++’s <code>Deframer::push</code> returns a
 <code>inverter</code> names.</li>
 </ul>
 (<a href="https://github.com/vomlehn/tcs-xtce/pull/353">#353</a>)</li>
+<li>The functions of a custom criterion, a CustomAlarm, a custom
+checksum and a CustomStream’s DecodingAlgorithm can now report that they
+can’t answer, and that is an error naming the algorithm, never a false,
+a level or a checksum made up in its place:
+<code>CriterionFailed</code>, <code>AlarmFailed</code> (naming the value
+too), <code>ChecksumFailed</code> (naming the checksum field too) and
+<code>DecodeFailed</code> (naming the stream too). A custom alarm’s
+level above 5, which was taken as 5, is now the error
+<code>AlarmLevel</code>; one whose function isn’t set still gives 0.
+Decoding and encoding fail where such a criterion or checksum is;
+<code>alarms()</code> and <code>monitor()</code> judge the other values,
+giving the failed one no level, and return the first error;
+<code>validity()</code> and <code>algorithms()</code> fail; a stream
+stops, as for an InvertAlgorithm. The hooks’ signatures change, so a
+program that supplies one must change with them; the next version is
+0.9:
+<ul>
+<li>Rust: generated hooks of a criterion return
+<code>Option&lt;bool&gt;</code>, of an alarm
+<code>Option&lt;u8&gt;</code> and of a checksum
+<code>Option&lt;u64&gt;</code>, <code>None</code> for no answer, and a
+DecodingAlgorithm <code>bool</code>, false when it can’t decode; a
+generated packet’s <code>alarms()</code> returns
+<code>pk::Result&lt;()&gt;</code>, and its <code>validity()</code> and
+<code>algorithms()</code> a <code>pk::Result</code> of what they gave.
+The runtime’s <code>Checksum::Custom</code> takes the algorithm’s name
+after its function, which returns <code>Option&lt;u64&gt;</code>, as do
+<code>BitReader::checksum_by</code> and <code>Writer::checksum_by</code>
+and <code>patch_checksum_by</code>, which take the field’s and the
+algorithm’s names; <code>StreamDecode</code> returns <code>bool</code>.
+The run-time codec’s <code>Algorithm::criterion</code>,
+<code>alarm</code>, <code>checksum</code>, <code>checksum_in</code>,
+<code>stream_decode</code> and <code>stream_decode_in</code> take
+functions of the same returns; <code>Mission::alarms</code>,
+<code>set_alarms</code>, <code>monitor_alarms</code>,
+<code>validity</code>, <code>judge</code> and <code>derived</code>
+return these errors, and <code>StreamError::why</code> is a
+<code>StreamFault</code>: <code>Sync</code>, the synchronizer’s error it
+was, now named <code>SyncError</code> (it was <code>InvertError</code>,
+and has <code>OutsideLock</code> too), or <code>Decode</code>.</li>
+<li>C and C++: the error codes <code>XTCE_PK_CRITERION_FAILED</code>
+(35) to <code>XTCE_PK_DECODE_FAILED</code> (39). Generated hooks return
+<code>bool</code>, true when they answer, their answer going through a
+last out-parameter: a criterion’s <code>bool* out</code>, an alarm’s
+<code>uint8_t* out</code> and a checksum’s <code>uint64_t* out</code>
+(<code>xtce_pk_checksum_fn</code> and
+<code>xtce_pk_checksum_ctx_fn</code>);
+<code>xtce_pk_stream_decode_fn</code> and a DecodingAlgorithm’s typedef
+return <code>bool</code> too. A generated packet’s
+<code>T_alarms</code>, <code>T_validity</code> and
+<code>T_algorithms</code> return an <code>XTCE_PK_</code> code, taking
+<code>size_t* n</code> for the count they gave and an
+<code>xtce_pk_error* err</code>, as <code>T_monitor</code> does.
+<code>xtce_pk_checksum_spec</code> gains <code>custom_name</code>, and
+<code>xtce_pk_read_checksum_ctx</code> and
+<code>xtce_pk_patch_checksum_ctx</code> the algorithm’s name. The
+run-time codec’s <code>xtce_dyn_criterion_fn</code>,
+<code>xtce_dyn_alarm_fn</code>, <code>xtce_dyn_checksum_fn</code> and
+<code>xtce_dyn_checksum_in_fn</code> return <code>bool</code> with an
+out-parameter, and its stream decoders <code>bool</code>; a stream
+stopped by its decoder gives <code>XTCE_DYN_ERROR_DECODE</code> (87),
+and an <code>AlarmLevel</code> error’s level is in the result’s
+<code>got_i</code>.</li>
+<li>Python: a function in <code>HOOKS</code> of a generated module, or
+given to <code>Mission.set_algorithm</code>, returns <code>None</code>
+for no answer (a DecodingAlgorithm too); each error is a
+<code>PacketError</code> of that kind, raised, and the one
+<code>alarms()</code> or <code>monitor()</code> raises, and the run-time
+codec’s <code>Mission.alarms</code>, <code>set_alarms</code> and
+<code>monitor_alarms</code> too, holds in its attribute
+<code>levels</code> the list it would have returned. In generated Python
+a criterion’s <code>None</code> was taken as false and an alarm level
+outside 0 to 5 as the nearer of them; in both, a DecodingAlgorithm’s
+<code>None</code> was taken as no bytes, and a criterion’s, alarm’s or
+checksum’s <code>None</code> that wasn’t taken so was a
+<code>TypeError</code>. An alarm level below 0 or above 255 is now a
+<code>ValueError</code>, as an InvertAlgorithm’s answer is. A generated
+packet’s custom checksum is given to the runtime’s <code>checksum</code>
+as <code>("custom", function, algorithm)</code>.</li>
+<li>Generated C and Python under
+<code>--resolve-open validity-effect:withhold</code>, for a value with
+both its own ValidityCondition and an alarm, read the value in its own
+alarm through that condition, as withheld; they read it as it is now, as
+the generated Rust does. In Python a condition that couldn’t be
+evaluated so stopped <code>alarms()</code> before the other values were
+judged.</li>
+</ul></li>
 <li>An integer type, a parameter’s or an argument’s, held in a
 <code>FloatDataEncoding</code> with a calibrator, a
 <code>DefaultCalibrator</code> or a <code>ContextCalibratorList</code>,
@@ -720,6 +807,18 @@ entry and the entries after it. Fields after such an entry that fill its
 distance exactly now end at the packet’s end, as decoding and encoding
 place them, where <code>check-span:reject</code> took up to a byte of
 padding to follow them and refused the document.</li>
+<li>A container whose entries may take more bits than its
+<code>BinaryEncoding</code>/<code>SizeInBits</code>, which 0.8.1 read,
+failing with <code>BadSize</code> in a packet whose entries did, is
+refused by default under the new
+<code>--resolve-open size-overrun</code> (incomplete 36, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>); a <code>DynamicValue</code> size is judged by the
+least its value can give. Give <code>size-overrun:runtime-error</code>,
+or <code>all:tcsxtce-0</code>, for the old behaviour. Entries that take
+more than a fixed size in every packet are refused as before, now as
+unsupported rather than invalid, the message naming
+<code>size-overrun:entries-win</code>.</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>
@@ -1304,11 +1403,39 @@ the target’s calibrated value, and a
 <code>MathOperationCalibrator</code> that uses it is refused as a loop,
 as it computes that value. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/348">#348</a>)</p></li>
+<li><p><code>--resolve-open size-overrun:entries-win</code> (incomplete
+36, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>) makes a container’s <code>SizeInBits</code> the
+least it takes: one whose entries take more ends where they do, in
+decoding and encoding alike, in the generated Rust, C and Python and the
+run-time codec. A container with an entry located from its end
+(<code>referenceLocation="containerEnd"</code>) whose entries may take
+more than its size is refused under it.</p></li>
 </ul>
 <h3 id="fixed">Fixed</h3>
 <p>Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
 branch since are left out.</p>
 <ul>
+<li>An entry located from the next entry
+(<code>referenceLocation="nextEntry"</code>) whose next entry has no
+fixed address of its own, following on from the entries before it with
+no location or a <code>previousEntry</code> one, was placed with the
+distance as the gap between the two. CCSDS 660.1-G-2 5.3.2.2.5 says a
+nextEntry location needs a fixed address to count back from, so such a
+document is now refused as an issue in the document: locate the next
+entry from its container’s start or end. The test mission
+<code>tests/mission/repeat-back-location.xtce</code> loses its
+<code>NextGap</code> packet, which relied on the old reading.</li>
+<li>An <code>IndirectParameterRefEntry</code> located from the next
+entry was refused when the parameters it can name differ in size,
+although the value that names the parameter is read before it, so that
+its size is known. Such an entry now goes back from the next entry by
+the size of the parameter it names, in the run-time codec and in
+generated Rust, C and Python, in decoding and in encoding. Where that
+size and the distance would start it before the end of the entry before
+it, decoding and encoding fail with <code>BadPosition</code>. One that
+can name a parameter whose size isn’t fixed is still refused.</li>
 <li>In <code>tcsxtce_parse.dynxtce</code>, when a custom alarm’s Python
 function raised an exception during <code>Mission.monitor_alarms</code>,
 the level 0 stood in for its answer for the rest of the call, and the

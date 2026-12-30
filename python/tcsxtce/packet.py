@@ -31,13 +31,13 @@ from ._native import (
     ROUND_TRUNC, AlarmState, Batch, BitReader, BitWriter, NumberFormat,
     alarm_index, alarm_name, allowed, assigned_element, bcd_decode, bcd_encode,
     bool_from_string, changed_text, check_size, checksum, code_unit,
-    decode_text, derive_bool, derive_calibrated, derive_enum, derive_float,
-    derive_int, describe_alarms, describe_bytes, describe_enum,
-    describe_outputs, describe_validity, describe_str, dfa_match, dynamic_size,
-    element, element_at, encode_text, enum_alarm, find_label, float_decode,
-    float_encode, float_fit, float_from_raw, float_from_text, float_to_int,
-    float_to_raw, float_to_text, float_to_wide, from_signed, from_unsigned,
-    in_band, int_float, int_from_text, int_to_float, int_to_text,
+    custom_alarm_level, decode_text, derive_bool, derive_calibrated,
+    derive_enum, derive_float, derive_int, describe_alarms, describe_bytes,
+    describe_enum, describe_outputs, describe_validity, describe_str, dfa_match,
+    dynamic_size, element, element_at, encode_text, enum_alarm, find_label,
+    float_decode, float_encode, float_fit, float_from_raw, float_from_text,
+    float_to_int, float_to_raw, float_to_text, float_to_wide, from_signed,
+    from_unsigned, in_band, int_float, int_from_text, int_to_float, int_to_text,
     math_defined_op, math_op, pattern_alarm, polynomial, polynomial_inverse,
     positive, read_string, round_to_int, rounded, segment_bits, segment_reader,
     segment_writer, size_source, sized, span_bits, spline, spline_inverse,
@@ -122,8 +122,9 @@ class PacketError(ValueError):
     ``Ambiguous``, ``BadOverlay``, ``Excluded``, ``Unterminated``,
     ``Undecodable``, ``Unformattable``, ``Undefined``, ``PercentOfZero``,
     ``Trailing``, ``PartWord``, ``OneWay``, ``Changed``, ``ShortArray``,
-    ``InvertFailed``, ``InvertAnswer``, ``FrameOutsideLock`` or
-    ``NoValueYet`` (the run-time codec's only).
+    ``InvertFailed``, ``InvertAnswer``, ``NoValueYet`` (the run-time
+    codec's only), ``CriterionFailed``, ``AlarmFailed``, ``AlarmLevel``,
+    ``ChecksumFailed``, ``DecodeFailed`` or ``FrameOutsideLock``.
     The messages are the Rust runtime's, with ``{0}`` to ``{3}`` for the
     names and numbers in ``what``.
 
@@ -141,13 +142,18 @@ class PacketError(ValueError):
                 an array, an empty name, the place of the element an
                 assignment gives a value and the elements the array has,
                 a stream, its InvertAlgorithm, the bit or level the
-                algorithm was given and its answer (0 for none), or a
+                algorithm was given and its answer (0 for none), a
+                custom algorithm whose function gave no answer, a value
+                and its custom alarm or checksum algorithm, and the level
+                that is none, a stream and its DecodingAlgorithm, or a
                 stream, the state a refused frame's pattern was found in,
                 the bit of the stream the frame starts at and 0.
-        levels: Only on a ``PercentOfZero`` that a generated packet's
-                ``monitor`` raises: the list it would have returned,
-                every value's name and level, ``None`` for each value
-                that can't be judged, the others judged as ever.
+        levels: Only on an error that a generated packet's ``alarms`` or
+                ``monitor`` raises once every value is judged
+                (``PercentOfZero``, ``CriterionFailed``, ``AlarmFailed``,
+                ``AlarmLevel``): the list it would have returned, every
+                value's name and level, ``None`` for each value that
+                can't be judged, the others judged as ever.
     """
 
     MESSAGES = _packet_messages()
@@ -791,6 +797,35 @@ def checked(value, ok, container: str, text: str):
     return value
 
 
+# The kinds of PacketError that leave one value of a packet's ``alarms``
+# or ``monitor`` without a level while the others are still judged: a
+# change that can't be judged, and a custom algorithm's function that
+# fails.
+UNJUDGED = frozenset(
+    ("PercentOfZero", "CriterionFailed", "AlarmFailed", "AlarmLevel"))
+
+
+def decoded(got, stream: str, algorithm: str):
+    """What a CustomStream's DecodingAlgorithm gave, unless it gave None.
+
+    Args:
+        got:       What its function returned: the bytes it decoded, or
+                   None if it can't decode the bytes it was given.
+        stream:    The stream's name, for errors.
+        algorithm: The DecodingAlgorithm's name, for errors.
+
+    Returns:
+        ``got``.
+
+    Raises:
+        PacketError: ``DecodeFailed``, naming the stream and the
+                     algorithm, when ``got`` is None.
+    """
+    if got is None:
+        raise PacketError("DecodeFailed", stream, algorithm)
+    return got
+
+
 def need_hooks(hooks: dict, names: tuple) -> None:
     """Raises NoAlgorithm unless ``hooks`` has a function for each of
     ``names``."""
@@ -799,20 +834,32 @@ def need_hooks(hooks: dict, names: tuple) -> None:
             raise PacketError("NoAlgorithm", name)
 
 
-def criterion_hook(hooks: dict, name: str, inputs: dict) -> bool:
+def criterion_hook(hooks: dict, name: str, inputs: dict,
+                   algorithm: str) -> bool:
     """Whether the CustomAlgorithm criterion ``name`` holds for ``inputs``.
 
     Args:
-        hooks:  The application's functions, by name.
-        name:   The algorithm's name among them.
-        inputs: Its inputs, by name, which its function is given as
-                keyword arguments; None for one that is absent.
+        hooks:     The application's functions, by name.
+        name:      The algorithm's name among them.
+        inputs:    Its inputs, by name, which its function is given as
+                   keyword arguments; None for one that is absent.
+        algorithm: The algorithm's XTCE name, for errors.
 
     Returns:
         What its function says; False without a function for it.
+
+    Raises:
+        PacketError: ``CriterionFailed``, naming the algorithm, when its
+                     function returns None, saying it can't say whether
+                     the criterion holds.
     """
     f = hooks.get(name)
-    return f is not None and bool(f(**inputs))
+    if f is None:
+        return False
+    got = f(**inputs)
+    if got is None:
+        raise PacketError("CriterionFailed", algorithm)
+    return bool(got)
 
 
 def algorithm_hook(hooks: dict, name: str, inputs: dict, outputs: int,
@@ -836,20 +883,32 @@ def algorithm_hook(hooks: dict, name: str, inputs: dict, outputs: int,
     return None if out is None else float(out[index])
 
 
-def alarm_hook(hooks: dict, name: str, inputs: dict) -> int:
+def alarm_hook(hooks: dict, name: str, inputs: dict, field: str,
+               algorithm: str) -> int:
     """The level that the CustomAlarm ``name`` gives ``inputs``.
 
     Args:
-        hooks:  The application's functions, by name.
-        name:   The algorithm's name among them.
-        inputs: Its inputs, by name, which its function is given as
-                keyword arguments; None for one that is absent.
+        hooks:     The application's functions, by name.
+        name:      The algorithm's name among them.
+        inputs:    Its inputs, by name, which its function is given as
+                   keyword arguments; None for one that is absent.
+        field:     The name of the value whose alarm it is, for errors.
+        algorithm: The algorithm's XTCE name, for errors.
 
     Returns:
-        The level, 0 (normal) to 5 (severe); 0 without a function for it.
+        The level its function gives, 0 (normal) to 5 (severe); 0 without
+        a function for it.
+
+    Raises:
+        PacketError: ``AlarmFailed``, naming the value and the algorithm,
+                     when its function returns None, saying it can't give
+                     a level, and ``AlarmLevel`` when it gives one above 5.
+        ValueError:  It gives an integer below 0 or above 255.
     """
     f = hooks.get(name)
-    return 0 if f is None else min(max(int(f(**inputs)), 0), 5)
+    if f is None:
+        return 0
+    return custom_alarm_level(field, algorithm, f(**inputs))
 
 
 def bound_hook(f, inputs: dict):

@@ -2349,15 +2349,27 @@ location is relative to the start of each copy.</p>
 <p><strong>Container sizes.</strong> A <tt class="docutils literal">BinaryEncoding</tt> with a fixed <tt class="docutils literal">SizeInBits</tt> on
 a container (other than one with a <tt class="docutils literal">BaseContainer</tt>) makes it take
 exactly that many bits. The bits its entries leave are padding:
-encoding writes zeros, and decoding ignores their value but fails with
-<tt class="docutils literal">Truncated</tt> if they are missing. Its entries must fit. When their
-size varies, or the <tt class="docutils literal">SizeInBits</tt> is a <tt class="docutils literal">DynamicValue</tt>, it is padded
-up to its size at run time, and decoding and encoding fail with
-<tt class="docutils literal">BadSize</tt> if its entries take more. A repeated container's size may
-come only from an earlier entry of the same copy, and each copy is
-padded up to its own: in the demo, each <tt class="docutils literal">SizedRec</tt> in <tt class="docutils literal">SizedRecs</tt>
-is <tt class="docutils literal">SrSize</tt> bytes, and each <tt class="docutils literal">PadRec</tt> 6 bytes whatever the size of
-its <tt class="docutils literal">PrData</tt>. A repeated container with transform algorithms is the
+encoding writes zeros, and decoding fails with <tt class="docutils literal">Truncated</tt> if they
+are missing; whether it looks at their value is <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">unused-bits</span></tt>'s reading. When its entries' size varies, or the
+<tt class="docutils literal">SizeInBits</tt> is a <tt class="docutils literal">DynamicValue</tt>, it is padded up to its size at run
+time. Entries that may take more bits than the size are read as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-overrun</span></tt> says (<a class="reference internal" href="#reading-incomplete-36">reading-incomplete-36</a>): by
+default, <tt class="docutils literal">reject</tt>, such a container is refused, a <tt class="docutils literal">DynamicValue</tt>
+size being judged by the least its value can give; under
+<tt class="docutils literal"><span class="pre">runtime-error</span></tt>, decoding and encoding fail with <tt class="docutils literal">BadSize</tt> in a
+packet whose entries do take more; under <tt class="docutils literal"><span class="pre">entries-win</span></tt>, the size is
+only the least the container takes, and one whose entries take more
+ends where they do. Entries that take more than a fixed size in every
+packet are refused under every reading but <tt class="docutils literal"><span class="pre">entries-win</span></tt>, and under
+<tt class="docutils literal"><span class="pre">entries-win</span></tt> so is a container that may take more than its size and
+has an entry located from its end (<tt class="docutils literal"><span class="pre">referenceLocation=&quot;containerEnd&quot;</span></tt>),
+as the entries after it would move that end. A repeated container's
+size may come only from an earlier entry of the same copy, and each
+copy is padded up to its own: in the demo, each <tt class="docutils literal">SizedRec</tt> in
+<tt class="docutils literal">SizedRecs</tt> is <tt class="docutils literal">SrSize</tt> bytes, and each <tt class="docutils literal">PadRec</tt> 6 bytes whatever
+the size of its <tt class="docutils literal">PrData</tt>. The demo reads these containers under
+<tt class="docutils literal"><span class="pre">size-overrun:runtime-error</span></tt>. A repeated container with transform algorithms is the
 other way about: its size, on the wire, may come only from a value
 read before the copies (see Transform algorithms).</p>
 <p><strong>Arrays and repeated entries.</strong> An <tt class="docutils literal">ArrayParameterType</tt> or
@@ -2603,31 +2615,34 @@ type, shown here for <tt class="docutils literal">T</tt> = <tt class="docutils l
 <td>Comparison</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">alarms(&amp;mut</span> <span class="pre">pk::Alarms&lt;N&gt;)</span></tt>, <tt class="docutils literal">ALARMS</tt></td>
-<td><tt class="docutils literal">size_t T_alarms(const T*, xtce_pk_alarm* out)</tt>, <tt class="docutils literal">T_ALARMS</tt></td>
+<td><tt class="docutils literal">int T_alarms(const T*, xtce_pk_alarm* out, size_t* n, xtce_pk_error* err)</tt>, <tt class="docutils literal">T_ALARMS</tt></td>
 <td><tt class="docutils literal">alarms()</tt></td>
 <td>The alarm level of each value with one: field, member or element
 (see Alarms)</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">monitor(&amp;mut</span> AlarmMonitor, t, &amp;mut <span class="pre">pk::Alarms&lt;N&gt;)</span></tt></td>
-<td><tt class="docutils literal">size_t T_monitor(const T*, P_AlarmMonitor*, double t, xtce_pk_alarm* out)</tt></td>
+<td><tt class="docutils literal">int T_monitor(const T*, P_AlarmMonitor*, double t, xtce_pk_alarm* out, size_t* n, xtce_pk_error* err)</tt></td>
 <td><tt class="docutils literal">monitor(m, t)</tt></td>
 <td>The same, counting earlier samples</td>
 </tr>
 <tr><td><tt class="docutils literal">validity() <span class="pre">-&gt;</span> <span class="pre">pk::Validities&lt;N&gt;</span></tt>, <tt class="docutils literal">VALIDITY</tt></td>
-<td><tt class="docutils literal">size_t T_validity(const T*, xtce_pk_validity* out)</tt>, <tt class="docutils literal">T_VALIDITY</tt></td>
+<td><tt class="docutils literal">int T_validity(const T*, xtce_pk_validity* out, size_t* n, xtce_pk_error* err)</tt>, <tt class="docutils literal">T_VALIDITY</tt></td>
 <td><tt class="docutils literal">validity()</tt></td>
 <td>Whether each field's ValidityCondition holds (see Validity
 conditions)</td>
 </tr>
 <tr><td><tt class="docutils literal">algorithms() <span class="pre">-&gt;</span> <span class="pre">pk::Outputs&lt;N&gt;</span></tt>, <tt class="docutils literal">ALGORITHMS</tt></td>
-<td><tt class="docutils literal">size_t T_algorithms(const T*, xtce_pk_output* out)</tt>, <tt class="docutils literal">T_ALGORITHMS</tt></td>
+<td><tt class="docutils literal">int T_algorithms(const T*, xtce_pk_output* out, size_t* n, xtce_pk_error* err)</tt>, <tt class="docutils literal">T_ALGORITHMS</tt></td>
 <td><tt class="docutils literal">algorithms()</tt></td>
 <td>The output of each MathAlgorithm it triggers</td>
 </tr>
 </tbody>
 </table>
 <p>The C/C++ functions return <tt class="docutils literal">0</tt> on success, or an <tt class="docutils literal">XTCE_PK_*</tt> error
-code after filling in <tt class="docutils literal">*err</tt> (<tt class="docutils literal">err</tt> may be <tt class="docutils literal">NULL</tt>); <tt class="docutils literal">T_parse</tt>
+code after filling in <tt class="docutils literal">*err</tt> (<tt class="docutils literal">err</tt> may be <tt class="docutils literal">NULL</tt>); <tt class="docutils literal">T_alarms</tt>,
+<tt class="docutils literal">T_monitor</tt>, <tt class="docutils literal">T_validity</tt> and <tt class="docutils literal">T_algorithms</tt> give in <tt class="docutils literal">*n</tt> how
+many entries they wrote to <tt class="docutils literal">out</tt> (see Custom algorithms for what
+they give when a custom algorithm fails); <tt class="docutils literal">T_parse</tt>
 returns an <tt class="docutils literal">XTCE_PK_SCAN_*</tt> code and fills in an
 <tt class="docutils literal">xtce_pk_scan_error</tt>. <tt class="docutils literal">T_describe</tt> works like <tt class="docutils literal">snprintf</tt>: it
 returns the full length of the text and writes as much as fits in
@@ -4256,14 +4271,11 @@ limits.</dd>
 place when it is located from its container's start or end; tcs-xtce
 refuses as unsupported an entry whose size IncludeConditions or
 transformed data vary (it can't work it out before reading it),
-among them an <tt class="docutils literal">IndirectParameterRefEntry</tt> whose parameters it can
-name aren't all of one fixed size (each of the same fixed size, it is
-placed whichever it holds; a string selector, which may name any
-parameter of the mission, makes every parameter one it can name); one
-located from the next entry when that entry gives its own
-<tt class="docutils literal">previousEntry</tt> distance as well and values give one of the two
-(tcs-xtce can't tell they agree: give the distance in one entry
-only); one before an entry with an <tt class="docutils literal">IncludeCondition</tt> located from
+among them an <tt class="docutils literal">IndirectParameterRefEntry</tt> that can name a
+parameter whose size isn't fixed (when each has a fixed size, it is
+placed by the size of the one it holds; a string selector, which may
+name any parameter of the mission, makes every parameter one it can
+name); one before an entry with an <tt class="docutils literal">IncludeCondition</tt> located from
 the end of a packet whose size varies (where it ends when that entry
 is absent isn't known); and one before an
 <tt class="docutils literal">IndirectParameterRefEntry</tt> located from its container's end, which
@@ -5104,8 +5116,9 @@ concrete one with a <tt class="docutils literal">SizeInBits</tt> that others der
 refused by default, as its own packet would share the size with
 theirs (<a class="reference internal" href="#reading-ambiguous-9">reading-ambiguous-9</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">inherited-size:shared</span></tt> they share it: its own packet is padded to
-it when no derived container matches, and each derived packet's
-entries must fit it too.</p>
+it when no derived container matches, and each derived packet is
+padded to it too, its entries read against it as <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">size-overrun</span></tt> says (<a class="reference internal" href="#reading-incomplete-36">reading-incomplete-36</a>).</p>
 </dd>
 <dt>Error detection</dt>
 <dd><p class="first">The <tt class="docutils literal">ErrorDetectCorrect</tt> of a container's <tt class="docutils literal">BinaryEncoding</tt> (of a
@@ -5499,19 +5512,32 @@ located otherwise. An entry with an <tt class="docutils literal">IncludeConditio
 this way when its condition holds; when it doesn't, the entry isn't
 there (the XTCE 1.3 schema's <tt class="docutils literal">IncludeCondition</tt>, line 687), nor is
 its distance: the entry after it is placed as though it weren't in
-the list. Before an entry located from the entry before it,
-the distance is the gap between them, and the next entry's own
-<tt class="docutils literal">previousEntry</tt> offset, if it gives one, must be the same; where
-values give either, tcs-xtce can't tell they are, and refuses it (see
-<a class="reference internal" href="#limitations">Limitations</a>). In <tt class="docutils literal"><span class="pre">tests/mission/next-entry.xtce</span></tt>, <tt class="docutils literal">NextBack</tt>
-ends <tt class="docutils literal">NbA</tt> <tt class="docutils literal">NbN</tt> bits before <tt class="docutils literal">NbB</tt>, and <tt class="docutils literal">NextPair</tt> ends
+the list. The next entry must have a fixed address: one placed from
+its container's start or end, or, through a chain of entries located
+from the next entry, the first after them placed so. One that follows
+on from the entry before it, with no location or a <tt class="docutils literal">previousEntry</tt>
+one, gives nothing fixed to count back from, and the document is
+refused, as CCSDS 660.1-G-2 5.3.2.2.5 (p. 5-5) says <tt class="docutils literal">nextEntry</tt>
+&quot;needs to be used in conjunction with a fixed address&quot; (the
+specification and schema leave the point open, and the Green Book
+settles it). tcs-xtce 0.8.1 and earlier read the distance there as the
+gap between the two, which contradicts the Green Book. In
+<tt class="docutils literal"><span class="pre">tests/mission/next-entry.xtce</span></tt>, <tt class="docutils literal">NextBack</tt> ends <tt class="docutils literal">NbA</tt> <tt class="docutils literal">NbN</tt>
+bits before <tt class="docutils literal">NbB</tt>, and <tt class="docutils literal">NextPair</tt> ends
 <tt class="docutils literal">NpBox</tt>, of
 <tt class="docutils literal">NpA</tt> and binary data that <tt class="docutils literal">NpN</tt> sizes, a byte before <tt class="docutils literal">NpB</tt>,
 the packet's last byte; <tt class="docutils literal">NextIndirect</tt> ends its
 <tt class="docutils literal">IndirectParameterRefEntry</tt>, <tt class="docutils literal">NiA</tt> or <tt class="docutils literal">NiB</tt> as <tt class="docutils literal">NiSel</tt> names,
-both 8 bits, a byte before <tt class="docutils literal">NiZ</tt>. An <tt class="docutils literal">IndirectParameterRefEntry</tt>
-goes back so when every parameter it can name has the same fixed
-size. An entry whose size only decoding it tells, such as
+both 8 bits, a byte before <tt class="docutils literal">NiZ</tt>; and <tt class="docutils literal">NextSized</tt> ends its
+<tt class="docutils literal">IndirectParameterRefEntry</tt>, <tt class="docutils literal">NsX</tt>, <tt class="docutils literal">NsQ</tt>, <tt class="docutils literal">NsP</tt> or <tt class="docutils literal">NsY</tt>
+as <tt class="docutils literal">NsSel</tt> names, of 8, 7, 1 and 4 bits, <tt class="docutils literal">NsD</tt> bits before
+<tt class="docutils literal">NsZ</tt>. An <tt class="docutils literal">IndirectParameterRefEntry</tt> goes back by the fixed size
+of the parameter it names, worked out once the value that names it is
+read; where that size and the distance would start it before the end
+of the entry before it, decoding and encoding fail with
+<tt class="docutils literal">BadPosition</tt>, as for any start that values give (<tt class="docutils literal">overlap</tt> does
+not cover it). One that can name a parameter whose size isn't fixed
+is refused. An entry whose size only decoding it tells, such as
 a terminated string, has no start to go back to (<a class="reference external" href="xtce-issues.html#undefined-55">undefined 55</a>),
 and is refused, unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">next-self-sized:after-previous</span></tt> reads it after the entry before it,
@@ -6552,13 +6578,14 @@ the application supplies each one as a function, a <em>hook</em>, named in
 snake case from the algorithm's name (<tt class="docutils literal">IsEven</tt> gives <tt class="docutils literal">is_even</tt>):</p>
 <ul class="simple">
 <li>a criterion (a <tt class="docutils literal">CustomAlgorithm</tt> in a <tt class="docutils literal">RestrictionCriteria</tt>,
-<tt class="docutils literal">IncludeCondition</tt>, <tt class="docutils literal">ContextMatch</tt> or other match criteria):
-whether it holds for its inputs;</li>
+<tt class="docutils literal">IncludeCondition</tt>, <tt class="docutils literal">ValidityCondition</tt>, <tt class="docutils literal">ContextMatch</tt> or
+other match criteria): whether it holds for its inputs;</li>
 <li>a <tt class="docutils literal">CustomAlgorithm</tt> of an <tt class="docutils literal">AlgorithmSet</tt>: its outputs, which
 <tt class="docutils literal">algorithms()</tt> gives as it gives a <tt class="docutils literal">MathAlgorithm</tt>'s;</li>
 <li>a <tt class="docutils literal">CustomAlarm</tt>: the alarm level, 0 (normal) to 5 (severe),
 raised to at least that, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">custom-alarm-level:hook-level</span></tt> (see <a class="reference internal" href="#reading-undefined-42">reading-undefined-42</a>);</li>
+<span class="pre">custom-alarm-level:hook-level</span></tt> (see <a class="reference internal" href="#reading-undefined-42">reading-undefined-42</a>); one
+whose hook isn't set gives 0, normal;</li>
 <li>a <tt class="docutils literal">Checksum</tt> named <tt class="docutils literal">custom</tt>, by its <tt class="docutils literal">InputAlgorithm</tt>: the
 value of the bits it covers;</li>
 <li>a <tt class="docutils literal">FromBinaryTransformAlgorithm</tt>: how many of the bytes given it
@@ -6591,9 +6618,9 @@ algorithm has. The generated code has a place for each hook:</p>
 </thead>
 <tbody valign="top">
 <tr><td>criterion</td>
-<td><tt class="docutils literal"><span class="pre">fn(&amp;IsEvenInputs)</span> <span class="pre">-&gt;</span> bool</tt></td>
-<td><tt class="docutils literal">bool f(const P_is_even_inputs*)</tt></td>
-<td><tt class="docutils literal"><span class="pre">f(**inputs)</span> <span class="pre">-&gt;</span> bool</tt></td>
+<td><tt class="docutils literal"><span class="pre">fn(&amp;IsEvenInputs)</span> <span class="pre">-&gt;</span> Option&lt;bool&gt;</tt></td>
+<td><tt class="docutils literal">bool f(const P_is_even_inputs*, bool* out)</tt></td>
+<td><tt class="docutils literal"><span class="pre">f(**inputs)</span> <span class="pre">-&gt;</span> bool or None</tt></td>
 </tr>
 <tr><td>algorithm</td>
 <td><tt class="docutils literal"><span class="pre">fn(&amp;IsEvenInputs,</span> &amp;mut [f64]) <span class="pre">-&gt;</span> bool</tt></td>
@@ -6601,14 +6628,14 @@ algorithm has. The generated code has a place for each hook:</p>
 <td><tt class="docutils literal"><span class="pre">f(**inputs)</span> <span class="pre">-&gt;</span> outputs or None</tt></td>
 </tr>
 <tr><td>alarm</td>
-<td><tt class="docutils literal"><span class="pre">fn(&amp;IsEvenInputs)</span> <span class="pre">-&gt;</span> u8</tt></td>
-<td><tt class="docutils literal">int f(const P_is_even_inputs*)</tt></td>
-<td><tt class="docutils literal"><span class="pre">f(**inputs)</span> <span class="pre">-&gt;</span> int</tt></td>
+<td><tt class="docutils literal"><span class="pre">fn(&amp;IsEvenInputs)</span> <span class="pre">-&gt;</span> Option&lt;u8&gt;</tt></td>
+<td><tt class="docutils literal">bool f(const P_is_even_inputs*, uint8_t* out)</tt></td>
+<td><tt class="docutils literal"><span class="pre">f(**inputs)</span> <span class="pre">-&gt;</span> int or None</tt></td>
 </tr>
 <tr><td>checksum</td>
-<td><tt class="docutils literal"><span class="pre">fn(&amp;[u8],</span> usize, usize) <span class="pre">-&gt;</span> u64</tt></td>
-<td><tt class="docutils literal">uint64_t f(const uint8_t*, size_t, size_t)</tt></td>
-<td><tt class="docutils literal">f(data, start, end) <span class="pre">-&gt;</span> int</tt></td>
+<td><tt class="docutils literal"><span class="pre">fn(&amp;[u8],</span> usize, usize) <span class="pre">-&gt;</span> Option&lt;u64&gt;</tt></td>
+<td><tt class="docutils literal">bool f(const uint8_t*, size_t, size_t, uint64_t* out)</tt></td>
+<td><tt class="docutils literal">f(data, start, end) <span class="pre">-&gt;</span> int or None</tt></td>
 </tr>
 <tr><td>from binary</td>
 <td><tt class="docutils literal"><span class="pre">fn(&amp;[u8],</span> &amp;mut [u8]) <span class="pre">-&gt;</span> <span class="pre">Option&lt;(usize,</span> usize)&gt;</tt>, how many
@@ -6639,7 +6666,40 @@ double* s)</tt></td>
 </table>
 <p>A checksum hook gets the packet's bytes and the range of bits, from
 <tt class="docutils literal">start</tt> to <tt class="docutils literal">end</tt>; an algorithm hook returns false (or None) when it
-has no outputs. Each algorithm's inputs have a type of their own
+has no outputs. A criterion, alarm or checksum hook that can't answer
+for the inputs it is given says so (in Rust and Python by returning
+<tt class="docutils literal">None</tt>, in C by returning false, its answer otherwise going through
+the out-parameter <tt class="docutils literal">out</tt>), and that is an error naming the algorithm,
+never a false, a level or a checksum made up for it:</p>
+<ul class="simple">
+<li>a criterion's is <tt class="docutils literal">CriterionFailed</tt>: decoding or encoding fails
+where the criterion decides the packet's layout, and <tt class="docutils literal">validity()</tt>,
+<tt class="docutils literal">algorithms()</tt> (which read a value withheld under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">validity-effect:withhold</span></tt> as absent), <tt class="docutils literal">alarms()</tt> and
+<tt class="docutils literal">monitor()</tt> fail where they evaluate it;</li>
+<li>an alarm's is <tt class="docutils literal">AlarmFailed</tt>, naming the value too, and a level it
+gives above 5 is <tt class="docutils literal">AlarmLevel</tt>, which no level is;</li>
+<li>a checksum's is <tt class="docutils literal">ChecksumFailed</tt>, naming the checksum field too:
+decoding or encoding the packet fails.</li>
+</ul>
+<p><tt class="docutils literal">alarms()</tt> and <tt class="docutils literal">monitor()</tt> still judge the other values when one
+fails, giving that one no level, and return the first error once all
+are judged; a value whose own <tt class="docutils literal">ValidityCondition</tt> can't be evaluated
+has no level either. In C each of <tt class="docutils literal">P_alarms</tt>, <tt class="docutils literal">P_monitor</tt>,
+<tt class="docutils literal">P_validity</tt> and <tt class="docutils literal">P_algorithms</tt> returns <tt class="docutils literal">XTCE_PK_OK</tt> or the
+error's <tt class="docutils literal">XTCE_PK_</tt> code, with the error in its <tt class="docutils literal">xtce_pk_error*</tt>
+argument and the count of what it gave in its <tt class="docutils literal">size_t* n</tt>:
+<tt class="docutils literal">int P_alarms(const P* p, xtce_pk_alarm* out, size_t* n,
+xtce_pk_error* err)</tt>; <tt class="docutils literal">P_validity</tt> and <tt class="docutils literal">P_algorithms</tt> give
+nothing (<tt class="docutils literal">*n</tt> 0) when they fail, as <tt class="docutils literal">validity()</tt> and
+<tt class="docutils literal">algorithms()</tt> give no list in Rust. No C function keeps an error for
+a later call to fetch: each returns its own. In Python each error is a
+<tt class="docutils literal">PacketError</tt> of that <tt class="docutils literal">kind</tt>, raised; the one <tt class="docutils literal">alarms()</tt> or
+<tt class="docutils literal">monitor()</tt> raises holds in its attribute <tt class="docutils literal">levels</tt> the list it
+would have returned. An exception a Python hook raises is raised as it
+is, and an alarm level below 0 or above 255, which no byte holds, is a
+<tt class="docutils literal">ValueError</tt>.</p>
+<p>Each algorithm's inputs have a type of their own
 (<tt class="docutils literal">IsEvenInputs</tt> in Rust, <tt class="docutils literal">P_is_even_inputs</tt> in C), with a field
 for each input: in Rust an <tt class="docutils literal">Option</tt> for one that may be absent, and
 a borrowed <tt class="docutils literal">&amp;str</tt>, <tt class="docutils literal">&amp;[u8]</tt>, slice or aggregate for text, binary
@@ -6658,9 +6718,10 @@ of each, and the test tools supply them. The algorithms' text and
 inputs is given them too, as a criterion's is, before what the table
 gives it; one whose algorithm has none keeps the signature the table
 gives. In Rust the inputs struct comes first, <tt class="docutils literal"><span class="pre">fn(&amp;KeySumInputs,</span>
-&amp;[u8], usize, usize) <span class="pre">-&gt;</span> u64</tt>, and in C the inputs struct's pointer,
-<tt class="docutils literal">uint64_t f(const P_key_sum_inputs*, const uint8_t*, size_t,
-size_t)</tt>, the hook's type being <tt class="docutils literal">P_key_sum_fn</tt>; in Python the
+&amp;[u8], usize, usize) <span class="pre">-&gt;</span> Option&lt;u64&gt;</tt>, and in C the inputs struct's
+pointer, <tt class="docutils literal">bool f(const P_key_sum_inputs*, const uint8_t*, size_t,
+size_t, uint64_t* out)</tt>, the hook's type being <tt class="docutils literal">P_key_sum_fn</tt>; in
+Python the
 inputs are keyword arguments after the others, <tt class="docutils literal">f(data, start, end,
 <span class="pre">key=...,</span> <span class="pre">bias=...)</span></tt>. An input is the value decoded, or when
 encoding the value given, by the time the hook runs:</p>
@@ -6841,7 +6902,11 @@ bytes are given to its <tt class="docutils literal">DecodingAlgorithm</tt> as th
 whose <tt class="docutils literal">pcmType</tt> isn't <tt class="docutils literal">NRZL</tt>, or whose <tt class="docutils literal">inverted</tt> is <tt class="docutils literal">true</tt>, is
 refused under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">custom-stream-line-code:reject</span></tt>, its
 only resolution (see <a class="reference internal" href="#reading-undefined-187">reading-undefined-187</a>): decode the line code
-and any inversion in the <tt class="docutils literal">DecodingAlgorithm</tt> instead.</p>
+and any inversion in the <tt class="docutils literal">DecodingAlgorithm</tt> instead. The function
+reports bytes it can't decode (in Rust and C by returning <tt class="docutils literal">false</tt>,
+in Python <tt class="docutils literal">None</tt>), which
+stops the stream with <tt class="docutils literal">DecodeFailed</tt>, naming the stream and the
+algorithm, as an <tt class="docutils literal">InvertAlgorithm</tt> that can't answer stops it.</p>
 <p>An <tt class="docutils literal">InvertAlgorithm</tt> under <tt class="docutils literal">AutoInvert</tt> replaces the inversion once
 the stream is inverted: the application's function is given what the
 inversion would have inverted, and gives what stands for it. Under
@@ -6872,19 +6937,22 @@ named for their streams (<tt class="docutils literal">scrambled_decode</tt>, <tt
 </thead>
 <tbody valign="top">
 <tr><td>Rust</td>
-<td><tt class="docutils literal"><span class="pre">fn(&amp;[u8],</span> &amp;mut dyn <span class="pre">FnMut(&amp;[u8]))</span></tt>: gives the decoded bytes
-to the second argument, in pieces of any size</td>
+<td><tt class="docutils literal"><span class="pre">fn(&amp;[u8],</span> &amp;mut dyn <span class="pre">FnMut(&amp;[u8]))</span> <span class="pre">-&gt;</span> bool</tt>: gives the
+decoded bytes to the second argument, in pieces of any size,
+and returns true, or false when it can't decode them</td>
 <td><tt class="docutils literal">fn(u8) <span class="pre">-&gt;</span> Option&lt;u8&gt;</tt></td>
 </tr>
 <tr><td>C/C++</td>
 <td><tt class="docutils literal">xtce_pk_stream_decode_fn</tt>, and a context it is called with:
-<tt class="docutils literal">void f(void* ctx, const uint8_t* data, size_t len, void
+<tt class="docutils literal">bool f(void* ctx, const uint8_t* data, size_t len, void
 <span class="pre">(*out)(void*</span> out_ctx, const uint8_t* bytes, size_t n), void*
-out_ctx)</tt></td>
+out_ctx)</tt>: gives the decoded bytes to <tt class="docutils literal">out</tt> and returns
+true, or false when it can't decode them</td>
 <td><tt class="docutils literal">xtce_pk_invert_fn</tt>: <tt class="docutils literal">bool f(uint8_t bit, uint8_t* out)</tt></td>
 </tr>
 <tr><td>Python</td>
-<td>a function from <tt class="docutils literal">bytes</tt> to the decoded <tt class="docutils literal">bytes</tt></td>
+<td>a function from <tt class="docutils literal">bytes</tt> to the decoded <tt class="docutils literal">bytes</tt>, or <tt class="docutils literal">None</tt>
+when it can't decode them</td>
 <td>a function from a bit or level to a bit or level, or <tt class="docutils literal">None</tt></td>
 </tr>
 </tbody>
@@ -6892,9 +6960,10 @@ out_ctx)</tt></td>
 <p>A <tt class="docutils literal">DecodingAlgorithm</tt> or <tt class="docutils literal">InvertAlgorithm</tt> whose <tt class="docutils literal">InputSet</tt> has
 <tt class="docutils literal">Constant</tt> inputs is given them, each as its text, before its
 other arguments: in Rust <tt class="docutils literal"><span class="pre">fn(&amp;VeiledDecodeInputs,</span> &amp;[u8], &amp;mut dyn
-<span class="pre">FnMut(&amp;[u8]))</span></tt> and <tt class="docutils literal"><span class="pre">fn(&amp;UnveiledInvertInputs,</span> u8) <span class="pre">-&gt;</span> Option&lt;u8&gt;</tt>, the
-stream type's <tt class="docutils literal">DECODE_INPUTS</tt> and <tt class="docutils literal">INVERT_INPUTS</tt> holding them;
-in C <tt class="docutils literal">P_veiled_decode_fn</tt>, <tt class="docutils literal">void f(const P_veiled_decode_inputs*,
+<span class="pre">FnMut(&amp;[u8]))</span> <span class="pre">-&gt;</span> bool</tt> and <tt class="docutils literal"><span class="pre">fn(&amp;UnveiledInvertInputs,</span> u8) <span class="pre">-&gt;</span>
+Option&lt;u8&gt;</tt>, the stream type's <tt class="docutils literal">DECODE_INPUTS</tt> and
+<tt class="docutils literal">INVERT_INPUTS</tt> holding them;
+in C <tt class="docutils literal">P_veiled_decode_fn</tt>, <tt class="docutils literal">bool f(const P_veiled_decode_inputs*,
 void* ctx, <span class="pre">...)</span></tt>, and <tt class="docutils literal">P_unveiled_invert_fn</tt>, <tt class="docutils literal">bool f(const
 P_unveiled_invert_inputs*, uint8_t bit, uint8_t* out)</tt>; in Python as
 keyword
@@ -9587,10 +9656,9 @@ segment as well as a value. One whose size only decoding it tells is
 refused; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">next-self-sized:after-previous</span></tt> reads it
 after the entry before it, and it must end by the place the location
 gives (see Locations under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). Where the next entry
-is placed from the entry before it, nothing goes back: the distance
-is the gap between them, and the entry is read after the one before
-it whatever its size, so both readings read it alike and none is
-refused.</p>
+is placed from the entry before it, it has no fixed address to count
+back from, and the document is refused under both readings, as
+660.1-G-2 5.3.2.2.5 (p. 5-5) says <tt class="docutils literal">nextEntry</tt> needs one.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="177">
@@ -10768,7 +10836,9 @@ tcs-xtce's own, the application's hook for the alarm returns a level
 rather than a boolean, 0 (normal) to 5 (severe), so the application
 that writes the hook chooses the level it means (see Custom
 algorithms); <tt class="docutils literal"><span class="pre">custom-alarm-level:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>
-give it too.</p>
+give it too. A level above 5 is the error <tt class="docutils literal">AlarmLevel</tt>, and a hook
+that can't give one says so, the error <tt class="docutils literal">AlarmFailed</tt>; a hook that
+isn't set gives 0.</p>
 </li>
 <li><p id="reading-undefined-43"><strong>The level of a value outside every range of</strong> <tt class="docutils literal">AlarmMultiRanges</tt>
 (<a class="reference external" href="xtce-issues.html#undefined-43">undefined 43</a>). tcs-xtce: such a value is at watch, the lowest
@@ -12044,6 +12114,38 @@ both readings agree. The readings are tcs-xtce's own, applied alike
 in the generated Rust, C and Python and in the run-time codec.</p>
 </li>
 </ol>
+<ol class="arabic" start="36">
+<li><p id="reading-incomplete-36"><strong>Entries that run past a container's</strong> <tt class="docutils literal">SizeInBits</tt>
+(<a class="reference external" href="xtce-issues.html#incomplete-36">incomplete 36</a>). Entries that take fewer bits than the size are
+padded up to it, under every reading (<a class="reference internal" href="#reading-ambiguous-9">reading-ambiguous-9</a>), and
+<tt class="docutils literal"><span class="pre">unused-bits</span></tt> says whether decoding looks at the padding. Entries
+that may take more are read as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-overrun</span></tt> says
+(the user's decision Q-178-1, 2026-12-30). By default,
+<tt class="docutils literal"><span class="pre">size-overrun:reject</span></tt>, a container is refused as unsupported when
+the mission is read wherever its entries may reach further than its
+size: further than a fixed size, or than the least size a
+<tt class="docutils literal">DynamicValue</tt> can give, by the range of the value it uses.</p>
+<p>Under <tt class="docutils literal"><span class="pre">size-overrun:runtime-error</span></tt>, which tcs-xtce 0 took, so
+that <tt class="docutils literal"><span class="pre">size-overrun:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it,
+decoding and encoding fail with <tt class="docutils literal">BadSize</tt> in a packet whose
+entries do run past the size. Under <tt class="docutils literal"><span class="pre">size-overrun:entries-win</span></tt>,
+the size is only the least the container takes: one whose entries
+take more ends where they do, with no padding, and one whose entries
+take fewer is padded up to the size.</p>
+<p>Encoding follows decoding under each reading. A check, such as an
+<tt class="docutils literal">ErrorDetectCorrect</tt>, that is placed from the container's end
+follows that end, and each sized container a packet includes or
+repeats is judged by its own size and entries. Two cases are refused
+under more than one reading. Entries that take more than a fixed
+size in every packet are refused under <tt class="docutils literal">reject</tt> and
+<tt class="docutils literal"><span class="pre">runtime-error</span></tt>, as every packet would fail: only
+<tt class="docutils literal"><span class="pre">entries-win</span></tt> reads them. Under <tt class="docutils literal"><span class="pre">entries-win</span></tt>, a container whose
+entries may take more than its size and that has an entry located
+from its end (<tt class="docutils literal"><span class="pre">referenceLocation=&quot;containerEnd&quot;</span></tt>) is refused, as
+the entries would move the end that locates it: <tt class="docutils literal"><span class="pre">runtime-error</span></tt>
+reads it, the end then being the size.</p>
+</li>
+</ol>
 <ol class="arabic" start="23">
 <li><p id="reading-incomplete-23"><strong>The words of little-endian CRC data</strong> (<a class="reference external" href="xtce-issues.html#incomplete-23">incomplete 23</a>). Under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">data-reflect:little-endian</span></tt> (see
@@ -12898,10 +13000,13 @@ size that others derive from is rejected by default (<tt class="docutils literal
 <span class="pre">inherited-size:reject</span></tt>), as its own packet may take the size alone or
 share it with theirs; <tt class="docutils literal"><span class="pre">inherited-size:shared</span></tt> shares it: its own
 packet is padded to the size when no derived container matches, and
-each derived container's packet is padded to it too, its entries
-having to fit (see Containers under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). A third
-reading, <tt class="docutils literal"><span class="pre">inherited-size:own-packet</span></tt>, in which the size is its own
-packet's alone, is planned (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
+each derived container's packet is padded to it too (see Containers
+under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). A third reading,
+<tt class="docutils literal"><span class="pre">inherited-size:own-packet</span></tt>, in which the size is its own packet's
+alone, is planned (see <a class="reference internal" href="#not-implemented">Not implemented</a>). Entries that take fewer
+bits than the size are padded up to it; entries that may take more
+are <a class="reference external" href="xtce-issues.html#incomplete-36">incomplete 36</a>, read as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-overrun</span></tt> says
+(<a class="reference internal" href="#reading-incomplete-36">reading-incomplete-36</a>).</p>
 </li>
 <li><p id="reading-ambiguous-10"><strong>The Verify and Check states</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-10">ambiguous 10</a>). The schema's
 <tt class="docutils literal">SyncStrategyType</tt> has the state machine stay in Verify &quot;until a
@@ -16818,7 +16923,8 @@ a boolean and no level is given for <tt class="docutils literal">true</tt> (<a c
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">hook-level</span></tt></td>
 <td>The application's hook for the alarm returns its level, 0 (normal) to
-5 (severe). It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+5 (severe); a level above 5, or none, is an error. It was the default
+before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
 Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">custom-stream-line-code</span></tt></td>
@@ -17918,8 +18024,8 @@ codec can't see the stream the packet is in.</td>
 tells, such as a terminated string, is refused where that next
 entry is placed from its container's start or end, as its start
 can't be found from its end (<a class="reference external" href="xtce-issues.html#undefined-55">undefined 55</a>). Before an entry
-placed from the one before it, the distance is the gap between
-them under either reading.</td>
+placed from the one before it, the document is refused under either
+reading, as that entry has no fixed address (660.1-G-2 5.3.2.2.5).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">after-previous</span></tt></td>
@@ -19007,6 +19113,28 @@ value is absent (<a class="reference external" href="xtce-issues.html#undefined-
 <td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
 <td>Decoding and encoding fail with <tt class="docutils literal">Missing</tt> when the value is
 absent.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">size-overrun</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A container whose entries may take more bits than its
+<tt class="docutils literal">BinaryEncoding</tt>/<tt class="docutils literal">SizeInBits</tt>, or than the least a
+<tt class="docutils literal">DynamicValue</tt> size can give, is refused as unsupported, as XTCE
+says only that the two should match (<a class="reference external" href="xtce-issues.html#incomplete-36">incomplete 36</a>). Entries
+that take fewer bits are padded under every reading.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
+<td>Decoding and encoding fail with <tt class="docutils literal">BadSize</tt> in a packet whose
+entries run past the size; entries that run past a fixed size in
+every packet are refused. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">entries-win</span></tt></td>
+<td>The size is the least the container takes: entries that run past
+it end the container where they end. A container that has an entry
+located from its end and whose entries may run past its size is
+refused.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">size-range</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

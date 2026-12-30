@@ -53,7 +53,7 @@ use tcsxtce_parse::dynxtce::{
     Issue, LookupError, Measured, Mission, Monitor, NodeId, Options,
     OwnedDeframer, Place, RangeOf, RawValue, Reason, Resolutions, RunError,
     Scratch, SetError, Shown, SlotId, Slots, Source, SpaceSystemId, Store,
-    StreamError, Type, ValueSpace, WideInt, WIDE_BYTES,
+    StreamError, StreamFault, Type, ValueSpace, WideInt, WIDE_BYTES,
 };
 
 use crate::text::put;
@@ -315,10 +315,13 @@ pub struct xtce_dyn_result {
     /// canonical text of the value a constant parameter must have, as the
     /// mission numbers names (`PACKET` with `XTCE_PK_EXCLUDED`,
     /// `XTCE_PK_UNDECODABLE` or `XTCE_PK_CHANGED`, whose value found the
-    /// scratch holds), the bits of data a CRC covers (`PACKET` with
-    /// `XTCE_PK_PART_WORD`), or the place of the element assigned, counted
-    /// from 0 (`PACKET` with `XTCE_PK_SHORT_ARRAY`); `SIZE_MAX` for none,
-    /// and for the other `PACKET` errors.
+    /// scratch holds), the custom algorithm whose function failed, as
+    /// the mission numbers names (`PACKET` with `XTCE_PK_CRITERION_FAILED`,
+    /// `XTCE_PK_ALARM_FAILED`, `XTCE_PK_ALARM_LEVEL` or
+    /// `XTCE_PK_CHECKSUM_FAILED`), the bits of data a CRC covers (`PACKET`
+    /// with `XTCE_PK_PART_WORD`), or the place of the element assigned,
+    /// counted from 0 (`PACKET` with `XTCE_PK_SHORT_ARRAY`); `SIZE_MAX` for
+    /// none, and for the other `PACKET` errors.
     pub n: usize,
     /// The number of the mission `at` is of, 0 for none.
     pub mission: u64,
@@ -335,8 +338,9 @@ pub struct xtce_dyn_result {
     pub got_kind: i32,
     /// The value, for `XTCE_DYN_GOT_INT` and `XTCE_DYN_GOT_BOOL` (0 or
     /// 1); for `XTCE_DYN_ERROR_PACKET` with `XTCE_PK_PART_WORD`, the bits
-    /// in each word the CRC takes its data in, and with
-    /// `XTCE_PK_SHORT_ARRAY`, the elements the array has; 0 for the
+    /// in each word the CRC takes its data in, with
+    /// `XTCE_PK_SHORT_ARRAY`, the elements the array has, and with
+    /// `XTCE_PK_ALARM_LEVEL`, the level the algorithm gave; 0 for the
     /// others.
     pub got_i: i64,
     /// The value, for `XTCE_DYN_GOT_FLOAT`; 0 for the others.
@@ -693,6 +697,12 @@ pub const XTCE_DYN_ERROR_ROOM_TWICE: i32 = 85;
 /// level the algorithm was given and `got_i` its answer, 0 for none; the
 /// push's `why` names the stream and the algorithm.
 pub const XTCE_DYN_ERROR_INVERT: i32 = 86;
+/// A CustomStream's DecodingAlgorithm returned false: it can't decode the
+/// bytes it was given, which stopped the stream: `packet` is
+/// `XTCE_PK_DECODE_FAILED` and `at` which stream's (0 for the one pushed
+/// to, 1 for the one its input comes from, and so on); the push's `why`
+/// names the stream and the algorithm.
+pub const XTCE_DYN_ERROR_DECODE: i32 = 87;
 /// Under `--resolve-open frames-given:reject`, the bytes pushed to a
 /// stream complete a frame whose sync pattern was found outside Lock,
 /// which stopped the stream: `packet` is `XTCE_PK_FRAME_OUTSIDE_LOCK`,
@@ -910,7 +920,7 @@ const MESSAGES: [(i32, &str); 49] = [
 const MORE_WANTS: [&str; 2] = ["a string of UTF-8", "a datum of a known kind"];
 
 /// The `packet` code of each kind of [`PacketError`].
-const PACKET_KINDS: [(i32, &str); 35] = [
+const PACKET_KINDS: [(i32, &str); 40] = [
     (pk::XTCE_PK_TRUNCATED, "Truncated"),
     (pk::XTCE_PK_BAD_POSITION, "BadPosition"),
     (pk::XTCE_PK_NO_MATCH, "NoMatch"),
@@ -944,6 +954,11 @@ const PACKET_KINDS: [(i32, &str); 35] = [
     (pk::XTCE_PK_NO_VALUE_YET, "NoValueYet"),
     (pk::XTCE_PK_INVERT_FAILED, "InvertFailed"),
     (pk::XTCE_PK_INVERT_ANSWER, "InvertAnswer"),
+    (pk::XTCE_PK_CRITERION_FAILED, "CriterionFailed"),
+    (pk::XTCE_PK_ALARM_FAILED, "AlarmFailed"),
+    (pk::XTCE_PK_ALARM_LEVEL, "AlarmLevel"),
+    (pk::XTCE_PK_CHECKSUM_FAILED, "ChecksumFailed"),
+    (pk::XTCE_PK_DECODE_FAILED, "DecodeFailed"),
     (pk::XTCE_PK_FRAME_OUTSIDE_LOCK, "FrameOutsideLock"),
     (XTCE_DYN_PACKET_UNSET, "Unset"),
 ];
@@ -1198,6 +1213,11 @@ fn run_error(
                 usize::MAX
             } else {
                 c.detail as usize
+            },
+            // The level an AlarmLevel's algorithm gave, beside its name.
+            got_i: match c.error {
+                PacketError::AlarmLevel { level, .. } => level.into(),
+                _ => 0,
             },
             mission: number(m),
             at: c.field as usize,
@@ -1552,6 +1572,10 @@ fn describe(
                     *size = usize::try_from(r.got_i).unwrap_or(0);
                     detail = NO_DETAIL;
                 }
+                // The level beside the algorithm's name.
+                PacketError::AlarmLevel { level, .. } => {
+                    *level = u8::try_from(r.got_i).unwrap_or(u8::MAX);
+                }
                 _ => {}
             }
             let e = RunError::Packet(CodecError {
@@ -1737,6 +1761,13 @@ fn describe(
             }
             f.write_str("; the push's why names the stream and the algorithm")
         }
+        XTCE_DYN_ERROR_DECODE => write!(
+            f,
+            "the DecodingAlgorithm of the stream {} back from the one pushed \
+             to (0 for that one) reported that it can't decode the bytes it \
+             was given; the push's why names the stream and the algorithm",
+            r.at
+        ),
         // As for XTCE_DYN_ERROR_INVERT, the push's why names the stream.
         XTCE_DYN_ERROR_FRAME_OUTSIDE_LOCK => write!(
             f,
@@ -3891,10 +3922,13 @@ pub struct xtce_dyn_input {
     pub steps: [usize; XTCE_DYN_INPUT_DEPTH],
 }
 
-/// A custom algorithm's criterion: whether its inputs meet it.
+/// A custom algorithm's criterion: puts into `*out` whether its inputs
+/// meet it and returns true, or returns false if it can't say, which is
+/// an error, `XTCE_PK_CRITERION_FAILED`, naming the algorithm.
 pub type xtce_dyn_criterion_fn = extern "C" fn(
     ctx: *mut c_void,
     inputs: *const xtce_dyn_inputs<'static>,
+    out: *mut bool,
 ) -> bool;
 
 /// A CustomAlgorithm of several outputs: fills `outputs`, `m` of them,
@@ -3906,21 +3940,29 @@ pub type xtce_dyn_outputs_fn = extern "C" fn(
     m: usize,
 ) -> bool;
 
-/// A CustomAlarm's algorithm: the level of its inputs.
+/// A CustomAlarm's algorithm: puts into `*out` the level of its inputs,
+/// 0 (normal) to 5 (severe), and returns true, or returns false if it
+/// can't give one. False is an error, `XTCE_PK_ALARM_FAILED`, and a level
+/// above 5 one too, `XTCE_PK_ALARM_LEVEL`, each naming the value and the
+/// algorithm.
 pub type xtce_dyn_alarm_fn = extern "C" fn(
     ctx: *mut c_void,
     inputs: *const xtce_dyn_inputs<'static>,
-) -> u8;
+    out: *mut u8,
+) -> bool;
 
-/// A custom checksum of the bits `start` to `end` of a packet of `len`
-/// bytes.
+/// A custom checksum: puts into `*out` the checksum of the bits `start`
+/// to `end` of a packet of `len` bytes and returns true, or returns false
+/// if it can't compute it, which fails the packet with
+/// `XTCE_PK_CHECKSUM_FAILED`, naming the field and the algorithm.
 pub type xtce_dyn_checksum_fn = extern "C" fn(
     ctx: *mut c_void,
     data: *const u8,
     len: usize,
     start: usize,
     end: usize,
-) -> u64;
+    out: *mut u64,
+) -> bool;
 
 /// Decodes binary data: from the bytes `data`, `n` of them, into `out`,
 /// of `cap` bytes, setting the bytes it took and the bytes it made (or
@@ -3969,9 +4011,12 @@ pub type xtce_dyn_time_to_fn = extern "C" fn(
 ) -> bool;
 
 /// A CustomStream's DecodingAlgorithm: decodes the bytes `data`, `n` of
-/// them, giving what they decode to `xtce_dyn_emit`, in pieces.
+/// them, giving what they decode to `xtce_dyn_emit`, in pieces, and
+/// returns true, or returns false if it can't decode them, which stops
+/// the stream with an error, `XTCE_DYN_ERROR_DECODE`, naming the stream
+/// and the algorithm.
 pub type xtce_dyn_stream_decode_fn =
-    extern "C" fn(ctx: *mut c_void, data: *const u8, n: usize);
+    extern "C" fn(ctx: *mut c_void, data: *const u8, n: usize) -> bool;
 
 /// An InvertAlgorithm: puts into `*out` the bit a decoded bit stands for
 /// under `--resolve-open invert-target:decoded-bits`, or the level a level
@@ -3990,7 +4035,8 @@ pub type xtce_dyn_checksum_in_fn = extern "C" fn(
     len: usize,
     start: usize,
     end: usize,
-) -> u64;
+    out: *mut u64,
+) -> bool;
 
 /// A FromBinaryTransformAlgorithm of binary data, as
 /// `xtce_dyn_binary_from_fn`, whose algorithm has inputs, given them after
@@ -4049,7 +4095,7 @@ pub type xtce_dyn_stream_decode_in_fn = extern "C" fn(
     inputs: *const xtce_dyn_inputs<'static>,
     data: *const u8,
     n: usize,
-);
+) -> bool;
 
 /// An InvertAlgorithm: the bit a bit or the level a level stands for, as
 /// `xtce_dyn_bit_invert_fn`, whose algorithm has inputs, given them after
@@ -4090,7 +4136,12 @@ pub fn xtce_dyn_set_criterion(
     why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
-    let a = Algorithm::criterion(move |x| c.call_in(x, f));
+    let a = Algorithm::criterion(move |x| {
+        c.call_in(x, |c, i| {
+            let mut out = false;
+            f(c, i, &mut out).then_some(out)
+        })
+    });
     set(m, name, a, Told::new(why, why_len))
 }
 
@@ -4158,7 +4209,12 @@ pub fn xtce_dyn_set_alarm(
     why_len: Option<&mut usize>,
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
-    let a = Algorithm::alarm(move |x| c.call_in(x, f));
+    let a = Algorithm::alarm(move |x| {
+        c.call_in(x, |c, i| {
+            let mut out = 0u8;
+            f(c, i, &mut out).then_some(out)
+        })
+    });
     set(m, name, a, Told::new(why, why_len))
 }
 
@@ -4468,7 +4524,8 @@ pub fn xtce_dyn_set_checksum(
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
     let a = Algorithm::checksum(move |d, s, e| {
-        f(c.ptr(), d.as_ptr(), d.len(), s, e)
+        let mut out = 0u64;
+        f(c.ptr(), d.as_ptr(), d.len(), s, e, &mut out).then_some(out)
     });
     set(m, name, a, Told::new(why, why_len))
 }
@@ -4671,22 +4728,32 @@ pub fn xtce_dyn_emit(data: c_slice::Ref<'_, u8>) -> bool {
 ///
 /// # Arguments
 ///
-/// * `run` - Calls the decoder.
-/// * `out` - Given what it decoded.
-fn decode_stream(run: impl FnOnce(), out: &mut dyn FnMut(&[u8])) {
+/// * `run` - Calls the decoder, which returns whether it could decode
+///           the bytes.
+/// * `out` - Given what it decoded, even when it then failed, as a
+///           decoder in Rust gives its bytes as it goes.
+///
+/// # Returns
+///
+/// What the decoder returned.
+fn decode_stream(
+    run: impl FnOnce() -> bool,
+    out: &mut dyn FnMut(&[u8]),
+) -> bool {
     SINKS.with(|s| {
         let mut s = s.borrow_mut();
         let b = s.spare.pop().unwrap_or_default();
         s.live.push(b);
     });
-    run();
+    let decoded = run();
     let b = SINKS.with(|s| s.borrow_mut().live.pop());
-    let Some(mut b) = b else { return };
+    let Some(mut b) = b else { return decoded };
     if !b.is_empty() {
         out(&b);
     }
     b.clear();
     SINKS.with(|s| s.borrow_mut().spare.push(b));
+    decoded
 }
 
 /// Sets the function of a CustomStream's DecodingAlgorithm, which gives
@@ -4792,7 +4859,10 @@ pub fn xtce_dyn_set_checksum_in(
 ) -> xtce_dyn_result {
     let c = context(ctx, free);
     let a = Algorithm::checksum_in(move |x, d, s, e| {
-        c.call_in(x, |c, i| f(c, i, d.as_ptr(), d.len(), s, e))
+        c.call_in(x, |c, i| {
+            let mut out = 0u64;
+            f(c, i, d.as_ptr(), d.len(), s, e, &mut out).then_some(out)
+        })
     });
     set(m, name, a, Told::new(why, why_len))
 }
@@ -6156,7 +6226,14 @@ fn level(l: Option<AlarmLevel>) -> c_int {
 ///
 /// # Returns
 ///
-/// Success, or a failure's result.
+/// Success, or a failure's result: a packet error of kind AlarmFailed or
+/// AlarmLevel, naming the value and the custom alarm algorithm, when its
+/// function gives no level or one above 5, severe, or of kind
+/// CriterionFailed, naming the algorithm, when the function of a custom
+/// algorithm in an alarm's context or condition, or in a ValidityCondition
+/// the alarm reads, can't say whether it holds. `f` is still called for every
+/// value: that one with no level (-1), and the others with their levels. When
+/// more than one value fails, the result names the first.
 #[ffi_export]
 pub fn xtce_dyn_alarms(
     m: &xtce_dyn_mission,
@@ -6242,7 +6319,11 @@ pub fn xtce_dyn_set_alarms(
 ///
 /// # Returns
 ///
-/// Success, or a failure's result.
+/// Success, or a failure's result: a packet error of kind CriterionFailed,
+/// naming the algorithm, when the function of a custom algorithm in a field's
+/// ValidityCondition, or in the condition of a field it withholds, can't say
+/// whether it holds: that field is given -1, and the others are still
+/// evaluated and given, the result naming the first.
 #[ffi_export]
 pub fn xtce_dyn_validity(
     m: &xtce_dyn_mission,
@@ -6317,8 +6398,9 @@ pub fn xtce_dyn_monitor_free(mon: Option<repr_c::Box<xtce_dyn_monitor>>) {
 /// percentage of a sample of 0, which can't be judged under the resolve
 /// argument "percent-change-baseline-zero:error". `f` is still called
 /// for every value: that one with no level, its sample recorded but not
-/// counted, and the others with their levels. When more than one
-/// value can't be judged, the result names the first.
+/// counted, and the others with their levels. A custom algorithm that
+/// fails, as `xtce_dyn_alarms` says, is such an error too. When more than
+/// one value can't be judged, the result names the first.
 #[ffi_export]
 pub fn xtce_dyn_monitor_alarms(
     m: &xtce_dyn_mission,
@@ -6359,7 +6441,12 @@ pub fn xtce_dyn_monitor_alarms(
 ///
 /// # Returns
 ///
-/// Success, or a failure's result.
+/// Success, or a failure's result: a packet error of kind CriterionFailed,
+/// naming the algorithm, when, under the resolve argument "validity-
+/// effect:withhold", the function of a custom algorithm in the
+/// ValidityCondition of a value an algorithm reads can't say whether it
+/// holds: that output is given as absent, and the others are still given, the
+/// result naming the first.
 #[ffi_export]
 pub fn xtce_dyn_derived(
     m: &xtce_dyn_mission,
@@ -6509,9 +6596,12 @@ impl fmt::Display for StreamMessage<'_> {
 /// Success, or `XTCE_DYN_STATUS_PACKET` with `XTCE_DYN_ERROR_INVERT`
 /// when the InvertAlgorithm of the stream, or of one its input comes
 /// from, gives no answer, or one that is neither 0 nor 1, or with
+/// `XTCE_DYN_ERROR_DECODE` when the DecodingAlgorithm of such a
+/// CustomStream returns false, or with
 /// `XTCE_DYN_ERROR_FRAME_OUTSIDE_LOCK` when, under `--resolve-open
 /// frames-given:reject`, the bytes complete a frame of one of them whose
-/// pattern was found outside Lock; either stops it: the rest of the bytes
+/// pattern was found outside Lock; any of these stops it: the rest of
+/// the bytes
 /// are not taken.
 #[ffi_export]
 pub fn xtce_dyn_deframer_push(
@@ -6534,21 +6624,24 @@ pub fn xtce_dyn_deframer_push(
             tell(told, &StreamMessage { d, e });
             let (n, answer) = e.why.numbers();
             let (packet, error) = match e.why {
-                SyncError::Failed { .. } => {
+                StreamFault::Sync(SyncError::Failed { .. }) => {
                     (pk::XTCE_PK_INVERT_FAILED, XTCE_DYN_ERROR_INVERT)
                 }
-                SyncError::NotABit { .. } => {
+                StreamFault::Sync(SyncError::NotABit { .. }) => {
                     (pk::XTCE_PK_INVERT_ANSWER, XTCE_DYN_ERROR_INVERT)
                 }
-                SyncError::OutsideLock { .. } => (
+                StreamFault::Sync(SyncError::OutsideLock { .. }) => (
                     pk::XTCE_PK_FRAME_OUTSIDE_LOCK,
                     XTCE_DYN_ERROR_FRAME_OUTSIDE_LOCK,
                 ),
-                // SyncError is non_exhaustive, for crates that may be
-                // built with a later tcsxtce, but this bridge is built
-                // only with the tcsxtce of its own workspace, whose every
-                // kind is matched above.
-                _ => unreachable!("a SyncError this bridge doesn't know"),
+                StreamFault::Decode => {
+                    (pk::XTCE_PK_DECODE_FAILED, XTCE_DYN_ERROR_DECODE)
+                }
+                // SyncError and StreamFault are non_exhaustive, for crates
+                // that may be built with a later tcsxtce, but this bridge
+                // is built only with the tcsxtce and tcsxtce-parse of its
+                // own workspace, whose every kind is matched above.
+                _ => unreachable!("a stream fault this bridge doesn't know"),
             };
             xtce_dyn_result {
                 packet,

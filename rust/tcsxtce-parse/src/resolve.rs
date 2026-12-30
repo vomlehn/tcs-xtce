@@ -1918,6 +1918,16 @@ pub const ISSUES: &[Issue] = &[
     // 72): refused, or decoding and encoding failing with Missing when the
     // value is absent.
     issue("size-absent", &["reject", "runtime-error"]),
+    // Entries that may run past a container's BinaryEncoding/SizeInBits
+    // (incomplete 36; the user's decision Q-178-1, 2026-12-30): refused
+    // where they may, or decoding and encoding failing with BadSize
+    // where they do, as tcs-xtce 0 did, or the size a floor that longer
+    // entries extend.
+    was(
+        "size-overrun",
+        &["reject", "runtime-error", "entries-win"],
+        &["runtime-error"],
+    ),
     issue("size-range", &["reject", "characters"]),
     // Whether a string's byteOrder lays out its size tag (undefined 4):
     // refused for a tag of more than a byte with leastSignificantByteFirst,
@@ -4084,6 +4094,7 @@ mod tests {
         ("segment-repeat-order", "count-up"),
         ("sending-inheritance", "inherit"),
         ("signed-encoding", "keep-raw"),
+        ("size-overrun", "runtime-error"),
         ("size-tag-byte-order", "most-significant-first"),
         ("size-tag-unit", "bytes"),
         ("spline-extrapolate", "end-segment"),

@@ -272,14 +272,18 @@ void xor_into(std::uint8_t k, const std::uint8_t* b, std::size_t n,
 void set_algorithms(tcsxtce::Mission& m, int& calls) {
 	auto none = m.set_criterion(
 		"/Demo/Nothing",
-		[](void*, const xtce_dyn_inputs*) { return true; });
+		[](void*, const xtce_dyn_inputs*, bool* out) {
+			*out = true;
+			return true;
+		});
 	check(!none && none.error().message().find("/Demo/Nothing") !=
 				std::string::npos,
 	      "an algorithm the mission lacks, named in its message");
 	expect(m.set_criterion(
 		      "IsEven",
-		      [](void*, const xtce_dyn_inputs* in) {
-			      return std::fmod(number(in, 0), 2.0) == 0.0;
+		      [](void*, const xtce_dyn_inputs* in, bool* out) {
+			      *out = std::fmod(number(in, 0), 2.0) == 0.0;
+			      return true;
 		      },
 		      nullptr, nullptr),
 	      "IsEven", &m);
@@ -306,19 +310,22 @@ void set_algorithms(tcsxtce::Mission& m, int& calls) {
 	      "Total", &m);
 	expect(m.set_alarm(
 		      "Bands",
-		      [](void*, const xtce_dyn_inputs* in) {
-			      return std::uint8_t(number(in, 0) / 50.0);
+		      [](void*, const xtce_dyn_inputs* in,
+			 std::uint8_t* out) {
+			      *out = std::uint8_t(number(in, 0) / 50.0);
+			      return true;
 		      },
 		      nullptr, nullptr),
 	      "Bands", &m);
 	expect(m.set_checksum(
 		      "Twice",
 		      [](void*, const std::uint8_t* d, std::size_t,
-			 std::size_t s, std::size_t e) {
+			 std::size_t s, std::size_t e, std::uint64_t* out) {
 			      std::uint64_t t = 0;
 			      for (std::size_t i = s / 8; i < e / 8; i++)
 				      t += d[i];
-			      return 2 * t;
+			      *out = 2 * t;
+			      return true;
 		      },
 		      nullptr, nullptr),
 	      "Twice", &m);
@@ -473,6 +480,7 @@ void set_algorithms(tcsxtce::Mission& m, int& calls) {
 		      "Descramble",
 		      [](void*, const std::uint8_t* b, std::size_t n) {
 			      xor_emit(0x55, b, n);
+			      return true;
 		      },
 		      nullptr, nullptr),
 	      "Descramble", &m);
@@ -490,6 +498,7 @@ void set_algorithms(tcsxtce::Mission& m, int& calls) {
 		      [](void*, const xtce_dyn_inputs* in,
 			 const std::uint8_t* b, std::size_t n) {
 			      xor_emit(std::uint8_t(number(in, 0)), b, n);
+			      return true;
 		      },
 		      nullptr, nullptr),
 	      "Unveil", &m);
@@ -1002,13 +1011,15 @@ void run_given(const std::string& dir) {
 		       "KeySum",
 		       [](void*, const xtce_dyn_inputs* in,
 			  const std::uint8_t* d, std::size_t len,
-			  std::size_t start, std::size_t end) {
+			  std::size_t start, std::size_t end,
+			  std::uint64_t* out) {
 			       auto sum = std::uint64_t(number(in, 0) +
 							number(in, 1));
 			       for (auto i = start / 8; i < end / 8 && i < len;
 				    i++)
 				       sum += d[i];
-			       return sum;
+			       *out = sum;
+			       return true;
 		       }),
 	       "KeySum", &*m);
 	auto keyed = m->container(m->top(), "/Asg/Keyed");

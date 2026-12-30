@@ -1301,11 +1301,15 @@ pub fn xtce_pk_read_checksum_skip<'a>(
 /// * `start` - The first bit the checksum covers.
 /// * `end`   - The bit past the last it covers.
 /// * `f`     - The checksum field, for the error.
+/// * `alg`   - The custom algorithm, for the error.
 /// * `out`   - Filled in with the checksum.
 ///
 /// # Returns
 ///
-/// 0, or `XTCE_PK_NO_ALGORITHM` when `fn_` is NULL.
+/// 0, `XTCE_PK_NO_ALGORITHM` when `fn_` is NULL, or
+/// `XTCE_PK_CHECKSUM_FAILED`, naming `f` and `alg`, when it returns
+/// false.
+#[allow(clippy::too_many_arguments)] // a C function's arguments, flat
 #[ffi_export]
 pub fn xtce_pk_read_checksum_ctx<'a>(
     r: &'a mut xtce_pk_reader<'a>,
@@ -1314,10 +1318,11 @@ pub fn xtce_pk_read_checksum_ctx<'a>(
     start: usize,
     end: usize,
     f: Name,
+    alg: Name,
     out: &mut u64,
 ) -> c_int {
     let got = checksum::compute_ctx(fn_, ctx, r.data.as_slice(), start, end);
-    give(r.err.as_deref_mut(), got, f, out)
+    checksum::answer_ctx(got, f, alg, r.err.as_deref_mut(), out)
 }
 
 /// Reads an unsigned field of more than 64 bits, up to 128.

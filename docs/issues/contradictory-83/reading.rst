@@ -200,6 +200,7 @@
 .. _incomplete 33: xtce-issues.html#incomplete-33
 .. _incomplete 34: xtce-issues.html#incomplete-34
 .. _incomplete 35: xtce-issues.html#incomplete-35
+.. _incomplete 36: xtce-issues.html#incomplete-36
 .. _incomplete 40: xtce-issues.html#incomplete-40
 .. _undefined 40: xtce-issues.html#undefined-40
 .. _undefined 41: xtce-issues.html#undefined-41

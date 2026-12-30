@@ -140,12 +140,12 @@ fn the_generated_rust_gives_unlisted_values_their_reading_s_level() {
         let p = default_level::P::decode(&[*x]).unwrap();
         let mut out =
             tcsxtce::packet::Alarms::<{ default_level::P::ALARMS }>::new();
-        p.alarms(&mut out);
+        p.alarms(&mut out).unwrap();
         let got = format!("{:?}", out.as_slice()[0].level.unwrap());
         assert_eq!(got, WANT_DEFAULT_LEVEL[i], "{x}, default-level");
         let p = warning::P::decode(&[*x]).unwrap();
         let mut out = tcsxtce::packet::Alarms::<{ warning::P::ALARMS }>::new();
-        p.alarms(&mut out);
+        p.alarms(&mut out).unwrap();
         let got = format!("{:?}", out.as_slice()[0].level.unwrap());
         assert_eq!(got, WANT_WARNING[i], "{x}, warning");
     }

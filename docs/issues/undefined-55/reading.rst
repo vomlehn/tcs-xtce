@@ -9,7 +9,6 @@
     refused; ``--resolve-open next-self-sized:after-previous`` reads it
     after the entry before it, and it must end by the place the location
     gives (see Locations under `Supported XTCE`_). Where the next entry
-    is placed from the entry before it, nothing goes back: the distance
-    is the gap between them, and the entry is read after the one before
-    it whatever its size, so both readings read it alike and none is
-    refused.
+    is placed from the entry before it, it has no fixed address to count
+    back from, and the document is refused under both readings, as
+    660.1-G-2 5.3.2.2.5 (p. 5-5) says ``nextEntry`` needs one.

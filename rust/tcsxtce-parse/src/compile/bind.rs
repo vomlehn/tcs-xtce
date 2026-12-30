@@ -2531,13 +2531,13 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Invalid, if an entry after one located from it gives another
-    /// distance from it; Unsupported, if an entry's size depends on
-    /// IncludeConditions or transformed data and only decoding it tells
-    /// its size, the entry after it gives its own distance from it as
-    /// well where values give one of them, it is located from the end of
-    /// a packet whose size varies and has an IncludeCondition, or it is
-    /// an IndirectParameterRefEntry located from its container's end.
+    /// Invalid, if the entry after one located from it has no fixed
+    /// address of its own (660.1-G-2 5.3.2.2.5); Unsupported, if an
+    /// entry's size depends on IncludeConditions or transformed data and
+    /// only decoding it tells its size, the entry after it is located
+    /// from the end of a packet whose size varies and has an
+    /// IncludeCondition, or it is an IndirectParameterRefEntry located
+    /// from its container's end.
     pub(crate) fn next_seek(
         items: &mut Vec<Item>,
         out: &mut Vec<Item>,
@@ -2651,9 +2651,11 @@ impl Compiler<'_> {
     /// start or end, this one goes back from there by its size, a fixed
     /// one or one that values decoded before it give (undefined 55, as
     /// the Green Book allows "a known fixed size or range"), and the
-    /// distance; otherwise the distance is the gap between them. One
-    /// whose size only decoding it tells is read after the entry before
-    /// it, if `after`, and must end by then.
+    /// distance. An entry after it with no fixed address, one that
+    /// follows on from the entries before it, gives nothing to count
+    /// back from, and is refused (660.1-G-2 5.3.2.2.5). One whose size
+    /// only decoding it tells is read after the entry before it, if
+    /// `after`, and must end by then.
     ///
     /// # Arguments
     ///
@@ -2675,12 +2677,11 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Invalid, if the entry after it gives another distance from it;
+    /// Invalid, if the entry after it has no fixed address of its own;
     /// Unsupported, if the entry's size depends on IncludeConditions or
     /// transformed data, only decoding it tells its size and `after`
-    /// isn't given, the entry after it gives its own distance from it as
-    /// well where values give one of them, it is located from the end of
-    /// a packet whose size varies and has an IncludeCondition, it is
+    /// isn't given, the entry after it is located from the end of a
+    /// packet whose size varies and has an IncludeCondition, it is
     /// located from the end of its container and the entry before it has
     /// an IncludeCondition, or it is an IndirectParameterRefEntry located
     /// from its container's end.
@@ -2739,35 +2740,22 @@ impl Compiler<'_> {
             ));
         }
         if !next.first().is_some_and(placed) {
-            // The distance is the gap between them, which the entry after
-            // it may give too, from its end.
-            if let Some(Item::Seek(s)) = next.first() {
-                let fixed =
-                    matches!((&s.offset, &k), (Count::Int(_), Count::Int(_)));
-                if !fixed || s.back != 0 || s.varies() {
-                    return unsupported(format!(
-                        "{where_}: an entry located from the next entry, \
-                         which gives its own distance from it, where values \
-                         give one of them, so that tcs-xtce can't tell they \
-                         are the same: give the distance in one entry only"
-                    ));
-                }
-                if !matches!(s.offset, Count::Int(o) if o == k_bits) {
-                    return invalid(format!(
-                        "{where_}: an entry located {k_bits} bits before \
-                         the next one, which says otherwise"
-                    ));
-                }
-                items.remove(at);
-                return Ok(());
-            }
-            items.remove(at);
-            if own {
-                items.extend(gap(ahead));
-            } else {
-                next.splice(0..0, gap(ahead));
-            }
-            return Ok(());
+            // The entry after it follows on from the entry before it, or
+            // from this one: it has no fixed address for this one to
+            // count back from, which 660.1-G-2 5.3.2.2.5 (p. 5-5)
+            // requires of a nextEntry location (the user's decision
+            // Q215, 2026-12-22; no option).
+            return invalid(format!(
+                "{where_}: an entry located from the next entry \
+                 (referenceLocation=\"nextEntry\"), where the next entry \
+                 has no fixed address of its own: it follows on from the \
+                 entries before it, so the distance has nothing fixed to \
+                 count back from. CCSDS 660.1-G-2, 5.3.2.2.5, says a \
+                 nextEntry location must be used with a fixed address. \
+                 Locate the next entry from its container's start or end \
+                 (containerStart or containerEnd), or give this entry \
+                 another location"
+            ));
         }
         let tail = matches!(next.first(), Some(Item::TailSeek(_)));
         if tail && cond {
@@ -2797,22 +2785,20 @@ impl Compiler<'_> {
                 ))
             }
             BackSize::Choices(choices) => {
-                let sizes: Vec<String> = choices
+                let varies: Vec<&str> = choices
                     .iter()
-                    .map(|(p, b)| match b {
-                        Some(b) => format!("{p}, {b} bits"),
-                        None => format!("{p}, whose size varies"),
-                    })
+                    .filter(|(_, b)| b.is_none())
+                    .map(|(p, _)| p.as_str())
                     .collect();
                 return unsupported(format!(
                     "{where_}: an IndirectParameterRefEntry located from the \
-                     next entry, whose parameters it can choose aren't all \
-                     of one fixed size ({}), so that where it starts can't \
-                     be worked out before reading it; tcs-xtce places such \
-                     an entry from the next one only when every parameter \
-                     it can choose has the same fixed size (see \
-                     Limitations): give it another location",
-                    sizes.join("; ")
+                     next entry, which can choose {}, whose size isn't \
+                     fixed, so that where it starts can't be worked out \
+                     before reading it; tcs-xtce places such an entry from \
+                     the next one only when each parameter it can choose \
+                     has a fixed size (see Limitations): give it another \
+                     location",
+                    varies.join(", ")
                 ));
             }
             BackSize::SelfSized(name) if !after => {
@@ -2986,8 +2972,8 @@ enum BackSize {
     Known(i64, Vec<Span>, Vec<DynSize>),
     /// Only decoding it tells its size: the value whose size that is.
     SelfSized(String),
-    /// An IndirectParameterRefEntry whose choices aren't all of one
-    /// fixed size: each choice's parameter and its fixed bits, or `None`
+    /// An IndirectParameterRefEntry with a choice whose size isn't
+    /// fixed: each choice's parameter and its fixed bits, or `None`
     /// where its size isn't fixed.
     Choices(Vec<(String, Option<i64>)>),
     /// IncludeConditions or transformed data vary it.
@@ -3035,11 +3021,12 @@ fn back_size(items: &[Item], recs: &Records) -> BackSize {
         })
     };
     // An included container whose SizeInBits a value gives takes that
-    // many bits, whatever its entries take.
+    // many bits, whatever its entries take, unless they may run past it
+    // (size-overrun:entries-win), when it takes at least that many.
     if let Some(Item::Mark(m)) = items.first() {
-        let fill = items
-            .iter()
-            .rposition(|i| matches!(i, Item::Fill(f) if f.start == m.id));
+        let fill = items.iter().rposition(
+            |i| matches!(i, Item::Fill(f) if f.start == m.id && !f.floor),
+        );
         if let Some(f) = fill.filter(|f| checks(&items[f + 1..])) {
             let Item::Fill(f) = &items[f] else {
                 unreachable!("a Fill");
@@ -3057,16 +3044,22 @@ fn back_size(items: &[Item], recs: &Records) -> BackSize {
     }
     let (mut bits, mut spans, mut dists) = (0, Vec::new(), Vec::new());
     // An IndirectParameterRefEntry takes the bits of the parameter it
-    // chooses: known before it is read when every parameter it can
-    // choose has the same fixed size.
-    let choices: Vec<(String, Option<i64>)> = items
+    // chooses, which the selector, read before it, names: each choice's
+    // criteria, its parameter and its fixed bits, or `None` where its
+    // size isn't fixed.
+    let mut selector = String::new();
+    let choices: Vec<(&Vec<Term>, String, Option<i64>)> = items
         .iter()
         .filter_map(|it| match it {
             Item::Cond(c) => match &c.alt {
                 // One that can't be read here fails decoding when it is
                 // chosen, and takes no bits.
                 Alt::Parameter { .. } if checks(&c.items) => None,
-                Alt::Parameter { parameter, .. } => {
+                Alt::Parameter {
+                    parameter,
+                    selector: sel,
+                } => {
+                    selector.clone_from(sel);
                     let b = match back_size(&c.items, recs) {
                         BackSize::Known(b, s, d)
                             if s.is_empty() && d.is_empty() =>
@@ -3075,18 +3068,40 @@ fn back_size(items: &[Item], recs: &Records) -> BackSize {
                         }
                         _ => None,
                     };
-                    Some((parameter.clone(), b))
+                    Some((&c.criteria, parameter.clone(), b))
                 }
                 _ => None,
             },
             _ => None,
         })
         .collect();
-    if let Some((_, first)) = choices.first() {
-        if first.is_none() || choices.iter().any(|c| c.1 != *first) {
-            return BackSize::Choices(choices);
-        }
-        bits += first.unwrap_or(0);
+    let sizes: Option<Vec<i64>> = choices.iter().map(|c| c.2).collect();
+    let Some(sizes) = sizes else {
+        return BackSize::Choices(
+            choices.into_iter().map(|(_, p, b)| (p, b)).collect(),
+        );
+    };
+    if sizes.iter().all(|b| Some(b) == sizes.first()) {
+        // One fixed size, whichever it chooses.
+        bits += sizes.first().copied().unwrap_or(0);
+    } else {
+        // Sizes that differ: the chosen one's, which a lookup on the
+        // choices' criteria gives once the selector is read, as a size a
+        // value gives is (undefined 55). A selector that names none of
+        // them, or a parameter that can't be read here, takes no bits:
+        // it fails just after the entry is placed.
+        dists.push(DynSize {
+            name: format!("the size of the parameter {selector} names"),
+            lookup: Some(
+                choices
+                    .iter()
+                    .zip(&sizes)
+                    .map(|((crit, _, _), b)| ((*crit).clone(), *b))
+                    .collect(),
+            ),
+            max: sizes.iter().copied().max().unwrap_or(0),
+            ..DynSize::default()
+        });
     }
     for it in items {
         match it {

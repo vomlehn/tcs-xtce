@@ -1020,9 +1020,17 @@ class HookTests(unittest.TestCase):
         # Alarms and algorithms without their functions give nothing.
         self.assertEqual(p.alarms(), [("hk_a", AlarmLevel.NORMAL)])
         self.assertEqual(p.algorithms(), [("hk_min", None), ("hk_max", None)])
-        demo.HOOKS.update(bands=lambda a: 9, min_max=lambda **_: None)
+        demo.HOOKS.update(bands=lambda a: 5, min_max=lambda **_: None)
         self.assertEqual(p.alarms(), [("hk_a", AlarmLevel.SEVERE)])
         self.assertEqual(p.algorithms(), [("hk_min", None), ("hk_max", None)])
+        # A level above 5, severe, is no level: an error, never a level
+        # made up in its place.
+        demo.HOOKS.update(bands=lambda a: 9)
+        with self.assertRaises(PacketError) as cm:
+            p.alarms()
+        self.assertEqual(cm.exception.kind, "AlarmLevel")
+        self.assertEqual(cm.exception.what, ("hk_a", "Bands", 9))
+        self.assertEqual(cm.exception.levels, [("hk_a", None)])
 
 
 class BatchTests(unittest.TestCase):
@@ -1127,6 +1135,31 @@ class StreamStatusTests(unittest.TestCase):
         self.assertIn("answered 2", str(cm.exception))
         with self.assertRaisesRegex(ValueError, "answered -1"):
             demo.ClearStream(descramble, lambda b: -1).push(data)
+
+    def test_a_decoding_algorithm_that_fails_stops_the_stream(self):
+        # A DecodingAlgorithm that returns None, saying it can't decode
+        # the bytes, is a PacketError naming the stream and the
+        # algorithm, from the stream itself and through a stream it
+        # feeds, never bytes left out; an exception it raises is raised
+        # as it is.
+        data = bytes(range(16))
+        for push in (demo.ScrambledStream(lambda b: None).push,
+                     demo.ClearStream(lambda b: None, lambda b: b ^ 1).push):
+            with self.assertRaises(PacketError) as cm:
+                push(data)
+            self.assertEqual(cm.exception.kind, "DecodeFailed")
+            self.assertEqual(cm.exception.what,
+                             ("/Demo/Scrambled", "Descramble"))
+
+        class Refused(Exception):
+            pass
+
+        def raises(b):
+            raise Refused(b)
+
+        with self.assertRaises(Refused):
+            demo.ScrambledStream(raises).push(data)
+        self.assertEqual(demo.ScrambledStream(lambda b: b).push(data), [data])
 
 if __name__ == "__main__":
     unittest.main()

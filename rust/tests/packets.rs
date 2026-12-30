@@ -1025,7 +1025,7 @@ fn alarms_on_raw_values_read_what_decoding_kept() {
     assert_eq!(&kept.raw_al_blob[..], &[1, 2, 3, 4][..]);
     let level = |p: &RawAlarmed| {
         let mut out = tcsxtce::packet::Alarms::<{ RawAlarmed::ALARMS }>::new();
-        p.alarms(&mut out);
+        p.alarms(&mut out).unwrap();
         out.as_slice()
             .iter()
             .find(|a| a.pattern == "raw_al_level")
@@ -1038,9 +1038,9 @@ fn alarms_on_raw_values_read_what_decoding_kept() {
         ..p.clone()
     };
     assert_eq!(level(&made), None);
-    let valid = made.validity();
+    let valid = made.validity().unwrap();
     assert_eq!(valid.as_slice()[0].valid, None);
-    assert_eq!(p.validity().as_slice()[0].valid, Some(true));
+    assert_eq!(p.validity().unwrap().as_slice()[0].valid, Some(true));
 }
 
 #[test]
@@ -1124,8 +1124,13 @@ fn a_generated_stream_gives_its_sync_status() {
     std::thread::Builder::new()
         .stack_size(64 << 20)
         .spawn(|| {
-            let nested =
-                Box::new(NestedStream::new(|d, f| f(d), |b| Some(b ^ 1)));
+            let nested = Box::new(NestedStream::new(
+                |d, f| {
+                    f(d);
+                    true
+                },
+                |b| Some(b ^ 1),
+            ));
             assert_eq!(nested.feeder().status().state, SyncState::Search);
         })
         .unwrap()
@@ -1139,9 +1144,14 @@ fn a_generated_stream_gives_its_sync_status() {
 ///
 /// * `data` - The scrambled bytes.
 /// * `out`  - Called with the descrambled bytes.
-fn descramble(data: &[u8], out: &mut dyn FnMut(&[u8])) {
+///
+/// # Returns
+///
+/// True: every byte can be descrambled.
+fn descramble(data: &[u8], out: &mut dyn FnMut(&[u8])) -> bool {
     let clear: Vec<u8> = data.iter().map(|b| b ^ 0x55).collect();
     out(&clear);
+    true
 }
 
 /// Gives the bytes `tests/mission/streams.txt` gives a stream.
@@ -1172,6 +1182,58 @@ fn stream_bytes(name: &str) -> Vec<u8> {
 /// with room for that, as [`a_generated_stream_gives_its_sync_status`]'s
 /// last check does.
 #[test]
+fn a_failing_decoding_algorithm_stops_a_generated_stream() {
+    std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(failing_decode_checks)
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
+/// The checks of [`a_failing_decoding_algorithm_stops_a_generated_stream`]:
+/// a DecodingAlgorithm that can't decode the bytes it is given stops its
+/// CustomStream, and a stream it feeds, with an error naming the stream
+/// and the algorithm, rather than the stream going on without them.
+fn failing_decode_checks() {
+    /// A DecodingAlgorithm that can't decode.
+    fn fails(_: &[u8], _: &mut dyn FnMut(&[u8])) -> bool {
+        false
+    }
+    /// A DecodingAlgorithm with Constants that can't decode.
+    fn fails_in(
+        _: &VeiledDecodeInputs,
+        _: &[u8],
+        _: &mut dyn FnMut(&[u8]),
+    ) -> bool {
+        false
+    }
+    let want = Err(PacketError::DecodeFailed {
+        stream: "/Demo/Scrambled",
+        algorithm: "Descramble",
+    });
+    let data = stream_bytes("scrambled");
+    let mut frames = 0;
+    let got = ScrambledStream::new(fails).push(&data, |_| frames += 1);
+    assert_eq!(got, want);
+    assert_eq!(frames, 0);
+    let got = ClearStream::new(fails, |b| Some(b ^ 1))
+        .push(&stream_bytes("clear"), |_| {});
+    assert_eq!(got, want);
+    let got = NestedStream::new(fails, |b| Some(b ^ 1))
+        .push(&stream_bytes("nested"), |_| {});
+    assert_eq!(got, want);
+    let got = VeiledStream::new(fails_in).push(&stream_bytes("veiled"), |_| {});
+    assert_eq!(
+        got,
+        Err(PacketError::DecodeFailed {
+            stream: "/Demo/Veiled",
+            algorithm: "Unveil",
+        })
+    );
+}
+
+#[test]
 fn a_failing_invert_algorithm_stops_a_generated_stream() {
     std::thread::Builder::new()
         .stack_size(64 << 20)
@@ -1196,9 +1258,14 @@ fn failing_invert_checks() {
         Some(3)
     }
     /// The demo's Unveil: each byte XOR 0x0F, in one piece.
-    fn unveil(_: &VeiledDecodeInputs, data: &[u8], out: &mut dyn FnMut(&[u8])) {
+    fn unveil(
+        _: &VeiledDecodeInputs,
+        data: &[u8],
+        out: &mut dyn FnMut(&[u8]),
+    ) -> bool {
         let clear: Vec<u8> = data.iter().map(|b| b ^ 0x0f).collect();
         out(&clear);
+        true
     }
     let data = stream_bytes("clear");
     let mut frames = 0;

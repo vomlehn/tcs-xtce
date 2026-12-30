@@ -412,6 +412,23 @@ $(BUILD)/multi_range_inside_test_cxx: tests/multi_range_inside_test.c \
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
 
+# The hook-failures codecs, generated with validity-effect:no-alarm and,
+# prefixed hfw_, validity-effect:withhold.
+# The test drives the run-time codec too, whose library holds the
+# generated code's runtime as well.
+HF_DEPS := tests/mission/hook_failures.h \
+	tests/mission/hook_failures_withhold.h $(PARSE_DEPS)
+
+$(BUILD)/hook_failures_test: tests/hook_failures_test.c $(HF_DEPS) \
+		| $(BUILD)
+	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests $< $(PARSE_LIBS) \
+		-o $@
+
+$(BUILD)/hook_failures_test_cxx: tests/hook_failures_test.c $(HF_DEPS) \
+		| $(BUILD)
+	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
+		-x none $(PARSE_LIBS) -o $@
+
 # The codecs generated with --resolve-open float-type-size:type-size.
 FTS_DEPS := tests/mission/float_type_size.h include/tcsxtce.h $(TCSXTCE_LIB)
 
@@ -630,6 +647,7 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/float_type_size_test $(BUILD)/float_type_size_test_cxx \
       $(BUILD)/multi_range_inside_test \
       $(BUILD)/multi_range_inside_test_cxx \
+      $(BUILD)/hook_failures_test $(BUILD)/hook_failures_test_cxx \
       $(BUILD)/int128_test $(BUILD)/int128_test_cxx \
       $(BUILD)/aov_typed_raw_test $(BUILD)/aov_typed_raw_test_cxx \
       $(BUILD)/aov_double_raw_test $(BUILD)/aov_double_raw_test_cxx \
@@ -691,6 +709,8 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/float_type_size_test_cxx
 	$(BUILD)/multi_range_inside_test
 	$(BUILD)/multi_range_inside_test_cxx
+	$(BUILD)/hook_failures_test ../tests/mission
+	$(BUILD)/hook_failures_test_cxx ../tests/mission
 	$(BUILD)/int128_test
 	$(BUILD)/int128_test_cxx
 	$(BUILD)/aov_typed_raw_test

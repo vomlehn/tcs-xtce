@@ -101,7 +101,7 @@ fn from_end(name: &str, bits: i64) -> String {
 /// # Arguments
 ///
 /// * `name`      - The parameter.
-/// * `reference` - `containerStart` or `nextEntry`.
+/// * `reference` - `containerStart`, `nextEntry` or `previousEntry`.
 /// * `bits`      - The bits from there.
 ///
 /// # Returns
@@ -519,33 +519,35 @@ fn a_self_sized_entry_before_the_next_is_read_on_request() {
     assert!(format!("{e:?}").contains("BadPosition"), "{e:?}");
 }
 
+/// The start of the refusal of an entry located from the next entry
+/// whose next entry has no fixed address of its own, as 660.1-G-2
+/// 5.3.2.2.5 requires one (the user's decision Q215, 2026-12-22).
+const NO_FIXED: &str = "an entry located from the next entry \
+    (referenceLocation=\"nextEntry\"), where the next entry has no fixed \
+    address of its own";
+
 #[test]
-fn a_self_sized_entry_before_one_that_follows_it_is_read_alike() {
-    // B follows Text, so nothing places B but Text's end, and Text starts
-    // after N under every reading of next-self-sized (undefined 55): the
-    // 8 bits are the gap between them, whatever Text's size, and
-    // next-self-sized:reject has nothing to refuse.
+fn a_self_sized_entry_before_one_that_follows_it_is_refused() {
+    // B follows Text with no location of its own, so Text's location has
+    // nothing fixed to count back from: refused under every reading of
+    // next-self-sized (undefined 55). tcs-xtce read the 8 bits as the gap
+    // between them before.
     let text = doc(&(r#"<ParameterRefEntry parameterRef="N"/>"#.to_string()
         + &located("Text", "nextEntry", 8)
         + r#"<ParameterRefEntry parameterRef="B"/>"#));
-    let data = [1, b'h', b'i', 0, 0, 0x33];
     for reading in ["next-self-sized:reject", "next-self-sized:after-previous"]
     {
-        let m = read(&text, reading).unwrap();
-        let (got, packed) = round_trip(&m, &data, "Text").unwrap();
-        assert_eq!(got.as_deref(), Some("hi"), "{reading}");
-        assert_eq!(packed, data, "{reading}");
-        let (got, _) = round_trip(&m, &data, "B").unwrap();
-        assert_eq!(got.as_deref(), Some("Int(51)"), "{reading}");
+        let why = read(&text, reading).unwrap_err();
+        assert!(why.contains(NO_FIXED), "{reading}: {why}");
     }
 }
 
 #[test]
 fn a_next_entry_location_is_warned_of() {
     let text = doc(&(located("A", "nextEntry", 0)
-        + r#"<ParameterRefEntry parameterRef="N"/>"#
+        + &located("N", "containerStart", 8)
         + &located("B", "nextEntry", 0)
-        + r#"<ParameterRefEntry parameterRef="Text"/>"#));
+        + &located("D", "containerStart", 24)));
     let m = read(&text, "").unwrap();
     let w: Vec<_> = m
         .warnings()
@@ -563,17 +565,13 @@ const N: &str = r#"<ParameterRefEntry parameterRef="N"/>"#;
 const B: &str = r#"<ParameterRefEntry parameterRef="B"/>"#;
 
 #[test]
-fn a_distance_a_value_gives_is_left_before_the_next_entry() {
-    // Before, a distance from the next entry that a value gives was
-    // refused.
-    let m = read(&(doc(&(N.to_string() + &by_n("A", "nextEntry") + B))), "")
-        .unwrap();
-    // A ends N bits before B.
-    for data in [&[8, 0x11, 0, 0x22][..], &[0, 0x11, 0x22]] {
-        let (got, packed) = round_trip(&m, data, "B").unwrap();
-        assert_eq!(got.as_deref(), Some("Int(34)"));
-        assert_eq!(packed, data);
-    }
+fn a_distance_a_value_gives_before_an_entry_that_follows_on_is_refused() {
+    // B follows A with no location of its own: A's location, N bits
+    // before B, has nothing fixed to count back from. tcs-xtce read it as
+    // a gap of N bits before.
+    let why = read(&(doc(&(N.to_string() + &by_n("A", "nextEntry") + B))), "")
+        .unwrap_err();
+    assert!(why.contains(NO_FIXED), "{why}");
 }
 
 #[test]
@@ -681,12 +679,16 @@ fn a_chain_of_entries_goes_back_from_the_first_placed_otherwise() {
 }
 
 #[test]
-fn two_distances_where_a_value_gives_one_are_refused() {
-    let text = doc(&(N.to_string()
-        + &located("A", "nextEntry", 8)
-        + &by_n("B", "previousEntry")));
-    let why = read(&text, "").unwrap_err();
-    assert!(why.contains("give the distance in one entry only"), "{why}");
+fn an_entry_located_from_the_one_before_it_is_no_fixed_address() {
+    // B is located from A's end, and A from B's start: neither has a
+    // fixed address, so A's location is refused, whether a value gives
+    // B's distance or not. tcs-xtce once took them as one gap, when both
+    // were fixed and agreed.
+    for b in [by_n("B", "previousEntry"), located("B", "previousEntry", 8)] {
+        let text = doc(&(N.to_string() + &located("A", "nextEntry", 8) + &b));
+        let why = read(&text, "").unwrap_err();
+        assert!(why.contains(NO_FIXED), "{why}");
+    }
 }
 
 /// Gives a ParameterRefEntry located from the next entry, there only when
@@ -732,20 +734,13 @@ fn a_conditional_entry_goes_back_from_one_from_the_start() {
 }
 
 #[test]
-fn a_conditional_entrys_distance_is_left_only_when_it_is_there() {
-    // B follows A, 8 bits on, when A is there, and N when it isn't.
-    let text = doc(&(N.to_string()
-        + &located_if_n("A", 8)
-        + r#"<ParameterRefEntry parameterRef="B"/>"#));
-    let m = read(&text, "").unwrap();
-    let data = [1, 0x11, 0, 0x22];
-    let (got, packed) = round_trip(&m, &data, "A").unwrap();
-    assert_eq!(got.as_deref(), Some("Int(17)"));
-    assert_eq!(packed, data);
-    let data = [0, 0x22];
-    let (got, packed) = round_trip(&m, &data, "B").unwrap();
-    assert_eq!(got.as_deref(), Some("Int(34)"));
-    assert_eq!(packed, data);
+fn a_conditional_entry_before_one_that_follows_on_is_refused() {
+    // B follows A with no location of its own, so A's location has
+    // nothing fixed to count back from, whether A is there or not.
+    // tcs-xtce left the 8 bits only when A was there before.
+    let text = doc(&(N.to_string() + &located_if_n("A", 8) + B));
+    let why = read(&text, "").unwrap_err();
+    assert!(why.contains(NO_FIXED), "{why}");
 }
 
 #[test]
@@ -829,56 +824,206 @@ fn an_indirect_entry_whose_choices_share_a_size_goes_back_from_the_next() {
 }
 
 #[test]
-fn an_indirect_entry_whose_choices_differ_in_size_is_refused() {
-    // A is 8 bits and W 16: where the entry starts depends on which Sel
-    // names, which only decoding tells.
-    let why = read(&indirect_doc(16), "").unwrap_err();
+fn an_indirect_entry_goes_back_by_the_size_of_the_parameter_it_chooses() {
+    // A is 8 bits and W 4: whichever Sel names ends 8 bits before Z, at
+    // bit 24, so A starts at bit 8 and W at bit 12. tcs-xtce once refused
+    // the entry, as its choices aren't all of one size.
+    let m = read(&indirect_doc(4), "").unwrap();
+    for (data, name, want) in [
+        ([0x00, 0x11, 0, 0x22], "A", "Int(17)"),
+        ([0x80, 0x0b, 0, 0x22], "W", "Int(11)"),
+    ] {
+        let (got, packed) = round_trip(&m, &data, name).unwrap();
+        assert_eq!(got.as_deref(), Some(want), "{name}");
+        assert_eq!(packed, data, "{name}");
+    }
+}
+
+/// Encodes P of `indirect_doc` with Sel naming W.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `w` - W's value.
+///
+/// # Returns
+///
+/// The packet.
+///
+/// # Errors
+///
+/// The encoding error, when P doesn't encode.
+fn pack_w(m: &Mission, w: i64) -> Result<Vec<u8>, RunError> {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut store = m.store();
+    // Sel's value 1 is its label W.
+    for (name, v) in [
+        ("Sel", Datum::Enum(1)),
+        ("W", Datum::Int(w.into())),
+        ("Z", Datum::Int(0x22)),
+    ] {
+        let x = m.parameter(m.top(), &format!("/Sat/{name}")).unwrap();
+        store.set(x, v).unwrap();
+    }
+    let mut out = Buffer::with_capacity(16);
+    Ok(m.pack(p, &store, &mut out)?.to_vec())
+}
+
+#[test]
+fn an_indirect_entry_encodes_back_by_the_size_of_the_parameter_it_chooses() {
+    // W, 4 bits, ends 8 bits before Z at bit 24: bits 12 to 16.
+    let m = read(&indirect_doc(4), "").unwrap();
+    assert_eq!(pack_w(&m, 11).unwrap(), [0x80, 0x0b, 0, 0x22]);
+}
+
+#[test]
+fn an_indirect_choice_that_would_start_before_the_entry_before_it_fails() {
+    // W, 16 bits, would end 8 bits before Z at bit 24, starting at bit 0,
+    // over Sel. Where it starts is a value's (Sel's) doing, so that
+    // overlap doesn't cover it: it fails with BadPosition when Sel names
+    // it, in decoding and in encoding, and never overwrites Sel (the
+    // user's decision Q-333-1, 2026-12-27). A, 8 bits, still fits.
+    let m = read(&indirect_doc(16), "").unwrap();
+    let (got, packed) = round_trip(&m, &[0x00, 0x11, 0, 0x22], "A").unwrap();
+    assert_eq!(got.as_deref(), Some("Int(17)"));
+    assert_eq!(packed, [0x00, 0x11, 0, 0x22]);
+    let e = round_trip(&m, &[0x80, 0x11, 0, 0x22], "W").unwrap_err();
+    assert!(format!("{e:?}").contains("BadPosition"), "{e:?}");
+    let e = pack_w(&m, 0x11).unwrap_err();
+    assert!(format!("{e:?}").contains("BadPosition"), "{e:?}");
+}
+
+#[test]
+fn an_indirect_entry_with_a_choice_of_varying_size_is_refused() {
+    // W is a string ended by a zero byte: only decoding it tells its
+    // size, so where it starts can't be worked out back from Z.
+    let text = indirect_doc(8).replace(
+        r#"<IntegerParameterType name="UW" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>"#,
+        r#"<StringParameterType name="UW"><StringDataEncoding>
+          <Variable maxSizeInBits="64">
+            <TerminationChar>00</TerminationChar></Variable>
+            </StringDataEncoding></StringParameterType>"#,
+    );
+    assert!(text.contains("TerminationChar"));
+    let why = read(&text, "").unwrap_err();
     assert!(
         why.contains(
             "an IndirectParameterRefEntry located from the next entry, \
-             whose parameters it can choose aren't all of one fixed size \
-             (/Sat/A, 8 bits; /Sat/W, 16 bits)"
+             which can choose /Sat/W, whose size isn't fixed"
         ),
         "{why}"
     );
 }
 
-#[test]
-fn a_chain_through_a_conditional_entry_is_refused() {
-    // Where D is depends on whether A is there.
-    let text = doc(&(N.to_string()
-        + &located("D", "nextEntry", 0)
-        + &located_if_n("A", 0)
-        + &located("B", "containerStart", 24)));
-    let why = read(&text, "").unwrap_err();
-    assert!(why.contains("in a chain of two or more"), "{why}");
-}
+/// The document of the conformance suite's test interaction-containers-34
+/// (tcs-xtce-conformance, suite/interaction-containers-34), in a
+/// SpaceSystem of its own: C, derived from A, holds d, s, a one-character
+/// string naming a parameter, then an IndirectParameterRefEntry naming
+/// the parameter s gives, ending d bits before z at bit 40, then q, 7
+/// bits, and p, 1 bit, the odd parity of A's BinaryEncoding.
+const SUITE_34: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Demo">
+ <TelemetryMetaData>
+  <ParameterTypeSet>
+   <IntegerParameterType name="U8" signed="false" sizeInBits="8">
+    <IntegerDataEncoding sizeInBits="8"/>
+   </IntegerParameterType>
+   <StringParameterType name="Sel">
+    <StringDataEncoding encoding="US-ASCII"><SizeInBits><Fixed>
+     <FixedValue>8</FixedValue></Fixed></SizeInBits></StringDataEncoding>
+   </StringParameterType>
+   <IntegerParameterType name="U7" signed="false" sizeInBits="7">
+    <IntegerDataEncoding sizeInBits="7"/>
+   </IntegerParameterType>
+   <IntegerParameterType name="U1" signed="false" sizeInBits="1">
+    <IntegerDataEncoding sizeInBits="1"/>
+   </IntegerParameterType>
+  </ParameterTypeSet>
+  <ParameterSet>
+   <Parameter name="h" parameterTypeRef="U8"/>
+   <Parameter name="v" parameterTypeRef="U8"/>
+   <Parameter name="d" parameterTypeRef="U8"/>
+   <Parameter name="s" parameterTypeRef="Sel"/>
+   <Parameter name="x" parameterTypeRef="U8"/>
+   <Parameter name="z" parameterTypeRef="U8"/>
+   <Parameter name="q" parameterTypeRef="U7"/>
+   <Parameter name="p" parameterTypeRef="U1"/>
+  </ParameterSet>
+  <ContainerSet>
+   <SequenceContainer name="A" abstract="true">
+    <BinaryEncoding><ErrorDetectCorrect>
+     <Parity type="Odd" parameterRef="p"/>
+    </ErrorDetectCorrect></BinaryEncoding>
+    <EntryList>
+     <ParameterRefEntry parameterRef="h"/>
+     <ParameterRefEntry parameterRef="v"/>
+    </EntryList>
+   </SequenceContainer>
+   <SequenceContainer name="C">
+    <EntryList>
+     <ParameterRefEntry parameterRef="d"/>
+     <ParameterRefEntry parameterRef="s"/>
+     <IndirectParameterRefEntry>
+      <LocationInContainerInBits referenceLocation="nextEntry">
+       <DynamicValue><ParameterInstanceRef parameterRef="d"/></DynamicValue>
+      </LocationInContainerInBits>
+      <ParameterInstance parameterRef="s"/>
+     </IndirectParameterRefEntry>
+     <ParameterRefEntry parameterRef="z">
+      <LocationInContainerInBits referenceLocation="containerStart">
+       <FixedValue>40</FixedValue>
+      </LocationInContainerInBits>
+     </ParameterRefEntry>
+     <ParameterRefEntry parameterRef="q"/>
+     <ParameterRefEntry parameterRef="p"/>
+    </EntryList>
+    <BaseContainer containerRef="A"/>
+   </SequenceContainer>
+  </ContainerSet>
+ </TelemetryMetaData>
+</SpaceSystem>
+"#;
 
 #[test]
-fn fit_says_an_entry_under_a_condition_must_still_be_last() {
-    // B, from the end under an IncludeCondition, isn't the last entry:
-    // end-not-last:fit doesn't apply to it, and the refusal says why.
-    let cond = r#"<ParameterRefEntry parameterRef="B">
-        <LocationInContainerInBits referenceLocation="containerEnd">
-        <FixedValue>8</FixedValue></LocationInContainerInBits>
-        <IncludeCondition><Comparison parameterRef="N" value="1"/>
-        </IncludeCondition></ParameterRefEntry>"#;
-    let text = doc(&(r#"<ParameterRefEntry parameterRef="N"/>"#.to_string()
-        + cond
-        + r#"<ParameterRefEntry parameterRef="A"/>"#));
-    let why = read(&text, "end-not-last:fit").unwrap_err();
-    assert!(
-        why.contains(
-            "is not its last; --resolve-open end-not-last:fit lets entries \
-             follow one located from the end, but not one with an \
-             IncludeCondition"
-        ),
-        "{why}"
+fn the_suites_indirect_entry_of_parameters_of_8_7_and_1_bits_is_placed() {
+    // s may name any parameter of Demo: h, v, d, s, x and z, 8 bits, q, 7,
+    // or p, 1. tcs-xtce once refused the document, as their sizes differ.
+    // The suite's case gives check-field:raw-bits; tcs-xtce 0's defaults
+    // stand for the issues it leaves open.
+    let m = read(SUITE_34, "check-field:raw-bits").unwrap();
+    let c = m.container(m.top(), "/Demo/C").unwrap();
+    // Decodes a packet, checks the values named and encodes them again.
+    let check = |data: &[u8], want: &[(&str, &str)]| {
+        let mut scratch = m.scratch();
+        m.unpack(c, data, &mut scratch).unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        for (name, want) in want {
+            let x = m.parameter(m.top(), &format!("/Demo/{name}")).unwrap();
+            let got = format!("{:?}", store.get(x).unwrap());
+            assert_eq!(got, *want, "{name}");
+        }
+        let mut out = Buffer::with_capacity(16);
+        assert_eq!(m.pack(c, &store, &mut out).unwrap(), data);
+    };
+    // The suite's packet: s names x, which ends d (0) bits before z, at
+    // bit 40, so that x is the fifth byte.
+    check(
+        &[0x01, 0x01, 0x00, b'x', 0x2a, 0x5a, 0x42],
+        &[
+            ("x", "Int(42)"),
+            ("z", "Int(90)"),
+            ("q", "Int(33)"),
+            ("p", "Int(0)"),
+        ],
     );
-    // Without fit, the refusal says nothing of it.
-    let why = read(&text, "").unwrap_err();
-    assert!(why.contains("is not its last"), "{why}");
-    assert!(!why.contains("end-not-last:fit"), "{why}");
+    // d 8: x would end 8 bits before z, at bit 32, starting over s, and
+    // fails (Q-333-1).
+    let mut scratch = m.scratch();
+    let data = [0x01, 0x01, 0x08, b'x', 0x2a, 0x5a, 0x42];
+    let e = m.unpack(c, &data, &mut scratch).unwrap_err();
+    assert!(format!("{e:?}").contains("BadPosition"), "{e:?}");
 }
 
 /// Gives a mission whose packet P holds G, Sel, an 8-bit enumeration whose

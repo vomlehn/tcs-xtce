@@ -271,11 +271,11 @@ fn owned(want: &[&str]) -> Vec<String> {
 #[test]
 fn the_generated_rust_takes_outputs_as_its_readings_say() {
     for (i, x) in XS.iter().enumerate() {
-        let got = typed_raw::P::decode(&[*x]).unwrap().algorithms();
+        let got = typed_raw::P::decode(&[*x]).unwrap().algorithms().unwrap();
         assert_eq!(got.to_string(), WANT_TYPED_RAW[i], "{x}, typed, raw");
-        let got = double_raw::P::decode(&[*x]).unwrap().algorithms();
+        let got = double_raw::P::decode(&[*x]).unwrap().algorithms().unwrap();
         assert_eq!(got.to_string(), WANT_DOUBLE_RAW[i], "{x}, double, raw");
-        let got = double_eng::P::decode(&[*x]).unwrap().algorithms();
+        let got = double_eng::P::decode(&[*x]).unwrap().algorithms().unwrap();
         assert_eq!(
             got.to_string(),
             WANT_DOUBLE_ENG[i],

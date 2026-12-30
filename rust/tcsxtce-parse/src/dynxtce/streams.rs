@@ -23,17 +23,61 @@ use crate::setting::Spelling;
 /// pushed to, or of one its input comes from, gave no answer, or one
 /// that is neither 0 nor 1; or, under `--resolve-open
 /// frames-given:reject`, the bytes complete a frame of one of them whose
-/// pattern was found outside Lock.  [`Deframer::describe`] gives its
-/// message, which names the stream and the algorithm, or the state the
-/// frame was found in.
+/// pattern was found outside Lock; or such a CustomStream's
+/// DecodingAlgorithm reported that it can't decode the bytes it was
+/// given.  [`Deframer::describe`] gives its message, which names the
+/// stream and the algorithm, or the state the frame was found in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StreamError {
     /// Which stream's: 0 for the one pushed to, 1 for the one its input
     /// comes from, 2 for that one's, and so on, as
     /// [`Deframer::sync_status`] counts them.
     pub depth: usize,
-    /// What its synchronizer did.
-    pub why: SyncError,
+    /// What its synchronizer or its algorithm did.
+    pub why: StreamFault,
+}
+
+/// What a stream's synchronizer or algorithm did that stopped the stream.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum StreamFault {
+    /// Its synchronizer stopped: its InvertAlgorithm gave no answer, or
+    /// one that is neither 0 nor 1, or, under `--resolve-open
+    /// frames-given:reject`, the bytes complete a frame found outside
+    /// Lock.
+    Sync(SyncError),
+    /// Its DecodingAlgorithm, a CustomStream's, returned false: it can't
+    /// decode the bytes it was given.
+    Decode,
+}
+
+impl StreamFault {
+    /// Gives the kind of the packet runtime's error the fault is, as
+    /// [`crate::packet::PacketError::kind`] names it.
+    ///
+    /// # Returns
+    ///
+    /// `InvertFailed`, `InvertAnswer`, `FrameOutsideLock` or
+    /// `DecodeFailed`.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Sync(e) => e.kind(),
+            Self::Decode => "DecodeFailed",
+        }
+    }
+
+    /// Gives the numbers the fault's message holds.
+    ///
+    /// # Returns
+    ///
+    /// A synchronizer's, as [`SyncError::numbers`] gives them; 0 and 0
+    /// for a DecodingAlgorithm.
+    pub fn numbers(&self) -> (usize, usize) {
+        match self {
+            Self::Sync(e) => e.numbers(),
+            Self::Decode => (0, 0),
+        }
+    }
 }
 
 /// What runs a stream: a synchronizer of some size.
@@ -260,10 +304,12 @@ impl Deframer<'_> {
     ///
     /// A [`StreamError`] when the InvertAlgorithm of the stream, or of
     /// one its input comes from, gives no answer, or one that is neither
-    /// 0 nor 1, or when, under `--resolve-open frames-given:reject`, the
+    /// 0 nor 1, when, under `--resolve-open frames-given:reject`, the
     /// bytes complete a frame of one of them whose pattern was found
-    /// outside Lock. It stops the stream where it was: the rest of the bytes
-    /// are not taken, and the frames they would complete are not given.
+    /// outside Lock, or when such a CustomStream's DecodingAlgorithm
+    /// returns false. It stops the stream where it was: the rest of the
+    /// bytes are not taken, and the frames they would complete are not
+    /// given.
     pub fn push(
         &mut self,
         data: &[u8],
@@ -296,23 +342,24 @@ impl Deframer<'_> {
                 return;
             }
             let got = match inner {
-                Inner::Sync(s, Invert::None) => s.push(x, f),
+                Inner::Sync(s, Invert::None) => {
+                    s.push(x, f).map_err(StreamFault::Sync)
+                }
                 Inner::Sync(s, Invert::Plain(i)) => {
                     let _a = crate::dynxtce::funcs::bit_invert(Some(&*i));
-                    s.push(x, f)
+                    s.push(x, f).map_err(StreamFault::Sync)
                 }
                 Inner::Sync(s, Invert::Given(i, c)) => {
                     let ins = c.inputs();
                     s.push_inverting(x, &|b| i(&ins, b), f)
+                        .map_err(StreamFault::Sync)
                 }
                 Inner::Custom(d) => {
-                    d(x, f);
-                    Ok(())
+                    d(x, f).then_some(()).ok_or(StreamFault::Decode)
                 }
-                Inner::CustomIn(d, c) => {
-                    d(&c.inputs(), x, f);
-                    Ok(())
-                }
+                Inner::CustomIn(d, c) => d(&c.inputs(), x, f)
+                    .then_some(())
+                    .ok_or(StreamFault::Decode),
             };
             if let Err(why) = got {
                 failed = Some(StreamError { depth: 0, why });
@@ -331,8 +378,9 @@ impl Deframer<'_> {
     }
 
     /// Gives the names an error of the stream's names: that of the stream
-    /// whose synchronizer stopped it, and that of its InvertAlgorithm, or
-    /// of the state a refused frame was found in.
+    /// whose synchronizer or algorithm stopped it, and that of the
+    /// algorithm, its InvertAlgorithm or its DecodingAlgorithm, or of the
+    /// state a refused frame was found in.
     ///
     /// # Arguments
     ///
@@ -340,7 +388,7 @@ impl Deframer<'_> {
     ///
     /// # Returns
     ///
-    /// The stream's qualified name and its InvertAlgorithm's name, or the
+    /// The stream's qualified name and its algorithm's name, or the
     /// state's, or `None` if there is no stream as deep as the error
     /// says.
     pub fn error_names(&self, e: &StreamError) -> Option<(&str, &str)> {
@@ -348,12 +396,16 @@ impl Deframer<'_> {
         for _ in 0..e.depth {
             d = d.feeder.as_deref()?;
         }
-        Some((&d.stream.key, e.why.second(&d.stream.inverter)))
+        let second = match &e.why {
+            StreamFault::Sync(s) => s.second(&d.stream.inverter),
+            StreamFault::Decode => &d.stream.decoder,
+        };
+        Some((&d.stream.key, second))
     }
 
     /// Writes the message of an error of the stream, naming the stream
-    /// and its InvertAlgorithm or the state, any setting it names in a
-    /// front end's terms.
+    /// and its algorithm or the state, any setting it names in a front
+    /// end's terms.
     ///
     /// # Arguments
     ///
@@ -741,7 +793,9 @@ self_cell::self_cell!(
 
 impl OwnedDeframer {
     /// Takes the stream's next bytes, and gives `f` each frame they
-    /// complete, as [`Deframer::push`] does.
+    /// complete, as [`Deframer::push`] does.  It allocates nothing: this,
+    /// not [`OwnedDeframer::push_or_restore`], is the push for operational
+    /// code, which allocates nothing once it is running.
     ///
     /// # Arguments
     ///
@@ -762,10 +816,16 @@ impl OwnedDeframer {
     /// Takes the stream's next bytes, as [`OwnedDeframer::push`] does,
     /// leaving the stream as it was before the call if the push fails or
     /// `failed` says that something the push called did: no state that
-    /// the bytes before the failure left is kept. It copies the stream
-    /// first, so it allocates. A front end whose functions report failure
-    /// apart from what they give, as a Python function's exception is,
-    /// uses it, and drops the frames it was given.
+    /// the bytes before the failure left is kept.
+    ///
+    /// It allocates on every call: it copies the stream, and with it the
+    /// whole chain of streams its input comes from, their synchronizers'
+    /// kept bits and frames, before it pushes, to have the copy to put
+    /// back. It is for the Python bridge alone, whose functions report
+    /// failure apart from what they give, by raising, and which drops the
+    /// frames it was given then; operational code uses
+    /// [`OwnedDeframer::push`], which allocates nothing, and whose
+    /// algorithms report failure in what they give.
     ///
     /// # Arguments
     ///
@@ -811,7 +871,7 @@ impl OwnedDeframer {
     ///
     /// # Returns
     ///
-    /// The stream's qualified name and its InvertAlgorithm's name, or the
+    /// The stream's qualified name and its algorithm's name, or the
     /// state's, or `None` if there is no stream as deep as the error
     /// says.
     pub fn error_names(&self, e: &StreamError) -> Option<(&str, &str)> {

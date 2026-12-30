@@ -7,7 +7,7 @@
 
 use std::cmp::Ordering;
 use std::collections::HashMap;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Mutex, OnceLock, PoisonError};
 
 use crate::model::{
     Alarm, AlarmContext, AlarmCriteria, AlarmDef, Band, CustomAlarm, Encoding,
@@ -125,8 +125,115 @@ fn any_def(a: &Alarm, f: impl Fn(&AlarmDef) -> bool) -> bool {
 /// # Returns
 ///
 /// Whether they do.
-fn holds_all(terms: &[Term], vals: &dyn Look) -> bool {
-    terms.iter().all(|t| interp::term(t, vals).unwrap_or(false))
+///
+/// # Errors
+///
+/// `CriterionFailed`, when a custom algorithm in them reports that it
+/// can't say whether its criterion holds: never read as not holding. Any
+/// other error reads the criterion as not holding, as before custom
+/// algorithms could fail.
+fn holds_all(terms: &[Term], vals: &dyn Look) -> pk::Result<bool> {
+    for t in terms {
+        match interp::term(t, vals) {
+            Ok(true) => {}
+            Ok(false) => return Ok(false),
+            Err(e @ pk::PacketError::CriterionFailed { .. }) => return Err(e),
+            Err(_) => return Ok(false),
+        }
+    }
+    Ok(true)
+}
+
+/// Values that note, for themselves, the first custom algorithm whose
+/// function reported that it can't answer while they are read, so that
+/// what evaluates alarms or validity after decoding can name it; all else
+/// they take from the values they view.
+pub(crate) struct Noted<'a> {
+    /// The values.
+    base: &'a dyn Look,
+    /// The index of the first such algorithm's hook among the model's
+    /// hooks, once one has failed; a OnceLock, as it is set from a shared
+    /// reference and can be shared between threads.
+    failed: OnceLock<usize>,
+}
+
+impl<'a> Noted<'a> {
+    /// Makes the view, with nothing noted.
+    ///
+    /// # Arguments
+    ///
+    /// * `base` - The values.
+    ///
+    /// # Returns
+    ///
+    /// The view.
+    pub(crate) fn new(base: &'a dyn Look) -> Self {
+        Noted {
+            base,
+            failed: OnceLock::new(),
+        }
+    }
+
+    /// Gives the first custom algorithm that failed while the view was
+    /// read.
+    ///
+    /// # Returns
+    ///
+    /// The index of its hook among the model's hooks, or `None`.
+    pub(crate) fn failed(&self) -> Option<usize> {
+        self.failed.get().copied()
+    }
+}
+
+impl Look for Noted<'_> {
+    fn val(&self, id: i64) -> Option<&Val> {
+        self.base.val(id)
+    }
+
+    fn raw(&self, id: i64) -> Option<&Val> {
+        self.base.raw(id)
+    }
+
+    fn hooks(&self) -> &interp::HookTable {
+        self.base.hooks()
+    }
+
+    fn rules(&self) -> interp::Rules {
+        self.base.rules()
+    }
+
+    fn refuse(&self, f: interp::RawFault) {
+        self.base.refuse(f)
+    }
+
+    fn note_unset(&self, id: i64) {
+        self.base.note_unset(id)
+    }
+
+    fn note_hook(&self, hook: usize) {
+        // Only the first is kept: it is the one reported.
+        let _ = self.failed.set(hook);
+    }
+
+    fn waived(&self, criterion: usize) -> bool {
+        self.base.waived(criterion)
+    }
+}
+
+/// Why a value's alarm level or validity, or an algorithm's output, can't
+/// be given: the runtime's error, naming the value or output, and the
+/// custom algorithm that failed, if one did.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Fault<'n> {
+    /// The value's name, as its alarm or validity is reported under, or
+    /// the output parameter's.
+    pub name: &'n str,
+    /// The error: `PercentOfZero`, `CriterionFailed`, `AlarmFailed` or
+    /// `AlarmLevel`.
+    pub error: pk::PacketError,
+    /// The index of the failed custom algorithm's hook among the model's
+    /// hooks, or `None` for an error no algorithm gave.
+    pub hook: Option<usize>,
 }
 
 /// Says whether a value that criteria read is absent: one the packet
@@ -267,9 +374,11 @@ impl<'a> Held<'a> {
             return false;
         };
         // Its own condition sees it as it is; the compiler refuses
-        // conditions that read one another in a loop.
+        // conditions that read one another in a loop. A custom algorithm
+        // in it that fails leaves the value seen, and its failure noted
+        // for what reads the view to report.
         let own = Held::new(self.base, self.list, Some(id));
-        field_validity(lc.get(recs), terms, &own) == Some(false)
+        field_validity(lc.get(recs), terms, &own) == Ok(Some(false))
     }
 }
 
@@ -306,6 +415,10 @@ impl Look for Held<'_> {
         self.base.note_unset(id)
     }
 
+    fn note_hook(&self, hook: usize) {
+        self.base.note_hook(hook)
+    }
+
     fn waived(&self, criterion: usize) -> bool {
         self.base.waived(criterion)
     }
@@ -323,12 +436,19 @@ impl Look for Held<'_> {
 ///
 /// Whether it holds, or `None` when the field or a value the condition
 /// reads is absent.
-fn field_validity(l: &Local, terms: &[Term], vals: &dyn Look) -> Option<bool> {
-    vals.val(l.id)?;
-    if terms.iter().any(|t| reads_absent(t, vals)) {
-        return None;
+///
+/// # Errors
+///
+/// What [`holds_all`] gives.
+fn field_validity(
+    l: &Local,
+    terms: &[Term],
+    vals: &dyn Look,
+) -> pk::Result<Option<bool>> {
+    if vals.val(l.id).is_none() || terms.iter().any(|t| reads_absent(t, vals)) {
+        return Ok(None);
     }
-    Some(holds_all(terms, vals))
+    holds_all(terms, vals).map(Some)
 }
 
 /// Gives whether the ValidityCondition of each field of a packet with one
@@ -339,15 +459,20 @@ fn field_validity(l: &Local, terms: &[Term], vals: &dyn Look) -> Option<bool> {
 /// * `n`    - The packet's node.
 /// * `vals` - Its values.
 /// * `f`    - Called with each field's XTCE name and validity: `None` when
-///            the field or a value the condition reads is absent.
-pub(crate) fn validity(
+///            the field or a value the condition reads is absent, or when
+///            the condition can't be evaluated.
+///
+/// # Errors
+///
+/// What [`validity_each`] gives.
+pub(crate) fn validity<'v>(
     n: &Node,
-    vals: &dyn Look,
+    vals: &'v dyn Look,
     f: &mut dyn FnMut(&str, Option<bool>),
-) {
+) -> Result<(), Fault<'v>> {
     // Each is reported by its field's XTCE name, not the identifier
     // generated code gives the field.
-    validity_each(n, vals, &mut |l, holds| f(&l.name, holds));
+    validity_each(n, vals, &mut |l, holds| f(&l.name, holds))
 }
 
 /// Evaluates the ValidityCondition of each field of a packet whose
@@ -359,19 +484,50 @@ pub(crate) fn validity(
 /// * `vals` - The values of the packet.
 /// * `f`    - Called with each such field's Local, in order, and whether
 ///            its condition holds: `None` when the field or a value the
-///            condition reads is absent.
-pub(crate) fn validity_each(
+///            condition reads is absent, or when the condition can't be
+///            evaluated.
+///
+/// # Errors
+///
+/// A [`Fault`] naming the first field whose condition can't be
+/// evaluated, as a custom algorithm in it, or in another field's
+/// condition that withholds a value it reads, reports that it can't say
+/// whether its criterion holds (`CriterionFailed`): that field is given
+/// `None`, and the other fields are still evaluated and given.
+pub(crate) fn validity_each<'v>(
     n: &Node,
-    vals: &dyn Look,
+    vals: &'v dyn Look,
     f: &mut dyn FnMut(&Local, Option<bool>),
-) {
+) -> Result<(), Fault<'v>> {
+    let mut failed = None;
     // Under a withhold reading each condition sees the other fields
     // withheld by theirs as absent.
     for (_, l, terms) in &n.validity {
         let l = l.get(vals.recs());
-        let own = Held::new(vals, &n.validity, Some(l.id));
-        f(l, field_validity(l, terms, &own));
+        let noted = Noted::new(vals);
+        let own = Held::new(&noted, &n.validity, Some(l.id));
+        let got = field_validity(l, terms, &own);
+        // A failure noted where it couldn't be returned, as in the
+        // condition of a field it withholds, fails it too.
+        let got = match (got, noted.failed()) {
+            (Ok(_), Some(_)) => {
+                Err(pk::PacketError::CriterionFailed { algorithm: "" })
+            }
+            (got, _) => got,
+        };
+        match got {
+            Ok(v) => f(l, v),
+            Err(error) => {
+                f(l, None);
+                failed.get_or_insert(Fault {
+                    name: &l.name,
+                    error,
+                    hook: noted.failed(),
+                });
+            }
+        }
     }
+    failed.map_or(Ok(()), Err)
 }
 
 /// Says whether a field's ValidityCondition doesn't hold, when its
@@ -391,7 +547,7 @@ fn invalid(n: &Node, l: &crate::dump::Shared<Local>, vals: &dyn Look) -> bool {
         let v = v.get(vals.recs());
         let own = Held::new(vals, &n.validity, Some(v.id));
         v.id == l.get(vals.recs()).id
-            && field_validity(v, terms, &own) == Some(false)
+            && field_validity(v, terms, &own) == Ok(Some(false))
     })
 }
 
@@ -501,6 +657,13 @@ struct Live<'s> {
 /// * `live` - The monitored state, to check change ranges and take the
 ///            definition's minViolations and minConformance.
 /// * `lv`   - The level.
+///
+/// # Errors
+///
+/// `AlarmFailed` when its custom alarm algorithm's function gives no
+/// level, `AlarmLevel` when it gives one above 5, and `CriterionFailed`
+/// when a custom algorithm in a condition can't say whether it holds;
+/// the algorithm is noted in `vals` (see [`Look::note_hook`]).
 fn alarm_def(
     ad: &AlarmDef,
     x: &Val,
@@ -508,7 +671,7 @@ fn alarm_def(
     vals: &dyn Look,
     live: Option<&mut Live<'_>>,
     lv: &mut u8,
-) {
+) -> pk::Result<()> {
     if let Some(l) = live {
         if let (Some(c), Ok(v)) = (&ad.change, interp::math_value(x)) {
             match l.s.change(v, l.t, c.rule()) {
@@ -571,12 +734,20 @@ fn alarm_def(
         }
     }
     if let Some(CustomAlarm::Bound(h, inputs)) = &ad.custom {
-        // None while its function isn't set.
+        // 0, normal, while its function isn't set, or while an input it
+        // reads is absent; an error when the function gives no level, or
+        // one above 5, severe.
         let level = match vals.hooks().get(h.get(vals.recs())) {
             Ok(Algorithm::Alarm(f)) => {
-                interp::with_inputs(h, inputs, vals, |x| f(x))
-                    .unwrap_or(0)
-                    .min(5)
+                match interp::with_inputs(h, inputs, vals, |x| f(x)) {
+                    Ok(Some(l)) => pk::alarm_level("field", "field", l),
+                    Ok(None) => Err(pk::PacketError::AlarmFailed {
+                        field: "field",
+                        algorithm: "field",
+                    }),
+                    Err(_) => Ok(0),
+                }
+                .inspect_err(|_| vals.note_hook(h.index()))?
             }
             _ => 0,
         };
@@ -584,11 +755,12 @@ fn alarm_def(
     }
     for (level, c) in &ad.conditions {
         if let AlarmCriteria::Bound(terms) = c {
-            if holds_all(terms, vals) {
+            if holds_all(terms, vals)? {
                 *lv = (*lv).max(*level as u8);
             }
         }
     }
+    Ok(())
 }
 
 /// Gives the level an alarm gives one value, from the definitions of its
@@ -622,21 +794,34 @@ fn alarm_def(
 /// # Returns
 ///
 /// The level, 0 for none.
+///
+/// # Errors
+///
+/// What [`alarm_def`] gives, and `CriterionFailed` when a custom
+/// algorithm in a context's criteria can't say whether they hold.
 fn level_of(
     a: &Alarm,
     x: &Val,
     vt: &VType,
     vals: &dyn Look,
     mut live: Option<&mut Live<'_>>,
-) -> u8 {
+) -> pk::Result<u8> {
     let rules = vals.rules();
+    // The first error of a context's criteria, which are evaluated only
+    // as far as the search goes, as they were before they could fail: one
+    // that fails doesn't hold, and the error is given once the search
+    // ends.
+    let mut failed = None;
     // Each context whose criteria hold, with its place.
     let mut active = a
         .contexts
         .iter()
         .enumerate()
         .filter(|(_, (c, _))| match c {
-            AlarmContext::Bound(t) => holds_all(t, vals),
+            AlarmContext::Bound(t) => holds_all(t, vals).unwrap_or_else(|e| {
+                failed.get_or_insert(e);
+                false
+            }),
             AlarmContext::Unbound(_) => false,
         })
         .map(|(k, (_, d))| (k as u32, d))
@@ -644,21 +829,22 @@ fn level_of(
     let none_active = active.peek().is_none();
     // The level one definition gives, and the minViolations and
     // minConformance it sets.
-    let one =
-        |d: &AlarmDef, live: &mut Option<&mut Live<'_>>| -> (u8, (u32, u32)) {
-            let mut lv = 0;
-            match live.as_deref_mut() {
-                Some(l) => {
-                    (l.mv, l.mc) = (1, 1);
-                    alarm_def(d, x, vt, vals, Some(&mut *l), &mut lv);
-                    (lv, (l.mv, l.mc))
-                }
-                None => {
-                    alarm_def(d, x, vt, vals, None, &mut lv);
-                    (lv, (1, 1))
-                }
+    let one = |d: &AlarmDef,
+               live: &mut Option<&mut Live<'_>>|
+     -> pk::Result<(u8, (u32, u32))> {
+        let mut lv = 0;
+        match live.as_deref_mut() {
+            Some(l) => {
+                (l.mv, l.mc) = (1, 1);
+                alarm_def(d, x, vt, vals, Some(&mut *l), &mut lv)?;
+                Ok((lv, (l.mv, l.mc)))
             }
-        };
+            None => {
+                alarm_def(d, x, vt, vals, None, &mut lv)?;
+                Ok((lv, (1, 1)))
+            }
+        }
+    };
     let mut got: Option<(u8, (u32, u32))> = None;
     // The definition that gives the level.
     let mut arm = 0;
@@ -667,7 +853,7 @@ fn level_of(
         let active: Vec<(u32, &AlarmDef)> = active.collect();
         if !active.iter().any(|(_, d)| d.disabled) {
             for (_, d) in active {
-                let g = one(d, &mut live);
+                let g = one(d, &mut live)?;
                 if got.is_none_or(|(lv, _)| g.0 > lv) {
                     got = Some(g);
                 }
@@ -679,7 +865,7 @@ fn level_of(
                 got = None;
                 break;
             }
-            let g = one(d, &mut live);
+            let g = one(d, &mut live)?;
             got = Some(g);
             arm = k;
             if g.0 > 0 {
@@ -696,14 +882,19 @@ fn level_of(
             }
         }
     } else if let Some((_, d)) = active.next().or(default) {
-        got = (!d.disabled).then(|| one(d, &mut live));
+        if !d.disabled {
+            got = Some(one(d, &mut live)?);
+        }
+    }
+    if let Some(e) = failed {
+        return Err(e);
     }
     let (lv, persist) = got.unwrap_or((0, (1, 1)));
     if let Some(l) = live {
         (l.mv, l.mc) = persist;
         l.arm = arm;
     }
-    lv
+    Ok(lv)
 }
 
 /// Gives a value's alarm level, counting earlier samples when the
@@ -732,17 +923,19 @@ fn level_of(
 ///
 /// # Errors
 ///
-/// When a change range's change is a percentage of a sample of 0, which
-/// can't be judged under `--resolve-open
+/// `PercentOfZero` when a change range's change is a percentage of a
+/// sample of 0, which can't be judged under `--resolve-open
 /// percent-change-baseline-zero:error`: the sample has no level, and is
-/// recorded but not counted.
+/// recorded but not counted. What [`level_of`] gives, when a custom
+/// algorithm fails: the sample has no level, and is neither recorded nor
+/// counted.
 fn value_level(
     a: &Alarm,
     x: &Val,
     vt: &VType,
     vals: &dyn Look,
     state: Option<(&mut State, f64)>,
-) -> Result<Option<AlarmLevel>, ()> {
+) -> pk::Result<Option<AlarmLevel>> {
     // A context that reads a value the current value table has none of
     // yet, under no-value-yet-context:not-evaluated: no context is
     // judged, and the sample has no level, recorded and counted by no
@@ -764,7 +957,7 @@ fn value_level(
         carry: false,
         arm: 0,
     });
-    let lv = level_of(a, x, vt, vals, live.as_mut());
+    let lv = level_of(a, x, vt, vals, live.as_mut())?;
     let Some(l) = live else {
         return Ok(Some(AlarmLevel::from_index(lv)));
     };
@@ -777,7 +970,7 @@ fn value_level(
     }
     if l.fault {
         // Recorded, but not counted.
-        return Err(());
+        return Err(pk::PacketError::PercentOfZero { field: "field" });
     }
     if l.wait {
         return Ok(None);
@@ -902,19 +1095,23 @@ fn visit(
 ///
 /// # Errors
 ///
-/// The name of the first value, as `f` is given it, whose change range's
-/// change is a percentage of a sample of 0, which can't be judged under
-/// `--resolve-open percent-change-baseline-zero:error`: that value has
-/// no level, and its sample is recorded but not counted toward
-/// minViolations; the packet's other values are still judged and given
-/// to `f`.
+/// A [`Fault`] naming the first value, as `f` is given it, that can't be
+/// judged: `PercentOfZero`, when its change range's change is a
+/// percentage of a sample of 0, which can't be judged under
+/// `--resolve-open percent-change-baseline-zero:error` (its sample is
+/// recorded but not counted toward minViolations); `AlarmFailed` or
+/// `AlarmLevel`, when its custom alarm algorithm's function gives no
+/// level, or one above 5; `CriterionFailed`, when a custom algorithm in
+/// a context's or a condition's criteria, or in a ValidityCondition, can't
+/// say whether they hold. That value has no level, and the packet's other
+/// values are still judged and given to `f`.
 pub(crate) fn levels<'n>(
     n: &'n Node,
     vals: &dyn Look,
     mut monitor: Option<(&mut Monitor, &Monitored, f64)>,
     command: bool,
     f: &mut LevelOf<'_>,
-) -> Result<(), &'n str> {
+) -> Result<(), Fault<'n>> {
     // The first value that can't be judged.
     let mut failed = None;
     for site in n.alarms.iter().filter(|s| !command || s.alarm.command) {
@@ -927,10 +1124,16 @@ pub(crate) fn levels<'n>(
             }
             continue;
         };
-        let invalid = site.mute_invalid && invalid(n, &site.local, vals);
+        // A custom algorithm that fails, in the alarm or in a
+        // ValidityCondition, is noted here.
+        let noted = Noted::new(vals);
+        // A ValidityCondition that can't be evaluated leaves the value with
+        // no level, as one that doesn't hold does.
+        let invalid = (site.mute_invalid && invalid(n, &site.local, &noted))
+            || noted.failed().is_some();
         // Its alarm sees the other fields a withhold reading withholds as
         // absent.
-        let seen = Held::new(vals, &n.validity, Some(l.id));
+        let seen = Held::new(&noted, &n.validity, Some(l.id));
         let first = match &monitor {
             Some((_, plan, _)) if any_def(a, def_stateful) => {
                 plan.index.get(a.key.as_str()).copied()
@@ -942,7 +1145,7 @@ pub(crate) fn levels<'n>(
             rank: 0,
             state: 0,
         };
-        let mut fault = false;
+        let mut fault = None;
         visit(v, l.vt(), &site.steps, &mut at, &mut |x, vt, index, k| {
             if invalid {
                 f(&site.xtce, index, None);
@@ -955,15 +1158,29 @@ pub(crate) fn levels<'n>(
                 _ => None,
             };
             match value_level(a, x, vt, &seen, state) {
-                Ok(lv) => f(&site.xtce, index, lv),
-                Err(()) => {
+                // One whose alarm reads a value whose ValidityCondition, which
+                // could withhold it, can't be evaluated has no level either.
+                Ok(lv) if noted.failed().is_none() => f(&site.xtce, index, lv),
+                Ok(_) => f(&site.xtce, index, None),
+                Err(e) => {
                     f(&site.xtce, index, None);
-                    fault = true;
+                    fault.get_or_insert(e);
                 }
             }
         });
-        if fault && failed.is_none() {
-            failed = Some(site.xtce.as_str());
+        // A failure noted where it couldn't be returned, as in the
+        // ValidityCondition that marks the value, fails it too.
+        let fault = fault.or_else(|| {
+            noted
+                .failed()
+                .map(|_| pk::PacketError::CriterionFailed { algorithm: "" })
+        });
+        if let (Some(error), None) = (fault, &failed) {
+            failed = Some(Fault {
+                name: site.xtce.as_str(),
+                error,
+                hook: noted.failed(),
+            });
         }
     }
     failed.map_or(Ok(()), Err)
@@ -1036,21 +1253,34 @@ pub(crate) fn derive(form: &OutForm, x: Option<f64>) -> pk::Derived<'_> {
 ///            for as many as the mission's largest gives, made at setup.
 /// * `f`    - Called with each output parameter's XTCE name and value:
 ///            `Absent` when an input is absent or a custom algorithm's
-///            function isn't set or gives none.
-pub(crate) fn outputs(
-    n: &Node,
+///            function isn't set or gives none, or when whether a value it
+///            reads is withheld can't be said (see Errors).
+///
+/// # Errors
+///
+/// `CriterionFailed`, naming the first such output and the algorithm,
+/// when a custom algorithm in the ValidityCondition of a value that an
+/// algorithm reads, under `--resolve-open validity-effect:withhold`,
+/// reports that it can't say whether its criterion holds: that output is
+/// given as `Absent`, and the others are still given.
+pub(crate) fn outputs<'n>(
+    n: &'n Node,
     vals: &dyn Look,
     room: &Mutex<Vec<f64>>,
     f: &mut dyn FnMut(&str, pk::Derived<'_>),
-) {
+) -> Result<(), Fault<'n>> {
     // A function that panicked while the room was locked leaves the lock
     // poisoned, but nothing a later call reads: each is given its outputs
     // zeroed.
     let mut room = room.lock().unwrap_or_else(PoisonError::into_inner);
-    // The algorithms see the fields a withhold reading withholds as
-    // absent; under withheld-input:skip one given one doesn't run.
-    let seen = Held::new(vals, &n.validity, None);
+    let mut failed = None;
     for alg in &n.algorithms {
+        // The algorithms see the fields a withhold reading withholds as
+        // absent; under withheld-input:skip one given one doesn't run.
+        // Each notes, for itself, a custom algorithm in a ValidityCondition
+        // that can't say whether it holds.
+        let noted = Noted::new(vals);
+        let seen = Held::new(&noted, &n.validity, None);
         let skip = n.skip_withheld && reads_withheld(alg, &seen);
         let v = match (&alg.hook, &alg.expr) {
             _ if skip => None,
@@ -1097,9 +1327,26 @@ pub(crate) fn outputs(
             ),
             None => derive(&alg.form, v),
         };
+        // One whose inputs can't be told withheld or not has no output.
+        let d = match noted.failed() {
+            Some(hook) => {
+                if failed.is_none() {
+                    failed = Some(Fault {
+                        name: alg.output_name(),
+                        error: pk::PacketError::CriterionFailed {
+                            algorithm: "",
+                        },
+                        hook: Some(hook),
+                    });
+                }
+                pk::Derived::float(None)
+            }
+            None => d,
+        };
         // The output parameter's XTCE name, not the identifier generated
         // code gives it, which differs where the name is reserved there
         // or isn't in snake case.
         f(alg.output_name(), d);
     }
+    failed.map_or(Ok(()), Err)
 }

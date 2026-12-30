@@ -10,7 +10,7 @@ use pyo3::types::{PyBytes, PyInt, PyList, PyString};
 
 use tcsxtce::packet as pk;
 
-use crate::{bytes_of, packet_error, Kept};
+use crate::{bytes_of, hook_byte, packet_error, Kept};
 
 /// The sync patterns and masks of the synchronizers made so far, each
 /// kept once for as long as the program runs, so that a synchronizer
@@ -99,14 +99,7 @@ fn call_invert(f: &Bound<'_, PyAny>, b: u8) -> PyResult<Option<u8>> {
     if got.is_none() {
         return Ok(None);
     }
-    let v: i64 = got.extract()?;
-    u8::try_from(v).map(Some).map_err(|_| {
-        PyValueError::new_err(format!(
-            "an InvertAlgorithm's function, given {b}, answered {v}, which \
-             is no bit or level: it must answer 0 or 1, or None if it \
-             can't say"
-        ))
-    })
+    hook_byte(pk::HookAnswer::Invert { given: b }, got.extract()?).map(Some)
 }
 
 /// Gives the frames a synchronizer finds as a Python list, running it

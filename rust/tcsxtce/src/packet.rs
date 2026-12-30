@@ -239,6 +239,42 @@ pub enum PacketError {
         given: u8,
         answer: u8,
     },
+    /// The custom algorithm `algorithm`, which a criterion uses (a
+    /// restriction criterion, an include condition, a ContextMatch or the
+    /// like), reported that it can't say whether the criterion holds: its
+    /// Rust function gave `None`, its C function returned false, or its
+    /// Python function returned None.
+    CriterionFailed { algorithm: &'static str },
+    /// The custom alarm algorithm `algorithm` of `field` reported that it
+    /// can't give an alarm level: its Rust function gave `None`, its C
+    /// function returned false, or its Python function returned None.
+    AlarmFailed {
+        field: &'static str,
+        algorithm: &'static str,
+    },
+    /// The custom alarm algorithm `algorithm` of `field` gave `level`,
+    /// which is no alarm level: a level is 0 (normal) to 5 (severe).
+    AlarmLevel {
+        field: &'static str,
+        algorithm: &'static str,
+        level: u8,
+    },
+    /// The custom checksum algorithm `algorithm` of the checksum field
+    /// `field` reported that it can't compute the checksum: its Rust
+    /// function gave `None`, its C function returned false, or its Python
+    /// function returned None.
+    ChecksumFailed {
+        field: &'static str,
+        algorithm: &'static str,
+    },
+    /// The DecodingAlgorithm `algorithm` of the CustomStream `stream`
+    /// reported that it can't decode the bytes it was given: its Rust
+    /// function returned false, its C function returned false, or its
+    /// Python function returned None.
+    DecodeFailed {
+        stream: &'static str,
+        algorithm: &'static str,
+    },
     /// When finding the frames of `stream`, the bytes would complete the
     /// frame starting at bit `start` of the stream, whose sync pattern
     /// was found in `state` (Search, Verify or Check), not in Lock, which
@@ -253,7 +289,7 @@ pub enum PacketError {
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 35] = [
+    pub const KINDS: [&'static str; 40] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -288,6 +324,11 @@ impl PacketError {
         "NoValueYet",
         "InvertFailed",
         "InvertAnswer",
+        "CriterionFailed",
+        "AlarmFailed",
+        "AlarmLevel",
+        "ChecksumFailed",
+        "DecodeFailed",
         "FrameOutsideLock",
     ];
 
@@ -333,6 +374,11 @@ impl PacketError {
             Self::NoValueYet { .. } => "NoValueYet",
             Self::InvertFailed { .. } => "InvertFailed",
             Self::InvertAnswer { .. } => "InvertAnswer",
+            Self::CriterionFailed { .. } => "CriterionFailed",
+            Self::AlarmFailed { .. } => "AlarmFailed",
+            Self::AlarmLevel { .. } => "AlarmLevel",
+            Self::ChecksumFailed { .. } => "ChecksumFailed",
+            Self::DecodeFailed { .. } => "DecodeFailed",
             Self::FrameOutsideLock { .. } => "FrameOutsideLock",
         }
     }
@@ -351,14 +397,18 @@ impl PacketError {
     ///              applies, the value a `Changed`'s field must have,
     ///              the parameter a `NoValueYet`'s condition reads, the
     ///              InvertAlgorithm of an `InvertFailed` or an
-    ///              `InvertAnswer`, or the state a `FrameOutsideLock`'s
-    ///              frame was found in; ignored by the others.
+    ///              `InvertAnswer`, the custom algorithm of an
+    ///              `AlarmFailed`, an `AlarmLevel` or a `ChecksumFailed`,
+    ///              the DecodingAlgorithm of a `DecodeFailed`, or the state
+    ///              a `FrameOutsideLock`'s frame was found in; ignored by
+    ///              the others.
     ///
     /// # Returns
     ///
     /// The error, or `None` if no error has that name. A `Changed` made
     /// so holds no text of the packet's value, and an `InvertFailed`, an
-    /// `InvertAnswer` or a `FrameOutsideLock` holds 0 for its numbers.
+    /// `InvertAnswer`, an `AlarmLevel` or a `FrameOutsideLock` holds 0 for
+    /// its numbers.
     pub fn from_kind(
         kind: &str,
         first: &'static str,
@@ -440,6 +490,24 @@ impl PacketError {
                 given: 0,
                 answer: 0,
             },
+            "CriterionFailed" => Self::CriterionFailed { algorithm: field },
+            "AlarmFailed" => Self::AlarmFailed {
+                field,
+                algorithm: second,
+            },
+            "AlarmLevel" => Self::AlarmLevel {
+                field,
+                algorithm: second,
+                level: 0,
+            },
+            "ChecksumFailed" => Self::ChecksumFailed {
+                field,
+                algorithm: second,
+            },
+            "DecodeFailed" => Self::DecodeFailed {
+                stream: field,
+                algorithm: second,
+            },
             "FrameOutsideLock" => Self::FrameOutsideLock {
                 stream: field,
                 state: second,
@@ -462,7 +530,9 @@ impl PacketError {
     /// `Unformattable`'s value can't be shown, the operation an
     /// `Undefined` applies, the value a `Changed`'s field must have, the
     /// parameter a `NoValueYet`'s condition reads, the InvertAlgorithm
-    /// of an `InvertFailed` or an `InvertAnswer`, or the state a
+    /// of an `InvertFailed` or an `InvertAnswer`, the custom algorithm of
+    /// an `AlarmFailed`, an `AlarmLevel` or a `ChecksumFailed`, the
+    /// DecodingAlgorithm of a `DecodeFailed`, or the state a
     /// `FrameOutsideLock`'s frame was found in (empty for every other
     /// error).
     pub fn names(&self) -> (&'static str, &'static str) {
@@ -481,7 +551,13 @@ impl PacketError {
             }
             | Self::InvertAnswer {
                 stream, algorithm, ..
-            } => (stream, algorithm),
+            }
+            | Self::DecodeFailed { stream, algorithm } => (stream, algorithm),
+            Self::AlarmFailed { field, algorithm }
+            | Self::AlarmLevel {
+                field, algorithm, ..
+            }
+            | Self::ChecksumFailed { field, algorithm } => (field, algorithm),
             Self::FrameOutsideLock { stream, state, .. } => (stream, state),
             Self::Undecodable {
                 container,
@@ -494,6 +570,7 @@ impl PacketError {
             | Self::BadOverlay { container: n }
             | Self::Trailing { container: n }
             | Self::NoAlgorithm { name: n }
+            | Self::CriterionFailed { algorithm: n }
             | Self::Truncated { field: n }
             | Self::BadPosition { field: n }
             | Self::OutOfRange { field: n }
@@ -526,9 +603,9 @@ impl PacketError {
     /// words; the place of a `ShortArray`'s element, counted from 0, and
     /// the elements its array has; the bit or level an `InvertFailed`'s or
     /// an `InvertAnswer`'s InvertAlgorithm was given, and 0 or the
-    /// `InvertAnswer`'s answer; the bit of the stream a
-    /// `FrameOutsideLock`'s frame starts at, and 0; 0 and 0 for every
-    /// other error.
+    /// `InvertAnswer`'s answer; the level an `AlarmLevel`'s algorithm
+    /// gave, and 0; the bit of the stream a `FrameOutsideLock`'s frame
+    /// starts at, and 0; 0 and 0 for every other error.
     pub fn numbers(&self) -> (usize, usize) {
         match *self {
             Self::PartWord { bits, word, .. } => (bits, word),
@@ -537,6 +614,7 @@ impl PacketError {
             Self::InvertAnswer { given, answer, .. } => {
                 (given.into(), answer.into())
             }
+            Self::AlarmLevel { level, .. } => (level.into(), 0),
             Self::FrameOutsideLock { start, .. } => (start, 0),
             _ => (0, 0),
         }
@@ -840,6 +918,40 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
              inverted it, and its InvertAlgorithm {second}, given {bits}, \
              answered {word}, which is no bit or level; its function must \
              answer 0 or 1"
+        ),
+        "CriterionFailed" => write!(
+            f,
+            "the criterion that uses the custom algorithm {n} can't be \
+             tested: the algorithm reported that it can't say whether the \
+             criterion holds (its function gave no answer); see that the \
+             function answers for every input it is given"
+        ),
+        "AlarmFailed" => write!(
+            f,
+            "the alarm level of {n} can't be found: its custom alarm \
+             algorithm {second} reported that it can't give one (its \
+             function gave no answer); see that the function gives a level \
+             for every input it is given"
+        ),
+        "AlarmLevel" => write!(
+            f,
+            "the alarm level of {n} can't be found: its custom alarm \
+             algorithm {second} gave {bits}, which is no alarm level; its \
+             function must give a level from 0 (normal) to 5 (severe)"
+        ),
+        "ChecksumFailed" => write!(
+            f,
+            "the checksum in {n} can't be computed: its custom checksum \
+             algorithm {second} reported that it can't compute it (its \
+             function gave no answer); see that the function gives a \
+             checksum for all the bits it is given"
+        ),
+        "DecodeFailed" => write!(
+            f,
+            "the bytes of stream {n} can't be decoded: its \
+             DecodingAlgorithm {second} reported that it can't decode the \
+             bytes it was given (its function failed); see that the bytes \
+             are of the stream, or that the function takes them"
         ),
         "FrameOutsideLock" => write!(
             f,
@@ -2269,19 +2381,36 @@ impl<'a> BitReader<'a> {
     ///
     /// # Arguments
     ///
-    /// * `f`     - The checksum, given the packet's bytes and the range of
-    ///             bits it covers.
-    /// * `start` - The first bit it covers.
-    /// * `end`   - The bit after the last; one before `start` is `start`.
+    /// * `f`         - The checksum, given the packet's bytes and the
+    ///                 range of bits it covers, or `None` if it can't
+    ///                 compute it.
+    /// * `start`     - The first bit it covers.
+    /// * `end`       - The bit after the last; one before `start` is
+    ///                 `start`.
+    /// * `field`     - The checksum field's name, for errors.
+    /// * `algorithm` - The custom algorithm's name, for errors.
     ///
     /// # Returns
     ///
     /// What `f` gives.
-    pub fn checksum_by<F>(&self, f: F, start: usize, end: usize) -> u64
+    ///
+    /// # Errors
+    ///
+    /// `ChecksumFailed`, naming the field and the algorithm, when `f`
+    /// gives `None`.
+    pub fn checksum_by<F>(
+        &self,
+        f: F,
+        start: usize,
+        end: usize,
+        field: &'static str,
+        algorithm: &'static str,
+    ) -> Result<u64>
     where
-        F: FnOnce(&[u8], usize, usize) -> u64,
+        F: FnOnce(&[u8], usize, usize) -> Option<u64>,
     {
-        f(self.data, start, end.max(start))
+        crate::flat::custom_checksum(f, self.data, start, end)
+            .ok_or(PacketError::ChecksumFailed { field, algorithm })
     }
 
     /// Skips padding, which must be in the packet.
@@ -3271,8 +3400,10 @@ pub enum Checksum {
     /// The parity bit; true for odd parity.
     Parity(bool),
     /// The application's function, given the packet's bytes and the range
-    /// of bits it covers.
-    Custom(fn(&[u8], usize, usize) -> u64),
+    /// of bits it covers, and the name of its algorithm, which a
+    /// `ChecksumFailed` gives: the function gives the checksum, or `None`
+    /// if it can't compute it.
+    Custom(fn(&[u8], usize, usize) -> Option<u64>, &'static str),
     /// RFC 1071's Internet checksum, for `sum16` under `--resolve-open
     /// checksum-sum:ones-complement` (incomplete 24): the ones'
     /// complement of the ones' complement sum (each carry out of the top
@@ -3774,9 +3905,10 @@ pub fn checksum(
 /// `InvalidValue` if a Luhn, Verhoeff or Damm digit is above 9, or if a
 /// CRC swaps the bytes of a remainder, or takes its data in words of its
 /// width, that aren't whole bytes; `PartWord` if a CRC's little-endian
-/// data isn't a whole number of words under [`DataTail::Reject`]; and
+/// data isn't a whole number of words under [`DataTail::Reject`];
 /// `NoAlgorithm` for a custom checksum with a hole, which it can't be
-/// given.
+/// given; and `ChecksumFailed` when a custom checksum's function gives
+/// `None`.
 #[allow(clippy::too_many_arguments)] // what generated code passes
 pub fn checksum_skip(
     spec: &Checksum,
@@ -3943,10 +4075,11 @@ pub fn checksum_skip(
             for_words(&cov, 8, |b, _| ones += b.count_ones() as u64);
             ones & 1
         }
-        Checksum::Custom(_) if cov.skip != 0 => {
+        Checksum::Custom(..) if cov.skip != 0 => {
             return Err(PacketError::NoAlgorithm { name: field })
         }
-        Checksum::Custom(f) => f(data, start, end),
+        Checksum::Custom(f, algorithm) => f(data, start, end)
+            .ok_or(PacketError::ChecksumFailed { field, algorithm })?,
     })
 }
 
@@ -9203,8 +9336,123 @@ where
 pub type BitInvert = fn(u8) -> Option<u8>;
 
 /// A CustomStream's DecodingAlgorithm: gives `out` the decoded bytes of
-/// the next bytes of the encoded stream, in pieces of any size.
-pub type StreamDecode = fn(&[u8], &mut dyn FnMut(&[u8]));
+/// the next bytes of the encoded stream, in pieces of any size, and
+/// returns true, or returns false if it can't decode them, which stops
+/// the stream with a `DecodeFailed`.
+pub type StreamDecode = fn(&[u8], &mut dyn FnMut(&[u8])) -> bool;
+
+/// The highest alarm level, `severe`: a custom alarm algorithm gives a
+/// level from 0 (normal) to this.
+pub const MAX_ALARM_LEVEL: u8 = 5;
+
+/// Checks the level a custom alarm algorithm gave.
+///
+/// # Arguments
+///
+/// * `field`     - The name of the value whose alarm it is, for errors.
+/// * `algorithm` - The algorithm's name, for errors.
+/// * `level`     - The level it gave.
+///
+/// # Returns
+///
+/// The level.
+///
+/// # Errors
+///
+/// `AlarmLevel`, naming the value and the algorithm, when the level is
+/// above [`MAX_ALARM_LEVEL`], and so no alarm level.
+pub fn alarm_level(
+    field: &'static str,
+    algorithm: &'static str,
+    level: u8,
+) -> Result<u8> {
+    if level > MAX_ALARM_LEVEL {
+        return Err(PacketError::AlarmLevel {
+            field,
+            algorithm,
+            level,
+        });
+    }
+    Ok(level)
+}
+
+/// What an application's function gave that a front end takes as an
+/// integer of any size, such as a Python `int`, and that the runtime
+/// takes as a byte.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum HookAnswer {
+    /// What an InvertAlgorithm answered, given the bit or level `given`:
+    /// 0 or 1.
+    Invert {
+        /// The bit or level it was given.
+        given: u8,
+    },
+    /// The level a custom alarm algorithm gave: 0 (normal) to 5
+    /// (severe).
+    AlarmLevel,
+}
+
+/// Why an answer of an application's function that a front end took as
+/// an integer of any size can't be held in the byte the runtime takes:
+/// it is below 0 or above 255.  Its message, worded for Python, the
+/// front end whose functions give such integers, says what the function
+/// must answer instead.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WideAnswer {
+    /// What the function was asked.
+    pub of: HookAnswer,
+    /// What it answered.
+    pub answer: i64,
+}
+
+impl fmt::Display for WideAnswer {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let v = self.answer;
+        match self.of {
+            HookAnswer::Invert { given } => write!(
+                f,
+                "an InvertAlgorithm's function, given {given}, answered {v}, \
+                 which is no bit or level: it must answer 0 or 1, or None if \
+                 it can't say"
+            ),
+            HookAnswer::AlarmLevel => write!(
+                f,
+                "a custom alarm algorithm's function gave the level {v}, \
+                 which is no alarm level: it must give a level from 0 \
+                 (normal) to 5 (severe), or None if it can't give one"
+            ),
+        }
+    }
+}
+
+/// Takes an answer of an application's function, given as an integer of
+/// any size, as the byte the runtime takes, which checks it further: an
+/// InvertAlgorithm's must then be 0 or 1 (`InvertAnswer`), and an alarm
+/// level at most 5 ([`alarm_level`]).  The front ends whose functions
+/// give such integers, the Python bridges, call this rather than check
+/// the answer themselves, so that the check and its message are in one
+/// place.
+///
+/// # Arguments
+///
+/// * `of`     - What the function was asked.
+/// * `answer` - What it answered.
+///
+/// # Returns
+///
+/// The answer as a byte.
+///
+/// # Errors
+///
+/// [`WideAnswer`], whose message says what the function must answer,
+/// when the answer is below 0 or above 255.
+pub fn hook_byte(
+    of: HookAnswer,
+    answer: i64,
+) -> core::result::Result<u8, WideAnswer> {
+    u8::try_from(answer).map_err(|_| WideAnswer { of, answer })
+}
 
 impl<'a, const BITS: usize, const BYTES: usize> FrameSync<'a, BITS, BYTES> {
     /// Creates a synchronizer in Search, with no bits.
@@ -10729,11 +10977,26 @@ mod tests {
             checksum(&Checksum::Luhn, &five, 0, 40, "f")
         );
         // A custom checksum can't be given a hole.
-        let custom = Checksum::Custom(|_, _, _| 0);
+        let custom = Checksum::Custom(|_, _, _| Some(0), "Zero");
         assert_eq!(
             checksum_skip(&custom, &odd, 0, 24, 4, 8, "f"),
             Err(PacketError::NoAlgorithm { name: "f" })
         );
+        assert_eq!(checksum(&custom, &odd, 0, 24, "f"), Ok(0));
+        // One whose function can't compute it is an error naming the
+        // field and the algorithm, never a checksum of 0.
+        let fails = Checksum::Custom(|_, _, _| None, "Fails");
+        let e = checksum(&fails, &odd, 0, 24, "f").unwrap_err();
+        assert_eq!(
+            e,
+            PacketError::ChecksumFailed {
+                field: "f",
+                algorithm: "Fails"
+            }
+        );
+        let text = e.to_string();
+        assert!(text.contains("checksum in f"), "{text}");
+        assert!(text.contains("algorithm Fails"), "{text}");
     }
 
     /// Computes a checksum over whole bytes.
@@ -12022,6 +12285,64 @@ mod tests {
         }
         assert!(!term_is_elementary(0) && !term_is_elementary(1));
         assert!(term_is_elementary(2) && term_is_elementary(-1));
+    }
+
+    #[test]
+    fn a_custom_alarm_level_above_severe_is_an_error() {
+        assert_eq!(alarm_level("A", "Level", 0), Ok(0));
+        assert_eq!(alarm_level("A", "Level", MAX_ALARM_LEVEL), Ok(5));
+        let e = alarm_level("A", "Level", 6).unwrap_err();
+        assert_eq!(
+            e,
+            PacketError::AlarmLevel {
+                field: "A",
+                algorithm: "Level",
+                level: 6
+            }
+        );
+        let text = e.to_string();
+        assert!(text.contains('A') && text.contains("Level"), "{text}");
+        assert!(text.contains('6'), "{text}");
+    }
+
+    #[test]
+    fn a_hook_answer_too_wide_for_a_byte_says_what_to_answer() {
+        let invert = HookAnswer::Invert { given: 1 };
+        assert_eq!(hook_byte(invert, 0), Ok(0));
+        assert_eq!(hook_byte(invert, 255), Ok(255));
+        assert_eq!(hook_byte(HookAnswer::AlarmLevel, 9), Ok(9));
+        for v in [-1, 256, i64::MIN, i64::MAX] {
+            let e = hook_byte(invert, v).unwrap_err();
+            assert_eq!(
+                e,
+                WideAnswer {
+                    of: invert,
+                    answer: v
+                }
+            );
+            let text = e.to_string();
+            assert!(text.contains(&format!("answered {v}")), "{text}");
+            assert!(text.contains("given 1"), "{text}");
+            assert!(text.contains("must answer 0 or 1"), "{text}");
+            let e = hook_byte(HookAnswer::AlarmLevel, v).unwrap_err();
+            let text = e.to_string();
+            assert!(text.contains(&format!("level {v}")), "{text}");
+            assert!(text.contains("from 0 (normal) to 5"), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_custom_checksum_that_fails_names_the_field_and_algorithm() {
+        let data = [1u8, 2, 3];
+        let r = BitReader::new(&data);
+        assert_eq!(r.checksum_by(|_, _, _| Some(9), 0, 24, "S", "Sum"), Ok(9));
+        assert_eq!(
+            r.checksum_by(|_, _, _| None, 0, 24, "S", "Sum"),
+            Err(PacketError::ChecksumFailed {
+                field: "S",
+                algorithm: "Sum"
+            })
+        );
     }
 
     #[cfg(feature = "coremath-c")]

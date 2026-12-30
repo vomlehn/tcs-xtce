@@ -82,6 +82,11 @@ these differences:
   members. C reads the same through ``xtce_dyn_inputs_*`` and
   ``xtce_dyn_input_*``, each returning a result; Python's callable gets
   keyword arguments, a list for an array and a dict for an aggregate.
+  A criterion's, ``CustomAlarm``'s and checksum's closure returns an
+  ``Option`` and a stream's DecodingAlgorithm a ``bool``, which says it
+  can't answer: that is the error ``CriterionFailed``, ``AlarmFailed``,
+  ``ChecksumFailed`` or ``DecodeFailed``, naming the algorithm, as the
+  generated code gives it, never a value put in its place.
   A checksum's, transform's or stream algorithm's closure is given
   ``&Inputs`` too, first, where its algorithm's ``InputSet`` has inputs:
   ``Algorithm::checksum_in``, ``binary_from_in``, ``binary_to_in``,
@@ -295,10 +300,12 @@ these differences:
   ``set_algorithm`` like any other function. ``Deframer::push`` gives
   each frame, whose container ``Mission::stream_container`` names, and
   returns a ``StreamError`` when an InvertAlgorithm, of the stream or of
-  one feeding it, gives no answer or one that is neither 0 nor 1, or
-  when, under ``--resolve-open frames-given:reject``, the bytes complete
-  a frame whose pattern was found outside Lock: the runtime's
-  ``SyncError`` and how many streams back it arose, which
+  one feeding it, gives no answer or one that is neither 0 nor 1, when,
+  under ``--resolve-open frames-given:reject``, the bytes complete a
+  frame whose pattern was found outside Lock, or when a
+  DecodingAlgorithm can't decode its bytes: a ``StreamFault``, the
+  runtime's ``SyncError`` or ``Decode``, and how many streams back it
+  arose, which
   ``Deframer::describe`` and ``write_error`` turn into the message
   naming the stream and the algorithm, or the state the frame was found
   in. The push stops there, taking

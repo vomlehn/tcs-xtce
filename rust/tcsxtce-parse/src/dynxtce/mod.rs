@@ -60,7 +60,7 @@ pub use funcs::{
     CriterionFn, OutputsFn, StreamDecodeFn, TimeFromFn, TimeToFn,
 };
 pub use inputs::{InputView, Inputs};
-pub use streams::{Deframer, OwnedDeframer, StreamError};
+pub use streams::{Deframer, OwnedDeframer, StreamError, StreamFault};
 pub use text::{Form, ValueError};
 pub use values::ValueSpace;
 

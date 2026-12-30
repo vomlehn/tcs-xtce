@@ -62,6 +62,25 @@ use super::common::{
 use super::expr::{held_place, Amount, Exprs};
 use super::Error;
 
+/// What a packet's `_alarms` returns.
+const ALARMS_C_RETURNS: &str =
+    "XTCE_PK_OK; XTCE_PK_ALARM_FAILED or XTCE_PK_ALARM_LEVEL, `err` naming \
+     the value and the algorithm, when the function of a value's custom \
+     alarm algorithm can't give a level, or gives one above \
+     XTCE_PK_SEVERE; or XTCE_PK_CRITERION_FAILED, `err` naming the \
+     algorithm, when the function of a custom algorithm in an alarm's \
+     context or condition, or in a ValidityCondition the alarm reads, \
+     can't say whether it holds; the first, when more than one fails. \
+     That value's level is XTCE_PK_ABSENT, while the other values are \
+     still judged and their levels stored. A custom alarm whose function \
+     isn't set gives XTCE_PK_NORMAL.";
+
+/// What a packet's `_algorithms` and `_validity` return.
+const CRITERIA_C_RETURNS: &str =
+    "XTCE_PK_OK, or XTCE_PK_CRITERION_FAILED, `err` naming the algorithm, \
+     when the function of a custom algorithm in a ValidityCondition it \
+     evaluates can't say whether the condition holds; `*n` is then 0.";
+
 /// One level of indentation in the generated C, as it is written and
 /// wrapped: eight spaces, which the wrapper measures column for column.
 /// [`super::generate`] turns the leading spaces into tabs last, so the
@@ -308,9 +327,10 @@ fn stream_given(p: &str, kind: &str, st: &Stream) -> String {
 /// For another kind of hook.
 fn bytes_sig(kind: &str) -> (&'static str, &'static str) {
     match kind {
-        "checksum" => {
-            ("uint64_t", "const uint8_t* data, size_t start, size_t end")
-        }
+        "checksum" => (
+            "bool",
+            "const uint8_t* data, size_t start, size_t end, uint64_t* out",
+        ),
         "binary_from" => (
             "size_t",
             "const uint8_t* in_, size_t n, size_t* consumed, uint8_t* out, \
@@ -360,8 +380,8 @@ fn int_signed(vt: &VType) -> bool {
 ///
 /// The braced initializer: kind, bits, polynomial, init, final XOR,
 /// reflect data, reflect remainder, odd, custom function, swap
-/// remainder, and the words and tail of a CRC's data, in order for every
-/// other algorithm.
+/// remainder, the words and tail of a CRC's data, in order for every
+/// other algorithm, and the custom algorithm's name.
 fn checksum_spec(spec: &Spec, prefix: &str, recs: &Records) -> String {
     let (kind, bits, odd) = match spec {
         Spec::Crc(width, poly, init, fin, ref_in, ref_out, swap, le) => {
@@ -374,18 +394,20 @@ fn checksum_spec(spec: &Spec, prefix: &str, recs: &Records) -> String {
             return format!(
                 "{{XTCE_PK_CRC, {width}, UINT64_C(0x{poly:x}), \
                  UINT64_C(0x{init:x}), UINT64_C(0x{fin:x}), {}, {}, false, \
-                 NULL, {}, XTCE_PK_DATA_{word}, XTCE_PK_TAIL_{tail}}}",
+                 NULL, {}, XTCE_PK_DATA_{word}, XTCE_PK_TAIL_{tail}, NULL}}",
                 tf(*ref_in),
                 tf(*ref_out),
                 tf(*swap)
             );
         }
         Spec::Custom(h) => {
+            let h = h.get(recs);
             return format!(
                 "{{XTCE_PK_CUSTOM, 0, 0, 0, 0, false, false, false, \
                  {prefix}hook_{}, false, XTCE_PK_DATA_IN_ORDER, \
-                 XTCE_PK_TAIL_REJECT}}",
-                h.get(recs).ident
+                 XTCE_PK_TAIL_REJECT, {}}}",
+                h.ident,
+                cs(&h.name)
             );
         }
         Spec::Named(n, b) => (n.as_str(), b.unwrap_or(0), false),
@@ -394,7 +416,7 @@ fn checksum_spec(spec: &Spec, prefix: &str, recs: &Records) -> String {
     };
     format!(
         "{{XTCE_PK_{}, {bits}, 0, 0, 0, false, false, {}, NULL, false, \
-         XTCE_PK_DATA_IN_ORDER, XTCE_PK_TAIL_REJECT}}",
+         XTCE_PK_DATA_IN_ORDER, XTCE_PK_TAIL_REJECT, NULL}}",
         kind.to_uppercase(),
         tf(odd)
     )
@@ -890,6 +912,13 @@ struct Cx<'m> {
     /// The field they read as it is all the same: the one whose own
     /// condition they are.
     except: Option<Shared<Local>>,
+    /// The C expression for the `const char**` that the call of a custom
+    /// algorithm in a criterion sets to the algorithm's name when its
+    /// function can't say whether the criterion holds: `&hook_failed_`,
+    /// the variable that [`declare_failed`] declares in each function
+    /// that uses it, or `failed`, the parameter of a function evaluating
+    /// a ValidityCondition, which hands the failure to its caller.
+    failed: &'static str,
 }
 
 impl<'m> Cx<'m> {
@@ -1973,7 +2002,7 @@ impl Exprs for Cx<'_> {
         let f = self.hook(&c.hook);
         format!(
             "({f} && {})",
-            self.hook_call(&c.hook, &c.inputs, place, None)
+            self.hook_call(&c.hook, &c.inputs, place, Some(self.failed))
         )
     }
 
@@ -2100,6 +2129,50 @@ impl<'m> CEmitter<'m> {
     /// Writes an empty line.
     fn blank(&mut self) {
         self.out.push(String::new());
+    }
+
+    /// Writes, when C code just evaluated calls a custom algorithm in a
+    /// criterion, the check that fails the function with
+    /// XTCE_PK_CRITERION_FAILED if the algorithm's function couldn't say
+    /// whether the criterion holds (see [`Cx::failed`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `code`  - The C code evaluated, such as a condition.
+    /// * `err`   - The C expression for the xtce_pk_error to fail with.
+    /// * `depth` - The indentation level.
+    fn criteria_try(&mut self, code: &str, err: &str, depth: usize) {
+        if calls_criterion(code) {
+            self.line(
+                &format!("XTCE_PK_CRITERIA_TRY(hook_failed_, {err});"),
+                depth,
+            );
+        }
+    }
+
+    /// Writes `if (cond) {`, evaluating `cond` first into a flag of its
+    /// own, and checking it as [`CEmitter::criteria_try`] does, when it
+    /// calls a custom algorithm in a criterion: the failure is then an
+    /// error before either branch is taken.
+    ///
+    /// # Arguments
+    ///
+    /// * `cond`  - The condition.
+    /// * `err`   - The C expression for the xtce_pk_error to fail with.
+    /// * `depth` - The indentation level.
+    /// * `brace` - Whether the `if` opens a block; else the statement
+    ///             that follows is its body.
+    fn checked_if(&mut self, cond: &str, err: &str, depth: usize, brace: bool) {
+        let open = if brace { " {" } else { "" };
+        if calls_criterion(cond) {
+            // Named by its line, unique in the header.
+            let flag = format!("criteria{}", self.out.len());
+            self.line(&format!("bool {flag} = {};", wrapped(cond)), depth);
+            self.criteria_try(cond, err, depth);
+            self.line(&format!("if ({flag}){open}"), depth);
+        } else {
+            self.line(&format!("if {}{open}", wrapped(cond)), depth);
+        }
     }
 
     /// Writes the Doxygen header of a generated function, which starts a
@@ -2743,6 +2816,10 @@ impl<'m> CEmitter<'m> {
         // value its ValidityCondition withholds as absent (undefined 119).
         let hx = self.cx.holding(!cal.held.is_empty(), None);
         let hp = |x: &Shared<Local>| held_place(&hx, &cal.held, place, x);
+        // A custom algorithm's failure in any case's criteria, evaluated
+        // in turn until one holds, is checked first in whichever branch
+        // is taken.
+        let mut checked = String::new();
         for (k, case) in cal.cases.iter().enumerate() {
             let CalCase::Bound(terms, c) = case else {
                 panic!("a context calibrator bound to the packet")
@@ -2751,9 +2828,12 @@ impl<'m> CEmitter<'m> {
             let keyword = if k == 0 { "if" } else { "} else if" };
             let cond = if cond.is_empty() { "true".into() } else { cond };
             self.line(&format!("{keyword} ({cond}) {{"), depth + 1);
+            checked += &cond;
+            self.criteria_try(&checked, err, depth + 2);
             body(self, Some(c), &v, depth + 2);
         }
         self.line("} else {", depth + 1);
+        self.criteria_try(&checked, err, depth + 2);
         if cal.refuse_unmatched {
             // context-no-match:runtime-error (undefined 94).
             self.line(
@@ -3024,6 +3104,15 @@ impl<'m> CEmitter<'m> {
             self.size_guards(m, err, r, depth);
         }
         let (x, slope, intercept) = size_span(Lang::C, d, value(d), value);
+        // A DiscreteLookupList's criteria are checked before the size is.
+        let x = if calls_criterion(&x) {
+            let v = format!("{out}_x");
+            self.line(&format!("double {v} = {x};"), depth);
+            self.criteria_try(&x, err, depth);
+            v
+        } else {
+            x
+        };
         self.line(&format!("size_t {out};"), depth);
         let args = format!(
             "{x}, {}, {}, {}, {}, {f}, {err}, &{out}",
@@ -4943,6 +5032,7 @@ impl<'m> CEmitter<'m> {
         self.fp_contract(false);
         self.blank();
         self.line(&format!("#endif /* {guard} */"), 0);
+        declare_failed(&mut self.out);
         self.out.join("\n") + "\n"
     }
 
@@ -5627,13 +5717,18 @@ impl<'m> CEmitter<'m> {
                  _monitor).  {}",
                 alarms_return(cx.m)
             ),
-            &[("p", "The packet."), ("out", &alarms_out)],
-            Some("The number of alarms stored in `out`."),
+            &[
+                ("p", "The packet."),
+                ("out", &alarms_out),
+                ("n", "Receives the number of alarms stored in `out`."),
+                ("err", "Receives the error, if any; may be NULL."),
+            ],
+            Some(ALARMS_C_RETURNS),
         );
         self.line(
             &format!(
-                "static inline size_t {t}_alarms(const {t}* p, xtce_pk_alarm* \
-                 out);"
+                "static inline int {t}_alarms(const {t}* p, xtce_pk_alarm* \
+                 out, size_t* n, xtce_pk_error* err);"
             ),
             0,
         );
@@ -5672,13 +5767,18 @@ impl<'m> CEmitter<'m> {
         );
         self.doc(
             &format!("Evaluates the MathAlgorithms that a {what} triggers."),
-            &[("p", "The packet."), ("out", &algs_out)],
-            Some("The number of outputs stored in `out`."),
+            &[
+                ("p", "The packet."),
+                ("out", &algs_out),
+                ("n", "Receives the number of outputs stored in `out`."),
+                ("err", "Receives the error, if any; may be NULL."),
+            ],
+            Some(CRITERIA_C_RETURNS),
         );
         self.line(
             &format!(
-                "static inline size_t {t}_algorithms(const {t}* p, \
-                 xtce_pk_output* out);"
+                "static inline int {t}_algorithms(const {t}* p, \
+                 xtce_pk_output* out, size_t* n, xtce_pk_error* err);"
             ),
             0,
         );
@@ -5692,13 +5792,18 @@ impl<'m> CEmitter<'m> {
                 "Evaluates the ValidityCondition of each of a {what}'s fields \
                  that has one."
             ),
-            &[("p", "The packet."), ("out", &valid_out)],
-            Some("The number of fields stored in `out`."),
+            &[
+                ("p", "The packet."),
+                ("out", &valid_out),
+                ("n", "Receives the number of fields stored in `out`."),
+                ("err", "Receives the error, if any; may be NULL."),
+            ],
+            Some(CRITERIA_C_RETURNS),
         );
         self.line(
             &format!(
-                "static inline size_t {t}_validity(const {t}* p, \
-                 xtce_pk_validity* out);"
+                "static inline int {t}_validity(const {t}* p, \
+                 xtce_pk_validity* out, size_t* n, xtce_pk_error* err);"
             ),
             0,
         );
@@ -6642,7 +6747,8 @@ impl<'m> CEmitter<'m> {
     }
 
     /// Writes the statements padding to the end of a container with a size,
-    /// which fail with XTCE_PK_BAD_SIZE if its entries go past it.
+    /// which fail with XTCE_PK_BAD_SIZE if its entries go past it, unless
+    /// the size is only the least it takes (`size-overrun:entries-win`).
     ///
     /// # Arguments
     ///
@@ -6656,20 +6762,26 @@ impl<'m> CEmitter<'m> {
         let d = depth + 1;
         self.size(&it.size, &format!("{rw}->err"), &f, r, d);
         self.line(&format!("size_t e = (size_t){} + n;", mark(it.start)), d);
-        self.line(&format!("if ({rw}->pos > e)"), d);
-        self.line(
-            &format!(
-                "return xtce_pk_fail({rw}->err, XTCE_PK_BAD_SIZE, {f}, NULL);"
-            ),
-            d + 1,
-        );
-        if rw == "r" {
-            self.line(
-                &format!("XTCE_PK_TRY(xtce_pk_read_pad(r, e - r->pos, {f}));"),
-                d,
-            );
+        let step = if rw == "r" {
+            format!("XTCE_PK_TRY(xtce_pk_read_pad(r, e - r->pos, {f}));")
         } else {
-            self.line("XTCE_PK_TRY(xtce_pk_write_zeros(w, e - w->pos));", d);
+            "XTCE_PK_TRY(xtce_pk_write_zeros(w, e - w->pos));".to_string()
+        };
+        if it.floor {
+            // The size is only the least the container takes
+            // (size-overrun:entries-win): pad only up to it.
+            self.line(&format!("if ({rw}->pos < e)"), d);
+            self.line(&step, d + 1);
+        } else {
+            self.line(&format!("if ({rw}->pos > e)"), d);
+            self.line(
+                &format!(
+                    "return xtce_pk_fail({rw}->err, XTCE_PK_BAD_SIZE, {f}, \
+                     NULL);"
+                ),
+                d + 1,
+            );
+            self.line(&step, d);
         }
         self.line("}", depth);
     }
@@ -6743,7 +6855,7 @@ impl<'m> CEmitter<'m> {
             it.criteria.iter().flat_map(|t| t.paths(recs)).collect();
         self.element_guards(&refs, place, err, depth);
         let cond = self.cx.terms(&it.criteria, place);
-        self.line(&format!("if (!({cond}))"), depth);
+        self.checked_if(&format!("!({cond})"), err, depth, false);
         self.line(
             &format!(
                 "return xtce_pk_fail({err}, XTCE_PK_MISMATCH, {}, {});",
@@ -6829,8 +6941,8 @@ impl<'m> CEmitter<'m> {
     ///
     /// * `c`     - The check.
     /// * `place` - Gives the Acc of a Local.
-    /// * `call`  - Gives the call, given the function and the inputs'
-    ///             address.
+    /// * `call`  - Gives the call, given the function, the inputs'
+    ///             address and the C string literal naming the algorithm.
     /// * `d`     - The indentation level.
     ///
     /// # Returns
@@ -6840,15 +6952,20 @@ impl<'m> CEmitter<'m> {
         &mut self,
         c: &Check,
         place: Place<'_>,
-        call: impl FnOnce(&str, &str) -> String,
+        call: impl FnOnce(&str, &str, &str) -> String,
         d: usize,
     ) -> bool {
         let cx = self.cx;
-        let Some(b) = cx.bound_hook(bound_check(c, cx.recs), place, "") else {
+        let Some(bc) = bound_check(c, cx.recs) else {
+            return false;
+        };
+        let alg = cs(&bc.hook.name);
+        let Some(b) = cx.bound_hook(Some(bc), place, "") else {
             return false;
         };
         self.line(&b.decl, d);
-        self.line(&call(&b.func, &b.addr), d);
+        self.line(&call(&b.func, &b.addr, &alg), d);
+
         true
     }
 
@@ -6926,10 +7043,10 @@ impl<'m> CEmitter<'m> {
         let (start, end) = self.region(c, "r");
         self.line("uint64_t c;", d);
         let place = |l: &Shared<Local>| cx.read_acc(l);
-        let call = |g: &str, a: &str| {
+        let call = |g: &str, a: &str, alg: &str| {
             format!(
                 "XTCE_PK_TRY(xtce_pk_read_checksum_ctx(r, {g}, {a}, {start}, \
-                 {end}, {f}, &c));"
+                 {end}, {f}, {alg}, &c));"
             )
         };
         if !self.bound_sum(c, &place, call, d) {
@@ -7021,13 +7138,14 @@ impl<'m> CEmitter<'m> {
         let (start, end) = self.region(c, "w");
         let le = tf(super::common::le(lc.vt()));
         let name = cs(&lc.name);
-        let call = |g: &str, a: &str| {
+        let call = |g: &str, a: &str, alg: &str| {
             format!(
                 "XTCE_PK_TRY(xtce_pk_patch_checksum_ctx(w, {g}, {a}, {start}, \
-                 {end}, l{}, {e}, {le}, {name}));",
+                 {end}, l{}, {e}, {le}, {name}, {alg}));",
                 lc.id
             )
         };
+
         if self.bound_sum(c, place, call, depth + 1) {
             self.line("}", depth);
             return;
@@ -7329,7 +7447,8 @@ impl<'m> CEmitter<'m> {
     /// * `err`   - The C expression for the xtce_pk_error to fail with.
     fn mismatch(&mut self, c: &Term, key: &str, place: Place<'_>, err: &str) {
         let recs = self.cx.recs;
-        self.line(&format!("if (!({})) {{", self.cx.term(c, place)), 1);
+        let cond = format!("!({})", self.cx.term(c, place));
+        self.checked_if(&cond, err, 1, true);
         self.line(
             &format!(
                 "return xtce_pk_fail({err}, XTCE_PK_MISMATCH, {}, {});",
@@ -7958,7 +8077,8 @@ impl<'m> CEmitter<'m> {
         // the alarms and the other fields' ValidityConditions read a field
         // its condition withholds as absent.
         let hx = cx.holding(withholds(n, recs), None);
-        let invalid = |f: &str| format!("({t}_valid_{f}(p) == 0)");
+        let invalid =
+            |f: &str| format!("({t}_valid_{f}(p, &hook_failed_) == 0)");
         let hplace =
             |lc: &Shared<Local>| post_place(&hx, n, &place, lc, &invalid);
         // Under withheld-input:skip an algorithm given a withheld value
@@ -7974,7 +8094,8 @@ impl<'m> CEmitter<'m> {
             for (name, _, _) in &n.validity {
                 self.line(
                     &format!(
-                        "static inline int {t}_valid_{name}(const {t}* p);"
+                        "static inline int {t}_valid_{name}(const {t}* p, \
+                         const char** failed);"
                     ),
                     0,
                 );
@@ -7993,13 +8114,17 @@ impl<'m> CEmitter<'m> {
         self.blank();
         self.line(
             &format!(
-                "static inline size_t {t}_algorithms(const {t}* p, \
-                 xtce_pk_output* out) {{"
+                "static inline int {t}_algorithms(const {t}* p, \
+                 xtce_pk_output* out, size_t* n, xtce_pk_error* err) {{"
             ),
             0,
         );
         self.line("(void)p;", 1);
         self.line("(void)out;", 1);
+        self.line("(void)err;", 1);
+        // Nothing is stored until every output is worked out: a
+        // ValidityCondition that can't be evaluated returns first.
+        self.line("*n = 0;", 1);
         // The raw values read here: a custom algorithm's inputs', and a
         // MathAlgorithm's operands' where <t>_math<i> doesn't compute it.
         let mut paths = Vec::new();
@@ -8036,13 +8161,12 @@ impl<'m> CEmitter<'m> {
                 };
                 self.line("{", 1);
                 self.line(&format!("double o[{}];", h.get(recs).outputs), 2);
-                self.line(
-                    &format!(
-                        "out[{i}].present = {f} && {};",
-                        ax.hook_call(h, &alg.inputs, aplace, Some("o"))
-                    ),
-                    2,
+                let present = format!(
+                    "out[{i}].present = {f} && {};",
+                    ax.hook_call(h, &alg.inputs, aplace, Some("o"))
                 );
+                self.line(&present, 2);
+                self.criteria_try(&present, "err", 2);
                 self.line(
                     &format!(
                         "out[{i}].value = out[{i}].present ? o[{}] : 0.0;",
@@ -8067,6 +8191,7 @@ impl<'m> CEmitter<'m> {
                 present.join(" && ")
             };
             self.line(&format!("out[{i}].present = {all};"), 1);
+            self.criteria_try(&all, "err", 1);
             if cx.undefined_fails() {
                 // <t>_math<i> fails where an operation is undefined, which
                 // fails the output (undefined 47).
@@ -8107,7 +8232,8 @@ impl<'m> CEmitter<'m> {
             }
             self.derive_output(t, alg, i);
         }
-        self.line(&format!("return {};", n.algorithms.len()), 1);
+        self.line(&format!("*n = {};", n.algorithms.len()), 1);
+        self.line("return XTCE_PK_OK;", 1);
         self.line("}", 0);
         self.cx = hx;
         self.validity(n, t, &place);
@@ -8118,29 +8244,34 @@ impl<'m> CEmitter<'m> {
             a.raw_paths(cx.recs, &mut paths);
             let read = raws_read(&raws, &paths);
             let kept = (&read[..], rn.as_str());
-            self.site_level(t, a, &hplace, false, kept);
-            self.site_walk(n, t, a, &hplace, false);
+            // A value's alarm reads the value itself as it is, which its
+            // own ValidityCondition mutes rather than withholds, as the
+            // run-time codec reads it.
+            let sx = hx.holding(hx.held, Some(a.local));
+            let splace =
+                |lc: &Shared<Local>| post_place(&sx, n, &place, lc, &invalid);
+            self.cx = sx;
+            self.site_level(t, a, &splace, false, kept);
+            self.site_walk(n, t, a, &splace, false);
             if site_state(cx.m, a).is_some() {
-                self.site_level(t, a, &hplace, true, kept);
-                self.site_walk(n, t, a, &hplace, true);
+                self.site_level(t, a, &splace, true, kept);
+                self.site_walk(n, t, a, &splace, true);
             }
         }
         self.cx = cx;
         self.blank();
         self.line(
             &format!(
-                "static inline size_t {t}_alarms(const {t}* p, \
-                 xtce_pk_alarm* out) {{"
+                "static inline int {t}_alarms(const {t}* p, \
+                 xtce_pk_alarm* out, size_t* n, xtce_pk_error* err) {{"
             ),
             0,
         );
-        self.line("size_t n = 0;", 1);
         self.line("(void)p;", 1);
         self.line("(void)out;", 1);
-        for a in &n.alarms {
-            self.line(&format!("n = {t}_alarm_{}(p, out, n);", a.name), 1);
-        }
-        self.line("return n;", 1);
+        self.line("(void)err;", 1);
+        self.line("*n = 0;", 1);
+        self.site_calls(t, n, false);
         self.line("}", 0);
         self.blank();
         self.line(
@@ -8158,42 +8289,43 @@ impl<'m> CEmitter<'m> {
         self.line("(void)t;", 1);
         self.line("(void)err;", 1);
         self.line("*n = 0;", 1);
-        // A value that can't be judged doesn't stop the others: the first
-        // error is kept in `err` and returned once all are judged.
-        let live = n.alarms.iter().any(|a| site_state(cx.m, a).is_some());
-        if live {
-            self.line("int rc = XTCE_PK_OK;", 1);
-        }
-        for a in &n.alarms {
-            if site_state(cx.m, a).is_some() {
-                self.line(
-                    &format!(
-                        "int rc_{0} = {t}_monitor_{0}(p, m, t, out, n, rc \
-                         == XTCE_PK_OK ? err : NULL);",
-                        a.name
-                    ),
-                    1,
-                );
-                self.line(
-                    &format!("if (rc == XTCE_PK_OK) rc = rc_{};", a.name),
-                    1,
-                );
-            } else {
-                self.line(
-                    &format!("*n = {t}_alarm_{}(p, out, *n);", a.name),
-                    1,
-                );
-            }
-        }
-        self.line(
-            if live {
-                "return rc;"
-            } else {
-                "return XTCE_PK_OK;"
-            },
-            1,
-        );
+        self.site_calls(t, n, true);
         self.line("}", 0);
+    }
+
+    /// Writes the statements of a packet's `_alarms` or `_monitor` that
+    /// store each value's alarms and return: a value that can't be judged
+    /// doesn't stop the others, and the first error is kept in `err` and
+    /// returned once all are judged.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`    - The packet's C type.
+    /// * `n`    - The packet.
+    /// * `live` - Whether it is `_monitor`, which counts earlier samples
+    ///            where an alarm depends on them.
+    fn site_calls(&mut self, t: &str, n: &Node, live: bool) {
+        if n.alarms.is_empty() {
+            self.line("return XTCE_PK_OK;", 1);
+            return;
+        }
+        self.line("int rc = XTCE_PK_OK;", 1);
+        for a in &n.alarms {
+            let call = if live && site_state(self.cx.m, a).is_some() {
+                format!("{t}_monitor_{}(p, m, t, out, n,", a.name)
+            } else {
+                format!("{t}_alarm_{}(p, out, n,", a.name)
+            };
+            self.line(
+                &format!(
+                    "int rc_{} = {call} rc == XTCE_PK_OK ? err : NULL);",
+                    a.name
+                ),
+                1,
+            );
+            self.line(&format!("if (rc == XTCE_PK_OK) rc = rc_{};", a.name), 1);
+        }
+        self.line("return rc;", 1);
     }
 
     /// Writes the function that stores the alarms of one value with an
@@ -8239,13 +8371,13 @@ impl<'m> CEmitter<'m> {
             params.push(("t", "This sample's time, in seconds."));
         }
         params.push(("out", "The alarms."));
+        params.push((
+            "np",
+            "How many `out` holds already; receives how many it holds after \
+             them.",
+        ));
+        params.push(("err", "Receives the error, if any; may be NULL."));
         if live {
-            params.push((
-                "np",
-                "How many `out` holds already; receives how many it holds \
-                 after them.",
-            ));
-            params.push(("err", "Receives the error, if any; may be NULL."));
             self.doc(&summary, &params, Some(MONITOR_C_RETURNS));
             self.line(
                 &format!(
@@ -8256,39 +8388,47 @@ impl<'m> CEmitter<'m> {
                 ),
                 0,
             );
-            self.line("size_t n = *np;", 1);
-            // The first error of an element that can't be judged, given
-            // once the others are judged.
-            self.line("int rc = XTCE_PK_OK;", 1);
         } else {
-            params.push(("n", "How many `out` holds already."));
-            self.doc(
-                &summary,
-                &params,
-                Some("How many `out` holds after them."),
-            );
+            self.doc(&summary, &params, Some(ALARMS_C_RETURNS));
             self.line(
                 &format!(
-                    "static inline size_t {t}_alarm_{}(const {t}* p, \
-                     xtce_pk_alarm* out, size_t n) {{",
+                    "static inline int {t}_alarm_{}(const {t}* p, \
+                     xtce_pk_alarm* out, size_t* np, xtce_pk_error* err) {{",
                     a.name
                 ),
                 0,
             );
         }
+        self.line("size_t n = *np;", 1);
+        // The first error of an element that can't be judged, given once
+        // the others are judged.
+        self.line("int rc = XTCE_PK_OK;", 1);
         // What returning with the alarms stored so far is.
-        let done = if live {
-            "*np = n; return rc;"
-        } else {
-            "return n;"
-        };
+        let done = "*np = n; return rc;";
         self.line("unsigned ix[XTCE_PK_MAX_RANK] = {0};", 1);
         self.line("(void)p;", 1);
-        let valid = match validity_of(n, a) {
-            Some(v) => format!("{t}_valid_{v}(p) != 0"),
-            None => "1".into(),
-        };
-        self.line(&format!("int valid = {valid};"), 1);
+        match validity_of(n, a) {
+            Some(v) => {
+                self.line(
+                    &format!(
+                        "int valid = {t}_valid_{v}(p, &hook_failed_) != 0;"
+                    ),
+                    1,
+                );
+                // A ValidityCondition that can't be evaluated leaves the
+                // value with no level, as one that doesn't hold does, and
+                // is the error.
+                self.line("if (hook_failed_ != NULL) {", 1);
+                self.line(
+                    "rc = xtce_pk_fail(err, XTCE_PK_CRITERION_FAILED, \
+                     hook_failed_, NULL);",
+                    2,
+                );
+                self.line("valid = 0;", 2);
+                self.line("}", 1);
+            }
+            None => self.line("int valid = 1;", 1),
+        }
         let pat = cs(&a.pattern);
         let acc = place(&a.local);
         let store = |rank: usize, level: &str| {
@@ -8405,36 +8545,21 @@ impl<'m> CEmitter<'m> {
             } else {
                 "NULL, NULL".into()
             };
-            format!("{t}_watch_{}(p, {e}, &m->{}{i}, {h}, t)", a.name, w.ident)
+            format!(
+                "{t}_watch_{}(p, {e}, &m->{}{i}, {h}, t, &rc, err)",
+                a.name, w.ident
+            )
         } else {
-            format!("{t}_level_{}(p, {e})", a.name)
+            format!("{t}_level_{}(p, {e}, &rc, err)", a.name)
         };
-        if live {
-            self.line(
-                &format!("int lv = valid ? {call} : XTCE_PK_ABSENT;"),
-                depth,
-            );
-            // A change range's change that can't be judged: no level,
-            // and the first such error kept.
-            self.line("if (lv == XTCE_PK_UNJUDGED) {", depth);
-            self.line("if (rc == XTCE_PK_OK)", depth + 1);
-            self.line(
-                &format!(
-                    "rc = xtce_pk_fail(err, XTCE_PK_PERCENT_OF_ZERO, \
-                     {pat}, NULL);"
-                ),
-                depth + 2,
-            );
-            self.line("lv = XTCE_PK_ABSENT;", depth + 1);
-            self.line("}", depth);
-            for s in store(rank, "lv") {
-                self.line(&s, depth);
-            }
-        } else {
-            for s in store(rank, &format!("valid ? {call} : XTCE_PK_ABSENT")) {
-                self.line(&s, depth);
-            }
+        self.line(&format!("int lv = valid ? {call} : XTCE_PK_ABSENT;"), depth);
+        // One that can't be judged, its error recorded: no level.
+        self.line("if (lv == XTCE_PK_UNJUDGED)", depth);
+        self.line("lv = XTCE_PK_ABSENT;", depth + 1);
+        for s in store(rank, "lv") {
+            self.line(&s, depth);
         }
+
         for _ in loops {
             depth -= 1;
             self.line("}", depth);
@@ -8475,20 +8600,36 @@ impl<'m> CEmitter<'m> {
             params.push(("times", "Their times, or NULL."));
             params.push(("t", "This sample's time, in seconds."));
         }
-        let returns = if raws.0.is_empty() {
-            "The level, XTCE_PK_NORMAL to XTCE_PK_SEVERE."
-        } else {
-            "The level, XTCE_PK_NORMAL to XTCE_PK_SEVERE, or XTCE_PK_ABSENT \
-             when the packet's raw values weren't kept."
-        };
-        self.doc(&summary, &params, Some(returns));
+        params.push((
+            "rc",
+            "The error of the values judged so far, XTCE_PK_OK for none; \
+             set to this one's, recorded in `err`, if it is the first.",
+        ));
+        params.push(("err", "Receives the error, if any; may be NULL."));
+        let returns = format!(
+            "The level, XTCE_PK_NORMAL to XTCE_PK_SEVERE{}, or \
+             XTCE_PK_UNJUDGED when it can't be judged: {}.",
+            if raws.0.is_empty() {
+                ""
+            } else {
+                ", XTCE_PK_ABSENT when the packet's raw values weren't kept"
+            },
+            if live && al.changes() {
+                "a change range's change is a percentage of a sample of 0 \
+                 (XTCE_PK_PERCENT_OF_ZERO), or a custom algorithm the alarm \
+                 uses fails, as for _alarms"
+            } else {
+                "a custom algorithm the alarm uses fails, as for _alarms"
+            }
+        );
+        self.doc(&summary, &params, Some(&returns));
         let ty = cx.ctype(vt);
         if live {
             self.line(
                 &format!(
                     "static inline int {t}_watch_{}(const {t}* p, {ty} x, \
                      xtce_pk_alarm_state* s, double* values, double* times, \
-                     double t) {{",
+                     double t, int* rc, xtce_pk_error* err) {{",
                     a.name
                 ),
                 0,
@@ -8500,12 +8641,18 @@ impl<'m> CEmitter<'m> {
         } else {
             self.line(
                 &format!(
-                    "static inline int {t}_level_{}(const {t}* p, {ty} x) {{",
+                    "static inline int {t}_level_{}(const {t}* p, {ty} x, \
+                     int* rc, xtce_pk_error* err) {{",
                     a.name
                 ),
                 0,
             );
         }
+        // Where the criteria evaluated start, to know whether they call
+        // a custom algorithm.
+        let body = self.out.len();
+        self.line("(void)rc;", 1);
+        self.line("(void)err;", 1);
         self.line("int lv = 0;", 1);
         if live && al.changes() {
             self.line("bool zero = false;", 1);
@@ -8611,7 +8758,10 @@ impl<'m> CEmitter<'m> {
                     self.line("mv = 1;", depth);
                     self.line("mc = 1;", depth);
                 }
-                Step::Def(ad) => self.alarm_def(ad, vt, place, depth, history),
+                Step::Def(ad) => {
+                    let pat = cs(&a.pattern);
+                    self.alarm_def(ad, vt, place, depth, history, &pat)
+                }
                 Step::Off => {
                     self.line("/* Disabled: no alarm is active. */", depth);
                     if live {
@@ -8620,6 +8770,18 @@ impl<'m> CEmitter<'m> {
                     }
                 }
             }
+        }
+        // A criterion whose custom algorithm can't say is the error,
+        // before the sample is recorded.
+        if self.out[body..].iter().any(|l| calls_criterion(l)) {
+            self.line("if (hook_failed_ != NULL) {", 1);
+            self.unjudged(
+                "XTCE_PK_CRITERION_FAILED",
+                "hook_failed_",
+                "NULL",
+                2,
+            );
+            self.line("}", 1);
         }
         if live {
             let h = al.history();
@@ -8635,9 +8797,12 @@ impl<'m> CEmitter<'m> {
             if al.changes() {
                 // A change that can't be judged: recorded, but not
                 // counted.
-                self.line("if (zero)", 1);
-                self.line("return XTCE_PK_UNJUDGED;", 2);
+                self.line("if (zero) {", 1);
+                let pat = cs(&a.pattern);
+                self.unjudged("XTCE_PK_PERCENT_OF_ZERO", &pat, "NULL", 2);
+                self.line("}", 1);
             }
+
             if al.waits() {
                 // Recorded, but not counted.
                 self.line("if (wait)", 1);
@@ -8681,21 +8846,38 @@ impl<'m> CEmitter<'m> {
                     "Evaluates the ValidityCondition of field {name} ({}).",
                     cx.local(lc).key
                 ),
-                &[("p", "The packet.")],
+                &[
+                    ("p", "The packet."),
+                    (
+                        "failed",
+                        "Set to the name of a custom algorithm whose function \
+                         can't say whether its criterion holds, if it is \
+                         still NULL; the caller checks it.",
+                    ),
+                ],
                 Some(
                     "1 if it holds, 0 if not, XTCE_PK_ABSENT when the field \
-                     or a value it reads is absent.",
+                     or a value it reads is absent; 0 when a custom \
+                     algorithm fails, as `*failed` says.",
                 ),
             );
             self.line(
-                &format!("static inline int {t}_valid_{name}(const {t}* p) {{"),
+                &format!(
+                    "static inline int {t}_valid_{name}(const {t}* p, const \
+                     char** failed) {{"
+                ),
                 0,
             );
             self.line("(void)p;", 1);
+            self.line("(void)failed;", 1);
             // Under validity-effect:withhold it reads the other fields
             // their conditions withhold as absent, and its own as it is.
-            let ex = cx.holding(cx.held, Some(*lc));
-            let invalid = |f: &str| format!("({t}_valid_{f}(p) == 0)");
+            // A custom algorithm's failure goes to the caller.
+            let ex = Cx {
+                failed: "failed",
+                ..cx.holding(cx.held, Some(*lc))
+            };
+            let invalid = |f: &str| format!("({t}_valid_{f}(p, failed) == 0)");
             let ep = |x: &Shared<Local>| post_place(&ex, n, place, x, &invalid);
             let absent: Vec<String> =
                 validity_inputs(lc, terms, cx.recs, &|x| {
@@ -8726,18 +8908,29 @@ impl<'m> CEmitter<'m> {
         self.blank();
         self.line(
             &format!(
-                "static inline size_t {t}_validity(const {t}* p, \
-                 xtce_pk_validity* out) {{"
+                "static inline int {t}_validity(const {t}* p, \
+                 xtce_pk_validity* out, size_t* n, xtce_pk_error* err) {{"
             ),
             0,
         );
         self.line("(void)p;", 1);
         self.line("(void)out;", 1);
+        self.line("(void)err;", 1);
+        // Nothing is counted until every condition is evaluated: one that
+        // can't be returns first.
+        self.line("*n = 0;", 1);
         for (i, (name, _, _)) in n.validity.iter().enumerate() {
             self.line(&format!("out[{i}].field = {};", cs(name)), 1);
-            self.line(&format!("out[{i}].valid = {t}_valid_{name}(p);"), 1);
+            self.line(
+                &format!(
+                    "out[{i}].valid = {t}_valid_{name}(p, &hook_failed_);"
+                ),
+                1,
+            );
+            self.line("XTCE_PK_CRITERIA_TRY(hook_failed_, err);", 1);
         }
-        self.line(&format!("return {};", n.validity.len()), 1);
+        self.line(&format!("*n = {};", n.validity.len()), 1);
+        self.line("return XTCE_PK_OK;", 1);
         self.line("}", 0);
     }
 
@@ -8754,6 +8947,8 @@ impl<'m> CEmitter<'m> {
     ///             apply the change ranges too (on AlarmState `s`, at time
     ///             `t`) and set `mv` and `mc` to the minViolations and
     ///             minConformance; `None` for neither.
+    /// * `field` - The C string literal naming the value, which a custom
+    ///             alarm's errors give.
     fn alarm_def(
         &mut self,
         ad: &'m AlarmDef,
@@ -8761,6 +8956,7 @@ impl<'m> CEmitter<'m> {
         place: Place<'_>,
         depth: usize,
         live: Option<i64>,
+        field: &str,
     ) {
         let cx = self.cx;
         for r in raises(ad, &vt.kind, live.is_some()) {
@@ -8942,17 +9138,38 @@ impl<'m> CEmitter<'m> {
                     self.line("}", depth);
                 }
                 Raise::Custom(h, ins) => {
+                    // A function that gives no level, or one above 5, is
+                    // an error; one not set gives 0, normal.
                     let f = cx.hook(h);
+                    let alg = cs(&h.get(cx.recs).name);
+                    let d = depth + 1;
                     self.line(&format!("if ({f}) {{"), depth);
+                    self.line("uint8_t l = 0;", d);
                     self.line(
                         &format!(
-                            "int l = {};",
-                            cx.hook_call(h, ins, place, None)
+                            "if (!{}) {{",
+                            cx.hook_call(h, ins, place, Some("&l"))
                         ),
-                        depth + 1,
+                        d,
                     );
-                    self.line("if (l > 5) l = 5;", depth + 1);
-                    self.line("if (l > lv) lv = l;", depth + 1);
+                    self.unjudged("XTCE_PK_ALARM_FAILED", field, &alg, d + 1);
+                    self.line("}", d);
+                    self.line("if (l > XTCE_PK_SEVERE) {", d);
+                    self.line("if (*rc == XTCE_PK_OK) {", d + 1);
+                    self.line(
+                        &format!(
+                            "*rc = xtce_pk_fail(err, XTCE_PK_ALARM_LEVEL, \
+                             {field}, {alg});"
+                        ),
+                        d + 2,
+                    );
+                    // The level it gave, beside its name.
+                    self.line("if (err != NULL)", d + 2);
+                    self.line("err->bits = l;", d + 3);
+                    self.line("}", d + 1);
+                    self.line("return XTCE_PK_UNJUDGED;", d + 1);
+                    self.line("}", d);
+                    self.line("if (l > lv) lv = l;", d);
                     self.line("}", depth);
                 }
                 Raise::Condition(level, terms) => {
@@ -8966,6 +9183,31 @@ impl<'m> CEmitter<'m> {
                 }
             }
         }
+    }
+
+    /// Writes the statements of a level function that record its error,
+    /// if it is the first of the values judged, and return
+    /// XTCE_PK_UNJUDGED.
+    ///
+    /// # Arguments
+    ///
+    /// * `code`   - The XTCE_PK_ code.
+    /// * `field`  - The C expression for the error's field.
+    /// * `detail` - The C expression for the error's detail.
+    /// * `depth`  - The indentation level.
+    fn unjudged(
+        &mut self,
+        code: &str,
+        field: &str,
+        detail: &str,
+        depth: usize,
+    ) {
+        self.line("if (*rc == XTCE_PK_OK)", depth);
+        self.line(
+            &format!("*rc = xtce_pk_fail(err, {code}, {field}, {detail});"),
+            depth + 1,
+        );
+        self.line("return XTCE_PK_UNJUDGED;", depth);
     }
 
     /// Writes the statements raising `lv` to a Band's level if a value
@@ -9230,10 +9472,13 @@ impl<'m> CEmitter<'m> {
                     n.clone(),
                     format!(
                         "The DecodingAlgorithm {} of stream {}, which gives \
-                         the bytes it decodes from those it is given.",
+                         the bytes it decodes from those it is given and \
+                         returns true, or returns false if it can't decode \
+                         them, which stops the stream with an error.",
                         x.decoder, x.key
                     ),
                 ));
+
                 fparams.push((ctx(&n), format!("What {n} is called with.")));
             } else {
                 fparams.push((
@@ -9344,12 +9589,24 @@ impl<'m> CEmitter<'m> {
             );
             self.line(&format!("{t}_link_* k = ({t}_link_*)c;"), 1);
             if st.custom {
+                // Nothing more once it has failed.
+                self.line("if (k->rc != XTCE_PK_OK) return;", 1);
                 self.line(
                     &format!(
-                        "k->s->decode({}k->s->ctx, data, len, k->f, k->ctx);",
+                        "if (!k->s->decode({}k->s->ctx, data, len, k->f, \
+                         k->ctx))",
                         stream_given(p, "decode", st)
                     ),
                     1,
+                );
+                self.line(
+                    &format!(
+                        "k->rc = xtce_pk_fail(k->err, XTCE_PK_DECODE_FAILED, \
+                         {}, {});",
+                        cs(&st.key),
+                        cs(&st.decoder)
+                    ),
+                    2,
                 );
             } else if inv_in {
                 self.line("if (k->rc != XTCE_PK_OK) return;", 1);
@@ -9409,16 +9666,18 @@ impl<'m> CEmitter<'m> {
                 ("err", "Where an error is recorded, or NULL."),
             ],
             Some(
-                "XTCE_PK_OK, or XTCE_PK_INVERT_FAILED or \
+                "XTCE_PK_OK; XTCE_PK_INVERT_FAILED or \
                  XTCE_PK_INVERT_ANSWER, naming the stream and its \
                  InvertAlgorithm, when the InvertAlgorithm of this stream, \
                  or of one its input comes from, gives no answer, or one \
-                 that is neither 0 nor 1, or XTCE_PK_FRAME_OUTSIDE_LOCK, \
+                 that is neither 0 nor 1; XTCE_PK_FRAME_OUTSIDE_LOCK, \
                  naming the stream and the state, when under \
                  --resolve-open frames-given:reject the bytes complete a \
                  frame of one of them whose pattern was found outside \
-                 Lock; either stops it: the rest of the bytes are not \
-                 taken.",
+                 Lock; or XTCE_PK_DECODE_FAILED, naming the stream and its \
+                 DecodingAlgorithm, when the DecodingAlgorithm of such a \
+                 CustomStream returns false. Any of these stops it: the \
+                 rest of the bytes are not taken.",
             ),
         );
         self.line(
@@ -9446,13 +9705,20 @@ impl<'m> CEmitter<'m> {
             );
             self.line("return k.rc;", 1);
         } else if st.custom {
-            self.line("(void)err;", 1);
             self.line(
                 &format!(
-                    "s->decode({}s->ctx, data, len, f, ctx);",
+                    "if (!s->decode({}s->ctx, data, len, f, ctx))",
                     stream_given(p, "decode", st)
                 ),
                 1,
+            );
+            self.line(
+                &format!(
+                    "return xtce_pk_fail(err, XTCE_PK_DECODE_FAILED, {}, {});",
+                    cs(&st.key),
+                    cs(&st.decoder)
+                ),
+                2,
             );
             self.line("return XTCE_PK_OK;", 1);
         } else if inv_in {
@@ -9532,7 +9798,7 @@ impl<'m> CEmitter<'m> {
             );
             self.line(
                 &format!(
-                    "typedef void (*{p}{n}_fn)(const {t}* in, void* ctx, \
+                    "typedef bool (*{p}{n}_fn)(const {t}* in, void* ctx, \
                      const uint8_t* data, size_t len, void (*out)(void* \
                      out_ctx, const uint8_t* bytes, size_t n), void* \
                      out_ctx);"
@@ -9694,26 +9960,39 @@ impl<'m> CEmitter<'m> {
         self.line(&format!("}} {t};"), 0);
         let f = format!("{}{}_fn", cx.p, h.ident);
         let sig = match h.kind.as_str() {
-            "criterion" => format!("bool (*{f})(const {t}* in)"),
+            "criterion" => format!("bool (*{f})(const {t}* in, bool* out)"),
             "algorithm" => {
                 format!("bool (*{f})(const {t}* in, double* out)")
             }
-            "alarm" => format!("int (*{f})(const {t}* in)"),
+            "alarm" => format!("bool (*{f})(const {t}* in, uint8_t* out)"),
             k => {
                 let (ret, params) = bytes_sig(k);
                 format!("{ret} (*{f})(const {t}* in, {params})")
             }
         };
         let doc = match h.kind.as_str() {
-            "criterion" => "Whether the criterion holds for the inputs.",
+            "criterion" => {
+                "Stores in `*out` whether the criterion holds for the \
+                 inputs and returns true, or returns false if it can't \
+                 say, which is an error, XTCE_PK_CRITERION_FAILED, naming \
+                 the algorithm, never a criterion that doesn't hold."
+            }
             "algorithm" => {
                 "Stores the algorithm's outputs in `out` and returns true, \
                  or returns false when it gives none."
             }
-            "alarm" => "The alarm's level, XTCE_PK_NORMAL to XTCE_PK_SEVERE.",
+            "alarm" => {
+                "Stores in `*out` the alarm's level, XTCE_PK_NORMAL to \
+                 XTCE_PK_SEVERE, and returns true, or returns false if it \
+                 can't give one. False is an error, XTCE_PK_ALARM_FAILED, \
+                 and a level above XTCE_PK_SEVERE one too, \
+                 XTCE_PK_ALARM_LEVEL, each naming the value and the \
+                 algorithm: that value has no level."
+            }
             "checksum" => {
-                "As xtce_pk_checksum_fn, the inputs given first: the \
-                 checksum of the bits from `start` to `end`."
+                "As xtce_pk_checksum_fn, the inputs given first: stores the \
+                 checksum of the bits from `start` to `end` in `*out` and \
+                 returns true, or returns false if it can't compute it."
             }
             _ => {
                 "As the runtime's xtce_pk_<kind>_fn of its kind, the inputs \
@@ -9802,19 +10081,32 @@ impl<'m> CEmitter<'m> {
         let hk = h.get(cx.recs);
         let t = format!("{}{}_inputs", cx.p, hk.ident);
         let mut ps = cx.input_params(hk);
-        if hk.kind == "algorithm" {
-            ps.params.insert(0, "double* out".to_string());
-            ps.docs
-                .insert(0, ("out".into(), "Where its outputs go.".into()));
-        }
-        let ret = match hk.kind.as_str() {
-            "criterion" | "algorithm" => "bool",
-            _ => "int",
+        // What comes first: where the answer goes, or, for a criterion,
+        // where the name of the first algorithm that can't say goes.
+        let first = match hk.kind.as_str() {
+            "algorithm" => Some(("double* out", "Where its outputs go.")),
+            "alarm" => Some(("uint8_t* out", "Where its level goes.")),
+            "criterion" => Some((
+                "const char** failed",
+                "Set to the algorithm's name if the function can't say \
+                 whether the criterion holds and it is still NULL, so that \
+                 it names the first such.",
+            )),
+            _ => None,
         };
-        let call = if hk.kind == "algorithm" {
-            format!("{}(&in, out)", cx.hook(h))
+        if let Some((param, doc)) = first {
+            ps.params.insert(0, param.to_string());
+            let name = param.rsplit(['*', ' ']).next().unwrap_or(param);
+            ps.docs.insert(0, (name.into(), doc.into()));
+        }
+        let call = match hk.kind.as_str() {
+            "algorithm" | "alarm" => format!("{}(&in, out)", cx.hook(h)),
+            _ => format!("{}(&in, &holds)", cx.hook(h)),
+        };
+        let returns = if hk.kind == "criterion" {
+            "Whether it holds; false if the function can't say."
         } else {
-            format!("{}(&in)", cx.hook(h))
+            "What the function returns."
         };
         let params = if ps.params.is_empty() {
             "void".to_string()
@@ -9829,16 +10121,28 @@ impl<'m> CEmitter<'m> {
                 hk.name
             ),
             &ps.docs,
-            "What the function returns.",
+            returns,
         );
         self.line(
             &format!(
-                "static inline {ret} {}call_{}({params}) {{",
+                "static inline bool {}call_{}({params}) {{",
                 cx.p, hk.ident
             ),
             0,
         );
-        self.input_body(&t, &ps.sets, &call);
+        if hk.kind != "criterion" {
+            self.input_body(&t, &ps.sets, &call);
+            return;
+        }
+        self.line("bool holds = false;", 1);
+        self.input_fill(&t, &ps.sets);
+        self.line(&format!("if (!{call}) {{"), 1);
+        self.line("if (*failed == NULL)", 2);
+        self.line(&format!("*failed = {};", cs(&hk.name)), 3);
+        self.line("return false;", 2);
+        self.line("}", 1);
+        self.line("return holds;", 1);
+        self.line("}", 0);
     }
 
     /// Writes the Doxygen header of a function given a custom
@@ -9887,13 +10191,25 @@ impl<'m> CEmitter<'m> {
     /// * `sets` - The statements setting each field, from its parameter.
     /// * `ret`  - What the function returns, which `in` names.
     fn input_body(&mut self, t: &str, sets: &[String], ret: &str) {
+        self.input_fill(t, sets);
+        self.line(&format!("return {ret};"), 1);
+        self.line("}", 0);
+    }
+
+    /// Writes the statements of a function given a custom algorithm's
+    /// inputs field by field that declare the inputs, `in`, and fill them
+    /// in.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`    - The C type of the inputs.
+    /// * `sets` - The statements setting each field, from its parameter.
+    fn input_fill(&mut self, t: &str, sets: &[String]) {
         self.line(&format!("{t} in;"), 1);
         self.line("memset(&in, 0, sizeof in);", 1);
         for x in sets {
             self.line(x, 1);
         }
-        self.line(&format!("return {ret};"), 1);
-        self.line("}", 0);
     }
 
     /// Writes the AlarmMonitor struct, which keeps the state of each
@@ -10547,42 +10863,27 @@ impl<'m> CEmitter<'m> {
         self.line("}", 1);
         self.line("}", 0);
         self.blank();
-        self.line(
-            &format!(
-                "static inline size_t {t}_alarms(const {t}* p, xtce_pk_alarm* \
-                 out) {{"
-            ),
-            0,
-        );
-        self.switch(&t, &members, "alarms", "out");
-        self.line("(void)out;", 1);
-        self.line("return 0;", 1);
-        self.line("}", 0);
-        self.blank();
-        self.line(
-            &format!(
-                "static inline size_t {t}_algorithms(const {t}* p, \
-                 xtce_pk_output* out) {{"
-            ),
-            0,
-        );
-        self.switch(&t, &members, "algorithms", "out");
-        self.line("(void)out;", 1);
-        self.line("return 0;", 1);
-        self.line("}", 0);
-        self.blank();
-        self.line(
-            &format!(
-                "static inline size_t {t}_validity(const {t}* p, \
-                 xtce_pk_validity* out) {{"
-            ),
-            0,
-        );
-        self.switch(&t, &members, "validity", "out");
-        self.line("(void)out;", 1);
-        self.line("return 0;", 1);
-        self.line("}", 0);
-        self.blank();
+        // Each member's function, or none stored for a tag no member has.
+        for (func, out) in [
+            ("alarms", "xtce_pk_alarm"),
+            ("algorithms", "xtce_pk_output"),
+            ("validity", "xtce_pk_validity"),
+        ] {
+            self.line(
+                &format!(
+                    "static inline int {t}_{func}(const {t}* p, {out}* out, \
+                     size_t* n, xtce_pk_error* err) {{"
+                ),
+                0,
+            );
+            self.switch(&t, &members, func, "out, n, err");
+            self.line("(void)out;", 1);
+            self.line("(void)err;", 1);
+            self.line("*n = 0;", 1);
+            self.line("return XTCE_PK_OK;", 1);
+            self.line("}", 0);
+            self.blank();
+        }
         self.line(
             &format!(
                 "static inline int {t}_monitor(const {t}* p, \
@@ -10696,7 +10997,7 @@ impl<'m> Dispatch<'m> for CEmitter<'m> {
     }
 
     fn open_if(&mut self, test: &str, depth: usize) {
-        self.line(&format!("if {} {{", wrapped(test)), depth);
+        self.checked_if(test, "err", depth, true);
     }
 
     fn open_scope(&mut self, depth: usize) -> usize {
@@ -10729,6 +11030,7 @@ impl<'m> Dispatch<'m> for CEmitter<'m> {
     ) {
         let t = if declare { "int " } else { "" };
         self.line(&format!("{t}{name} = {};", wrapped(test)), depth);
+        self.criteria_try(test, "err", depth);
     }
 
     fn ambiguous_if_many(&mut self, n: &Node, flags: &[String], depth: usize) {
@@ -10804,7 +11106,7 @@ impl<'m> Dispatch<'m> for CEmitter<'m> {
                 n.own_criteria.iter().flat_map(|x| x.paths(recs)).collect();
             self.element_guards(&refs, &read_acc, "r->err", depth);
             let cond = cx.terms(&n.own_criteria, &read_acc);
-            self.line(&format!("if (!({cond})) {{"), depth);
+            self.checked_if(&format!("!({cond})"), "err", depth, true);
             self.line(
                 &format!(
                     "return xtce_pk_fail(err, XTCE_PK_NO_MATCH, {}, NULL);",
@@ -10920,6 +11222,7 @@ pub fn emit(
             p: &p,
             held: false,
             except: None,
+            failed: "&hook_failed_",
         },
         source,
         vtypes: Vec::new(),
@@ -10935,6 +11238,66 @@ pub fn emit(
     };
     e.vtypes = e.list_vtypes();
     Ok(e.emit())
+}
+
+/// Says whether C code calls a custom algorithm in a criterion, whose
+/// failure it must check: whether it names `hook_failed_` (see
+/// [`Cx::failed`]).
+///
+/// # Arguments
+///
+/// * `code` - The code.
+///
+/// # Returns
+///
+/// Whether it does.
+fn calls_criterion(code: &str) -> bool {
+    code.contains("hook_failed_")
+}
+
+/// Declares `hook_failed_`, NULL at first, at the start of each function
+/// whose body uses it: the variable the calls of custom algorithms in its
+/// criteria set to the name of the first whose function can't say whether
+/// its criterion holds (see [`Cx::failed`]). Criteria are written deep in
+/// expressions of every kind, so whether a function needs it is known only
+/// once the function is written; declaring it only there keeps C from
+/// warning about an unused variable.
+///
+/// # Arguments
+///
+/// * `out` - The lines of the header, each whole, before wrapping; a
+///           function starts with a line at the left margin beginning
+///           `static inline` and ending with `{`, and ends with a line
+///           holding only `}`.
+fn declare_failed(out: &mut Vec<String>) {
+    let mut i = 0;
+    while i < out.len() {
+        let line = &out[i];
+        if !(line.starts_with("static inline ") && line.ends_with('{')) {
+            i += 1;
+            continue;
+        }
+        let end = (i + 1..out.len())
+            .find(|&k| out[k] == "}")
+            .unwrap_or(out.len());
+        let body = &out[i + 1..end];
+        if body.iter().any(|l| l.contains("hook_failed_")) {
+            // A failure recorded and never looked at would be a criterion
+            // that silently doesn't hold.
+            debug_assert!(
+                body.iter().any(|l| l.contains("(hook_failed_")),
+                "{} records failed criteria but never checks them",
+                out[i]
+            );
+            out.insert(
+                i + 1,
+                format!("{INDENT}const char* hook_failed_ = NULL;"),
+            );
+            i = end + 2;
+        } else {
+            i = end + 1;
+        }
+    }
 }
 
 /// A C condition in the parentheses an `if` needs, adding none where it
@@ -11180,7 +11543,7 @@ impl<'m> ReadItems<'m> for CEmitter<'m> {
             self.line(&format!("size_t {} = {};", o.far, o.start), depth);
         }
         let cond = alternative_cond(a, cx.terms(c.criteria, &read_acc));
-        self.line(&format!("if {} {{", wrapped(&cond)), depth);
+        self.checked_if(&cond, "r->err", depth, true);
         if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
             self.line(&x, depth + 1);
         }
@@ -11538,7 +11901,7 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
                 at.depth,
             );
         }
-        self.e.line(&format!("if {} {{", wrapped(&cond)), at.depth);
+        self.e.checked_if(&cond, "w->err", at.depth, true);
         if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
             self.e.line(&x, at.depth + 1);
         }

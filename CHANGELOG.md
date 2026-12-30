@@ -421,6 +421,75 @@ fail; each says how to get the old behaviour back where there is a way.
     `tcsxtce.packet.FrameSync` takes `stream` and `inverter` names.
 
   ([#353](https://github.com/vomlehn/tcs-xtce/pull/353))
+- The functions of a custom criterion, a CustomAlarm, a custom checksum
+  and a CustomStream's DecodingAlgorithm can now report that they can't
+  answer, and that is an error naming the algorithm, never a false, a
+  level or a checksum made up in its place: `CriterionFailed`,
+  `AlarmFailed` (naming the value too), `ChecksumFailed` (naming the
+  checksum field too) and `DecodeFailed` (naming the stream too). A
+  custom alarm's level above 5, which was taken as 5, is now the error
+  `AlarmLevel`; one whose function isn't set still gives 0. Decoding and
+  encoding fail where such a criterion or checksum is; `alarms()` and
+  `monitor()` judge the other values, giving the failed one no level,
+  and return the first error; `validity()` and `algorithms()` fail; a
+  stream stops, as for an InvertAlgorithm. The hooks' signatures change,
+  so a program that supplies one must change with them; the next
+  version is 0.9:
+  - Rust: generated hooks of a criterion return `Option<bool>`, of an
+    alarm `Option<u8>` and of a checksum `Option<u64>`, `None` for no
+    answer, and a DecodingAlgorithm `bool`, false when it can't decode;
+    a generated packet's `alarms()` returns `pk::Result<()>`, and its
+    `validity()` and `algorithms()` a `pk::Result` of what they gave.
+    The runtime's `Checksum::Custom` takes the algorithm's name after
+    its function, which returns `Option<u64>`, as do
+    `BitReader::checksum_by` and `Writer::checksum_by` and
+    `patch_checksum_by`, which take the field's and the algorithm's
+    names; `StreamDecode` returns `bool`. The run-time codec's
+    `Algorithm::criterion`, `alarm`, `checksum`, `checksum_in`,
+    `stream_decode` and `stream_decode_in` take functions of the same
+    returns; `Mission::alarms`, `set_alarms`, `monitor_alarms`,
+    `validity`, `judge` and `derived` return these errors, and
+    `StreamError::why` is a `StreamFault`: `Sync`, the synchronizer's
+    error it was, now named `SyncError` (it was `InvertError`, and has
+    `OutsideLock` too), or `Decode`.
+  - C and C++: the error codes `XTCE_PK_CRITERION_FAILED` (35) to
+    `XTCE_PK_DECODE_FAILED` (39). Generated hooks return `bool`, true
+    when they answer, their answer going through a last out-parameter:
+    a criterion's `bool* out`, an alarm's `uint8_t* out` and a
+    checksum's `uint64_t* out` (`xtce_pk_checksum_fn` and
+    `xtce_pk_checksum_ctx_fn`); `xtce_pk_stream_decode_fn` and a
+    DecodingAlgorithm's typedef return `bool` too. A generated packet's
+    `T_alarms`, `T_validity` and `T_algorithms` return an `XTCE_PK_`
+    code, taking `size_t* n` for the count they gave and an
+    `xtce_pk_error* err`, as `T_monitor` does. `xtce_pk_checksum_spec`
+    gains `custom_name`, and `xtce_pk_read_checksum_ctx` and
+    `xtce_pk_patch_checksum_ctx` the algorithm's name. The run-time
+    codec's `xtce_dyn_criterion_fn`, `xtce_dyn_alarm_fn`,
+    `xtce_dyn_checksum_fn` and `xtce_dyn_checksum_in_fn` return `bool`
+    with an out-parameter, and its stream decoders `bool`; a stream
+    stopped by its decoder gives `XTCE_DYN_ERROR_DECODE` (87), and an
+    `AlarmLevel` error's level is in the result's `got_i`.
+  - Python: a function in `HOOKS` of a generated module, or given to
+    `Mission.set_algorithm`, returns `None` for no answer (a
+    DecodingAlgorithm too); each error is a `PacketError` of that kind,
+    raised, and the one `alarms()` or `monitor()` raises, and the run-time
+    codec's `Mission.alarms`, `set_alarms` and `monitor_alarms` too,
+    holds in its attribute `levels` the list it would have returned. In
+    generated Python a criterion's `None` was taken as false and an
+    alarm level outside 0 to 5 as the nearer of them; in both, a
+    DecodingAlgorithm's `None` was taken as no bytes, and a criterion's,
+    alarm's or checksum's `None` that wasn't taken so was a `TypeError`.
+    An alarm level below 0 or above 255 is now a `ValueError`, as an
+    InvertAlgorithm's answer is. A generated packet's custom checksum is
+    given to the runtime's `checksum` as `("custom", function,
+    algorithm)`.
+  - Generated C and Python under `--resolve-open
+    validity-effect:withhold`, for a value with both its own
+    ValidityCondition and an alarm, read the value in its own alarm
+    through that condition, as withheld; they read it as it is now, as
+    the generated Rust does. In Python a condition that couldn't be
+    evaluated so stopped `alarms()` before the other values were judged.
+
 - An integer type, a parameter's or an argument's, held in a
   `FloatDataEncoding` with a calibrator, a `DefaultCalibrator` or a
   `ContextCalibratorList`, is now accepted, where it was refused with
@@ -451,6 +520,15 @@ fail; each says how to get the old behaviour back where there is a way.
   fill its distance exactly now end at the packet's end, as decoding and
   encoding place them, where `check-span:reject` took up to a byte of
   padding to follow them and refused the document.
+- A container whose entries may take more bits than its
+  `BinaryEncoding`/`SizeInBits`, which 0.8.1 read, failing with `BadSize`
+  in a packet whose entries did, is refused by default under the new
+  `--resolve-open size-overrun` (incomplete 36, in
+  [the issues document][issues]); a `DynamicValue` size is judged by
+  the least its value can give. Give `size-overrun:runtime-error`, or
+  `all:tcsxtce-0`, for the old behaviour. Entries that take more than a
+  fixed size in every packet are refused as before, now as unsupported
+  rather than invalid, the message naming `size-overrun:entries-win`.
 
 ### Added
 
@@ -950,12 +1028,37 @@ fail; each says how to get the old behaviour back where there is a way.
   value, and a `MathOperationCalibrator` that uses it is refused as a
   loop, as it computes that value.
   ([#348](https://github.com/vomlehn/tcs-xtce/pull/348))
+- `--resolve-open size-overrun:entries-win` (incomplete 36, in
+  [the issues document][issues]) makes a container's `SizeInBits` the
+  least it takes: one whose entries take more ends where they do, in
+  decoding and encoding alike, in the generated Rust, C and Python and
+  the run-time codec. A container with an entry located from its end
+  (`referenceLocation="containerEnd"`) whose entries may take more than
+  its size is refused under it.
 
 ### Fixed
 
 Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
 branch since are left out.
 
+- An entry located from the next entry (`referenceLocation="nextEntry"`)
+  whose next entry has no fixed address of its own, following on from the
+  entries before it with no location or a `previousEntry` one, was placed
+  with the distance as the gap between the two. CCSDS 660.1-G-2 5.3.2.2.5
+  says a nextEntry location needs a fixed address to count back from, so
+  such a document is now refused as an issue in the document: locate the
+  next entry from its container's start or end. The test mission
+  `tests/mission/repeat-back-location.xtce` loses its `NextGap` packet,
+  which relied on the old reading.
+- An `IndirectParameterRefEntry` located from the next entry was refused
+  when the parameters it can name differ in size, although the value that
+  names the parameter is read before it, so that its size is known. Such
+  an entry now goes back from the next entry by the size of the parameter
+  it names, in the run-time codec and in generated Rust, C and Python, in
+  decoding and in encoding. Where that size and the distance would start
+  it before the end of the entry before it, decoding and encoding fail
+  with `BadPosition`. One that can name a parameter whose size isn't fixed
+  is still refused.
 - In `tcsxtce_parse.dynxtce`, when a custom alarm's Python function raised
   an exception during `Mission.monitor_alarms`, the level 0 stood in for
   its answer for the rest of the call, and the monitor kept every value's

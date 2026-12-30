@@ -125,20 +125,33 @@ several threads at once, one call at a time:
 ``Mission.set_algorithm`` supplies a function for one of the algorithms
 ``Mission.algorithms`` lists, of the kind it gives:
 
-- ``criterion``: ``f(**inputs) -> bool``
+- ``criterion``: ``f(**inputs) -> bool | None``; ``None``, saying it
+  can't say whether the criterion holds, is ``PacketError``
+  ``CriterionFailed``, naming the algorithm, from the call that tested
+  it, never a false
 - ``algorithm``: ``f(**inputs) -> list[float] | None``
-- ``alarm``: ``f(**inputs) -> int``, 0 (normal) to 5 (severe)
-- ``checksum``: ``f(data, start_bit, end_bit) -> int``
+- ``alarm``: ``f(**inputs) -> int | None``, 0 (normal) to 5 (severe);
+  ``None``, saying it can't give a level, is ``PacketError``
+  ``AlarmFailed``, and a level above 5 ``AlarmLevel``, each naming the
+  value and the algorithm (an integer below 0 or above 255 is a
+  ``ValueError``)
+- ``checksum``: ``f(data, start_bit, end_bit) -> int | None``; ``None``,
+  saying it can't compute the checksum, is ``PacketError``
+  ``ChecksumFailed``, naming the field and the algorithm
 - ``binary_from``: ``f(data) -> (bytes_taken, decoded) | None``
 - ``binary_to``: ``f(data) -> encoded | None``
 - ``time_from``: ``f(data) -> (bytes_taken, seconds) | None``
 - ``time_to``: ``f(seconds) -> encoded | None``
-- ``stream_decode``: ``f(data) -> bytes | list[bytes] | None``
+- ``stream_decode``: ``f(data) -> bytes | list[bytes] | None``; ``None``,
+  saying it can't decode the bytes, stops the stream: ``Deframer.push``
+  raises ``PacketError`` ``DecodeFailed``, naming the stream and the
+  algorithm
 - ``bit_invert``: ``f(bit) -> int | None``, given a decoded bit under
   ``--resolve-open invert-target:decoded-bits``, or a level of the line,
   before the levels are decoded, under ``levels``, and answering 0 or 1;
   ``None``, or any other answer, stops the stream: ``Deframer.push``
-  raises ``PacketError``, naming the stream and the algorithm
+  raises ``PacketError``, naming the stream and the algorithm (an
+  integer below 0 or above 255 is a ``ValueError``)
 
 where ``data`` is bytes, and each input is given as a keyword argument:
 its name in snake case, as the code tcs-xtce generates names it
@@ -146,8 +159,14 @@ its name in snake case, as the code tcs-xtce generates names it
 ``float``, ``bool``, ``str`` or ``bytes``, an enumeration's label, a
 time's seconds, a ``list`` for an array and a ``dict`` by member name for
 an aggregate; a Constant is its text, a ``str``; and an input that is
-absent is ``None``.  A function that returns ``None`` means the data
-doesn't decode or encode; an exception a function raises is raised from
+absent is ``None``.  A transform's function that returns ``None`` means
+the data doesn't decode or encode; that of a criterion, an alarm, a
+checksum or a stream's DecodingAlgorithm that returns ``None`` says it
+can't answer, which is an error, as above.  A value whose alarm fails
+has no level, while the others are still judged: ``Mission.alarms``,
+``Mission.set_alarms`` and ``Mission.monitor_alarms`` raise the first
+such error once all are judged, its attribute ``levels`` holding what
+they would have returned.  An exception a function raises is raised from
 the call of the codec that called it, and a stream (``Deframer.push``) or
 an alarm monitor (``Mission.monitor_alarms``) that call was updating is
 left as it was before the call.

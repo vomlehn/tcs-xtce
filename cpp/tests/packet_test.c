@@ -292,7 +292,8 @@ static void test_member_alarms(void) {
 	CHECK(ix[0] == 8);
 	CHECK(demo_MemberAlarmed_decode(&p, packet, sizeof packet, &err)
 	      == 0);
-	n = demo_MemberAlarmed_alarms(&p, a);
+	n = 0;
+	CHECK(demo_MemberAlarmed_alarms(&p, a, &n, &err) == XTCE_PK_OK);
 	/* Two members, six of the grid, one record, four gains. */
 	CHECK(n == 13);
 	for (k = 0; k < n; k++) {
@@ -533,8 +534,9 @@ static void test_stream_status(void) {
  * @param data     The bytes to descramble.
  * @param len      How many there are.
  * @param out      Called with the descrambled bytes.
- * @param out_ctx  What `out` is given first. */
-static void descramble(void* ctx, const uint8_t* data, size_t len,
+ * @param out_ctx  What `out` is given first.
+ * @return         True: it can always descramble. */
+static bool descramble(void* ctx, const uint8_t* data, size_t len,
 		       void (*out)(void*, const uint8_t*, size_t),
 		       void* out_ctx) {
 	uint8_t buf[64];
@@ -546,6 +548,7 @@ static void descramble(void* ctx, const uint8_t* data, size_t len,
 		data += n;
 		len -= n;
 	}
+	return true;
 }
 
 /** The demo's Invert: the bit's complement.

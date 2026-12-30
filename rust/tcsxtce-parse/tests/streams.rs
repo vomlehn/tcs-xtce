@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use tcsxtce_parse::dynxtce::numbered;
 
-use tcsxtce_parse::dynxtce::{Algorithm, Mission};
+use tcsxtce_parse::dynxtce::{Algorithm, Mission, StreamFault};
 
 mod common;
 mod demo;
@@ -220,19 +220,20 @@ fn a_streams_sync_status_follows_its_state_machine() {
 }
 
 /// Pushes every line of `streams.txt` for a stream through it, with an
-/// InvertAlgorithm in place of the demo's, until it fails.
+/// InvertAlgorithm or DecodingAlgorithm in place of the demo's, until it
+/// fails.
 ///
 /// # Arguments
 ///
 /// * `path`  - The qualified name of the stream pushed to.
 /// * `lines` - Its name in `streams.txt`.
-/// * `name`  - The InvertAlgorithm's name, `Invert` or `Turn`.
+/// * `name`  - The algorithm's name, such as `Invert` or `Descramble`.
 /// * `f`     - What it answers.
 ///
 /// # Returns
 ///
 /// The error, and its message.
-fn invert_failure(
+fn hook_failure(
     path: &str,
     lines: &str,
     name: &str,
@@ -260,28 +261,34 @@ fn invert_failure(
 #[test]
 fn an_invert_algorithm_that_fails_stops_the_stream() {
     use tcsxtce_parse::packet::SyncError;
-    let (e, text) = invert_failure(
+    let (e, text) = hook_failure(
         "/Demo/Clear",
         "clear",
         "Invert",
         Algorithm::bit_invert(|_| None),
     );
     assert_eq!(e.depth, 0);
-    assert!(matches!(e.why, SyncError::Failed { .. }), "{e:?}");
+    assert!(
+        matches!(e.why, StreamFault::Sync(SyncError::Failed { .. })),
+        "{e:?}"
+    );
     assert!(text.contains("stream /Demo/Clear"), "{text}");
     assert!(text.contains("InvertAlgorithm Invert"), "{text}");
-    let (e, text) = invert_failure(
+    let (e, text) = hook_failure(
         "/Demo/Clear",
         "clear",
         "Invert",
         Algorithm::bit_invert(|_| Some(2)),
     );
     assert!(
-        matches!(e.why, SyncError::NotABit { answer: 2, .. }),
+        matches!(
+            e.why,
+            StreamFault::Sync(SyncError::NotABit { answer: 2, .. })
+        ),
         "{e:?}"
     );
     assert!(text.contains("answered 2"), "{text}");
-    let (e, text) = invert_failure(
+    let (e, text) = hook_failure(
         "/Demo/Nested",
         "clear",
         "Invert",
@@ -289,17 +296,56 @@ fn an_invert_algorithm_that_fails_stops_the_stream() {
     );
     assert_eq!(e.depth, 1);
     assert!(text.contains("stream /Demo/Clear"), "{text}");
-    let (e, text) = invert_failure(
+    let (e, text) = hook_failure(
         "/Demo/Unveiled",
         "unveiled",
         "Turn",
         Algorithm::bit_invert_in(|_, _| Some(3)),
     );
     assert!(
-        matches!(e.why, SyncError::NotABit { answer: 3, .. }),
+        matches!(
+            e.why,
+            StreamFault::Sync(SyncError::NotABit { answer: 3, .. })
+        ),
         "{e:?}"
     );
     assert!(text.contains("InvertAlgorithm Turn"), "{text}");
+}
+
+/// A DecodingAlgorithm that can't decode the bytes it is given stops its
+/// CustomStream with an error that names the stream and the algorithm,
+/// rather than the stream going on without them; in a stream fed by one,
+/// the error says how deep it is.
+#[test]
+fn a_decoding_algorithm_that_fails_stops_the_stream() {
+    let (e, text) = hook_failure(
+        "/Demo/Scrambled",
+        "scrambled",
+        "Descramble",
+        Algorithm::stream_decode(|_, _| false),
+    );
+    assert_eq!((e.depth, e.why), (0, StreamFault::Decode));
+    assert_eq!(e.why.kind(), "DecodeFailed");
+    assert!(text.contains("stream /Demo/Scrambled"), "{text}");
+    assert!(text.contains("Descramble"), "{text}");
+    let (e, text) = hook_failure(
+        "/Demo/Nested",
+        "nested",
+        "Descramble",
+        Algorithm::stream_decode(|_, _| false),
+    );
+    assert_eq!((e.depth, e.why), (2, StreamFault::Decode));
+    assert!(text.contains("stream /Demo/Scrambled"), "{text}");
+    // One given Constants.
+    let (e, text) = hook_failure(
+        "/Demo/Veiled",
+        "veiled",
+        "Unveil",
+        Algorithm::stream_decode_in(|_, _, _| false),
+    );
+    assert_eq!((e.depth, e.why), (0, StreamFault::Decode));
+    assert!(text.contains("stream /Demo/Veiled"), "{text}");
+    assert!(text.contains("Unveil"), "{text}");
 }
 
 /// A push that fails, through a function's answer or through something

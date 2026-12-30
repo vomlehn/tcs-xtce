@@ -575,6 +575,28 @@ enum {
 	 * stream, its detail the algorithm, its bits the bit or level it
 	 * was given and its word the answer. */
 	XTCE_PK_INVERT_ANSWER = 34,
+	/* A custom algorithm in a criterion -- an include condition, a
+	 * ValidityCondition, an alarm's context or condition -- reported that
+	 * it can't say whether the criterion holds (its function returned
+	 * false): the error's field names the algorithm. */
+	XTCE_PK_CRITERION_FAILED = 35,
+	/* A value's custom alarm algorithm reported that it can't give a
+	 * level (its function returned false): the error's field names the
+	 * value and its detail the algorithm. */
+	XTCE_PK_ALARM_FAILED = 36,
+	/* A value's custom alarm algorithm gave a level above 5, severe,
+	 * which is no alarm level: the error's field names the value, its
+	 * detail the algorithm and its bits the level it gave. */
+	XTCE_PK_ALARM_LEVEL = 37,
+	/* A checksum's custom algorithm reported that it can't compute the
+	 * checksum (its function returned false): the error's field names the
+	 * checksum field and its detail the algorithm. */
+	XTCE_PK_CHECKSUM_FAILED = 38,
+	/* A CustomStream's DecodingAlgorithm reported that it can't decode
+	 * the bytes it was given (its function returned false), which stopped
+	 * the stream: the error's field names the stream and its detail the
+	 * algorithm. */
+	XTCE_PK_DECODE_FAILED = 39,
 	/* When finding a fixed frame stream's frames, the bytes would
 	 * complete a frame whose sync pattern was found outside Lock, which
 	 * --resolve-open frames-given:reject refuses: the error's field
@@ -600,7 +622,9 @@ typedef struct xtce_pk_error {
 	 * Unformattable's value can't be shown, the operation an
 	 * Undefined applies, the canonical text of the value a Changed's
 	 * field must have, the parameter a NoValueYet's condition reads,
-	 * the InvertAlgorithm of an InvertFailed or an InvertAnswer, or the
+	 * the InvertAlgorithm of an InvertFailed or an InvertAnswer, the
+	 * custom algorithm of an AlarmFailed, an AlarmLevel or a
+	 * ChecksumFailed, the DecodingAlgorithm of a DecodeFailed, or the
 	 * state a FrameOutsideLock's frame was found in, a string
 	 * constant. */
 	const char* detail;
@@ -608,6 +632,7 @@ typedef struct xtce_pk_error {
 	 * XTCE_PK_SHORT_ARRAY, the place of the element assigned, counted
 	 * from 0; for XTCE_PK_INVERT_FAILED and XTCE_PK_INVERT_ANSWER, the
 	 * bit or level the InvertAlgorithm was given; for
+	 * XTCE_PK_ALARM_LEVEL, the level the algorithm gave; for
 	 * XTCE_PK_FRAME_OUTSIDE_LOCK, the bit of the stream the frame starts
 	 * at; 0 for the others. */
 	size_t bits;
@@ -658,6 +683,22 @@ int xtce_pk_fail(xtce_pk_error* e, int code, const char* field,
 	do {                                         \
 		int xtce_pk_rc_ = (expr);            \
 		if (xtce_pk_rc_) return xtce_pk_rc_; \
+	} while (0)
+
+/* Returns XTCE_PK_CRITERION_FAILED from the enclosing function, recording
+ * it in `e` (an xtce_pk_error*, which may be NULL), when `failed` is not
+ * NULL.  Generated code evaluates criteria with a `const char*`, NULL
+ * at first, that the call of a custom algorithm whose function reports
+ * that it can't say whether its criterion holds sets to the algorithm's
+ * name, the first such only; this checks it once the criteria are
+ * evaluated, so that the failure is an error, never a criterion that
+ * silently doesn't hold.  No function reports such failures through
+ * hidden state: the name is the caller's own variable. */
+#define XTCE_PK_CRITERIA_TRY(failed, e)                                     \
+	do {                                                                \
+		if ((failed) != NULL)                                       \
+			return xtce_pk_fail((e), XTCE_PK_CRITERION_FAILED,  \
+					    (failed), NULL);                \
 	} while (0)
 
 /* Zero initializer for any struct; `{0}` draws warnings in C++ and `{}`
@@ -1765,15 +1806,17 @@ enum {
 	XTCE_PK_TAIL_LEAVE,
 };
 
-/* A custom checksum: the value of the bits from `start` to `end` of the
- * packet at `data`. */
-typedef uint64_t (*xtce_pk_checksum_fn)(const uint8_t* data, size_t start,
-					size_t end);
+/* A custom checksum: stores the value of the bits from `start` to `end`
+ * of the packet at `data` in `*out` and returns true, or returns false if
+ * it can't compute it, which fails the packet with
+ * XTCE_PK_CHECKSUM_FAILED. */
+typedef bool (*xtce_pk_checksum_fn)(const uint8_t* data, size_t start,
+				    size_t end, uint64_t* out);
 /* A custom checksum, as xtce_pk_checksum_fn, given first the `ctx` its
  * call was given, such as the inputs of its algorithm. */
-typedef uint64_t (*xtce_pk_checksum_ctx_fn)(const void* ctx,
-					    const uint8_t* data, size_t start,
-					    size_t end);
+typedef bool (*xtce_pk_checksum_ctx_fn)(const void* ctx, const uint8_t* data,
+					size_t start, size_t end,
+					uint64_t* out);
 
 /* An XTCE ErrorDetectCorrect algorithm and its parameters. */
 typedef struct xtce_pk_checksum_spec {
@@ -1808,6 +1851,11 @@ typedef struct xtce_pk_checksum_spec {
 	 * words, an XTCE_PK_TAIL_* (--resolve-open data-reflect-tail);
 	 * unused with XTCE_PK_DATA_IN_ORDER. */
 	int data_tail;
+	/* The name of the custom algorithm `custom` computes, which an
+	 * XTCE_PK_CHECKSUM_FAILED error gives as its detail, or NULL; last,
+	 * so that an initializer written before it was added leaves it
+	 * NULL. */
+	const char* custom_name;
 } xtce_pk_checksum_spec;
 
 /** Gets a word of data for a checksum, stopping at bit `end` and padding
@@ -1849,9 +1897,11 @@ uint64_t xtce_pk_reflect(uint64_t v, unsigned bits);
  * @param err    The error to fill in, or NULL.
  * @param out    Filled in with the checksum.
  * @return       0; XTCE_PK_INVALID_VALUE if a Luhn, Verhoeff or Damm
- *               digit is not a decimal digit; or XTCE_PK_NO_ALGORITHM if
+ *               digit is not a decimal digit; XTCE_PK_NO_ALGORITHM if
  *               XTCE_PK_CUSTOM has no function or `s->kind` is no kind
- *               this runtime has. */
+ *               this runtime has; or XTCE_PK_CHECKSUM_FAILED, naming
+ *               `s->custom_name`, if the custom function returns
+ *               false. */
 int xtce_pk_checksum(const xtce_pk_checksum_spec* s, xtce_bytes_ref data,
 		     size_t start, size_t end, const char* f,
 		     xtce_pk_error* err, uint64_t* out);
@@ -1906,11 +1956,14 @@ int xtce_pk_read_checksum_skip(xtce_pk_reader* r,
  * @param start  The first bit the checksum covers.
  * @param end    The bit past the last it covers.
  * @param f      The checksum field, for the error.
+ * @param alg    The custom algorithm, for the error.
  * @param out    Filled in with the checksum.
- * @return       0, or XTCE_PK_NO_ALGORITHM when `fn` is NULL. */
+ * @return       0, XTCE_PK_NO_ALGORITHM when `fn` is NULL, or
+ *               XTCE_PK_CHECKSUM_FAILED, naming `f` and `alg`, when it
+ *               returns false. */
 int xtce_pk_read_checksum_ctx(xtce_pk_reader* r, xtce_pk_checksum_ctx_fn fn,
 			      const void* ctx, size_t start, size_t end,
-			      const char* f, uint64_t* out);
+			      const char* f, const char* alg, uint64_t* out);
 
 /** Reads back a field of at most 64 bits already written, such as a
  * checksum field xtce_pk_patch_checksum has filled in, for criteria that
@@ -1980,12 +2033,15 @@ int xtce_pk_patch_checksum_skip(xtce_pk_writer* w,
  * @param bits   The checksum field's size in bits.
  * @param le     Whether the checksum field is little endian.
  * @param f      The checksum field, for the error.
- * @return       0, XTCE_PK_NO_ALGORITHM when `fn` is NULL, or an error
- *               from xtce_pk_write_be_or_le. */
+ * @param alg    The custom algorithm, for the error.
+ * @return       0, XTCE_PK_NO_ALGORITHM when `fn` is NULL,
+ *               XTCE_PK_CHECKSUM_FAILED, naming `f` and `alg`, when it
+ *               returns false, or an error from xtce_pk_write_be_or_le. */
 int xtce_pk_patch_checksum_ctx(xtce_pk_writer* w, xtce_pk_checksum_ctx_fn fn,
 			       const void* ctx, size_t start, size_t end,
 			       size_t at, unsigned bits, bool le,
-			       const char* f);
+			       const char* f, const char* alg);
+
 
 /** Fills in one segment of a checksum field split into segments: its
  * bits of the field's encoding, the low `total` bits of the checksum of
@@ -3702,13 +3758,14 @@ typedef double xtce_doubles_[];
 /* --- alarms ------------------------------------------------------------- */
 
 /* XTCE's concern levels, least to most, XTCE_PK_ABSENT for a field that
- * is absent, and XTCE_PK_UNJUDGED, which a generated monitor's level
- * function gives for an alarm it can't judge and its _monitor function
- * turns into an error, never stored as a level. */
+ * is absent, and XTCE_PK_UNJUDGED, which a generated level function gives
+ * for an alarm it can't judge, having recorded the error, never stored
+ * as a level. */
 enum {
 	/* The alarm can't be judged: a change range's change is a percentage
-	 * of a sample of 0. */
+	 * of a sample of 0, or a custom algorithm the alarm uses failed. */
 	XTCE_PK_UNJUDGED = -2,
+
 	/* The field is absent. */
 	XTCE_PK_ABSENT = -1,
 	/* No concern. */
@@ -4898,8 +4955,10 @@ typedef struct xtce_pk_frame_sync {
 
 /* A CustomStream's DecodingAlgorithm: gives `out` (with `out_ctx`) the
  * decoded bytes of the next `len` bytes of the encoded stream, in pieces of
- * any size; `ctx` is what the application gave the stream. */
-typedef void (*xtce_pk_stream_decode_fn)(void* ctx, const uint8_t* data,
+ * any size, and returns true, or returns false if it can't decode them,
+ * which stops the stream with XTCE_PK_DECODE_FAILED; `ctx` is what the
+ * application gave the stream. */
+typedef bool (*xtce_pk_stream_decode_fn)(void* ctx, const uint8_t* data,
 					 size_t len,
 					 void (*out)(void* out_ctx,
 						     const uint8_t* bytes,
@@ -13534,8 +13593,11 @@ typedef struct xtce_dyn_result {
 	 * canonical text of the value a constant parameter must have, as
 	 * the mission numbers names (PACKET with XTCE_PK_EXCLUDED,
 	 * XTCE_PK_UNDECODABLE or XTCE_PK_CHANGED, whose value found the
-	 * scratch holds), the bits of data a CRC covers (PACKET with
-	 * XTCE_PK_PART_WORD), or the place of the element assigned,
+	 * scratch holds), the custom algorithm whose function failed, as
+	 * the mission numbers names (PACKET with XTCE_PK_CRITERION_FAILED,
+	 * XTCE_PK_ALARM_FAILED, XTCE_PK_ALARM_LEVEL or
+	 * XTCE_PK_CHECKSUM_FAILED), the bits of data a CRC covers (PACKET
+	 * with XTCE_PK_PART_WORD), or the place of the element assigned,
 	 * counted from 0 (PACKET with XTCE_PK_SHORT_ARRAY); SIZE_MAX for
 	 * none, and for the other PACKET errors. */
 	size_t n;
@@ -13554,9 +13616,10 @@ typedef struct xtce_dyn_result {
 	int32_t got_kind;
 	/* The value, for XTCE_DYN_GOT_INT and XTCE_DYN_GOT_BOOL (0 or 1);
 	 * for XTCE_DYN_ERROR_PACKET with XTCE_PK_PART_WORD, the bits in
-	 * each word the CRC takes its data in, and with
-	 * XTCE_PK_SHORT_ARRAY, the elements the array has; 0 for the
-	 * others. */
+	 * each word the CRC takes its data in, with XTCE_PK_SHORT_ARRAY,
+	 * the elements the array has, and with XTCE_PK_ALARM_LEVEL, the
+	 * level the algorithm gave; 0 for the others. */
+
 	int64_t got_i;
 	/* The value, for XTCE_DYN_GOT_FLOAT; 0 for the others. */
 	double got_f;
@@ -13866,6 +13929,12 @@ typedef struct xtce_dyn_result {
  * algorithm was given and `got_i` its answer, 0 for none; the push's
  * `why` names the stream and the algorithm. */
 #define XTCE_DYN_ERROR_INVERT 86
+/* A CustomStream's DecodingAlgorithm returned false: it can't decode the
+ * bytes it was given, which stopped the stream: `packet` is
+ * XTCE_PK_DECODE_FAILED and `at` which stream's (0 for the one pushed
+ * to, 1 for the one its input comes from, and so on); the push's `why`
+ * names the stream and the algorithm. */
+#define XTCE_DYN_ERROR_DECODE 87
 /* Under --resolve-open frames-given:reject, the bytes pushed to a stream
  * complete a frame whose sync pattern was found outside Lock, which
  * stopped the stream: `packet` is XTCE_PK_FRAME_OUTSIDE_LOCK, `at` which
@@ -14885,9 +14954,11 @@ typedef struct xtce_dyn_input {
  *
  * @param ctx     The context.
  * @param inputs  The inputs.
- * @return        Whether they meet it. */
+ * @param out     Receives whether they meet it.
+ * @return        True, or false if it can't say, which is an error,
+ *                XTCE_PK_CRITERION_FAILED, naming the algorithm. */
 typedef bool (*xtce_dyn_criterion_fn)(void* ctx,
-				      const xtce_dyn_inputs* inputs);
+				      const xtce_dyn_inputs* inputs, bool* out);
 
 /** A CustomAlgorithm of several outputs.
  *
@@ -14903,9 +14974,13 @@ typedef bool (*xtce_dyn_outputs_fn)(void* ctx, const xtce_dyn_inputs* inputs,
  *
  * @param ctx     The context.
  * @param inputs  The inputs.
- * @return        Their xtce_pk_level. */
-typedef uint8_t (*xtce_dyn_alarm_fn)(void* ctx,
-				     const xtce_dyn_inputs* inputs);
+ * @param out     Receives their level, XTCE_PK_NORMAL to XTCE_PK_SEVERE.
+ * @return        True, or false if it can't give one.  False is an
+ *                error, XTCE_PK_ALARM_FAILED, and a level above
+ *                XTCE_PK_SEVERE one too, XTCE_PK_ALARM_LEVEL, each
+ *                naming the value and the algorithm. */
+typedef bool (*xtce_dyn_alarm_fn)(void* ctx, const xtce_dyn_inputs* inputs,
+				  uint8_t* out);
 
 /** Gives how many inputs a custom algorithm has.
  *
@@ -15021,10 +15096,13 @@ xtce_dyn_result xtce_dyn_input_get(const xtce_dyn_inputs* inputs,
  * @param len    Its bytes.
  * @param start  The first bit covered.
  * @param end    The bit after the last.
- * @return       The checksum. */
-typedef uint64_t (*xtce_dyn_checksum_fn)(void* ctx, const uint8_t* data,
-					 size_t len, size_t start,
-					 size_t end);
+ * @param out    Receives the checksum.
+ * @return       True, or false if it can't compute it, which fails the
+ *               packet with XTCE_PK_CHECKSUM_FAILED, naming the field
+ *               and the algorithm. */
+typedef bool (*xtce_dyn_checksum_fn)(void* ctx, const uint8_t* data,
+				     size_t len, size_t start, size_t end,
+				     uint64_t* out);
 
 /** Decodes binary data.
  *
@@ -15084,8 +15162,12 @@ typedef bool (*xtce_dyn_time_to_fn)(void* ctx, double seconds, uint8_t* out,
  *
  * @param ctx   The context.
  * @param data  The bytes.
- * @param n     How many. */
-typedef void (*xtce_dyn_stream_decode_fn)(void* ctx, const uint8_t* data,
+ * @param n     How many.
+ * @return      True, or false if it can't decode them, which stops the
+ *              stream with XTCE_DYN_ERROR_DECODE, naming the stream and
+ *              the algorithm; what it gave xtce_dyn_emit first is still
+ *              taken. */
+typedef bool (*xtce_dyn_stream_decode_fn)(void* ctx, const uint8_t* data,
 					  size_t n);
 
 /** An InvertAlgorithm: given a decoded bit under --resolve-open
@@ -15107,11 +15189,14 @@ typedef bool (*xtce_dyn_bit_invert_fn)(void* ctx, uint8_t bit, uint8_t* out);
  * @param len     Its bytes.
  * @param start   The first bit covered.
  * @param end     The bit after the last.
- * @return        The checksum. */
-typedef uint64_t (*xtce_dyn_checksum_in_fn)(void* ctx,
-					    const xtce_dyn_inputs* inputs,
-					    const uint8_t* data, size_t len,
-					    size_t start, size_t end);
+ * @param out     Receives the checksum.
+ * @return        True, or false if it can't compute it, as
+ *                xtce_dyn_checksum_fn. */
+typedef bool (*xtce_dyn_checksum_in_fn)(void* ctx,
+					const xtce_dyn_inputs* inputs,
+					const uint8_t* data, size_t len,
+					size_t start, size_t end,
+					uint64_t* out);
 
 /** A decoding of binary data, as xtce_dyn_binary_from_fn, whose algorithm has
  * inputs, given them after `ctx`.
@@ -15186,8 +15271,10 @@ typedef bool (*xtce_dyn_time_to_in_fn)(void* ctx, const xtce_dyn_inputs* inputs,
  * @param ctx     The context.
  * @param inputs  The inputs, valid during the call.
  * @param data    The bytes.
- * @param n       How many. */
-typedef void (*xtce_dyn_stream_decode_in_fn)(void* ctx,
+ * @param n       How many.
+ * @return        True, or false if it can't decode them, as
+ *                xtce_dyn_stream_decode_fn. */
+typedef bool (*xtce_dyn_stream_decode_in_fn)(void* ctx,
 					     const xtce_dyn_inputs* inputs,
 					     const uint8_t* data, size_t n);
 
@@ -18366,7 +18453,16 @@ typedef void (*xtce_dyn_valid_fn)(void* ctx, const char* name, size_t len,
  * @param scratch  The scratch.
  * @param f        Called with each.
  * @param ctx      What `f` is given first.
- * @return         Success, or a failure's result. */
+ * @return         Success, or a failure's result: a packet error of kind
+ *                 AlarmFailed or AlarmLevel, naming the value and the custom
+ *                 alarm algorithm, when its function gives no level or one
+ *                 above 5, severe, or of kind CriterionFailed, naming the
+ *                 algorithm, when the function of a custom algorithm in an
+ *                 alarm's context or condition, or in a ValidityCondition
+ *                 the alarm reads, can't say whether it holds. `f` is still
+ *                 called for every value: that one with no level (-1), and
+ *                 the others with their levels. When more than one value
+ *                 fails, the result names the first. */
 xtce_dyn_result xtce_dyn_alarms(const xtce_dyn_mission* m,
 				const xtce_dyn_scratch* scratch,
 				xtce_dyn_level_fn f, void* ctx);
@@ -18397,7 +18493,13 @@ xtce_dyn_result xtce_dyn_set_alarms(const xtce_dyn_mission* m,
  * @param scratch  The scratch.
  * @param f        Called with each.
  * @param ctx      What `f` is given first.
- * @return         Success, or a failure's result. */
+ * @return         Success, or a failure's result: a packet error of kind
+ *                 CriterionFailed, naming the algorithm, when the function
+ *                 of a custom algorithm in a field's ValidityCondition, or
+ *                 in the condition of a field it withholds, can't say
+ *                 whether it holds: that field is given -1, and the others
+ *                 are still evaluated and given, the result naming the
+ *                 first. */
 xtce_dyn_result xtce_dyn_validity(const xtce_dyn_mission* m,
 				  const xtce_dyn_scratch* scratch,
 				  xtce_dyn_valid_fn f, void* ctx);
@@ -18436,8 +18538,10 @@ void xtce_dyn_monitor_free(xtce_dyn_monitor* mon);
  *                 "percent-change-baseline-zero:error". `f` is still
  *                 called for every value: that one with no level (-1),
  *                 its sample recorded but not counted, and the others
- *                 with their levels. When more than one value can't be
- *                 judged, the result names the first. */
+ *                 with their levels. A custom algorithm that fails, as
+ *                 xtce_dyn_alarms says, is such an error too. When more
+ *                 than one value can't be judged, the result names the
+ *                 first. */
 xtce_dyn_result xtce_dyn_monitor_alarms(const xtce_dyn_mission* m,
 					const xtce_dyn_scratch* scratch,
 					xtce_dyn_monitor* mon, double t,
@@ -18451,7 +18555,13 @@ xtce_dyn_result xtce_dyn_monitor_alarms(const xtce_dyn_mission* m,
  * @param scratch  The scratch.
  * @param f        Called with each.
  * @param ctx      What `f` is given first.
- * @return         Success, or a failure's result. */
+ * @return         Success, or a failure's result: a packet error of kind
+ *                 CriterionFailed, naming the algorithm, when, under the
+ *                 resolve argument "validity-effect:withhold", the function
+ *                 of a custom algorithm in the ValidityCondition of a value
+ *                 an algorithm reads can't say whether it holds: that output
+ *                 is given as absent, and the others are still given, the
+ *                 result naming the first. */
 xtce_dyn_result xtce_dyn_derived(const xtce_dyn_mission* m,
 				 const xtce_dyn_scratch* scratch,
 				 xtce_dyn_output_fn f, void* ctx);
@@ -18520,18 +18630,20 @@ typedef void (*xtce_dyn_frame_fn)(void* ctx, const uint8_t* frame,
  * @param ctx      What `f` is given first.
  * @param why      Where the whole message goes on failure, as snprintf
  *                 writes it, naming the stream and its InvertAlgorithm
- *                 or the state.
+ *                 or DecodingAlgorithm, or the state.
  * @param why_len  Where the bytes the whole message takes go, without its
  *                 NUL, or NULL.
  * @return         Success, or XTCE_DYN_STATUS_PACKET with
  *                 XTCE_DYN_ERROR_INVERT when the InvertAlgorithm of the
  *                 stream, or of one its input comes from, gives no
  *                 answer, or one that is neither 0 nor 1, or with
+ *                 XTCE_DYN_ERROR_DECODE when the DecodingAlgorithm of such
+ *                 a CustomStream returns false, or with
  *                 XTCE_DYN_ERROR_FRAME_OUTSIDE_LOCK when, under
  *                 --resolve-open frames-given:reject, the bytes complete
  *                 a frame of one of them whose pattern was found outside
- *                 Lock; either stops it: the rest of the bytes are not
- *                 taken. */
+ *                 Lock; any of these stops it: the rest of the bytes are
+ *                 not taken. */
 xtce_dyn_result xtce_dyn_deframer_push(xtce_dyn_deframer* d,
 				       xtce_bytes_ref data,
 				       xtce_dyn_frame_fn f, void* ctx,
@@ -21644,11 +21756,13 @@ public:
 	 *              message naming the stream and its InvertAlgorithm,
 	 *              when the InvertAlgorithm of the stream, or of one its
 	 *              input comes from, gives no answer, or one that is
-	 *              neither 0 nor 1, or XTCE_DYN_ERROR_FRAME_OUTSIDE_LOCK
-	 *              with the message naming the stream and the state, when
-	 *              under --resolve-open frames-given:reject the bytes
-	 *              complete a frame found outside Lock; either stops
-	 *              it. */
+	 *              neither 0 nor 1, XTCE_DYN_ERROR_DECODE, the message
+	 *              naming the stream and its DecodingAlgorithm, when the
+	 *              DecodingAlgorithm of such a CustomStream returns false,
+	 *              or XTCE_DYN_ERROR_FRAME_OUTSIDE_LOCK with the message
+	 *              naming the stream and the state, when under
+	 *              --resolve-open frames-given:reject the bytes complete a
+	 *              frame found outside Lock; any of these stops it. */
 	template <class F>
 	Result<void> push(std::span<const std::uint8_t> data, F&& f) {
 		using Fn = std::remove_reference_t<F>;
