@@ -6,18 +6,22 @@
 # Custom algorithms whose functions report that they can't answer: a
 # criterion in an include condition, ValidityConditions and an alarm
 # context, two custom alarms, one never set, and a custom checksum. Its
-# Rust is generated under validity-effect:no-alarm and, for a value the
-# MathAlgorithm Plus reads as withheld, validity-effect:withhold, for
-# rust/tests/hook_failures.rs.
+# Rust and C are generated under validity-effect:no-alarm and, for a value
+# the MathAlgorithm Plus reads as withheld, validity-effect:withhold, for
+# rust/tests/hook_failures.rs and cpp/tests/hook_failures_test.c; the
+# withholding C has the prefix hfw_, so that one program includes both.
 HF       := tests/mission/hook-failures.xtce
 HF_BASE  := --resolve-open custom-alarm-level:hook-level \
             --resolve-open algorithm-names:share \
             --resolve-open trigger-update:every-sample
 HF_GEN   := rust/tests/mission/hook_failures.rs \
-            rust/tests/mission/hook_failures_withhold.rs
+            rust/tests/mission/hook_failures_withhold.rs \
+            cpp/tests/mission/hook_failures.h \
+            cpp/tests/mission/hook_failures_withhold.h
 
 GROUP_GEN += $(HF_GEN)
 RUST_DEPS += $(HF_GEN)
+CPP_DEPS += $(HF_GEN)
 
 $(HF_GEN) &: $(HF) $(TCS_XTCE)
 	$(TCS_XTCE) $(HF) --source-name $(HF) \
@@ -26,5 +30,12 @@ $(HF_GEN) &: $(HF) $(TCS_XTCE)
 	$(TCS_XTCE) $(HF) --source-name $(HF) \
 		rust/tests/mission/hook_failures_withhold.rs --lang rust \
 		$(HF_BASE) --resolve-open validity-effect:withhold \
+		--resolve-open withheld-input:absent
+	$(TCS_XTCE) $(HF) --source-name $(HF) \
+		cpp/tests/mission/hook_failures.h --lang c \
+		$(HF_BASE) --resolve-open validity-effect:no-alarm
+	$(TCS_XTCE) $(HF) --source-name $(HF) \
+		cpp/tests/mission/hook_failures_withhold.h --lang c \
+		--prefix hfw_ $(HF_BASE) --resolve-open validity-effect:withhold \
 		--resolve-open withheld-input:absent
 	@touch $(HF_GEN)

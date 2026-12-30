@@ -51,12 +51,14 @@ static void xor_pieces(uint8_t k, const uint8_t* data, size_t len,
  * @param data     The bytes to descramble.
  * @param len      How many there are.
  * @param out      Called with each run of descrambled bytes, in order.
- * @param out_ctx  What `out` is given as its first argument. */
-static void descramble(void* ctx, const uint8_t* data, size_t len,
+ * @param out_ctx  What `out` is given as its first argument.
+ * @return         True: it can always descramble. */
+static bool descramble(void* ctx, const uint8_t* data, size_t len,
 		       void (*out)(void*, const uint8_t*, size_t),
 		       void* out_ctx) {
 	(void)ctx;
 	xor_pieces(0x55, data, len, out, out_ctx);
+	return true;
 }
 
 /** The demo's Invert: the bit's complement, as AutoInvert does without it.
@@ -89,13 +91,15 @@ static unsigned constant(const char* text, size_t len) {
  * @param data     The bytes to unveil.
  * @param len      How many there are.
  * @param out      Called with each run of unveiled bytes, in order.
- * @param out_ctx  What `out` is given as its first argument. */
-static void unveil(const demo_veiled_decode_inputs* in, void* ctx,
+ * @param out_ctx  What `out` is given as its first argument.
+ * @return         True: it can always unveil. */
+static bool unveil(const demo_veiled_decode_inputs* in, void* ctx,
 	const uint8_t* data, size_t len,
 	void (*out)(void*, const uint8_t*, size_t), void* out_ctx) {
 	(void)ctx;
 	xor_pieces((uint8_t)constant(in->mask, in->mask_len), data, len, out,
 		out_ctx);
+	return true;
 }
 
 /** The demo's Turn: the bit XOR the Constant ones it is given, 1.

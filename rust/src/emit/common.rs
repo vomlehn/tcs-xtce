@@ -1744,12 +1744,22 @@ pub fn inputs_type(h: &Hook) -> String {
 /// For a kind of hook the parser doesn't make.
 pub fn hook_doc(kind: &str) -> &'static str {
     match kind {
-        "criterion" => "a criterion: whether it holds for the inputs.",
+        "criterion" => {
+            "a criterion: whether it holds for the inputs, or nothing if it \
+             can't say, which is an error naming the algorithm."
+        }
         "algorithm" => "an algorithm: its outputs from the inputs.",
         "alarm" => {
-            "an alarm: the level for the inputs, 0 (normal) to 5 (severe)."
+            "an alarm: the level for the inputs, 0 (normal) to 5 (severe), \
+             or nothing if it can't give one; nothing, or a level above 5, \
+             is an error naming the value and the algorithm."
         }
-        "checksum" => "a checksum: the value of a range of the packet's bits.",
+        "checksum" => {
+            "a checksum: the value of a range of the packet's bits, or \
+             nothing if it can't compute it, which is an error naming the \
+             field and the algorithm."
+        }
+
         "binary_from" => {
             "a transform: how many of the bytes given it takes and the bytes \
              it makes of them, or nothing if it can't."
@@ -2880,12 +2890,15 @@ pub const MONITOR_SITE_RETURNS: &str =
 
 /// What a generated C `_monitor` function returns.
 pub const MONITOR_C_RETURNS: &str =
-    "XTCE_PK_OK, or XTCE_PK_PERCENT_OF_ZERO when a change range's change \
-     is a percentage of a sample of 0, which can't be judged under \
-     --resolve-open percent-change-baseline-zero:error; `err` names the \
-     value, the first when more than one can't be judged. That value's \
-     level is XTCE_PK_ABSENT, and its sample is recorded but not counted, \
-     while the other values are still judged and their levels stored.";
+    "XTCE_PK_OK; XTCE_PK_PERCENT_OF_ZERO when a change range's change is a \
+     percentage of a sample of 0, which can't be judged under \
+     --resolve-open percent-change-baseline-zero:error, `err` naming the \
+     value: that value's level is XTCE_PK_ABSENT, and its sample is \
+     recorded but not counted; or one of the errors of _alarms, when a \
+     custom algorithm the alarms use fails: that value's level is \
+     XTCE_PK_ABSENT. The first error, when more than one value can't be \
+     judged, is returned once the other values are judged and their \
+     levels stored.";
 
 /// The parameters of the generated monitor methods, in Rust and Python.
 pub const MONITOR_PARAMS: [(&str, &str); 2] = [

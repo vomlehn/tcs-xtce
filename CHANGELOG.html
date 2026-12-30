@@ -675,6 +675,33 @@ functions of the same returns; <code>Mission::alarms</code>,
 return these errors, and <code>StreamError::why</code> is a
 <code>StreamFault</code>: <code>Invert</code>, the
 <code>InvertError</code> it was, or <code>Decode</code>.</li>
+<li>C and C++: the error codes <code>XTCE_PK_CRITERION_FAILED</code>
+(35) to <code>XTCE_PK_DECODE_FAILED</code> (39). Generated hooks return
+<code>bool</code>, true when they answer, their answer going through a
+last out-parameter: a criterion’s <code>bool* out</code>, an alarm’s
+<code>uint8_t* out</code> and a checksum’s <code>uint64_t* out</code>
+(<code>xtce_pk_checksum_fn</code> and
+<code>xtce_pk_checksum_ctx_fn</code>);
+<code>xtce_pk_stream_decode_fn</code> and a DecodingAlgorithm’s typedef
+return <code>bool</code> too. A generated packet’s
+<code>T_alarms</code>, <code>T_validity</code> and
+<code>T_algorithms</code> return an <code>XTCE_PK_</code> code, taking
+<code>size_t* n</code> for the count they gave and an
+<code>xtce_pk_error* err</code>, as <code>T_monitor</code> does.
+<code>xtce_pk_checksum_spec</code> gains <code>custom_name</code>, and
+<code>xtce_pk_read_checksum_ctx</code> and
+<code>xtce_pk_patch_checksum_ctx</code> the algorithm’s name. The
+run-time codec’s <code>xtce_dyn_criterion_fn</code>,
+<code>xtce_dyn_alarm_fn</code>, <code>xtce_dyn_checksum_fn</code> and
+<code>xtce_dyn_checksum_in_fn</code> return <code>bool</code> with an
+out-parameter, and its stream decoders <code>bool</code>; a stream
+stopped by its decoder gives <code>XTCE_DYN_ERROR_DECODE</code> (87),
+and an <code>AlarmLevel</code> error’s level is in the result’s
+<code>got_i</code>.</li>
+<li>Generated C under
+<code>--resolve-open validity-effect:withhold</code> read a value’s own
+alarm through its own ValidityCondition, as withheld, where it reads it
+as it is, as the generated Rust does now.</li>
 </ul></li>
 <li>An integer type, a parameter’s or an argument’s, held in a
 <code>FloatDataEncoding</code> with a calibrator, a

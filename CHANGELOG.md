@@ -410,6 +410,26 @@ fail; each says how to get the old behaviour back where there is a way.
     `validity`, `judge` and `derived` return these errors, and
     `StreamError::why` is a `StreamFault`: `Invert`, the `InvertError`
     it was, or `Decode`.
+  - C and C++: the error codes `XTCE_PK_CRITERION_FAILED` (35) to
+    `XTCE_PK_DECODE_FAILED` (39). Generated hooks return `bool`, true
+    when they answer, their answer going through a last out-parameter:
+    a criterion's `bool* out`, an alarm's `uint8_t* out` and a
+    checksum's `uint64_t* out` (`xtce_pk_checksum_fn` and
+    `xtce_pk_checksum_ctx_fn`); `xtce_pk_stream_decode_fn` and a
+    DecodingAlgorithm's typedef return `bool` too. A generated packet's
+    `T_alarms`, `T_validity` and `T_algorithms` return an `XTCE_PK_`
+    code, taking `size_t* n` for the count they gave and an
+    `xtce_pk_error* err`, as `T_monitor` does. `xtce_pk_checksum_spec`
+    gains `custom_name`, and `xtce_pk_read_checksum_ctx` and
+    `xtce_pk_patch_checksum_ctx` the algorithm's name. The run-time
+    codec's `xtce_dyn_criterion_fn`, `xtce_dyn_alarm_fn`,
+    `xtce_dyn_checksum_fn` and `xtce_dyn_checksum_in_fn` return `bool`
+    with an out-parameter, and its stream decoders `bool`; a stream
+    stopped by its decoder gives `XTCE_DYN_ERROR_DECODE` (87), and an
+    `AlarmLevel` error's level is in the result's `got_i`.
+  - Generated C under `--resolve-open validity-effect:withhold` read a
+    value's own alarm through its own ValidityCondition, as withheld,
+    where it reads it as it is, as the generated Rust does now.
 
 - An integer type, a parameter's or an argument's, held in a
   `FloatDataEncoding` with a calibrator, a `DefaultCalibrator` or a

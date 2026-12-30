@@ -7193,7 +7193,9 @@ int main(void) {{
 	static const sat_P ps[] = {{{}}};
 	for (size_t i = 0; i < sizeof ps / sizeof ps[0]; i++) {{
 		xtce_pk_alarm out[sat_P_ALARMS];
-		sat_P_alarms(&ps[i], out);
+		size_t n = 0;
+		if (sat_P_alarms(&ps[i], out, &n, NULL) != 0 || n != 1)
+			return 1;
 		printf("%s\n", names[out[0].level]);
 	}}
 	return 0;
@@ -8595,7 +8597,8 @@ fn validity_effect() {
 		xtce_pk_alarm out[sat_P_ALARMS];
 		if (sat_P_decode(&p, ps[i], sizeof a, NULL) != 0)
 			return 1;
-		if (sat_P_alarms(&p, out) != 1)
+		size_t n = 0;
+		if (sat_P_alarms(&p, out, &n, NULL) != 0 || n != 1)
 			return 2;
 		int none = out[0].level == XTCE_PK_ABSENT;
 		printf("%s\n", none ? "none" : "level");
@@ -8634,7 +8637,7 @@ fn validity_effect() {
             assert_eq!(got, format!("level\n{c_second}\n"), "{flags}");
         }
         let rs = rust::emit(&g, "test.xtce", true);
-        let checks = rs.contains("let valid = self.valid_x() != Some(false);");
+        let checks = rs.contains("let valid = match self.valid_x() {");
         assert_eq!(checks, second == "None", "{flags}");
     }
     // Without an alarm on X, the readings agree, and reject reads it.

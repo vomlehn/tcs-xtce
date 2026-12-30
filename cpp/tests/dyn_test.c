@@ -287,15 +287,17 @@ static void check_inputs(const xtce_dyn_inputs *in)
  *
  * @param ctx  Unused.
  * @param in   The inputs.
- * @return     Whether it is. */
-static bool is_even(void *ctx, const xtce_dyn_inputs *in)
+ * @param out  Receives whether it is.
+ * @return     True: it can always say. */
+static bool is_even(void *ctx, const xtce_dyn_inputs *in, bool *out)
 {
 	(void)ctx;
 	if (!inputs_checked) {
 		inputs_checked = 1;
 		check_inputs(in);
 	}
-	return (long long)number(in, 0) % 2 == 0;
+	*out = (long long)number(in, 0) % 2 == 0;
+	return true;
 }
 
 /** Whether MinMax has been called, and its inputs checked. */
@@ -446,11 +448,13 @@ static bool total(void *ctx, const xtce_dyn_inputs *in, double *out,
  *
  * @param ctx  Unused.
  * @param in   The inputs.
- * @return     The level. */
-static uint8_t bands(void *ctx, const xtce_dyn_inputs *in)
+ * @param out  Receives the level.
+ * @return     True: it can always give one. */
+static bool bands(void *ctx, const xtce_dyn_inputs *in, uint8_t *out)
 {
 	(void)ctx;
-	return (uint8_t)(number(in, 0) / 50.0);
+	*out = (uint8_t)(number(in, 0) / 50.0);
+	return true;
 }
 
 /** Twice the sum of the bytes covered.
@@ -460,9 +464,10 @@ static uint8_t bands(void *ctx, const xtce_dyn_inputs *in)
  * @param len    Its bytes.
  * @param start  The first bit covered.
  * @param end    The bit after the last.
- * @return       The checksum. */
-static uint64_t twice(void *ctx, const uint8_t *d, size_t len, size_t start,
-		      size_t end)
+ * @param out    Receives the checksum.
+ * @return       True: it can always compute it. */
+static bool twice(void *ctx, const uint8_t *d, size_t len, size_t start,
+		  size_t end, uint64_t *out)
 {
 	uint64_t s = 0;
 	size_t i;
@@ -471,7 +476,8 @@ static uint64_t twice(void *ctx, const uint8_t *d, size_t len, size_t start,
 	(void)len;
 	for (i = start / 8; i < end / 8; i++)
 		s += d[i];
-	return 2 * s;
+	*out = 2 * s;
+	return true;
 }
 
 /** Doubles every byte.
@@ -765,11 +771,13 @@ static void xor_pieces(uint8_t key, const uint8_t *b, size_t n)
  *
  * @param ctx  Unused.
  * @param b    The bytes.
- * @param n    How many. */
-static void descramble(void *ctx, const uint8_t *b, size_t n)
+ * @param n    How many.
+ * @return     True: it can always descramble. */
+static bool descramble(void *ctx, const uint8_t *b, size_t n)
 {
 	(void)ctx;
 	xor_pieces(0x55, b, n);
+	return true;
 }
 
 /** Flips a bit.
@@ -791,12 +799,14 @@ static bool invert(void *ctx, uint8_t bit, uint8_t *out)
  * @param ctx  Unused.
  * @param in   Its Constants: the mask.
  * @param b    The bytes.
- * @param n    How many. */
-static void unveil(void *ctx, const xtce_dyn_inputs *in, const uint8_t *b,
+ * @param n    How many.
+ * @return     True: it can always unveil. */
+static bool unveil(void *ctx, const xtce_dyn_inputs *in, const uint8_t *b,
 		   size_t n)
 {
 	(void)ctx;
 	xor_pieces((uint8_t)number(in, 0), b, n);
+	return true;
 }
 
 /** XORs a bit with the Constant ones it is given, 1: the demo's Turn.
@@ -3414,13 +3424,28 @@ static bool turn_two(void *ctx, const xtce_dyn_inputs *in, uint8_t bit,
 	return true;
 }
 
+/** A DecodingAlgorithm that can't decode what it is given.
+ *
+ * @param ctx  Unused.
+ * @param b    The bytes.
+ * @param n    How many.
+ * @return     False. */
+static bool descramble_fails(void *ctx, const uint8_t *b, size_t n)
+{
+	(void)ctx;
+	(void)b;
+	(void)n;
+	return false;
+}
+
 /** Pushes bytes into a stream of the mission, which must fail as an
- * InvertAlgorithm fails.
+ * InvertAlgorithm or a DecodingAlgorithm fails.
  *
  * @param m       The mission.
  * @param path    The stream.
  * @param hex     The bytes, in hex.
- * @param packet  The XTCE_PK_ code expected.
+ * @param packet  The XTCE_PK_ code expected: XTCE_PK_DECODE_FAILED for
+ *                a DecodingAlgorithm, and otherwise an InvertAlgorithm's.
  * @param depth   Which stream's algorithm fails: 0 for the one pushed to.
  * @param named   The stream the message must name, whose algorithm fails.
  * @param words   Text the message must hold.
@@ -3429,6 +3454,7 @@ static void push_fails(xtce_dyn_mission *m, const char *path,
 		       const char *hex, int packet, size_t depth,
 		       const char *named, const char *words, const char *what)
 {
+	bool decode = packet == XTCE_PK_DECODE_FAILED;
 	uint8_t data[128];
 	size_t n = unhex(hex, data, sizeof data), len = 0;
 	char why[512] = "", msg[512] = "";
@@ -3442,10 +3468,12 @@ static void push_fails(xtce_dyn_mission *m, const char *path,
 				   sizeof why, &len);
 	xtce_dyn_describe(&r, m, msg, sizeof msg);
 	check(r.status == XTCE_DYN_STATUS_PACKET
-	      && r.error == XTCE_DYN_ERROR_INVERT && r.packet == packet
-	      && r.at == depth && len == strlen(why)
+	      && r.error == (decode ? XTCE_DYN_ERROR_DECODE
+				    : XTCE_DYN_ERROR_INVERT)
+	      && r.packet == packet && r.at == depth && len == strlen(why)
 	      && strstr(why, named) != NULL && strstr(why, words) != NULL
-	      && strstr(msg, "InvertAlgorithm") != NULL,
+	      && strstr(msg, decode ? "DecodingAlgorithm" : "InvertAlgorithm")
+			 != NULL,
 	      what);
 	if (packet == XTCE_PK_INVERT_ANSWER)
 		check(r.got_i == 2 && strstr(why, "answered 2") != NULL,
@@ -3456,7 +3484,9 @@ static void push_fails(xtce_dyn_mission *m, const char *path,
 /** Checks that an InvertAlgorithm that can't answer, or answers neither
  * 0 nor 1, stops its stream with an error naming the stream and the
  * algorithm, rather than the stream going on with the bit's complement,
- * and then sets the demo's own functions back.
+ * as does a DecodingAlgorithm that can't decode its bytes, rather than
+ * the stream going on without them, and then sets the demo's own
+ * functions back.
  *
  * @param m  The demo mission, its algorithms set and no stream made. */
 static void run_invert_failures(xtce_dyn_mission *m)
@@ -3485,6 +3515,14 @@ static void run_invert_failures(xtce_dyn_mission *m)
 		   "Turn's answer of 2 is refused");
 	ok(xtce_dyn_set_bit_invert_in(m, "Turn", turn, NULL, NULL,
 				      NULL, 0, NULL), m, "Turn");
+	ok(xtce_dyn_set_stream_decode(m, "Descramble", descramble_fails, NULL,
+				      NULL, NULL, 0, NULL),
+	   m, "Descramble failing");
+	push_fails(m, "/Demo/Scrambled", clear, XTCE_PK_DECODE_FAILED, 0,
+		   "/Demo/Scrambled", "Descramble",
+		   "Descramble's false stops Scrambled");
+	ok(xtce_dyn_set_stream_decode(m, "Descramble", descramble, NULL, NULL,
+				      NULL, 0, NULL), m, "Descramble");
 }
 
 /** Gives the first input of a custom algorithm as a byte, the key the
@@ -3588,10 +3626,11 @@ static bool clock_(void *ctx, const xtce_dyn_inputs *in, double s,
  * @param len    Its bytes.
  * @param start  The first bit covered.
  * @param end    The bit after the last.
- * @return       The sum. */
-static uint64_t key_sum(void *ctx, const xtce_dyn_inputs *in,
-			const uint8_t *data, size_t len, size_t start,
-			size_t end)
+ * @param out    Receives the sum.
+ * @return       True: it can always compute it. */
+static bool key_sum(void *ctx, const xtce_dyn_inputs *in,
+		    const uint8_t *data, size_t len, size_t start,
+		    size_t end, uint64_t *out)
 {
 	uint64_t sum = key_of(in) + (uint64_t)number(in, 1);
 	size_t i;
@@ -3599,7 +3638,8 @@ static uint64_t key_sum(void *ctx, const xtce_dyn_inputs *in,
 	(void)ctx;
 	for (i = start / 8; i < end / 8 && i < len; i++)
 		sum += data[i];
-	return sum;
+	*out = sum;
+	return true;
 }
 
 /** Reads the assigned demo mission with the options
@@ -3778,9 +3818,11 @@ static double peeked_f;
  * @param len    Its bytes.
  * @param start  The first bit covered.
  * @param end    The bit after the last.
- * @return       7. */
-static uint64_t peek(void *ctx, const xtce_dyn_inputs *in,
-		     const uint8_t *data, size_t len, size_t start, size_t end)
+ * @param out    Receives 7.
+ * @return       True: it can always give it. */
+static bool peek(void *ctx, const xtce_dyn_inputs *in,
+		 const uint8_t *data, size_t len, size_t start, size_t end,
+		 uint64_t *out)
 {
 	xtce_dyn_input at = xtce_dyn_input_at(0);
 	xtce_dyn_datum d;
@@ -3798,7 +3840,8 @@ static uint64_t peek(void *ctx, const xtce_dyn_inputs *in,
 		peeked_kind = (int)d.kind;
 		peeked_f = d.f;
 	}
-	return 7;
+	*out = 7;
+	return true;
 }
 
 /** Says whether a datum is the wide integer 2^127 + 5: its bytes, least

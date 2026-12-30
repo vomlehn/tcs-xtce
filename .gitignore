@@ -110,6 +110,7 @@ __pycache__/
 /cpp/tests/mission/number_format.h
 /cpp/tests/mission/float_type_size.h
 /cpp/tests/mission/multi_range_inside.h
+/cpp/tests/mission/hook_failures*.h
 /cpp/tests/mission/repeat_encode_*.h
 /cpp/tests/mission/nul_width.h
 /cpp/tests/mission/unlisted_alarm_*.h
