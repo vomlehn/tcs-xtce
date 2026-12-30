@@ -923,6 +923,12 @@ branch since are left out.
   as though written, so such a type is refused by default where the
   readings differ, as one of a written 32 is; give the type a
   `sizeInBits` of 64, or `float-type-size:encoding-size`.
+- `--resolve-open change-sign` (contradictory 27) didn't reach a time's
+  `ChangePerSecondAlarmRanges`, whose change was compared signed under
+  every reading, so that `reject` didn't refuse a range not symmetric
+  about zero and `absolute` didn't compare the change's size. It now
+  reads them as it reads a `ChangeAlarmRanges`; give
+  `change-sign:signed` for the comparison 0.8.1 made.
 
 - In `tcsxtce_parse.dynxtce`, when a custom alarm's Python function raised
   an exception during `Mission.monitor_alarms`, the level 0 stood in for

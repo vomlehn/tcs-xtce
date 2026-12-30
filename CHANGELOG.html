@@ -1270,6 +1270,13 @@ The size left out is now the schema’s default, 32, as though written, so
 such a type is refused by default where the readings differ, as one of a
 written 32 is; give the type a <code>sizeInBits</code> of 64, or
 <code>float-type-size:encoding-size</code>.</p></li>
+<li><p><code>--resolve-open change-sign</code> (contradictory 27) didn’t
+reach a time’s <code>ChangePerSecondAlarmRanges</code>, whose change was
+compared signed under every reading, so that <code>reject</code> didn’t
+refuse a range not symmetric about zero and <code>absolute</code> didn’t
+compare the change’s size. It now reads them as it reads a
+<code>ChangeAlarmRanges</code>; give <code>change-sign:signed</code> for
+the comparison 0.8.1 made.</p></li>
 <li><p>In <code>tcsxtce_parse.dynxtce</code>, when a custom alarm’s
 Python function raised an exception during
 <code>Mission.monitor_alarms</code>, the level 0 stood in for its answer

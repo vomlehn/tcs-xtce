@@ -14451,8 +14451,11 @@ least. Under <tt class="docutils literal">absolute</tt>, a range with a negative
 symmetric about zero is refused as unsupported, as nothing says what
 the absolute value of such a range is; ranges with bounds of 0 or
 more, as the schema's annotation sets them with <tt class="docutils literal">maxInclusive</tt>, are
-compared as given. <tt class="docutils literal">ChangePerSecondAlarmRanges</tt>, whose type says
-nothing of absolute values, compares the signed change.</p>
+compared as given. A time's <tt class="docutils literal">ChangePerSecondAlarmRanges</tt>, whose
+type says nothing of absolute values, bounds a change in seconds a
+second, and is read the same way under each resolution, as a
+<tt class="docutils literal">ChangeAlarmRanges</tt> is (the user, 2026-12-23): refused, compared
+signed, or compared as an absolute value.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-sign:reject</span></tt>); the reading above
 is <tt class="docutils literal"><span class="pre">change-sign:signed</span></tt>, which <tt class="docutils literal"><span class="pre">change-sign:tcsxtce-0</span></tt> and
@@ -15979,8 +15982,9 @@ between them.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">change-sign</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A <tt class="docutils literal">ChangeAlarmRanges</tt> range that isn't symmetric about zero is
-refused as unsupported (<a class="reference external" href="xtce-issues.html#contradictory-27">contradictory 27</a>).</td>
+<td>A <tt class="docutils literal">ChangeAlarmRanges</tt> range, or a time's
+<tt class="docutils literal">ChangePerSecondAlarmRanges</tt> range, that isn't symmetric about
+zero is refused as unsupported (<a class="reference external" href="xtce-issues.html#contradictory-27">contradictory 27</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">signed</tt></td>
