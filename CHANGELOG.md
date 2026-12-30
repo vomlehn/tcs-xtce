@@ -915,6 +915,15 @@ fail; each says how to get the old behaviour back where there is a way.
 Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
 branch since are left out.
 
+- An entry located from the next entry (`referenceLocation="nextEntry"`)
+  whose next entry has no fixed address of its own, following on from the
+  entries before it with no location or a `previousEntry` one, was placed
+  with the distance as the gap between the two. CCSDS 660.1-G-2 5.3.2.2.5
+  says a nextEntry location needs a fixed address to count back from, so
+  such a document is now refused as an issue in the document: locate the
+  next entry from its container's start or end. The test mission
+  `tests/mission/repeat-back-location.xtce` loses its `NextGap` packet,
+  which relied on the old reading.
 - In `tcsxtce_parse.dynxtce`, when a custom alarm's Python function raised
   an exception during `Mission.monitor_alarms`, the level 0 stood in for
   its answer for the rest of the call, and the monitor kept every value's

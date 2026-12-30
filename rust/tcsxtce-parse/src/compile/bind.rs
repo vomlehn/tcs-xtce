@@ -2531,13 +2531,13 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Invalid, if an entry after one located from it gives another
-    /// distance from it; Unsupported, if an entry's size depends on
-    /// IncludeConditions or transformed data and only decoding it tells
-    /// its size, the entry after it gives its own distance from it as
-    /// well where values give one of them, it is located from the end of
-    /// a packet whose size varies and has an IncludeCondition, or it is
-    /// an IndirectParameterRefEntry located from its container's end.
+    /// Invalid, if the entry after one located from it has no fixed
+    /// address of its own (660.1-G-2 5.3.2.2.5); Unsupported, if an
+    /// entry's size depends on IncludeConditions or transformed data and
+    /// only decoding it tells its size, the entry after it is located
+    /// from the end of a packet whose size varies and has an
+    /// IncludeCondition, or it is an IndirectParameterRefEntry located
+    /// from its container's end.
     pub(crate) fn next_seek(
         items: &mut Vec<Item>,
         out: &mut Vec<Item>,
@@ -2651,9 +2651,11 @@ impl Compiler<'_> {
     /// start or end, this one goes back from there by its size, a fixed
     /// one or one that values decoded before it give (undefined 55, as
     /// the Green Book allows "a known fixed size or range"), and the
-    /// distance; otherwise the distance is the gap between them. One
-    /// whose size only decoding it tells is read after the entry before
-    /// it, if `after`, and must end by then.
+    /// distance. An entry after it with no fixed address, one that
+    /// follows on from the entries before it, gives nothing to count
+    /// back from, and is refused (660.1-G-2 5.3.2.2.5). One whose size
+    /// only decoding it tells is read after the entry before it, if
+    /// `after`, and must end by then.
     ///
     /// # Arguments
     ///
@@ -2675,12 +2677,11 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Invalid, if the entry after it gives another distance from it;
+    /// Invalid, if the entry after it has no fixed address of its own;
     /// Unsupported, if the entry's size depends on IncludeConditions or
     /// transformed data, only decoding it tells its size and `after`
-    /// isn't given, the entry after it gives its own distance from it as
-    /// well where values give one of them, it is located from the end of
-    /// a packet whose size varies and has an IncludeCondition, it is
+    /// isn't given, the entry after it is located from the end of a
+    /// packet whose size varies and has an IncludeCondition, it is
     /// located from the end of its container and the entry before it has
     /// an IncludeCondition, or it is an IndirectParameterRefEntry located
     /// from its container's end.
@@ -2739,35 +2740,22 @@ impl Compiler<'_> {
             ));
         }
         if !next.first().is_some_and(placed) {
-            // The distance is the gap between them, which the entry after
-            // it may give too, from its end.
-            if let Some(Item::Seek(s)) = next.first() {
-                let fixed =
-                    matches!((&s.offset, &k), (Count::Int(_), Count::Int(_)));
-                if !fixed || s.back != 0 || s.varies() {
-                    return unsupported(format!(
-                        "{where_}: an entry located from the next entry, \
-                         which gives its own distance from it, where values \
-                         give one of them, so that tcs-xtce can't tell they \
-                         are the same: give the distance in one entry only"
-                    ));
-                }
-                if !matches!(s.offset, Count::Int(o) if o == k_bits) {
-                    return invalid(format!(
-                        "{where_}: an entry located {k_bits} bits before \
-                         the next one, which says otherwise"
-                    ));
-                }
-                items.remove(at);
-                return Ok(());
-            }
-            items.remove(at);
-            if own {
-                items.extend(gap(ahead));
-            } else {
-                next.splice(0..0, gap(ahead));
-            }
-            return Ok(());
+            // The entry after it follows on from the entry before it, or
+            // from this one: it has no fixed address for this one to
+            // count back from, which 660.1-G-2 5.3.2.2.5 (p. 5-5)
+            // requires of a nextEntry location (the user's decision
+            // Q215, 2026-12-22; no option).
+            return invalid(format!(
+                "{where_}: an entry located from the next entry \
+                 (referenceLocation=\"nextEntry\"), where the next entry \
+                 has no fixed address of its own: it follows on from the \
+                 entries before it, so the distance has nothing fixed to \
+                 count back from. CCSDS 660.1-G-2, 5.3.2.2.5, says a \
+                 nextEntry location must be used with a fixed address. \
+                 Locate the next entry from its container's start or end \
+                 (containerStart or containerEnd), or give this entry \
+                 another location"
+            ));
         }
         let tail = matches!(next.first(), Some(Item::TailSeek(_)));
         if tail && cond {
