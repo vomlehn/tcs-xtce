@@ -803,6 +803,41 @@ fn invert_refuses_a_calibrated_integer_its_type_cannot_hold() {
     );
 }
 
+/// An unsigned 8-bit integer type `CF` held as a 32-bit IEEE 754 float,
+/// calibrated by 1 + 2x (undefined 65).
+const CAL_INT_FLOAT: &str = r#"<IntegerParameterType name="CF"
+    signed="false" sizeInBits="8"><FloatDataEncoding sizeInBits="32">
+    <DefaultCalibrator><PolynomialCalibrator>
+    <Term coefficient="1" exponent="0"/><Term coefficient="2" exponent="1"/>
+    </PolynomialCalibrator></DefaultCalibrator></FloatDataEncoding>
+    </IntegerParameterType>"#;
+
+#[test]
+fn a_calibrated_integer_held_as_a_float_is_refused_by_default() {
+    let text = one(CAL_INT_FLOAT, "CF", r#"initialValue="7""#);
+    let got = refused(&text, &Options::current(ROUND_UP));
+    assert!(
+        got.contains(
+            "whose initialValue gives K, of a calibrated type, 7: the value \
+             a packet holds for it is found only by taking 7 back"
+        ),
+        "{got}"
+    );
+    compile_with(&[&text], &Options::current(INVERT_UP));
+}
+
+#[test]
+fn invert_compares_a_calibrated_integer_held_as_a_float_as_held() {
+    // 7 is 3.0 raw, which the float holds, and which calibrates to 7; a
+    // raw 2.0 is 5.
+    let text = one(CAL_INT_FLOAT, "CF", r#"initialValue="7""#);
+    let m = runtime_of(&text, INVERT_UP, "");
+    assert_eq!(unpack(&m, "/Sat/P", "40400000"), "ok");
+    let got = unpack(&m, "/Sat/P", "40000000");
+    assert!(got.contains("the packet holds 5 for K,"), "{got}");
+    assert!(got.contains("initialValue, is 7:"), "{got}");
+}
+
 #[test]
 fn invert_refuses_a_context_calibrator() {
     let text = mission(
