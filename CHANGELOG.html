@@ -675,6 +675,27 @@ functions of the same returns; <code>Mission::alarms</code>,
 return these errors, and <code>StreamError::why</code> is a
 <code>StreamFault</code>: <code>Invert</code>, the
 <code>InvertError</code> it was, or <code>Decode</code>.</li>
+<li>Python: a function in <code>HOOKS</code> of a generated module, or
+given to <code>Mission.set_algorithm</code>, returns <code>None</code>
+for no answer (a DecodingAlgorithm too); each error is a
+<code>PacketError</code> of that kind, raised, and the one
+<code>alarms()</code> or <code>monitor()</code> raises, and the run-time
+codec’s <code>Mission.alarms</code>, <code>set_alarms</code> and
+<code>monitor_alarms</code> too, holds in its attribute
+<code>levels</code> the list it would have returned. In generated Python
+a criterion’s <code>None</code> was taken as false and an alarm level
+outside 0 to 5 as the nearer of them; in both, a DecodingAlgorithm’s
+<code>None</code> was taken as no bytes, and a criterion’s, alarm’s or
+checksum’s <code>None</code> that wasn’t taken so was a
+<code>TypeError</code>. An alarm level below 0 or above 255 is now a
+<code>ValueError</code>, as an InvertAlgorithm’s answer is. A generated
+packet’s custom checksum is given to the runtime’s <code>checksum</code>
+as <code>("custom", function, algorithm)</code>.</li>
+<li>Python: fixes generated Python under
+<code>validity-effect:withhold</code> that, for a value with both its
+own ValidityCondition and an alarm, read the value as absent in its own
+alarm, so that a condition that can’t be evaluated stopped
+<code>alarms()</code> before the other values were judged.</li>
 </ul></li>
 <li>An integer type, a parameter’s or an argument’s, held in a
 <code>FloatDataEncoding</code> with a calibrator, a

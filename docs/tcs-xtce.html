@@ -6585,7 +6585,7 @@ algorithm has. The generated code has a place for each hook:</p>
 <tr><td>criterion</td>
 <td><tt class="docutils literal"><span class="pre">fn(&amp;IsEvenInputs)</span> <span class="pre">-&gt;</span> Option&lt;bool&gt;</tt></td>
 <td><tt class="docutils literal">bool f(const P_is_even_inputs*)</tt></td>
-<td><tt class="docutils literal"><span class="pre">f(**inputs)</span> <span class="pre">-&gt;</span> bool</tt></td>
+<td><tt class="docutils literal"><span class="pre">f(**inputs)</span> <span class="pre">-&gt;</span> bool or None</tt></td>
 </tr>
 <tr><td>algorithm</td>
 <td><tt class="docutils literal"><span class="pre">fn(&amp;IsEvenInputs,</span> &amp;mut [f64]) <span class="pre">-&gt;</span> bool</tt></td>
@@ -6595,12 +6595,12 @@ algorithm has. The generated code has a place for each hook:</p>
 <tr><td>alarm</td>
 <td><tt class="docutils literal"><span class="pre">fn(&amp;IsEvenInputs)</span> <span class="pre">-&gt;</span> Option&lt;u8&gt;</tt></td>
 <td><tt class="docutils literal">int f(const P_is_even_inputs*)</tt></td>
-<td><tt class="docutils literal"><span class="pre">f(**inputs)</span> <span class="pre">-&gt;</span> int</tt></td>
+<td><tt class="docutils literal"><span class="pre">f(**inputs)</span> <span class="pre">-&gt;</span> int or None</tt></td>
 </tr>
 <tr><td>checksum</td>
 <td><tt class="docutils literal"><span class="pre">fn(&amp;[u8],</span> usize, usize) <span class="pre">-&gt;</span> Option&lt;u64&gt;</tt></td>
 <td><tt class="docutils literal">uint64_t f(const uint8_t*, size_t, size_t)</tt></td>
-<td><tt class="docutils literal">f(data, start, end) <span class="pre">-&gt;</span> int</tt></td>
+<td><tt class="docutils literal">f(data, start, end) <span class="pre">-&gt;</span> int or None</tt></td>
 </tr>
 <tr><td>from binary</td>
 <td><tt class="docutils literal"><span class="pre">fn(&amp;[u8],</span> &amp;mut [u8]) <span class="pre">-&gt;</span> <span class="pre">Option&lt;(usize,</span> usize)&gt;</tt>, how many
@@ -6632,9 +6632,9 @@ double* s)</tt></td>
 <p>A checksum hook gets the packet's bytes and the range of bits, from
 <tt class="docutils literal">start</tt> to <tt class="docutils literal">end</tt>; an algorithm hook returns false (or None) when it
 has no outputs. A criterion, alarm or checksum hook that can't answer
-for the inputs it is given says so (in Rust by returning <tt class="docutils literal">None</tt>),
-and that is an error naming the algorithm, never a false, a level or
-a checksum made up for it:</p>
+for the inputs it is given says so (in Rust and Python by returning
+<tt class="docutils literal">None</tt>), and that is an error naming the algorithm, never a false, a
+level or a checksum made up for it:</p>
 <ul class="simple">
 <li>a criterion's is <tt class="docutils literal">CriterionFailed</tt>: decoding or encoding fails
 where the criterion decides the packet's layout, and <tt class="docutils literal">validity()</tt>,
@@ -6649,7 +6649,12 @@ decoding or encoding the packet fails.</li>
 <p><tt class="docutils literal">alarms()</tt> and <tt class="docutils literal">monitor()</tt> still judge the other values when one
 fails, giving that one no level, and return the first error once all
 are judged; a value whose own <tt class="docutils literal">ValidityCondition</tt> can't be evaluated
-has no level either. Each algorithm's inputs have a type of their own
+has no level either. In Python each error is a <tt class="docutils literal">PacketError</tt> of
+that <tt class="docutils literal">kind</tt>, raised; the one <tt class="docutils literal">alarms()</tt> or <tt class="docutils literal">monitor()</tt> raises
+holds in its attribute <tt class="docutils literal">levels</tt> the list it would have returned. An
+exception a Python hook raises is raised as it is, and an alarm level
+below 0 or above 255, which no byte holds, is a <tt class="docutils literal">ValueError</tt>.</p>
+<p>Each algorithm's inputs have a type of their own
 (<tt class="docutils literal">IsEvenInputs</tt> in Rust, <tt class="docutils literal">P_is_even_inputs</tt> in C), with a field
 for each input: in Rust an <tt class="docutils literal">Option</tt> for one that may be absent, and
 a borrowed <tt class="docutils literal">&amp;str</tt>, <tt class="docutils literal">&amp;[u8]</tt>, slice or aggregate for text, binary
@@ -6839,7 +6844,8 @@ whose <tt class="docutils literal">pcmType</tt> isn't <tt class="docutils litera
 refused under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">custom-stream-line-code:reject</span></tt>, its
 only resolution (see <a class="reference internal" href="#reading-undefined-187">reading-undefined-187</a>): decode the line code
 and any inversion in the <tt class="docutils literal">DecodingAlgorithm</tt> instead. The function
-reports bytes it can't decode (in Rust by returning <tt class="docutils literal">false</tt>), which
+reports bytes it can't decode (in Rust by returning <tt class="docutils literal">false</tt>, in
+Python <tt class="docutils literal">None</tt>), which
 stops the stream with <tt class="docutils literal">DecodeFailed</tt>, naming the stream and the
 algorithm, as an <tt class="docutils literal">InvertAlgorithm</tt> that can't answer stops it.</p>
 <p>An <tt class="docutils literal">InvertAlgorithm</tt> under <tt class="docutils literal">AutoInvert</tt> replaces the inversion once
@@ -6885,7 +6891,8 @@ out_ctx)</tt></td>
 <td><tt class="docutils literal">xtce_pk_invert_fn</tt>: <tt class="docutils literal">bool f(uint8_t bit, uint8_t* out)</tt></td>
 </tr>
 <tr><td>Python</td>
-<td>a function from <tt class="docutils literal">bytes</tt> to the decoded <tt class="docutils literal">bytes</tt></td>
+<td>a function from <tt class="docutils literal">bytes</tt> to the decoded <tt class="docutils literal">bytes</tt>, or <tt class="docutils literal">None</tt>
+when it can't decode them</td>
 <td>a function from a bit or level to a bit or level, or <tt class="docutils literal">None</tt></td>
 </tr>
 </tbody>

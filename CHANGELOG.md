@@ -410,6 +410,25 @@ fail; each says how to get the old behaviour back where there is a way.
     `validity`, `judge` and `derived` return these errors, and
     `StreamError::why` is a `StreamFault`: `Invert`, the `InvertError`
     it was, or `Decode`.
+  - Python: a function in `HOOKS` of a generated module, or given to
+    `Mission.set_algorithm`, returns `None` for no answer (a
+    DecodingAlgorithm too); each error is a `PacketError` of that kind,
+    raised, and the one `alarms()` or `monitor()` raises, and the run-time
+    codec's `Mission.alarms`, `set_alarms` and `monitor_alarms` too,
+    holds in its attribute `levels` the list it would have returned. In
+    generated Python a criterion's `None` was taken as false and an
+    alarm level outside 0 to 5 as the nearer of them; in both, a
+    DecodingAlgorithm's `None` was taken as no bytes, and a criterion's,
+    alarm's or checksum's `None` that wasn't taken so was a `TypeError`.
+    An alarm level below 0 or above 255 is now a `ValueError`, as an
+    InvertAlgorithm's answer is. A generated packet's custom checksum is
+    given to the runtime's `checksum` as `("custom", function,
+    algorithm)`.
+  - Python: fixes generated Python under `validity-effect:withhold`
+    that, for a value with both its own ValidityCondition and an alarm,
+    read the value as absent in its own alarm, so that a condition that
+    can't be evaluated stopped `alarms()` before the other values were
+    judged.
 
 - An integer type, a parameter's or an argument's, held in a
   `FloatDataEncoding` with a calibrator, a `DefaultCalibrator` or a

@@ -8634,7 +8634,7 @@ fn validity_effect() {
             assert_eq!(got, format!("level\n{c_second}\n"), "{flags}");
         }
         let rs = rust::emit(&g, "test.xtce", true);
-        let checks = rs.contains("let valid = self.valid_x() != Some(false);");
+        let checks = rs.contains("let valid = match self.valid_x() {");
         assert_eq!(checks, second == "None", "{flags}");
     }
     // Without an alarm on X, the readings agree, and reject reads it.
