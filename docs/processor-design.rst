@@ -1743,27 +1743,15 @@ U56. A change alarm's span in samples: whether the change is the total
 
 .. _U57:
 
-U57. The base of a percentage change (the suite's
-     percent-change-baseline). **Decided:** undefined 135, which main
-     numbers incomplete 22, as two options, ``--resolve-open
-     percent-change-baseline-zero`` and ``percent-change-baseline-negative``
-     (this design's name was one option, ``percent-change-baseline``;
-     renamed 2026-12-26 to main's, for the same point). As first ruled:
-     ``reject``; ``earlier``; ``later``; ``range``; and where the base is
-     0, ``no-alarm`` or ``reject`` (kept as history). As settled later on
-     2026-12-19: the base is the earlier sample, by the standard
-     definition of a percentage change, (R - Q)/Q for a change from Q
-     to R; what stays open is a base of 0, ``reject``,
-     ``zero-base-no-alarm`` or ``zero-base-refuse-sample``, and a
-     negative base, ``reject``, ``signed-base`` or ``absolute-base``.
-     Acts in today's codec. On main the readings are named otherwise:
-     for a base of 0, ``reject``, ``error``, ``no-alarm`` and
-     ``infinite``, and for a negative base, ``reject``, ``absolute`` and
-     ``signed``; the nearest are ``zero-base-refuse-sample`` to
-     ``error``, ``zero-base-no-alarm`` to ``no-alarm``, ``signed-base``
-     to ``signed`` and ``absolute-base`` to ``absolute``, and
-     ``infinite`` is only on main (see the manual's incomplete 22 for
-     each).
+U57. The base of a percentage change. **Decided:** incomplete 22. The
+     base is the earlier sample, by the standard definition of a
+     percentage change, (R - Q)/Q for a change from Q to R. Two
+     ``--resolve-open`` names read what stays open: for a base of 0,
+     ``percent-change-baseline-zero``, ``reject``, ``error``,
+     ``no-alarm`` or ``infinite``; for a negative base,
+     ``percent-change-baseline-negative``, ``reject``, ``absolute`` or
+     ``signed`` (see the manual's incomplete 22 for each). Acts in
+     today's codec.
 
 .. _U58:
 

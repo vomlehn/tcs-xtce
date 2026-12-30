@@ -2096,27 +2096,15 @@ samples; <tt class="docutils literal">decimate</tt>. Acts in today's codec (#210
 <tt class="docutils literal">total</tt> and <tt class="docutils literal"><span class="pre">per-sample</span></tt>.</dd>
 </dl>
 <dl class="docutils" id="u57">
-<dt>U57. The base of a percentage change (the suite's</dt>
-<dd>percent-change-baseline). <strong>Decided:</strong> undefined 135, which main
-numbers incomplete 22, as two options, <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">percent-change-baseline-zero</span></tt> and <tt class="docutils literal"><span class="pre">percent-change-baseline-negative</span></tt>
-(this design's name was one option, <tt class="docutils literal"><span class="pre">percent-change-baseline</span></tt>;
-renamed 2026-12-26 to main's, for the same point). As first ruled:
-<tt class="docutils literal">reject</tt>; <tt class="docutils literal">earlier</tt>; <tt class="docutils literal">later</tt>; <tt class="docutils literal">range</tt>; and where the base is
-0, <tt class="docutils literal"><span class="pre">no-alarm</span></tt> or <tt class="docutils literal">reject</tt> (kept as history). As settled later on
-2026-12-19: the base is the earlier sample, by the standard
-definition of a percentage change, (R - Q)/Q for a change from Q
-to R; what stays open is a base of 0, <tt class="docutils literal">reject</tt>,
-<tt class="docutils literal"><span class="pre">zero-base-no-alarm</span></tt> or <tt class="docutils literal"><span class="pre">zero-base-refuse-sample</span></tt>, and a
-negative base, <tt class="docutils literal">reject</tt>, <tt class="docutils literal"><span class="pre">signed-base</span></tt> or <tt class="docutils literal"><span class="pre">absolute-base</span></tt>.
-Acts in today's codec. On main the readings are named otherwise:
-for a base of 0, <tt class="docutils literal">reject</tt>, <tt class="docutils literal">error</tt>, <tt class="docutils literal"><span class="pre">no-alarm</span></tt> and
-<tt class="docutils literal">infinite</tt>, and for a negative base, <tt class="docutils literal">reject</tt>, <tt class="docutils literal">absolute</tt> and
-<tt class="docutils literal">signed</tt>; the nearest are <tt class="docutils literal"><span class="pre">zero-base-refuse-sample</span></tt> to
-<tt class="docutils literal">error</tt>, <tt class="docutils literal"><span class="pre">zero-base-no-alarm</span></tt> to <tt class="docutils literal"><span class="pre">no-alarm</span></tt>, <tt class="docutils literal"><span class="pre">signed-base</span></tt>
-to <tt class="docutils literal">signed</tt> and <tt class="docutils literal"><span class="pre">absolute-base</span></tt> to <tt class="docutils literal">absolute</tt>, and
-<tt class="docutils literal">infinite</tt> is only on main (see the manual's incomplete 22 for
-each).</dd>
+<dt>U57. The base of a percentage change. <strong>Decided:</strong> incomplete 22. The</dt>
+<dd>base is the earlier sample, by the standard definition of a
+percentage change, (R - Q)/Q for a change from Q to R. Two
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> names read what stays open: for a base of 0,
+<tt class="docutils literal"><span class="pre">percent-change-baseline-zero</span></tt>, <tt class="docutils literal">reject</tt>, <tt class="docutils literal">error</tt>,
+<tt class="docutils literal"><span class="pre">no-alarm</span></tt> or <tt class="docutils literal">infinite</tt>; for a negative base,
+<tt class="docutils literal"><span class="pre">percent-change-baseline-negative</span></tt>, <tt class="docutils literal">reject</tt>, <tt class="docutils literal">absolute</tt> or
+<tt class="docutils literal">signed</tt> (see the manual's incomplete 22 for each). Acts in
+today's codec.</dd>
 </dl>
 <dl class="docutils" id="u58">
 <dt>U58. The units of a change per second's ranges. <strong>Decided:</strong></dt>
