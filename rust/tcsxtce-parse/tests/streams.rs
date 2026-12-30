@@ -259,7 +259,7 @@ fn invert_failure(
 /// deep it is.
 #[test]
 fn an_invert_algorithm_that_fails_stops_the_stream() {
-    use tcsxtce_parse::packet::InvertError;
+    use tcsxtce_parse::packet::SyncError;
     let (e, text) = invert_failure(
         "/Demo/Clear",
         "clear",
@@ -267,7 +267,7 @@ fn an_invert_algorithm_that_fails_stops_the_stream() {
         Algorithm::bit_invert(|_| None),
     );
     assert_eq!(e.depth, 0);
-    assert!(matches!(e.why, InvertError::Failed { .. }), "{e:?}");
+    assert!(matches!(e.why, SyncError::Failed { .. }), "{e:?}");
     assert!(text.contains("stream /Demo/Clear"), "{text}");
     assert!(text.contains("InvertAlgorithm Invert"), "{text}");
     let (e, text) = invert_failure(
@@ -277,7 +277,7 @@ fn an_invert_algorithm_that_fails_stops_the_stream() {
         Algorithm::bit_invert(|_| Some(2)),
     );
     assert!(
-        matches!(e.why, InvertError::NotABit { answer: 2, .. }),
+        matches!(e.why, SyncError::NotABit { answer: 2, .. }),
         "{e:?}"
     );
     assert!(text.contains("answered 2"), "{text}");
@@ -296,7 +296,7 @@ fn an_invert_algorithm_that_fails_stops_the_stream() {
         Algorithm::bit_invert_in(|_, _| Some(3)),
     );
     assert!(
-        matches!(e.why, InvertError::NotABit { answer: 3, .. }),
+        matches!(e.why, SyncError::NotABit { answer: 3, .. }),
         "{e:?}"
     );
     assert!(text.contains("InvertAlgorithm Turn"), "{text}");

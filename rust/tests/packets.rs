@@ -1079,8 +1079,12 @@ fn indirect_entry_not_chosen() {
     assert_eq!(d.to_bytes().unwrap_err().names().0, "DwellTemp");
 }
 
-/// The bytes of two Downlink frames and the next frame's sync marker,
-/// then three frames' worth of zeros, where the markers are missing.
+/// The bytes of two Downlink frames, which lock it, and the next frame's
+/// sync marker with the byte after it that the stream's 1-bit aperture
+/// reaches, which give the second frame, whose marker locked it, under
+/// frames-given:from-locking-frame (the first, found in Search, isn't
+/// given); then three frames' worth of zeros, where the markers are
+/// missing.
 ///
 /// # Returns
 ///
@@ -1091,7 +1095,7 @@ fn downlink_lock_then_loss() -> (Vec<u8>, Vec<u8>) {
         lock.extend_from_slice(&[0x1a, 0xcf, 0xfc, 0x1d]);
         lock.extend_from_slice(&[b; 12]);
     }
-    lock.extend_from_slice(&[0x1a, 0xcf, 0xfc, 0x1d]);
+    lock.extend_from_slice(&[0x1a, 0xcf, 0xfc, 0x1d, 0x00]);
     (lock, vec![0u8; 48])
 }
 

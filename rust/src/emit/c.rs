@@ -43,20 +43,21 @@ use super::common::{
     alarms_return, binary_cap, bound_call, bound_check, bytes_inputs,
     chars_outside, check_fields, check_fixed, check_unused, checks_hooks,
     checks_range, checksum_mask, doc_header, empty, eng_bounds, field_comment,
-    field_range, flt, format_c_name, format_fields, has_inputs, header_lines,
-    hex_items, hook_doc, ident, ignores_trailing, inputs, int_bytes, int_enc,
-    int_encoding, int_role, int_width, invert_gives, inverter_inputs,
-    invertible, items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int,
-    lit_truth, lsb_bytes, mark, mask_hex, math_value, notes, num_lit, outward,
-    past_type, past_type_bounds, patched_at, pattern_name, pick_words,
-    post_place, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
-    refusal, refuses_excluded, refuses_overflow, region, region_skip, resolved,
-    rounding, scaled_time, seek_call, site_level_summary, site_state,
-    size_args, size_span, skipped_by, starts_full, str_cap, stream_algorithm,
-    stream_doc, stream_fn, stream_inputs, string_spec, terms_hooks, tf,
-    unscaled_time, used_checked_name, validity_inputs, validity_of, withholds,
-    BoundCall, Doc, FormatValue, IntRole, IntWidth, Lang, RawCall, RawEnc,
-    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, MONITOR_C_RETURNS,
+    field_range, flt, format_c_name, format_fields, frames_given, has_inputs,
+    header_lines, hex_items, hook_doc, ident, ignores_trailing, inputs,
+    int_bytes, int_enc, int_encoding, int_role, int_width, invert_gives,
+    inverter_inputs, invertible, items_hooks, late_requires, leaf_calibrators,
+    lit_f64, lit_int, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes,
+    num_lit, outward, past_type, past_type_bounds, patched_at, pattern_name,
+    pick_words, post_place, py_opt, raw_call, raw_what, raws_field, raws_read,
+    record_raws, refusal, refuses_excluded, refuses_overflow, region,
+    region_skip, resolved, rounding, scaled_time, seek_call,
+    site_level_summary, site_state, size_args, size_span, skipped_by,
+    starts_full, str_cap, stream_algorithm, stream_doc, stream_fn,
+    stream_inputs, string_spec, terms_hooks, tf, unscaled_time,
+    used_checked_name, validity_inputs, validity_of, withholds, BoundCall, Doc,
+    FormatValue, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref,
+    Refusal, RegionSyntax, Rounding, MONITOR_C_RETURNS,
 };
 use super::expr::{held_place, Amount, Exprs};
 use super::Error;
@@ -9174,7 +9175,7 @@ impl<'m> CEmitter<'m> {
             self.line(
                 &format!(
                     "static const xtce_pk_frame_spec {t}_spec = {{{}, \
-                     {t}_pattern, {t}_mask, {}, {}, {}, {}, {}, {}, {}, \
+                     {t}_pattern, {t}_mask, {}, {}, {}, {}, {}, {}, {}, {}, \
                      UINT64_C({}), {pcm}, {}, {}, {}, {}, {}, {}, {}, {}}};",
                     st.frame_bits,
                     st.pattern_bits,
@@ -9184,6 +9185,7 @@ impl<'m> CEmitter<'m> {
                     st.verify,
                     st.check,
                     tf(st.check_relock),
+                    frames_given(&st.frames_given).1,
                     st.invert_after,
                     tf(st.inverted),
                     st.invert_fails,
@@ -9411,8 +9413,12 @@ impl<'m> CEmitter<'m> {
                  XTCE_PK_INVERT_ANSWER, naming the stream and its \
                  InvertAlgorithm, when the InvertAlgorithm of this stream, \
                  or of one its input comes from, gives no answer, or one \
-                 that is neither 0 nor 1, which stops it: the rest of the \
-                 bytes are not taken.",
+                 that is neither 0 nor 1, or XTCE_PK_FRAME_OUTSIDE_LOCK, \
+                 naming the stream and the state, when under \
+                 --resolve-open frames-given:reject the bytes complete a \
+                 frame of one of them whose pattern was found outside \
+                 Lock; either stops it: the rest of the bytes are not \
+                 taken.",
             ),
         );
         self.line(

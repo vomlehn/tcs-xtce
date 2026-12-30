@@ -127,9 +127,11 @@ fn call_invert(f: &Bound<'_, PyAny>, b: u8) -> PyResult<Option<u8>> {
 ///
 /// # Errors
 ///
-/// What the InvertAlgorithm raises, or `PacketError` of kind
+/// What the InvertAlgorithm raises, `PacketError` of kind
 /// `InvertFailed` or `InvertAnswer` when it returns None or answers
-/// neither 0 nor 1.
+/// neither 0 nor 1, or of kind `FrameOutsideLock`, naming the state in
+/// place of the algorithm, when the synchronizer refuses a frame found
+/// outside Lock.
 fn frames<'py>(
     py: Python<'py>,
     invert: Option<&Bound<'py, PyAny>>,
@@ -137,7 +139,7 @@ fn frames<'py>(
     run: impl FnOnce(
         Option<&dyn Fn(u8) -> Option<u8>>,
         &mut dyn FnMut(&[u8]),
-    ) -> Result<(), pk::InvertError>,
+    ) -> Result<(), pk::SyncError>,
 ) -> PyResult<Bound<'py, PyList>> {
     let out = PyList::empty(py);
     let mut failed = None;
@@ -159,7 +161,7 @@ fn frames<'py>(
         let (given, answer) = e.numbers();
         let what = [
             PyString::new(py, names.0).into_any(),
-            PyString::new(py, names.1).into_any(),
+            PyString::new(py, e.second(names.1)).into_any(),
             PyInt::new(py, given).into_any(),
             PyInt::new(py, answer).into_any(),
         ];
@@ -297,6 +299,9 @@ impl FrameSync {
     ///                     stream there (`--resolve-open
     ///                     check-zero:relock-at-once`), not on to Search
     ///                     (`search-at-once`).
+    /// * `frames_given`  - Which frames are given (`--resolve-open
+    ///                     frames-given`): `"reject"`, `"locked-only"` or
+    ///                     `"from-locking-frame"`.
     /// * `stream`        - The stream's qualified name, which its errors
     ///                     give.
     /// * `inverter`      - Its InvertAlgorithm's name, which its errors
@@ -308,16 +313,17 @@ impl FrameSync {
     ///
     /// # Errors
     ///
-    /// `ValueError` for a PCM type there is none of, and `OverflowError`
-    /// for a pattern or mask of more bits than `pattern_bits`.
+    /// `ValueError` for a PCM type or a `frames_given` there is none of,
+    /// and `OverflowError` for a pattern or mask of more bits than
+    /// `pattern_bits`.
     #[new]
     #[pyo3(signature = (frame_bits, pattern, mask, pattern_bits, location,
                         max_errors, aperture, verify, check, invert_after,
                         pcm = "NRZL", inverted = false, invert_fails = 0,
                         invert_revert = false, invert_bits = false,
                         invert_start = false, start_one = false,
-                        check_relock = false, stream = String::new(),
-                        inverter = String::new()))]
+                        check_relock = false, frames_given = "reject",
+                        stream = String::new(), inverter = String::new()))]
     #[allow(clippy::too_many_arguments)] // Python's keyword arguments
     fn new(
         frame_bits: usize,
@@ -338,9 +344,17 @@ impl FrameSync {
         invert_start: bool,
         start_one: bool,
         check_relock: bool,
+        frames_given: &str,
         stream: String,
         inverter: String,
     ) -> PyResult<Self> {
+        let Some(frames_given) = pk::FramesGiven::named(frames_given) else {
+            return Err(PyValueError::new_err(format!(
+                "frames_given {frames_given:?} is no reading of \
+                 --resolve-open frames-given: give \"reject\", \
+                 \"locked-only\" or \"from-locking-frame\""
+            )));
+        };
         let spec = pk::FrameSpec {
             frame_bits,
             pattern: pattern_of(pattern, pattern_bits)?,
@@ -352,6 +366,7 @@ impl FrameSync {
             verify,
             check,
             check_relock,
+            frames_given,
             invert_after,
             invert_fails,
             invert_revert,
@@ -386,11 +401,13 @@ impl FrameSync {
     ///
     /// # Errors
     ///
-    /// `TypeError` if `data` isn't bytes-like, what `invert` raises, and
+    /// `TypeError` if `data` isn't bytes-like, what `invert` raises,
     /// `PacketError` of kind `InvertFailed` or `InvertAnswer`, naming the
     /// stream and its InvertAlgorithm, when `invert` returns None or
-    /// answers neither 0 nor 1, which stops the synchronizer: the rest
-    /// of the bytes are not taken.
+    /// answers neither 0 nor 1, and of kind `FrameOutsideLock`, naming the
+    /// stream and the state, when under `frames_given="reject"` the bytes
+    /// complete a frame whose pattern was found outside Lock; either stops
+    /// the synchronizer: the rest of the bytes are not taken.
     #[pyo3(signature = (data, invert = None))]
     fn push<'py>(
         &mut self,

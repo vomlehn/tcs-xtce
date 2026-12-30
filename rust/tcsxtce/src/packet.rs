@@ -23,7 +23,7 @@ use crate::buffer::Buffer;
 pub use crate::fixed::{CapacityError, FixedBytes, FixedString, FixedVec};
 pub use crate::flat::algorithm::{ChangeRule, Delta, PercentZero, SpanUse};
 use crate::flat::stream::{FlagState, Flags, FrameState, Frames, Invert, Line};
-pub use crate::flat::stream::{InvertError, SyncState, SyncStatus};
+pub use crate::flat::stream::{FramesGiven, SyncError, SyncState, SyncStatus};
 use crate::flat::swap_bytes;
 pub use crate::numfmt::{
     format_float, format_int, format_uint, ExponentForm, FractionRounding,
@@ -239,12 +239,21 @@ pub enum PacketError {
         given: u8,
         answer: u8,
     },
+    /// When finding the frames of `stream`, the bytes would complete the
+    /// frame starting at bit `start` of the stream, whose sync pattern
+    /// was found in `state` (Search, Verify or Check), not in Lock, which
+    /// `--resolve-open frames-given:reject` refuses (undefined 194).
+    FrameOutsideLock {
+        stream: &'static str,
+        state: &'static str,
+        start: usize,
+    },
 }
 
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 34] = [
+    pub const KINDS: [&'static str; 35] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -279,6 +288,7 @@ impl PacketError {
         "NoValueYet",
         "InvertFailed",
         "InvertAnswer",
+        "FrameOutsideLock",
     ];
 
     /// Gives the error's name, identical in the Rust, C++ and Python
@@ -323,6 +333,7 @@ impl PacketError {
             Self::NoValueYet { .. } => "NoValueYet",
             Self::InvertFailed { .. } => "InvertFailed",
             Self::InvertAnswer { .. } => "InvertAnswer",
+            Self::FrameOutsideLock { .. } => "FrameOutsideLock",
         }
     }
 
@@ -338,15 +349,16 @@ impl PacketError {
     ///              `Undecodable` can't test, why an `Unformattable`'s
     ///              value can't be shown, the operation an `Undefined`
     ///              applies, the value a `Changed`'s field must have,
-    ///              the parameter a `NoValueYet`'s condition reads, or the
+    ///              the parameter a `NoValueYet`'s condition reads, the
     ///              InvertAlgorithm of an `InvertFailed` or an
-    ///              `InvertAnswer`; ignored by the others.
+    ///              `InvertAnswer`, or the state a `FrameOutsideLock`'s
+    ///              frame was found in; ignored by the others.
     ///
     /// # Returns
     ///
     /// The error, or `None` if no error has that name. A `Changed` made
-    /// so holds no text of the packet's value, and an `InvertFailed` or
-    /// an `InvertAnswer` holds 0 for its numbers.
+    /// so holds no text of the packet's value, and an `InvertFailed`, an
+    /// `InvertAnswer` or a `FrameOutsideLock` holds 0 for its numbers.
     pub fn from_kind(
         kind: &str,
         first: &'static str,
@@ -428,6 +440,11 @@ impl PacketError {
                 given: 0,
                 answer: 0,
             },
+            "FrameOutsideLock" => Self::FrameOutsideLock {
+                stream: field,
+                state: second,
+                start: 0,
+            },
             _ => return None,
         })
     }
@@ -444,9 +461,10 @@ impl PacketError {
     /// out, the include condition an `Undecodable` can't test, why an
     /// `Unformattable`'s value can't be shown, the operation an
     /// `Undefined` applies, the value a `Changed`'s field must have, the
-    /// parameter a `NoValueYet`'s condition reads, or the InvertAlgorithm
-    /// of an `InvertFailed` or an `InvertAnswer` (empty for every
-    /// other error).
+    /// parameter a `NoValueYet`'s condition reads, the InvertAlgorithm
+    /// of an `InvertFailed` or an `InvertAnswer`, or the state a
+    /// `FrameOutsideLock`'s frame was found in (empty for every other
+    /// error).
     pub fn names(&self) -> (&'static str, &'static str) {
         match *self {
             Self::Changed {
@@ -464,6 +482,7 @@ impl PacketError {
             | Self::InvertAnswer {
                 stream, algorithm, ..
             } => (stream, algorithm),
+            Self::FrameOutsideLock { stream, state, .. } => (stream, state),
             Self::Undecodable {
                 container,
                 condition,
@@ -507,7 +526,9 @@ impl PacketError {
     /// words; the place of a `ShortArray`'s element, counted from 0, and
     /// the elements its array has; the bit or level an `InvertFailed`'s or
     /// an `InvertAnswer`'s InvertAlgorithm was given, and 0 or the
-    /// `InvertAnswer`'s answer; 0 and 0 for every other error.
+    /// `InvertAnswer`'s answer; the bit of the stream a
+    /// `FrameOutsideLock`'s frame starts at, and 0; 0 and 0 for every
+    /// other error.
     pub fn numbers(&self) -> (usize, usize) {
         match *self {
             Self::PartWord { bits, word, .. } => (bits, word),
@@ -516,6 +537,7 @@ impl PacketError {
             Self::InvertAnswer { given, answer, .. } => {
                 (given.into(), answer.into())
             }
+            Self::FrameOutsideLock { start, .. } => (start, 0),
             _ => (0, 0),
         }
     }
@@ -545,18 +567,13 @@ impl PacketError {
 ///
 /// * `kind`    - The error's name, as [`PacketError::kind`] gives it.
 /// * `first`   - The field, container or algorithm it is about.
-/// * `second`  - The criterion of a `Mismatch`, why an `Excluded`'s
-///               field is left out, the include condition an
-///               `Undecodable` can't test, why an `Unformattable`'s
-///               value can't be shown, the operation an `Undefined`
-///               applies, the value a `Changed`'s field must have, or
-///               the parameter a `NoValueYet`'s condition reads;
-///               ignored by the others.
+/// * `second`  - The second name the message holds, as
+///               [`PacketError::names`] gives it; ignored where it
+///               gives none.
 /// * `numbers` - The numbers the message holds, as
-///               [`PacketError::numbers`] gives them: a `PartWord`'s
-///               bits covered and bits in a word; for a `Changed`, the
-///               text of the value found, as [`PacketError::found`]
-///               gives it, then anything; ignored by the others.
+///               [`PacketError::numbers`] gives them, but for a
+///               `Changed`, the text of the value found, as
+///               [`PacketError::found`] gives it, then anything.
 /// * `f`       - Where the message is written.
 ///
 /// # Returns
@@ -587,18 +604,13 @@ pub fn write_error_message<W: fmt::Write + ?Sized>(
 ///
 /// * `kind`     - The error's name, as [`PacketError::kind`] gives it.
 /// * `first`    - The field, container or algorithm it is about.
-/// * `second`   - The criterion of a `Mismatch`, why an `Excluded`'s
-///                field is left out, the include condition an
-///                `Undecodable` can't test, why an `Unformattable`'s
-///                value can't be shown, the operation an `Undefined`
-///                applies, the value a `Changed`'s field must have, or
-///                the parameter a `NoValueYet`'s condition reads;
-///                ignored by the others.
+/// * `second`   - The second name the message holds, as
+///                [`PacketError::names`] gives it; ignored where it
+///                gives none.
 /// * `numbers`  - The numbers the message holds, as
-///                [`PacketError::numbers`] gives them: a `PartWord`'s
-///                bits covered and bits in a word; for a `Changed`, the
-///                text of the value found, as [`PacketError::found`]
-///                gives it, then anything; ignored by the others.
+///                [`PacketError::numbers`] gives them, but for a
+///                `Changed`, the text of the value found, as
+///                [`PacketError::found`] gives it, then anything.
 /// * `spelling` - The front end's terms.
 /// * `f`        - Where the message is written.
 ///
@@ -828,6 +840,18 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
              inverted it, and its InvertAlgorithm {second}, given {bits}, \
              answered {word}, which is no bit or level; its function must \
              answer 0 or 1"
+        ),
+        "FrameOutsideLock" => write!(
+            f,
+            "stream {n} found the sync pattern of the frame starting at bit \
+             {bits} of the stream in {second}, not in Lock, and these bytes \
+             complete that frame; XTCE says only that frames in Lock are \
+             good, and \u{2}--resolve-open frames-given:reject refuses a \
+             frame found outside Lock (undefined 194), stopping the stream: \
+             give \u{1}--resolve-open frames-given:locked-only to leave such \
+             frames out, or \u{1}--resolve-open \
+             frames-given:from-locking-frame to give also the frame whose \
+             pattern takes the stream into Lock"
         ),
         _ => return None,
     })
@@ -8899,6 +8923,11 @@ pub struct FrameSpec<'a> {
     /// (undefined 193); when false, it goes on to Search then
     /// (`search-at-once`). Any other `check` ignores it.
     pub check_relock: bool,
+    /// Which frames are given, as `--resolve-open frames-given` reads it
+    /// (undefined 194): under [`FramesGiven::Reject`] a frame whose
+    /// pattern was found outside Lock stops the synchronizer once it is
+    /// complete.
+    pub frames_given: FramesGiven,
     pub invert_after: u64,
     /// How many times Verify fails, since the stream was last locked or
     /// inverted, before AutoInvert inverts it; 0 never.
@@ -8972,16 +9001,19 @@ pub const fn frame_sync_bits(
 /// state machine XTCE describes: in Search, it looks for the sync pattern at
 /// every bit; in Verify, it needs `verify` frames in a row whose patterns are
 /// where the frame length (give or take `aperture` bits) says, then it
-/// locks; in Lock, it gives each frame whose pattern it found, and a missed
-/// pattern sends it to Check, where `check` good patterns in a row lock it
-/// again and a missed one sends it back to Search; a `check` of 0 goes back
-/// to Lock, or on to Search, at once, as `check_relock` says.  Searching
-/// `invert_after` bits (when not 0) without finding a pattern inverts the
-/// bits, as does
-/// failing Verify `invert_fails` times (when not 0) since the stream was last
-/// locked or inverted; with `invert_revert`, losing the lock undoes the
-/// inversion.  It keeps up to `BITS` bits and gives frames of `BYTES`
-/// bytes; the generated stream types choose both.
+/// locks.  It gives the frames `frames_given` says: those whose patterns it
+/// found in Lock, and under [`FramesGiven::FromLockingFrame`] the frame
+/// whose pattern took it into Lock, each once the place of the pattern
+/// after it has come; under [`FramesGiven::Reject`] a frame found outside
+/// Lock stops it.  In Lock, a missed pattern sends it to Check, where
+/// `check` good patterns in a row lock it again and a missed one sends it
+/// back to Search; a `check` of 0 goes back to Lock, or on to Search, at
+/// once, as `check_relock` says.  Searching `invert_after` bits (when not 0)
+/// without finding a pattern inverts the bits, as does failing Verify
+/// `invert_fails` times (when not 0) since the stream was last locked or
+/// inverted; with `invert_revert`, losing the lock undoes the inversion.  It
+/// keeps up to `BITS` bits and gives frames of `BYTES` bytes; the generated
+/// stream types choose both.
 pub type FrameSync<'a, const BITS: usize, const BYTES: usize> =
     FrameSyncIn<'a, [u8; BITS], [u8; BYTES]>;
 
@@ -9165,7 +9197,7 @@ where
 /// invert-target:decoded-bits`, or what a level of the line is, in place
 /// of its inversion, before the levels are decoded, under `levels`: 0 or
 /// 1, or `None` if it can't say.  An answer of `None`, or of anything but
-/// 0 or 1, stops the synchronizer with an [`InvertError`].
+/// 0 or 1, stops the synchronizer with a [`SyncError`].
 pub type BitInvert = fn(u8) -> Option<u8>;
 
 /// A CustomStream's DecodingAlgorithm: gives `out` the decoded bytes of
@@ -9246,7 +9278,7 @@ where
         &mut self,
         data: &[u8],
         f: impl FnMut(&[u8]),
-    ) -> core::result::Result<(), InvertError> {
+    ) -> core::result::Result<(), SyncError> {
         match self.invert {
             Some(inv) => self.push_inverting(data, Some(&inv), f),
             None => self.push_inverting(data, None::<&BitInvert>, f),
@@ -9278,7 +9310,7 @@ where
     ///
     /// # Errors
     ///
-    /// An [`InvertError`] when the InvertAlgorithm gives no answer, or
+    /// An [`SyncError`] when the InvertAlgorithm gives no answer, or
     /// one that is neither 0 nor 1, which stops the synchronizer: the
     /// bytes after the one it was taking are not taken, and the frames
     /// they would complete are not given.
@@ -9287,7 +9319,7 @@ where
         data: &[u8],
         invert: Option<&I>,
         mut f: impl FnMut(&[u8]),
-    ) -> core::result::Result<(), InvertError> {
+    ) -> core::result::Result<(), SyncError> {
         Frames {
             spec: &self.spec,
             st: &mut self.state,
@@ -11868,6 +11900,7 @@ mod tests {
             verify: 1,
             check: 1,
             check_relock: false,
+            frames_given: FramesGiven::FromLockingFrame,
             invert_after: 0,
             invert_fails: 0,
             invert_revert: false,
@@ -11889,7 +11922,7 @@ mod tests {
     }
 
     /// A synchronizer's own InvertAlgorithm that gives no answer, or one
-    /// that is no bit, stops it with an [`InvertError`], which names the
+    /// that is no bit, stops it with a [`SyncError`], which names the
     /// stream and the algorithm as a [`PacketError`] of its kind, and
     /// whose message says what it was given and what it answered.
     #[test]
@@ -11913,6 +11946,7 @@ mod tests {
             verify: 1,
             check: 1,
             check_relock: false,
+            frames_given: FramesGiven::FromLockingFrame,
             // One bit searched in vain inverts the stream.
             invert_after: 1,
             invert_fails: 0,
@@ -11926,7 +11960,7 @@ mod tests {
         let data = [0x00, 0x5a, 0xfe];
         let mut s = FrameSync::<128, 2>::new(spec).with_invert(fails);
         let got = s.push(&data, |_| {});
-        assert_eq!(got, Err(InvertError::Failed { given: 0 }));
+        assert_eq!(got, Err(SyncError::Failed { given: 0 }));
         let e = got.unwrap_err().at("/S/Clear", "Invert");
         assert_eq!(e.kind(), "InvertFailed");
         assert_eq!(e.names(), ("/S/Clear", "Invert"));
@@ -11937,7 +11971,7 @@ mod tests {
         let got = s.push(&data, |_| {});
         assert_eq!(
             got,
-            Err(InvertError::NotABit {
+            Err(SyncError::NotABit {
                 given: 0,
                 answer: 2
             })

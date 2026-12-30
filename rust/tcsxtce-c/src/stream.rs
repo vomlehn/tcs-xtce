@@ -5,12 +5,12 @@ use core::ffi::{c_int, c_uint, c_void};
 
 use safer_ffi::prelude::*;
 use tcsxtce::flat::stream::{
-    kept_bit, pattern_at, pcm_of, FlagState, Flags, FrameState, Frames, Invert,
-    InvertError, Line, SyncStatus,
+    kept_bit, pattern_at, pcm_of, FlagState, Flags, FrameState, Frames,
+    FramesGiven, Invert, Line, SyncError, SyncStatus, SEARCH,
 };
 use tcsxtce::packet::{FlagSpec, FrameSpec};
 
-use crate::error::{record_invert, xtce_pk_error, Name, XTCE_PK_OK};
+use crate::error::{record_sync, xtce_pk_error, Name, XTCE_PK_OK};
 
 /// Decodes the levels of a PCM stream into data bits: its line code and
 /// state.
@@ -154,6 +154,11 @@ pub struct xtce_pk_frame_spec<'a> {
     /// the miss that took the stream there (`--resolve-open
     /// check-zero:relock-at-once`), not on to Search (`search-at-once`).
     pub check_relock: bool,
+    /// Which frames are given, as `--resolve-open frames-given` reads it:
+    /// `XTCE_PK_FRAMES_REJECT`, `XTCE_PK_FRAMES_LOCKED_ONLY` or
+    /// `XTCE_PK_FRAMES_FROM_LOCKING`; any other code is read as
+    /// `XTCE_PK_FRAMES_REJECT`.
+    pub frames_given: c_int,
     /// How many bits Search passes before it inverts the stream; 0 never.
     pub invert_after: u64,
     /// The line code, `XTCE_PK_NRZL` to `XTCE_PK_BIPHASE_S`.
@@ -218,6 +223,12 @@ pub struct xtce_pk_frame_sync<'a> {
     pub cur: usize,
     /// Whether the current frame's pattern was found.
     pub cur_good: bool,
+    /// Whether the current frame is given once the place of the pattern
+    /// after it has come, as the spec's `frames_given` says.
+    pub cur_given: bool,
+    /// The state the current frame's pattern was found in,
+    /// `XTCE_PK_SEARCH` to `XTCE_PK_CHECK`.
+    pub cur_from: c_int,
     /// Where the last frame whose pattern was found starts.
     pub last: usize,
     /// How many patterns in a row have been found, in Verify or Check.
@@ -261,6 +272,8 @@ impl<'a> xtce_pk_frame_sync<'a> {
             verify: sp.verify,
             check: sp.check,
             check_relock: sp.check_relock,
+            frames_given: FramesGiven::of(sp.frames_given)
+                .unwrap_or(FramesGiven::Reject),
             invert_after: sp.invert_after,
             invert_fails: sp.invert_fails,
             invert_revert: sp.invert_revert,
@@ -287,6 +300,8 @@ impl<'a> xtce_pk_frame_sync<'a> {
             first: self.first,
             cur: self.cur,
             cur_good: self.cur_good,
+            cur_given: self.cur_given,
+            cur_from: self.cur_from,
             last: self.last,
             good: self.good,
             searched: self.searched,
@@ -310,6 +325,8 @@ impl<'a> xtce_pk_frame_sync<'a> {
         self.first = st.first;
         self.cur = st.cur;
         self.cur_good = st.cur_good;
+        self.cur_given = st.cur_given;
+        self.cur_from = st.cur_from;
         self.last = st.last;
         self.good = st.good;
         self.searched = st.searched;
@@ -330,8 +347,8 @@ impl<'a> xtce_pk_frame_sync<'a> {
     /// What `op` gives.
     fn with<T>(
         &mut self,
-        op: impl FnOnce(&mut Frames<'_, '_>) -> Result<T, InvertError>,
-    ) -> Result<T, InvertError> {
+        op: impl FnOnce(&mut Frames<'_, '_>) -> Result<T, SyncError>,
+    ) -> Result<T, SyncError> {
         let invert = inverter(self.invert);
         self.with_invert(invert.as_ref().map(|i| i as Invert<'_>), op)
     }
@@ -356,8 +373,8 @@ impl<'a> xtce_pk_frame_sync<'a> {
     fn with_invert<T>(
         &mut self,
         invert: Option<Invert<'_>>,
-        op: impl FnOnce(&mut Frames<'_, '_>) -> Result<T, InvertError>,
-    ) -> Result<T, InvertError> {
+        op: impl FnOnce(&mut Frames<'_, '_>) -> Result<T, SyncError>,
+    ) -> Result<T, SyncError> {
         let spec = self.rust_spec();
         let mut st = self.rust_state();
         let got = op(&mut Frames {
@@ -372,8 +389,9 @@ impl<'a> xtce_pk_frame_sync<'a> {
     }
 
     /// Gives C the status of something the Rust synchronizer did,
-    /// recording an error of the InvertAlgorithm, which names the stream
-    /// and the algorithm as the spec does.
+    /// recording its error, which names the stream and the
+    /// InvertAlgorithm, or the state a refused frame was found in, as the
+    /// spec does.
     ///
     /// # Arguments
     ///
@@ -387,7 +405,7 @@ impl<'a> xtce_pk_frame_sync<'a> {
     fn status<T>(
         &self,
         err: Option<&mut xtce_pk_error>,
-        got: Result<T, InvertError>,
+        got: Result<T, SyncError>,
         out: &mut T,
     ) -> c_int {
         match got {
@@ -395,9 +413,7 @@ impl<'a> xtce_pk_frame_sync<'a> {
                 *out = v;
                 XTCE_PK_OK
             }
-            Err(e) => {
-                record_invert(err, e, self.spec.stream, self.spec.inverter)
-            }
+            Err(e) => record_sync(err, e, self.spec.stream, self.spec.inverter),
         }
     }
 }
@@ -511,6 +527,8 @@ pub fn xtce_pk_frame_sync_init<'a>(
         first: 0,
         cur: 0,
         cur_good: false,
+        cur_given: false,
+        cur_from: SEARCH,
         last: 0,
         good: 0,
         searched: 0,
@@ -623,7 +641,9 @@ pub fn xtce_pk_frame_emit<'a>(
 ///
 /// `XTCE_PK_OK`, or `XTCE_PK_INVERT_FAILED` or `XTCE_PK_INVERT_ANSWER`
 /// when the InvertAlgorithm's answer can't be used, which stops it,
-/// keeping every bit it holds.
+/// keeping every bit it holds; or `XTCE_PK_FRAME_OUTSIDE_LOCK` when the
+/// spec's `frames_given` is `XTCE_PK_FRAMES_REJECT` and the bits complete
+/// a frame found outside Lock, which stops it the same way.
 #[ffi_export]
 pub fn xtce_pk_frame_run<'a>(
     s: &'a mut xtce_pk_frame_sync<'a>,
@@ -649,8 +669,11 @@ pub fn xtce_pk_frame_run<'a>(
 /// # Returns
 ///
 /// `XTCE_PK_OK`, or `XTCE_PK_INVERT_FAILED` or `XTCE_PK_INVERT_ANSWER`
-/// when the InvertAlgorithm's answer can't be used, which stops it: the
-/// bytes after the one it was taking are not taken.
+/// when the InvertAlgorithm's answer can't be used, or
+/// `XTCE_PK_FRAME_OUTSIDE_LOCK` when the spec's `frames_given` is
+/// `XTCE_PK_FRAMES_REJECT` and the bytes complete a frame found outside
+/// Lock, either of which stops it: the bytes after the one it was taking
+/// are not taken.
 #[ffi_export]
 pub fn xtce_pk_frame_sync_push<'a>(
     s: &'a mut xtce_pk_frame_sync<'a>,

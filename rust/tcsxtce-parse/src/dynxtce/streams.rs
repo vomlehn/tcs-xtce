@@ -8,8 +8,8 @@ use std::fmt;
 use std::sync::Arc;
 
 use crate::packet::{
-    BitInvert, FlagSpec, FlagSync, FrameSpec, FrameSync, InvertError, Pcm,
-    SyncStatus,
+    BitInvert, FlagSpec, FlagSync, FrameSpec, FrameSync, FramesGiven, Pcm,
+    SyncError, SyncStatus,
 };
 
 use crate::dynxtce::funcs::{
@@ -21,16 +21,19 @@ use crate::setting::Spelling;
 
 /// Why a stream stopped taking bytes: the InvertAlgorithm of the stream
 /// pushed to, or of one its input comes from, gave no answer, or one
-/// that is neither 0 nor 1.  [`Deframer::describe`] gives its message,
-/// which names the stream and the algorithm.
+/// that is neither 0 nor 1; or, under `--resolve-open
+/// frames-given:reject`, the bytes complete a frame of one of them whose
+/// pattern was found outside Lock.  [`Deframer::describe`] gives its
+/// message, which names the stream and the algorithm, or the state the
+/// frame was found in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StreamError {
     /// Which stream's: 0 for the one pushed to, 1 for the one its input
     /// comes from, 2 for that one's, and so on, as
     /// [`Deframer::sync_status`] counts them.
     pub depth: usize,
-    /// What its InvertAlgorithm did.
-    pub why: InvertError,
+    /// What its synchronizer did.
+    pub why: SyncError,
 }
 
 /// What runs a stream: a synchronizer of some size.
@@ -49,7 +52,7 @@ trait Push: fmt::Debug + Send + Sync {
         &mut self,
         data: &[u8],
         f: &mut dyn FnMut(&[u8]),
-    ) -> Result<(), InvertError>;
+    ) -> Result<(), SyncError>;
 
     /// Takes the stream's next bytes, as [`Push::push`] does, with an
     /// InvertAlgorithm in place of the synchronizer's own; one that
@@ -70,7 +73,7 @@ trait Push: fmt::Debug + Send + Sync {
         data: &[u8],
         invert: &dyn Fn(u8) -> Option<u8>,
         f: &mut dyn FnMut(&[u8]),
-    ) -> Result<(), InvertError>;
+    ) -> Result<(), SyncError>;
 
     /// Gives where a synchronizer with sync states stands.
     ///
@@ -94,7 +97,7 @@ impl<const B: usize, const Y: usize> Push for FrameSync<'_, B, Y> {
         &mut self,
         data: &[u8],
         f: &mut dyn FnMut(&[u8]),
-    ) -> Result<(), InvertError> {
+    ) -> Result<(), SyncError> {
         FrameSync::push(self, data, f)
     }
 
@@ -103,7 +106,7 @@ impl<const B: usize, const Y: usize> Push for FrameSync<'_, B, Y> {
         data: &[u8],
         invert: &dyn Fn(u8) -> Option<u8>,
         f: &mut dyn FnMut(&[u8]),
-    ) -> Result<(), InvertError> {
+    ) -> Result<(), SyncError> {
         FrameSync::push_inverting(self, data, Some(&invert), f)
     }
 
@@ -124,7 +127,7 @@ impl<const B: usize, const Y: usize> Push for FlagSync<B, Y> {
         &mut self,
         data: &[u8],
         f: &mut dyn FnMut(&[u8]),
-    ) -> Result<(), InvertError> {
+    ) -> Result<(), SyncError> {
         FlagSync::push(self, data, f);
         Ok(())
     }
@@ -134,7 +137,7 @@ impl<const B: usize, const Y: usize> Push for FlagSync<B, Y> {
         data: &[u8],
         _invert: &dyn Fn(u8) -> Option<u8>,
         f: &mut dyn FnMut(&[u8]),
-    ) -> Result<(), InvertError> {
+    ) -> Result<(), SyncError> {
         FlagSync::push(self, data, f);
         Ok(())
     }
@@ -257,7 +260,9 @@ impl Deframer<'_> {
     ///
     /// A [`StreamError`] when the InvertAlgorithm of the stream, or of
     /// one its input comes from, gives no answer, or one that is neither
-    /// 0 nor 1. It stops the stream where it was: the rest of the bytes
+    /// 0 nor 1, or when, under `--resolve-open frames-given:reject`, the
+    /// bytes complete a frame of one of them whose pattern was found
+    /// outside Lock. It stops the stream where it was: the rest of the bytes
     /// are not taken, and the frames they would complete are not given.
     pub fn push(
         &mut self,
@@ -325,8 +330,9 @@ impl Deframer<'_> {
         failed.map_or(Ok(()), Err)
     }
 
-    /// Gives the names an error of the stream's names: those of the
-    /// stream whose InvertAlgorithm stopped it, and of the algorithm.
+    /// Gives the names an error of the stream's names: that of the stream
+    /// whose synchronizer stopped it, and that of its InvertAlgorithm, or
+    /// of the state a refused frame was found in.
     ///
     /// # Arguments
     ///
@@ -334,19 +340,20 @@ impl Deframer<'_> {
     ///
     /// # Returns
     ///
-    /// The stream's qualified name and its InvertAlgorithm's name, or
-    /// `None` if there is no stream as deep as the error says.
+    /// The stream's qualified name and its InvertAlgorithm's name, or the
+    /// state's, or `None` if there is no stream as deep as the error
+    /// says.
     pub fn error_names(&self, e: &StreamError) -> Option<(&str, &str)> {
         let mut d = self;
         for _ in 0..e.depth {
             d = d.feeder.as_deref()?;
         }
-        Some((&d.stream.key, &d.stream.inverter))
+        Some((&d.stream.key, e.why.second(&d.stream.inverter)))
     }
 
     /// Writes the message of an error of the stream, naming the stream
-    /// and its InvertAlgorithm, any setting it names in a front end's
-    /// terms.
+    /// and its InvertAlgorithm or the state, any setting it names in a
+    /// front end's terms.
     ///
     /// # Arguments
     ///
@@ -593,6 +600,8 @@ fn synchronizer<'m>(
             verify: st.verify as u32,
             check: st.check as u32,
             check_relock: st.check_relock,
+            frames_given: FramesGiven::named(&st.frames_given)
+                .unwrap_or(FramesGiven::Reject),
             invert_after: st.invert_after.max(0) as u64,
             invert_fails: u32::try_from(st.invert_fails).unwrap_or(u32::MAX),
             invert_revert: st.invert_revert,
@@ -802,8 +811,9 @@ impl OwnedDeframer {
     ///
     /// # Returns
     ///
-    /// The stream's qualified name and its InvertAlgorithm's name, or
-    /// `None` if there is no stream as deep as the error says.
+    /// The stream's qualified name and its InvertAlgorithm's name, or the
+    /// state's, or `None` if there is no stream as deep as the error
+    /// says.
     pub fn error_names(&self, e: &StreamError) -> Option<(&str, &str)> {
         self.borrow_dependent().error_names(e)
     }

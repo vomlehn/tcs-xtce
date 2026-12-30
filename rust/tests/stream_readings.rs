@@ -31,6 +31,11 @@
 //! `search-at-once` in the run-time codec and in the generated C and
 //! Python.
 //!
+//! Then `frames-given` (undefined 194), which frames a fixed frame stream
+//! gives: its `reject`, which refuses at run time the input completing a
+//! frame found outside Lock, and `locked-only` and `from-locking-frame`,
+//! the same way.
+//!
 //! Last, two of a stream's settings that are not open: a sync mask, whose
 //! 0 bits are ignored, and a Bi-phase stream's `frameLengthInBits`, which
 //! counts data bits, each tried the same way.
@@ -50,11 +55,14 @@ use xtce::{compile_with, try_compile_with, Options};
 
 /// The readings of the sync strategy and the AutoInvert the documents are
 /// read with, besides `invert-target`'s, and of undefined 29's other
-/// points, which tcs-xtce 0 took; and check-zero's `relock-at-once`, which
-/// only the check-zero tests reach.
+/// points, which tcs-xtce 0 took; check-zero's `relock-at-once`, which
+/// only the check-zero tests reach; and frames-given's
+/// `from-locking-frame`, which gives the frame whose pattern locks the
+/// stream and those after it.
 const SYNC: &str = "sync-check:consecutive,auto-invert-count:bits-searched,\
                     auto-invert-lock-loss:keep,start-level-value:zero,\
-                    flag-pattern:hdlc,check-zero:relock-at-once";
+                    flag-pattern:hdlc,check-zero:relock-at-once,\
+                    frames-given:from-locking-frame";
 
 /// Gives [`SYNC`] without one point's reading, so that the point is left
 /// at its default, `reject`.
@@ -330,7 +338,9 @@ fn cases(auto: bool) -> Vec<(Vec<u8>, Vec<u8>, Vec<u8>)> {
     let plain: Vec<u8> = lead.iter().chain(&FRAMES).copied().collect();
     let flipped: Vec<u8> =
         lead.iter().copied().chain(complement(&FRAMES)).collect();
-    let found = FRAMES[..6].to_vec();
+    // The first pattern is found in Search and the second locks the
+    // stream; the last frame isn't given, as no pattern follows it.
+    let found = FRAMES[2..6].to_vec();
     if auto {
         // Eight bytes of zeros, more than the 48 bits searched in vain
         // that invert the stream, then the frames: as they are, which
@@ -833,10 +843,11 @@ fn start_flags(start: &str) -> &'static str {
 /// The bytes the start-level tests push: [`START_FRAMES`] coded as NRZ-M
 /// from level 0, put on the line uninverted. Read as an inverted stream,
 /// `before-inversion` inverts the starting level with the line's, which
-/// leaves every bit as it was, and finds the first three frames;
+/// leaves every bit as it was, finds every pattern, and gives the second
+/// and third frames, the second's pattern locking the stream;
 /// `after-inversion` decodes the first bit against 0 after the
 /// inversion, which complements it, so the first pattern, 25, isn't
-/// found, and nor is the first frame.
+/// found, the third locks the stream, and only the third frame is given.
 ///
 /// # Returns
 ///
@@ -844,7 +855,7 @@ fn start_flags(start: &str) -> &'static str {
 /// hexadecimal text: `before-inversion`'s, then `after-inversion`'s.
 fn start_case() -> (Vec<Vec<u8>>, String, String) {
     let data = vec![nrzm(&bits_of(&START_FRAMES))];
-    (data, hex(&START_FRAMES[..6]), hex(&START_FRAMES[2..6]))
+    (data, hex(&START_FRAMES[2..6]), hex(&START_FRAMES[4..6]))
 }
 
 /// The inverted NRZ-M stream of the start-level tests, which locks on two
@@ -1185,10 +1196,11 @@ fn the_start_level_value_readings_set_the_starting_level() {
 }
 
 /// The bytes the start-level-value tests push: [`START_FRAMES`] coded as
-/// NRZ-M from level 0. `zero` decodes them as they were coded, and finds
-/// the first three frames; `one` decodes the first bit against 1, which
-/// complements it, so the first pattern, 25, isn't found, and nor is the
-/// first frame.
+/// NRZ-M from level 0. `zero` decodes them as they were coded, finds every
+/// pattern, and gives the second and third frames, the second's pattern
+/// locking the stream; `one` decodes the first bit against 1, which
+/// complements it, so the first pattern, 25, isn't found, the third locks
+/// the stream, and only the third frame is given.
 ///
 /// # Returns
 ///
@@ -1196,7 +1208,7 @@ fn the_start_level_value_readings_set_the_starting_level() {
 /// hexadecimal text: `zero`'s, then `one`'s.
 fn level_case() -> (Vec<Vec<u8>>, String, String) {
     let data = vec![nrzm(&bits_of(&START_FRAMES))];
-    (data, hex(&START_FRAMES[..6]), hex(&START_FRAMES[2..6]))
+    (data, hex(&START_FRAMES[2..6]), hex(&START_FRAMES[4..6]))
 }
 
 #[test]
@@ -1248,15 +1260,16 @@ fn masked_doc() -> String {
 }
 
 /// The bytes the mask tests push: frames whose first byte matches A5 in
-/// its high four bits only, which the mask F0 finds, and the first three
-/// frames given, as the last isn't followed by a pattern.
+/// its high four bits only, which the mask F0 finds, and the second and
+/// third frames given, the second's pattern locking the stream, as the
+/// first is found in Search and the last isn't followed by a pattern.
 ///
 /// # Returns
 ///
 /// The stream of bytes, and the frames found, as hexadecimal text.
 fn mask_case() -> (Vec<Vec<u8>>, String) {
     let frames = [0xa0, 0x11, 0xaf, 0x22, 0xa3, 0x33, 0xaa, 0x44];
-    (vec![frames.to_vec()], hex(&frames[..6]))
+    (vec![frames.to_vec()], hex(&frames[2..6]))
 }
 
 #[test]
@@ -1349,14 +1362,14 @@ fn a_frame_length_counts_data_bits_for_every_line_code() {
 
 /// The case the Bi-phase frame length tests read: a Bi-phase-M stream of
 /// 16-bit frames, whose `frameLengthInBits` is 16, and the bytes coded
-/// as Bi-phase-M.
+/// as Bi-phase-M, of which the second and third frames are given.
 ///
 /// # Returns
 ///
-/// The document, the bytes, and the frames found, as hexadecimal text.
+/// The document, the bytes, and the frames given, as hexadecimal text.
 fn length_case() -> (String, Vec<Vec<u8>>, String) {
     let d = doc_length(16, r#"pcmType="BiPhaseM""#);
-    (d, vec![biphase_m(&bits_of(&FRAMES))], hex(&FRAMES[..6]))
+    (d, vec![biphase_m(&bits_of(&FRAMES))], hex(&FRAMES[2..6]))
 }
 
 #[test]
@@ -1524,6 +1537,181 @@ fn the_generated_python_ends_check_as_check_zero_says() {
     for (value, want) in readings {
         let flags = sync_with("check-zero", value);
         let Some(got) = python_frames(&check_zero_doc(), flags, &data, None)
+        else {
+            return;
+        };
+        assert_eq!(got, [want], "{value}");
+    }
+}
+
+/// Gives a document with one fixed frame stream, Inv, of 16-bit frames
+/// led by the 8-bit pattern A5, which takes two good patterns to lock and
+/// one to lock again after a miss.
+///
+/// # Returns
+///
+/// The document.
+fn frames_given_doc() -> String {
+    doc_with(
+        r#"
+      <FixedFrameStream name="Inv" frameLengthInBits="16">
+        <ContainerRef containerRef="Frame"/>
+        <SyncStrategy verifyToLockGoodFrames="2"
+                      checkToLockGoodFrames="1">
+          <SyncPattern pattern="A5" patternLengthInBits="8"/>
+        </SyncStrategy>
+      </FixedFrameStream>"#,
+    )
+}
+
+/// The bytes the frames-given tests push, and the frames each reading
+/// gives. The pattern of A5 11 is found in Search, of A5 22 in Verify,
+/// which locks the stream, and of A5 33 in Lock; the fourth frame's place
+/// holds 00, a miss, which sends the stream to Check; the pattern of
+/// A5 55 is found in Check, which locks it again, and those of A5 66 and
+/// A5 77 in Lock. A frame is given once the place of the pattern after it
+/// has come, so the last, A5 88, is not.
+///
+/// # Returns
+///
+/// The stream of bytes, and the frames each reading gives, as hexadecimal
+/// text: `locked-only`'s, then `from-locking-frame`'s.
+fn frames_given_case() -> (Vec<Vec<u8>>, String, String) {
+    let data = vec![vec![
+        0xa5, 0x11, 0xa5, 0x22, 0xa5, 0x33, 0x00, 0x44, 0xa5, 0x55, 0xa5, 0x66,
+        0xa5, 0x77, 0xa5, 0x88,
+    ]];
+    (data, "a533a566a577".into(), "a522a533a555a566a577".into())
+}
+
+#[test]
+fn frames_given_reject_refuses_a_frame_found_outside_lock() {
+    let flags = sync_without("frames-given");
+    // The document is taken: the refusal is the stream's, at run time.
+    let m = compile_with(&[&frames_given_doc()], &Options::current(flags));
+    assert_eq!(m.streams[0].get(&m.recs).frames_given, "reject");
+    let code = rust::emit(&m, "inv.xtce", false);
+    assert!(code.contains("frames_given: pk::FramesGiven::Reject,"));
+    let r = Resolutions::parse(flags.split(',')).unwrap();
+    let text = frames_given_doc();
+    let m =
+        dynxtce::Mission::read_from_with([("inv.xtce", text.as_bytes())], &r)
+            .unwrap();
+    let m = Arc::new(m);
+    let (data, _, _) = frames_given_case();
+    let mut s = m.stream("/Inv/Inv").unwrap();
+    let mut given = 0;
+    let e = s.push(&data[0], |_| given += 1).unwrap_err();
+    // The first frame, whose pattern was found in Search, is refused once
+    // the place of the next pattern comes; none is given.
+    assert_eq!(given, 0);
+    let got = s.describe(&e, Spelling::CommandLine);
+    assert!(got.contains("stream /Inv/Inv"), "{got}");
+    assert!(got.contains("starting at bit 0"), "{got}");
+    assert!(got.contains("in Search, not in Lock"), "{got}");
+    assert!(got.contains("frames-given:reject"), "{got}");
+    assert!(got.contains("frames-given:locked-only"), "{got}");
+    assert!(got.contains("frames-given:from-locking-frame"), "{got}");
+    assert!(got.contains("(undefined 194)"), "{got}");
+    // The stream takes nothing more.
+    assert!(s.push(&[0xa5, 0x99], |_| given += 1).is_err());
+    assert_eq!(given, 0);
+    // tcs-xtce 0 gave a frame found in Verify too, which no reading gives.
+    check_pin("frames-given", "reject");
+}
+
+#[test]
+fn the_generated_c_refuses_a_frame_found_outside_lock() {
+    let flags = sync_without("frames-given");
+    let m = compile_with(&[&frames_given_doc()], &Options::current(flags));
+    let code = c::emit(&m, "inv.xtce", Some("sat_")).unwrap();
+    let main = "static void none(void* ctx, const uint8_t* f, size_t n) {\n\
+                \t(void)ctx;\n\t(void)f;\n\t(void)n;\n\
+                \tprintf(\"a frame\\n\");\n}\n\n\
+                int main(void) {\n\
+                \tstatic const uint8_t d[] = {0xa5, 0x11, 0xa5, 0x22};\n\
+                \tsat_InvStream s;\n\
+                \txtce_pk_error e;\n\
+                \tsat_InvStream_init(&s);\n\
+                \tint r = sat_InvStream_push(&s, d, sizeof d, none, NULL, \
+                &e);\n\
+                \tprintf(\"%d %d %s %s %zu\\n\", r == \
+                XTCE_PK_FRAME_OUTSIDE_LOCK, e.code == r, e.field, \
+                e.detail, e.bits);\n\
+                \treturn 0;\n}\n";
+    let Some(got) = run_c(&code, main) else {
+        return;
+    };
+    assert_eq!(got.trim(), "1 1 /Inv/Inv Search 0");
+}
+
+#[test]
+fn the_generated_python_refuses_a_frame_found_outside_lock() {
+    let flags = sync_without("frames-given");
+    let m = compile_with(&[&frames_given_doc()], &Options::current(flags));
+    let code = python::emit(&m, "inv.xtce").unwrap();
+    let script = "import sat\n\
+                  from tcsxtce.packet import PacketError\n\
+                  s = sat.InvStream()\n\
+                  try:\n\
+                  \x20   s.push(bytes([0xa5, 0x11, 0xa5, 0x22]))\n\
+                  except PacketError as e:\n\
+                  \x20   print(e.kind, *e.what)\n";
+    let Some(got) = support::run_python(&code, script) else {
+        return;
+    };
+    assert_eq!(got.trim(), "FrameOutsideLock /Inv/Inv Search 0 0");
+}
+
+#[test]
+fn the_frames_given_readings_set_what_the_stream_gives() {
+    let readings = [
+        ("locked-only", "LockedOnly"),
+        ("from-locking-frame", "FromLockingFrame"),
+    ];
+    for (value, variant) in readings {
+        let flags = sync_with("frames-given", value);
+        let m = compile_with(&[&frames_given_doc()], &Options::current(flags));
+        assert_eq!(m.streams[0].get(&m.recs).frames_given, value);
+        // The generated Rust gives the runtime the reading.
+        let code = rust::emit(&m, "inv.xtce", false);
+        let want = format!("frames_given: pk::FramesGiven::{variant},");
+        assert!(code.contains(&want), "{value}");
+    }
+}
+
+#[test]
+fn the_run_time_codec_gives_the_frames_frames_given_says() {
+    let (data, locked, locking) = frames_given_case();
+    let readings = [("locked-only", locked), ("from-locking-frame", locking)];
+    for (value, want) in readings {
+        let flags = sync_with("frames-given", value);
+        let got = runtime_frames(&frames_given_doc(), flags, &data, None);
+        assert_eq!(got, [want], "{value}");
+    }
+}
+
+#[test]
+fn the_generated_c_gives_the_frames_frames_given_says() {
+    let (data, locked, locking) = frames_given_case();
+    let readings = [("locked-only", locked), ("from-locking-frame", locking)];
+    for (value, want) in readings {
+        let flags = sync_with("frames-given", value);
+        let Some(got) = c_frames(&frames_given_doc(), flags, &data, None)
+        else {
+            return;
+        };
+        assert_eq!(got, [want], "{value}");
+    }
+}
+
+#[test]
+fn the_generated_python_gives_the_frames_frames_given_says() {
+    let (data, locked, locking) = frames_given_case();
+    let readings = [("locked-only", locked), ("from-locking-frame", locking)];
+    for (value, want) in readings {
+        let flags = sync_with("frames-given", value);
+        let Some(got) = python_frames(&frames_given_doc(), flags, &data, None)
         else {
             return;
         };

@@ -295,10 +295,13 @@ these differences:
   ``set_algorithm`` like any other function. ``Deframer::push`` gives
   each frame, whose container ``Mission::stream_container`` names, and
   returns a ``StreamError`` when an InvertAlgorithm, of the stream or of
-  one feeding it, gives no answer or one that is neither 0 nor 1: the
-  runtime's ``InvertError`` and how many streams back it arose, which
+  one feeding it, gives no answer or one that is neither 0 nor 1, or
+  when, under ``--resolve-open frames-given:reject``, the bytes complete
+  a frame whose pattern was found outside Lock: the runtime's
+  ``SyncError`` and how many streams back it arose, which
   ``Deframer::describe`` and ``write_error`` turn into the message
-  naming the stream and the algorithm. The push stops there, taking
+  naming the stream and the algorithm, or the state the frame was found
+  in. The push stops there, taking
   none of the rest of its bytes. ``OwnedDeframer::push_or_restore``
   copies the stream first and puts the copy back when the push fails,
   or when the front end says something it called failed, as the Python

@@ -549,6 +549,11 @@ impl Compiler<'_> {
         if out.check == 0 {
             self.check_zero(&mut out, &where_)?;
         }
+        // Which frames are given XTCE doesn't say, only that the frames
+        // in Lock are good (undefined 194); under reject the stream is
+        // taken, and the runtime refuses the input that completes a frame
+        // found outside Lock.
+        out.frames_given = self.resolve.get("frames-given").to_string();
         if let Some(a) = auto_invert {
             let bad = a.bad_frames_to_auto_invert.filter(|b| *b != 0);
             let n = bad.unwrap_or(1024);

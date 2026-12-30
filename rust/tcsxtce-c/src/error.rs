@@ -137,6 +137,12 @@ pub const XTCE_PK_INVERT_FAILED: c_int = 33;
 /// algorithm, `bits` the bit or level it was given and `word` its
 /// answer.
 pub const XTCE_PK_INVERT_ANSWER: c_int = 34;
+/// When finding a fixed frame stream's frames, the bytes would complete a
+/// frame whose sync pattern was found outside Lock, which
+/// `--resolve-open frames-given:reject` refuses: `field` names the
+/// stream, `detail` the state the pattern was found in (Search, Verify or
+/// Check), and `bits` the bit of the stream the frame starts at.
+pub const XTCE_PK_FRAME_OUTSIDE_LOCK: c_int = 40;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out
 /// and reads it.
@@ -152,14 +158,17 @@ pub struct xtce_pk_error {
     /// out, the include condition an Undecodable can't test, why an
     /// Unformattable's value can't be shown, the operation an Undefined
     /// applies, the canonical text of the value a Changed's field must
-    /// have, the parameter a NoValueYet's condition reads, or the
-    /// InvertAlgorithm of an InvertFailed or an InvertAnswer, a string
-    /// constant, or NULL.
+    /// have, the parameter a NoValueYet's condition reads, the
+    /// InvertAlgorithm of an InvertFailed or an InvertAnswer, or the state
+    /// a FrameOutsideLock's frame was found in, a string constant, or
+    /// NULL.
     pub detail: Name,
     /// For `XTCE_PK_PART_WORD`, the bits of data the CRC covers; for
     /// `XTCE_PK_SHORT_ARRAY`, the place of the element assigned, counted
     /// from 0; for `XTCE_PK_INVERT_FAILED` and `XTCE_PK_INVERT_ANSWER`,
-    /// the bit or level the InvertAlgorithm was given; 0 for the others.
+    /// the bit or level the InvertAlgorithm was given; for
+    /// `XTCE_PK_FRAME_OUTSIDE_LOCK`, the bit of the stream the frame
+    /// starts at; 0 for the others.
     pub bits: usize,
     /// For `XTCE_PK_PART_WORD`, the bits in each word the CRC takes its
     /// data in; for `XTCE_PK_SHORT_ARRAY`, the elements the array has;
@@ -365,6 +374,9 @@ pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
         PacketError::InvertAnswer {
             stream, algorithm, ..
         } => (XTCE_PK_INVERT_ANSWER, stream, Some(algorithm)),
+        PacketError::FrameOutsideLock { stream, state, .. } => {
+            (XTCE_PK_FRAME_OUTSIDE_LOCK, stream, Some(state))
+        }
         // PacketError is non_exhaustive, for crates that may be built
         // with a later tcsxtce, but this bridge is built only with the
         // tcsxtce of its own workspace, whose every kind of error is
@@ -501,6 +513,7 @@ pub fn xtce_pk_error_kind(code: c_int) -> char_p::Ref<'static> {
         XTCE_PK_NO_VALUE_YET => c!("NoValueYet"),
         XTCE_PK_INVERT_FAILED => c!("InvertFailed"),
         XTCE_PK_INVERT_ANSWER => c!("InvertAnswer"),
+        XTCE_PK_FRAME_OUTSIDE_LOCK => c!("FrameOutsideLock"),
         _ => c!("Unknown"),
     }
 }
@@ -591,6 +604,11 @@ fn rust_error(e: &xtce_pk_error) -> Option<PacketError> {
             given: u8::try_from(e.bits).unwrap_or(u8::MAX),
             answer: u8::try_from(e.word).unwrap_or(u8::MAX),
         },
+        XTCE_PK_FRAME_OUTSIDE_LOCK => PacketError::FrameOutsideLock {
+            stream: field,
+            state: e.detail.map_or("", |d| d.to_str()),
+            start: e.bits,
+        },
         _ => return None,
     })
 }
@@ -621,8 +639,9 @@ pub fn xtce_pk_error_message(
     t.len as c_int
 }
 
-/// Records why a stream's InvertAlgorithm's answer can't be used, if
-/// there is a C error to record it in.
+/// Records why a fixed frame stream's synchronizer stopped, if there is a
+/// C error to record it in: its InvertAlgorithm's answer can't be used,
+/// or the bytes complete a frame found outside Lock.
 ///
 /// # Arguments
 ///
@@ -633,22 +652,38 @@ pub fn xtce_pk_error_message(
 ///
 /// # Returns
 ///
-/// The error's code: `XTCE_PK_INVERT_FAILED` or
-/// `XTCE_PK_INVERT_ANSWER`.
-pub fn record_invert(
+/// The error's code: `XTCE_PK_INVERT_FAILED`, `XTCE_PK_INVERT_ANSWER` or
+/// `XTCE_PK_FRAME_OUTSIDE_LOCK`.
+pub fn record_sync(
     err: Option<&mut xtce_pk_error>,
-    e: packet::InvertError,
+    e: packet::SyncError,
     stream: Name,
     algorithm: Name,
 ) -> c_int {
-    let code = match e {
-        packet::InvertError::Failed { .. } => XTCE_PK_INVERT_FAILED,
-        _ => XTCE_PK_INVERT_ANSWER,
+    use packet::{SyncError as S, SyncState};
+    let (code, detail) = match e {
+        S::Failed { .. } => (XTCE_PK_INVERT_FAILED, algorithm),
+        S::NotABit { .. } => (XTCE_PK_INVERT_ANSWER, algorithm),
+        S::OutsideLock { state, .. } => (
+            XTCE_PK_FRAME_OUTSIDE_LOCK,
+            Some(match state {
+                SyncState::Search => c!("Search"),
+                SyncState::Verify => c!("Verify"),
+                SyncState::Lock => c!("Lock"),
+                SyncState::Check => c!("Check"),
+                // As for SyncError below.
+                _ => unreachable!("a SyncState this bridge doesn't know"),
+            }),
+        ),
+        // SyncError is non_exhaustive, for crates that may be built with
+        // a later tcsxtce, but this bridge is built only with the tcsxtce
+        // of its own workspace, whose every kind is matched above.
+        _ => unreachable!("a SyncError this bridge doesn't know: {e:?}"),
     };
     if let Some(err) = err {
         err.code = code;
         err.field = stream;
-        err.detail = algorithm;
+        err.detail = detail;
         (err.bits, err.word) = e.numbers();
         err.found = [0; XTCE_PK_FOUND_SIZE];
     }
@@ -753,7 +788,7 @@ mod tests {
     fn every_kind_of_packet_error_has_a_c_code() {
         // The kinds parts() gives a code, in PacketError::KINDS's order: a kind
         // added to the runtime must be added to parts() and here.
-        const MAPPED: [&str; 34] = [
+        const MAPPED: [&str; 35] = [
             "Truncated",
             "BadPosition",
             "NoMatch",
@@ -788,6 +823,7 @@ mod tests {
             "NoValueYet",
             "InvertFailed",
             "InvertAnswer",
+            "FrameOutsideLock",
         ];
         assert_eq!(PacketError::KINDS, MAPPED);
     }

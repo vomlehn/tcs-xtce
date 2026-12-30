@@ -330,6 +330,25 @@ fail; each says how to get the old behaviour back where there is a way.
   `xtce_pk_frame_spec` in C and `FrameSync` in Python, gain
   `check_relock` for the reading; in C it follows `check`, so a spec
   written with positional initializers needs it.
+- Which frames a fixed frame stream gives follows the new
+  `--resolve-open frames-given` (undefined 194), as XTCE says only that
+  frames in Lock are good: under `reject`, the default, pushing the input
+  that would complete a frame whose sync marker was found in Search,
+  Verify or Check fails with the new error `FrameOutsideLock`
+  (`XTCE_PK_FRAME_OUTSIDE_LOCK`, 40, in C, and
+  `XTCE_DYN_ERROR_FRAME_OUTSIDE_LOCK`, 88, from the C run-time codec's
+  `xtce_dyn_deframer_push`), naming the stream, the state and the
+  frame's first bit; `locked-only` gives only the frames whose markers
+  are found in Lock, and `from-locking-frame` those and each frame whose
+  marker takes the stream into Lock. 0.8.1 also gave the frame before
+  each one whose marker took the stream into Lock from Verify or Check,
+  which no reading gives, so `all:tcsxtce-0` refuses such an input too:
+  give `from-locking-frame` for the frames 0.8.1 gave but that one. The
+  runtimes' stream specs, `FrameSpec` in Rust, `xtce_pk_frame_spec` in C
+  and `FrameSync` in Python, gain `frames_given` (`FramesGiven` in Rust,
+  `XTCE_PK_FRAMES_*` in C, its name in Python); in C it follows
+  `check_relock`, and the synchronizer's state `xtce_pk_frame_sync`
+  gains `cur_given` and `cur_from` after `cur_good`.
 - A `SyncPattern` whose `mask` isn't as long as its pattern is refused as
   invalid, where 0.8.1 compared the bits of the pattern a shorter mask
   didn't reach: the mask is `maskLengthInBits` long, or without it as
@@ -950,6 +969,11 @@ branch since are left out.
   only on the first good marker after a miss, as though it were 1; it is
   now refused by default, and read as `--resolve-open check-zero` says
   (see Changed).
+- A fixed frame stream gave the frame before the one whose sync marker
+  took it into Lock, a frame found before the stream locked, as good
+  data, and a stream it fed was given that frame too; it now gives the
+  frames `--resolve-open frames-given` says, and by default refuses the
+  input that would complete a frame found outside Lock (see Changed).
 - Converting an XTCE 1.2 document to 1.3, as tcs-xtcee's conversion and
   tcs-xtce's reading of a 1.2 document do, left an integer `Member`'s
   `initialValue` written with a `0x`, `0o` or `0b` prefix as it was, and

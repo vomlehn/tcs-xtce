@@ -2639,6 +2639,14 @@ formats the message.
        or level it was given in ``bits`` and its answer in ``word``). The
        stream stops, naming the stream and the algorithm. To fix it, have
        the function answer 0 or 1
+   * - ``FrameOutsideLock``
+     - Under ``--resolve-open frames-given:reject``, the bytes pushed to a
+       fixed frame stream complete a frame whose sync pattern was found in
+       Search, Verify or Check, not in Lock (`undefined 194`_;
+       ``XTCE_PK_FRAME_OUTSIDE_LOCK``, 40, in C, with the bit of the
+       stream the frame starts at in ``bits``). The stream stops; the
+       error names the stream and the state (in ``detail`` in C). To fix
+       it, choose ``frames-given:locked-only`` or ``from-locking-frame``
 
 
 Canonical text
@@ -6473,7 +6481,7 @@ Streams
    needs ``verifyToLockGoodFrames`` frames in a row whose patterns are
    one frame apart, give or take ``syncApertureInBits`` (the nearest
    first, and always after the frame before), and then locks;
-   in Lock it gives each frame whose pattern it found, and a missed
+   in Lock a missed
    pattern sends it to Check, where ``checkToLockGoodFrames`` good
    patterns in a row lock it again (the missed frame isn't given) and a
    missed one sends it back to Search. That is read so only under
@@ -6484,6 +6492,14 @@ Streams
    of 0 is refused unless ``--resolve-open check-zero`` sends Check back
    to Lock, or on to Search, at the time of the miss (see
    `reading-undefined-193`_).
+   Which frames it gives XTCE doesn't say, only that those in Lock are
+   good: by default the input that would complete a frame whose pattern
+   was found outside Lock is refused at run time with
+   ``FrameOutsideLock``, and ``--resolve-open frames-given`` gives only
+   the frames found in Lock (``locked-only``), or those and the frame
+   whose pattern took the stream into Lock (``from-locking-frame``), each
+   once the place of the pattern after it has come (see
+   `reading-undefined-194`_).
    With ``AutoInvert``, under ``--resolve-open
    auto-invert-count:bits-searched`` searching ``badFramesToAutoInvert``
    frames' worth of bits in vain inverts the bits, and under

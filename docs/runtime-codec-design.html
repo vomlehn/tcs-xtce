@@ -657,10 +657,13 @@ CustomStream's DecodingAlgorithm and an InvertAlgorithm are set with
 <tt class="docutils literal">set_algorithm</tt> like any other function. <tt class="docutils literal"><span class="pre">Deframer::push</span></tt> gives
 each frame, whose container <tt class="docutils literal"><span class="pre">Mission::stream_container</span></tt> names, and
 returns a <tt class="docutils literal">StreamError</tt> when an InvertAlgorithm, of the stream or of
-one feeding it, gives no answer or one that is neither 0 nor 1: the
-runtime's <tt class="docutils literal">InvertError</tt> and how many streams back it arose, which
+one feeding it, gives no answer or one that is neither 0 nor 1, or
+when, under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">frames-given:reject</span></tt>, the bytes complete
+a frame whose pattern was found outside Lock: the runtime's
+<tt class="docutils literal">SyncError</tt> and how many streams back it arose, which
 <tt class="docutils literal"><span class="pre">Deframer::describe</span></tt> and <tt class="docutils literal">write_error</tt> turn into the message
-naming the stream and the algorithm. The push stops there, taking
+naming the stream and the algorithm, or the state the frame was found
+in. The push stops there, taking
 none of the rest of its bytes. <tt class="docutils literal"><span class="pre">OwnedDeframer::push_or_restore</span></tt>
 copies the stream first and puts the copy back when the push fails,
 or when the front end says something it called failed, as the Python

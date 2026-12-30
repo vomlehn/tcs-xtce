@@ -122,8 +122,8 @@ class PacketError(ValueError):
     ``Ambiguous``, ``BadOverlay``, ``Excluded``, ``Unterminated``,
     ``Undecodable``, ``Unformattable``, ``Undefined``, ``PercentOfZero``,
     ``Trailing``, ``PartWord``, ``OneWay``, ``Changed``, ``ShortArray``,
-    ``InvertFailed``, ``InvertAnswer`` or ``NoValueYet`` (the run-time
-    codec's only).
+    ``InvertFailed``, ``InvertAnswer``, ``FrameOutsideLock`` or
+    ``NoValueYet`` (the run-time codec's only).
     The messages are the Rust runtime's, with ``{0}`` to ``{3}`` for the
     names and numbers in ``what``.
 
@@ -140,8 +140,10 @@ class PacketError(ValueError):
                 and the start of the text of the value the packet holds,
                 an array, an empty name, the place of the element an
                 assignment gives a value and the elements the array has,
-                or a stream, its InvertAlgorithm, the bit or level the
-                algorithm was given and its answer (0 for none).
+                a stream, its InvertAlgorithm, the bit or level the
+                algorithm was given and its answer (0 for none), or a
+                stream, the state a refused frame's pattern was found in,
+                the bit of the stream the frame starts at and 0.
         levels: Only on a ``PercentOfZero`` that a generated packet's
                 ``monitor`` raises: the list it would have returned,
                 every value's name and level, ``None`` for each value
@@ -629,7 +631,8 @@ class FrameSync:
                  invert_fails: int = 0, invert_revert: bool = False,
                  invert_bits: bool = False, invert_start: bool = False,
                  start_one: bool = False, check_relock: bool = False,
-                 stream: str = "", inverter: str = "") -> None:
+                 frames_given: str = "reject", stream: str = "",
+                 inverter: str = "") -> None:
         """Makes a synchronizer in Search, with no bits.
 
         Args:
@@ -670,15 +673,26 @@ class FrameSync:
                            there (``--resolve-open
                            check-zero:relock-at-once``), not on to Search
                            (``search-at-once``).
+            frames_given:  Which frames are given (``--resolve-open
+                           frames-given``): ``"reject"``, which stops the
+                           synchronizer at a frame whose pattern was found
+                           outside Lock, ``"locked-only"`` or
+                           ``"from-locking-frame"``.
             stream:        The stream's qualified name, which its errors give.
             inverter:      Its InvertAlgorithm's name, which its errors give,
                            or empty for none.
+
+        Raises:
+            ValueError: For a ``pcm`` or a ``frames_given`` there is none
+                of.
+            OverflowError: For a pattern or mask of more bits than
+                ``pattern_bits``.
         """
-        self._sync = _FrameSync(frame_bits, pattern, mask, pattern_bits,
-                                location, max_errors, aperture, verify, check,
-                                invert_after, pcm, inverted, invert_fails,
-                                invert_revert, invert_bits, invert_start,
-                                start_one, check_relock, stream, inverter)
+        self._sync = _FrameSync(
+            frame_bits, pattern, mask, pattern_bits, location, max_errors,
+            aperture, verify, check, invert_after, pcm, inverted, invert_fails,
+            invert_revert, invert_bits, invert_start, start_one, check_relock,
+            frames_given, stream, inverter)
         self.invert = None
 
     def push(self, data) -> list:
@@ -693,7 +707,10 @@ class FrameSync:
         Raises:
             PacketError: Of kind ``InvertFailed`` or ``InvertAnswer``, naming
                 the stream and its InvertAlgorithm, when :attr:`invert`
-                returns None or answers neither 0 nor 1, which stops the
+                returns None or answers neither 0 nor 1, or of kind
+                ``FrameOutsideLock``, naming the stream and the state, when
+                under ``frames_given="reject"`` the bytes complete a frame
+                whose pattern was found outside Lock; either stops the
                 synchronizer: the rest of the bytes are not taken.
             Exception: What :attr:`invert` raises.
         """

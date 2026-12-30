@@ -6787,6 +6787,10 @@ pub struct Stream {
     /// `search-at-once`, where it goes on to Search then, and for any
     /// other `check`.
     pub check_relock: bool,
+    /// Which frames are given, the reading of `--resolve-open
+    /// frames-given` (undefined 194): `reject`, `locked-only` or
+    /// `from-locking-frame`; empty where the stream has no sync states.
+    pub frames_given: String,
     /// The bits searched in vain after which the bits are inverted, 0
     /// for never, under `--resolve-open auto-invert-count:bits-searched`.
     pub invert_after: i64,
@@ -6889,6 +6893,7 @@ value_record!(
         verify,
         check,
         check_relock,
+        frames_given,
         invert_after,
         invert_fails,
         invert_revert,

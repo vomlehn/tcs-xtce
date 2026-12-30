@@ -1475,8 +1475,11 @@ impl Deframer {
     /// What a supplied function raised, or `PacketError`, naming the
     /// stream and its InvertAlgorithm, when the InvertAlgorithm of the
     /// stream, or of one its input comes from, returns None or answers
-    /// neither 0 nor 1. Either leaves the stream as it was before the
-    /// call: none of the bytes are taken, and they may be pushed again.
+    /// neither 0 nor 1, or naming the stream and the state, when under
+    /// `--resolve-open frames-given:reject` the bytes complete a frame of
+    /// one of them whose pattern was found outside Lock. Either leaves the
+    /// stream as it was before the call: none of the bytes are taken, and
+    /// they may be pushed again.
     fn push<'py>(
         &mut self,
         py: Python<'py>,

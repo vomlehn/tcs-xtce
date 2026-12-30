@@ -488,13 +488,16 @@ static void count_frame(void* ctx, const uint8_t* frame, size_t len) {
 }
 
 /** Checks that a generated stream's synchronizer gives its status: two
- * Downlink frames and the next one's sync marker lock it
- * (verifyToLockGoodFrames is 2), and three frames' worth of zeros, with no
- * markers, send it through Check back to Search, where AutoInvert
- * (badFramesToAutoInvert is 3) inverts it. */
+ * Downlink frames lock it (verifyToLockGoodFrames is 2), and the next
+ * one's sync marker, with the byte after it that its 1-bit aperture
+ * reaches, gives the second, whose marker locked it, under
+ * frames-given:from-locking-frame (the first, found in Search, isn't
+ * given); three frames' worth of zeros, with no markers, send it through
+ * Check back to Search, where AutoInvert (badFramesToAutoInvert is 3)
+ * inverts it. */
 static void test_stream_status(void) {
 	static demo_DownlinkStream dl;
-	uint8_t lock[36], loss[48] = {0};
+	uint8_t lock[37] = {0}, loss[48] = {0};
 	static const uint8_t marker[4] = {0x1a, 0xcf, 0xfc, 0x1d};
 	xtce_pk_sync_status st;
 	int frames = 0;

@@ -1061,11 +1061,14 @@ class StreamStatusTests(unittest.TestCase):
     """A generated stream's synchronizer status."""
 
     def test_a_generated_stream_gives_its_sync_status(self):
-        # Two Downlink frames and the next one's sync marker lock it
-        # (verifyToLockGoodFrames is 2); three frames' worth of zeros,
-        # with no markers, send it through Check back to Search.
+        # Two Downlink frames lock it (verifyToLockGoodFrames is 2), and
+        # the next one's sync marker, with the byte after it that its
+        # 1-bit aperture reaches, gives the second, whose marker locked
+        # it, under frames-given:from-locking-frame; the first, found in
+        # Search, isn't given. Three frames' worth of zeros, with no
+        # markers, send it through Check back to Search.
         lock = (b"".join(bytes.fromhex("1acffc1d") + bytes([b]) * 12
-                         for b in (0x11, 0x22)) + bytes.fromhex("1acffc1d"))
+                         for b in (0x11, 0x22)) + bytes.fromhex("1acffc1d00"))
         dl = demo.DownlinkStream()
         start = dl.status()
         self.assertEqual((start.state, start.entered), ("Search", (0, 0, 0, 0)))
