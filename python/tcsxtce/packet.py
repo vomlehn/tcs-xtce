@@ -645,7 +645,8 @@ class FrameSync:
             max_errors:    The most bits of the pattern that may be wrong.
             aperture:      How many bits a pattern may be from where it
                            should.
-            verify:        The patterns in a row that lock from Search.
+            verify:        The patterns in a row after Search's that lock
+                           the stream; 0 locks on Search's.
             check:         The patterns in a row that lock again from Check.
             invert_after:  The bits searched without a pattern that invert
                            the stream, or 0 never to invert it so.

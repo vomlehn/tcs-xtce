@@ -1583,7 +1583,10 @@ class DynamicTest(unittest.TestCase):
         self.assertTrue(all(a[2] for a in m.algorithms()))
         dl = m.stream("/Demo/Downlink")
         frame = bytes.fromhex("1acffc1d011111111111111111111111")
-        frames = [f for _ in range(3) for f in dl.push(frame)]
+        # The first frame is found in Search, the next two in Verify, the
+        # third locking the stream (verifyToLockGoodFrames is 2), and the
+        # fourth's sync gives the third.
+        frames = [f for _ in range(4) for f in dl.push(frame)]
         self.assertTrue(frames)
         with self.assertRaises(RuntimeError):
             m.set_algorithm("Invert", lambda bit: bit)
@@ -2234,8 +2237,9 @@ class GivenInputsTest(unittest.TestCase):
             push("/Demo/Clear", "clear", "Invert", lambda bit: 256)
 
     def test_a_streams_sync_status_follows_its_state_machine(self):
-        # As streams.txt's comments say: Downlink is locked by B's sync,
-        # in Check where F's is missing, and locked again by G's.
+        # As streams.txt's comments say: Downlink is in Verify after B's
+        # sync, locked by C's, in Check where F's is missing, and locked
+        # again by G's.
         m = Mission([(MISSION / "demo.xtce").read_bytes()],
                     resolve_open=DEMO_READINGS)
         set_algorithms(m, [])
@@ -2250,7 +2254,8 @@ class GivenInputsTest(unittest.TestCase):
         for data in downlink:
             dl.push(data)
             states.append(dl.status().state)
-        self.assertEqual(states, ["Lock"] * 4 + ["Check"] + ["Lock"] * 2)
+        self.assertEqual(states,
+                         ["Verify"] + ["Lock"] * 3 + ["Check"] + ["Lock"] * 2)
         end = dl.status()
         self.assertEqual((end.good, end.inverted, end.entered),
                          (0, False, (0, 1, 2, 1)))

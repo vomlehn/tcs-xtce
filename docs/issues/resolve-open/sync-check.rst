@@ -7,7 +7,8 @@
 * -
   - ``consecutive``
   - Verify and Check lock after ``verifyToLockGoodFrames`` and
-    ``checkToLockGoodFrames`` good markers in a row, the marker Search
-    found counting toward Verify's; a miss in either goes back to
-    Search. It was the default before 1.0; ``tcsxtce-0`` takes it.
+    ``checkToLockGoodFrames`` good markers in a row, Verify's counted
+    after the marker Search found; a miss in either goes back to
+    Search. It was the default before 1.0; ``tcsxtce-0`` takes it,
+    though tcs-xtce 0 counted Search's marker toward Verify's.
     Source: tcs-xtce's own, after the attributes' names.

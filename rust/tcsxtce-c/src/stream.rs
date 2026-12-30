@@ -146,7 +146,8 @@ pub struct xtce_pk_frame_spec<'a> {
     pub max_errors: c_uint,
     /// How many bits from where it should be a pattern may be found.
     pub aperture: usize,
-    /// How many frames in a row Verify needs.
+    /// How many frames in a row Verify needs after the one Search found;
+    /// 0 locks on that one.
     pub verify: c_uint,
     /// How many frames in a row Check needs.
     pub check: c_uint,
@@ -427,8 +428,9 @@ pub struct xtce_pk_sync_status {
     /// `XTCE_PK_SEARCH`, `XTCE_PK_VERIFY`, `XTCE_PK_LOCK` or
     /// `XTCE_PK_CHECK`.
     pub state: c_int,
-    /// In Verify or Check, the good patterns in a row found so far, the
-    /// one that started Verify counting; 0 in Search and Lock.
+    /// In Verify or Check, the good patterns in a row found so far in
+    /// that state, not counting the one Search found; 0 in Search and
+    /// Lock.
     pub good: c_uint,
     /// Whether AutoInvert has inverted the stream.
     pub inverted: bool,

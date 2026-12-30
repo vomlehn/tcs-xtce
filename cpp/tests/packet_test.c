@@ -487,17 +487,18 @@ static void count_frame(void* ctx, const uint8_t* frame, size_t len) {
 	++*(int*)ctx;
 }
 
-/** Checks that a generated stream's synchronizer gives its status: two
- * Downlink frames lock it (verifyToLockGoodFrames is 2), and the next
- * one's sync marker, with the byte after it that its 1-bit aperture
- * reaches, gives the second, whose marker locked it, under
- * frames-given:from-locking-frame (the first, found in Search, isn't
- * given); three frames' worth of zeros, with no markers, send it through
- * Check back to Search, where AutoInvert (badFramesToAutoInvert is 3)
- * inverts it. */
+/** Checks that a generated stream's synchronizer gives its status: three
+ * Downlink frames lock it, the first marker being found in Search and
+ * Verify needing two more (verifyToLockGoodFrames is 2; Q-frames-1), and
+ * the next one's sync marker, with the byte after it that its 1-bit
+ * aperture reaches, gives the third, whose marker locked it, under
+ * frames-given:from-locking-frame (the first two, found in Search and
+ * Verify, aren't given); three frames' worth of zeros, with no markers,
+ * send it through Check back to Search, where AutoInvert
+ * (badFramesToAutoInvert is 3) inverts it. */
 static void test_stream_status(void) {
 	static demo_DownlinkStream dl;
-	uint8_t lock[37] = {0}, loss[48] = {0};
+	uint8_t lock[53] = {0}, loss[48] = {0};
 	static const uint8_t marker[4] = {0x1a, 0xcf, 0xfc, 0x1d};
 	xtce_pk_sync_status st;
 	int frames = 0;
@@ -507,6 +508,8 @@ static void test_stream_status(void) {
 	memcpy(lock + 16, marker, 4);
 	memset(lock + 20, 0x22, 12);
 	memcpy(lock + 32, marker, 4);
+	memset(lock + 36, 0x33, 12);
+	memcpy(lock + 48, marker, 4);
 	demo_DownlinkStream_init(&dl);
 	st = xtce_pk_frame_sync_status(&dl.sync);
 	CHECK(st.state == XTCE_PK_SEARCH && st.entered[XTCE_PK_LOCK] == 0);

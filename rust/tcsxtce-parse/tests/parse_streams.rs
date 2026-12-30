@@ -379,9 +379,10 @@ fn a_check_of_more_than_one_frame_is_rejected() {
 
 #[test]
 fn a_verify_of_any_count_is_taken_under_reject() {
-    // Ambiguous 10: every reading counts Search's marker toward
-    // verifyToLockGoodFrames and goes back to Search on a miss in Verify
-    // (the user, Q254), so sync-check's reject refuses only a
+    // Ambiguous 10: every reading counts only Verify's own markers, after
+    // Search's, toward verifyToLockGoodFrames (the user, Q-frames-1) and
+    // goes back to Search on a miss in Verify (Q254), so sync-check's
+    // reject refuses only a
     // checkToLockGoodFrames above 1 (Q282), not the default count of 4.
     let doc = |verify: &str| {
         stream_mission(&format!(

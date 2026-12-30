@@ -349,6 +349,17 @@ fail; each says how to get the old behaviour back where there is a way.
   `XTCE_PK_FRAMES_*` in C, its name in Python); in C it follows
   `check_relock`, and the synchronizer's state `xtce_pk_frame_sync`
   gains `cur_given` and `cur_from` after `cur_good`.
+- A fixed frame stream's Verify counts only the good sync markers it
+  finds after the one Search found toward `verifyToLockGoodFrames` (the
+  user, Q-frames-1; ambiguous 10), so that a stream locks one frame
+  later than 0.8.1, which counted Search's marker as Verify's first: a
+  `verifyToLockGoodFrames` of 1 locks on the second marker, not the
+  first, and one of 0 still locks on the first. No reading gives 0.8.1's
+  counting; a document lowers `verifyToLockGoodFrames` by 1 to lock where
+  0.8.1 did. The synchronizer status's `good` (`SyncStatus` in Rust,
+  `xtce_pk_sync_status` in C, `good` in Python) counts Verify's markers
+  alike, starting at 0, and a stream keeps one frame's bits more
+  (`frame_sync_bits`, `FrameSpec::kept_bits`).
 - A `SyncPattern` whose `mask` isn't as long as its pattern is refused as
   invalid, where 0.8.1 compared the bits of the pattern a shorter mask
   didn't reach: the mask is `maskLengthInBits` long, or without it as

@@ -158,8 +158,8 @@ fn doc(attrs: &str, extra: &str) -> String {
     )
 }
 
-/// Gives a document with one fixed frame stream, Inv, which two good
-/// patterns in a row lock.
+/// Gives a document with one fixed frame stream, Inv, which the good
+/// pattern after the one Search finds locks.
 ///
 /// # Arguments
 ///
@@ -175,7 +175,7 @@ fn fixed(attrs: &str, extra: &str, sync: &str) -> String {
         r#"
       <FixedFrameStream name="Inv" {attrs}>
         <ContainerRef containerRef="Frame"/>
-        <SyncStrategy verifyToLockGoodFrames="2"
+        <SyncStrategy verifyToLockGoodFrames="1"
                       checkToLockGoodFrames="1">
           {extra}
           <SyncPattern {sync}/>
@@ -1545,8 +1545,8 @@ fn the_generated_python_ends_check_as_check_zero_says() {
 }
 
 /// Gives a document with one fixed frame stream, Inv, of 16-bit frames
-/// led by the 8-bit pattern A5, which takes two good patterns to lock and
-/// one to lock again after a miss.
+/// led by the 8-bit pattern A5, which locks on the good pattern after the
+/// one Search finds and takes one to lock again after a miss.
 ///
 /// # Returns
 ///
@@ -1556,7 +1556,7 @@ fn frames_given_doc() -> String {
         r#"
       <FixedFrameStream name="Inv" frameLengthInBits="16">
         <ContainerRef containerRef="Frame"/>
-        <SyncStrategy verifyToLockGoodFrames="2"
+        <SyncStrategy verifyToLockGoodFrames="1"
                       checkToLockGoodFrames="1">
           <SyncPattern pattern="A5" patternLengthInBits="8"/>
         </SyncStrategy>
@@ -1717,4 +1717,48 @@ fn the_generated_python_gives_the_frames_frames_given_says() {
         };
         assert_eq!(got, [want], "{value}");
     }
+}
+
+/// The bytes the Verify-counting tests push, A5 11 to A5 44, and the
+/// frames frames-given's `locked-only` gives: with a
+/// `verifyToLockGoodFrames` of 1, the pattern of A5 11 is found in
+/// Search and that of A5 22 in Verify, which locks the stream, so A5 33
+/// is the first frame found in Lock (Q-frames-1). Counting Search's
+/// pattern as Verify's one would lock on A5 11 and give A5 22 too.
+///
+/// # Returns
+///
+/// The stream of bytes, and the frames given, as hexadecimal text.
+fn verify_one_case() -> (Vec<Vec<u8>>, String) {
+    let data = vec![vec![0xa5, 0x11, 0xa5, 0x22, 0xa5, 0x33, 0xa5, 0x44]];
+    (data, "a533".into())
+}
+
+#[test]
+fn the_run_time_codec_needs_a_verify_pattern_after_searchs() {
+    let (data, want) = verify_one_case();
+    let flags = sync_with("frames-given", "locked-only");
+    let got = runtime_frames(&frames_given_doc(), flags, &data, None);
+    assert_eq!(got, [want]);
+}
+
+#[test]
+fn the_generated_c_needs_a_verify_pattern_after_searchs() {
+    let (data, want) = verify_one_case();
+    let flags = sync_with("frames-given", "locked-only");
+    let Some(got) = c_frames(&frames_given_doc(), flags, &data, None) else {
+        return;
+    };
+    assert_eq!(got, [want]);
+}
+
+#[test]
+fn the_generated_python_needs_a_verify_pattern_after_searchs() {
+    let (data, want) = verify_one_case();
+    let flags = sync_with("frames-given", "locked-only");
+    let Some(got) = python_frames(&frames_given_doc(), flags, &data, None)
+    else {
+        return;
+    };
+    assert_eq!(got, [want]);
 }

@@ -1916,8 +1916,11 @@ int main(int argc, char** argv) {
 		0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11, 0x11,
 	};
 	int frames = 0;
+	// Search finds the first frame's sync, Verify the next two's, the
+	// third locking the stream (verifyToLockGoodFrames is 2), and the
+	// fourth's sync gives the third.
 	if (dl)
-		for (int i = 0; i < 3; i++)
+		for (int i = 0; i < 4; i++)
 			dl->push(frame, [&](std::span<const std::uint8_t>) {
 				frames++;
 			});

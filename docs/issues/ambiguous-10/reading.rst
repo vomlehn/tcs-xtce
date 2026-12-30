@@ -6,9 +6,12 @@
     schema, line 3076), ``verifyToLockGoodFrames``, 4 by default, but
     doesn't say whether the marker Search found is one of them, or what a
     missed marker in Verify does. Every reading tcs-xtce offers counts
-    the marker Search found as the first of them, and sends a miss in
-    Verify back to Search (the user, 2026-12-22, Q254), so that the
-    readings differ only in Check.
+    only the good markers Verify finds after the one Search found (the
+    user, 2026-12-30, Q-frames-1), so that a ``verifyToLockGoodFrames``
+    of 1 locks on the second marker and one of 0 on the first, and sends
+    a miss in Verify back to Search (2026-12-22, Q254), so that the
+    readings differ only in Check. tcs-xtce 0 counted the marker Search
+    found as the first of Verify's, so locked one frame sooner.
 
     The schema's ``SyncStrategyType`` has Check go back to Lock "if the
     next sync marker is where it's expected within a specified number of
@@ -19,10 +22,8 @@
     tcs-xtce 0's reading, tcs-xtce's own, which follows the attribute's
     name, Check needs ``checkToLockGoodFrames`` good markers in a row, and
     a miss sends it back to Search. Verify, too, needs good markers in a
-    row, the marker Search found being the first of them, so that a
-    ``verifyToLockGoodFrames`` of 1 locks on it; and a miss in Verify
-    sends it back to Search, which looks again from the bit after that
-    marker. One good marker within the frames isn't offered yet.
+    row after the one Search found; and a miss in Verify sends it back to
+    Search, which looks again from the bit after that marker. One good marker within the frames isn't offered yet.
 
     By default tcs-xtce refuses as unsupported a fixed frame stream's
     ``SyncStrategy`` with a ``checkToLockGoodFrames`` above 1, where the

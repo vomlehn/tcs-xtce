@@ -182,14 +182,14 @@ fn lines_of(name: &str) -> Vec<Vec<u8>> {
 
 #[test]
 fn a_streams_sync_status_follows_its_state_machine() {
-    use tcsxtce_parse::packet::SyncState::{Check, Lock, Search};
+    use tcsxtce_parse::packet::SyncState::{Check, Lock, Search, Verify};
     let m = Arc::new(mission());
     let mut dl = m.stream("/Demo/Downlink").unwrap();
     let start = dl.sync_status(0).unwrap();
     assert_eq!((start.state, start.entered), (Search, [0; 4]));
-    // As streams.txt's comments say: locked by B's sync, Check where F's
-    // is missing, locked again by G's.
-    let want = [Lock, Lock, Lock, Lock, Check, Lock, Lock];
+    // As streams.txt's comments say: in Verify after B's sync, locked by
+    // C's, Check where F's is missing, locked again by G's.
+    let want = [Verify, Lock, Lock, Lock, Check, Lock, Lock];
     let lines = lines_of("downlink");
     assert_eq!(lines.len(), want.len());
     for (data, w) in lines.iter().zip(want) {

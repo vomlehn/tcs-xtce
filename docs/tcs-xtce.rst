@@ -6478,17 +6478,19 @@ Streams
    ``maxBitErrorsInSyncPattern`` bits wrong. The pattern may have any
    length. It works as the schema
    says: in Search it looks for the pattern at every bit; in Verify it
-   needs ``verifyToLockGoodFrames`` frames in a row whose patterns are
-   one frame apart, give or take ``syncApertureInBits`` (the nearest
-   first, and always after the frame before), and then locks;
+   needs ``verifyToLockGoodFrames`` frames in a row after the one Search
+   found whose patterns are one frame apart, give or take
+   ``syncApertureInBits`` (the nearest first, and always after the frame
+   before), and then locks, or with a ``verifyToLockGoodFrames`` of 0
+   locks on the pattern Search found;
    in Lock a missed
    pattern sends it to Check, where ``checkToLockGoodFrames`` good
    patterns in a row lock it again (the missed frame isn't given) and a
    missed one sends it back to Search. That is read so only under
    ``--resolve-open sync-check:consecutive`` for a
-   ``checkToLockGoodFrames`` above 1; every reading counts the pattern
-   Search found toward Verify's frames, and sends a miss in Verify back
-   to Search (see `reading-ambiguous-10`_). A ``checkToLockGoodFrames``
+   ``checkToLockGoodFrames`` above 1; every reading counts only Verify's
+   own patterns, after the one Search found, and sends a miss in Verify
+   back to Search (see `reading-ambiguous-10`_). A ``checkToLockGoodFrames``
    of 0 is refused unless ``--resolve-open check-zero`` sends Check back
    to Lock, or on to Search, at the time of the miss (see
    `reading-undefined-193`_).

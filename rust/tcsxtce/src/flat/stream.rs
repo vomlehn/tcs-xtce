@@ -208,8 +208,9 @@ impl SyncState {
 pub struct SyncStatus {
     /// The state it is in.
     pub state: SyncState,
-    /// In Verify or Check, the good patterns in a row found so far, the
-    /// one that started Verify counting; 0 in Search and Lock.
+    /// In Verify or Check, the good patterns in a row found so far in
+    /// that state, not counting the one Search found; 0 in Search and
+    /// Lock.
     pub good: u32,
     /// Whether AutoInvert has inverted the stream.
     pub inverted: bool,
@@ -897,23 +898,22 @@ pub fn pattern_at(
     Ok(true)
 }
 
-/// Finds the frames of a FixedFrameStream in a stream of bytes, by the
-/// state machine XTCE describes: in Search, it looks for the sync pattern
-/// at every bit; in Verify, it needs `verify` frames in a row whose
-/// patterns are where the frame length (give or take `aperture` bits)
-/// says, then it locks; it gives the frames the spec's `frames_given`
-/// says, those whose patterns it found in Lock, and the frame whose
-/// pattern took it into Lock under `from-locking-frame`, each once the
-/// place of the pattern after it has come, and under `reject` stops at a
-/// frame found outside Lock; in Lock, a missed pattern sends it to Check,
-/// where `check` good
-/// patterns in a row lock it again and a missed one sends it back to
-/// Search; a `check` of 0 goes back to Lock, or on to Search, at once,
-/// as the spec's `check_relock` says.  Searching `invert_after` bits
-/// (when not 0) without finding a pattern inverts the bits, as does
-/// failing Verify `invert_fails` times (when not 0) since the stream was
-/// last locked or inverted; with `invert_revert`, losing the lock undoes
-/// the inversion.
+/// Finds the frames of a FixedFrameStream in a stream of bytes, by the state
+/// machine XTCE describes: in Search, it looks for the sync pattern at every
+/// bit; in Verify, it needs `verify` frames in a row after the one Search found
+/// whose patterns are where the frame length (give or take `aperture` bits)
+/// says, then it locks (with a `verify` of 0 it locks on the pattern Search
+/// found); it gives the frames the spec's `frames_given` says, those whose
+/// patterns it found in Lock, and the frame whose pattern took it into Lock
+/// under `from-locking-frame`, each once the place of the pattern after it has
+/// come, and under `reject` stops at a frame found outside Lock; in Lock, a
+/// missed pattern sends it to Check, where `check` good patterns in a row lock
+/// it again and a missed one sends it back to Search; a `check` of 0 goes back
+/// to Lock, or on to Search, at once, as the spec's `check_relock` says.
+/// Searching `invert_after` bits (when not 0) without finding a pattern inverts
+/// the bits, as does failing Verify `invert_fails` times (when not 0) since the
+/// stream was last locked or inverted; with `invert_revert`, losing the lock
+/// undoes the inversion.
 ///
 /// It is made for each call from the parts its owner keeps.
 pub struct Frames<'s, 'a> {
@@ -1022,18 +1022,18 @@ impl Frames<'_, '_> {
                     s.last = s.pos;
                     s.cur = s.pos;
                     s.cur_good = true;
-                    s.good = 1;
+                    s.good = 0;
                     s.searched = 0;
-                    if sp.verify <= 1 {
+                    if sp.verify == 0 {
+                        // With a verify of 0 the stream locks on the
+                        // pattern, which is found in Lock (Q276); with
+                        // more, Verify needs that many good patterns of
+                        // its own after the one Search found
+                        // (Q-frames-1).
                         s.enter(LOCK);
                         s.fails = 0;
-                        // With a verify of 0 the stream locks on the
-                        // pattern, which is found in Lock; with 1, the
-                        // pattern Search found is the one good pattern
-                        // Verify needs, and takes the stream into Lock.
-                        s.cur_from = if sp.verify == 0 { LOCK } else { SEARCH };
-                        s.cur_given = sp.verify == 0
-                            || sp.frames_given == FramesGiven::FromLockingFrame;
+                        s.cur_from = LOCK;
+                        s.cur_given = true;
                     } else {
                         s.enter(VERIFY);
                         s.cur_from = SEARCH;
@@ -1540,7 +1540,7 @@ mod tests {
             location: 0,
             max_errors: 0,
             aperture: 0,
-            verify: 2,
+            verify: 1,
             check: 1,
             check_relock: false,
             frames_given: FramesGiven::FromLockingFrame,
@@ -1572,9 +1572,66 @@ mod tests {
         })
         .expect("no InvertAlgorithm to fail");
         // The first frame, found in Search, isn't given; the second,
-        // whose pattern locks the stream, is, under from-locking-frame.
+        // whose pattern is the one Verify needs and locks the stream, is,
+        // under from-locking-frame.
         assert_eq!(&got[..n], &[0xa5, 0x02, 0xa5, 0x03]);
         assert_eq!(st.state, LOCK);
+    }
+
+    /// A `verify` of 1 needs one good pattern in Verify after the one
+    /// Search found, so the second pattern locks the stream, not the
+    /// first (Q-frames-1): after the first, the stream is in Verify, and
+    /// under frames-given's `locked-only` the first frame given is the
+    /// third, the first whose pattern is found in Lock.
+    #[test]
+    fn verify_one_needs_a_pattern_after_searchs() {
+        let spec = FrameSpec {
+            frame_bits: 16,
+            pattern: &[0xa5],
+            mask: &[0xff],
+            pattern_bits: 8,
+            location: 0,
+            max_errors: 0,
+            aperture: 0,
+            verify: 1,
+            check: 1,
+            check_relock: false,
+            frames_given: FramesGiven::LockedOnly,
+            invert_after: 0,
+            invert_fails: 0,
+            invert_revert: false,
+            pcm: Pcm::Nrzl,
+            inverted: false,
+            invert_bits: false,
+            invert_start: false,
+            start_one: false,
+        };
+        let mut st =
+            FrameState::new(Line::of(spec.pcm, false, false, false, false));
+        let (mut bits, mut frame) = ([0u8; 128], [0u8; 2]);
+        let mut got = [0u8; 8];
+        let mut n = 0;
+        let mut push = |st: &mut FrameState, data: &[u8]| {
+            Frames {
+                spec: &spec,
+                st,
+                bits: &mut bits,
+                frame: &mut frame,
+                invert: None,
+            }
+            .push(data, &mut |f: &[u8]| {
+                got[n..n + 2].copy_from_slice(f);
+                n += 2;
+            })
+            .expect("no InvertAlgorithm to fail");
+        };
+        push(&mut st, &[0x00, 0xa5, 0x01]);
+        let s = st.status();
+        assert_eq!((s.state, s.good), (SyncState::Verify, 0));
+        push(&mut st, &[0xa5, 0x02, 0xa5, 0x03, 0xa5, 0x04]);
+        let s = st.status();
+        assert_eq!((s.state, s.entered), (SyncState::Lock, [0, 1, 1, 0]));
+        assert_eq!(&got[..n], &[0xa5, 0x03]);
     }
 
     /// Each reading of frames-given gives the frames it says, each once
@@ -1614,7 +1671,7 @@ mod tests {
                 location: 0,
                 max_errors: 0,
                 aperture: 0,
-                verify: 2,
+                verify: 1,
                 check: 1,
                 check_relock: false,
                 frames_given: given,
@@ -1723,13 +1780,17 @@ mod tests {
             .push(data, &mut |_: &[u8]| {})
             .expect("no InvertAlgorithm to fail");
         };
+        // Search's pattern isn't one of the two Verify needs.
         push(&mut st, &[0x00, 0xa5, 0x01]);
         let s = st.status();
         assert_eq!(
             (s.state, s.good, s.inverted),
-            (SyncState::Verify, 1, false)
+            (SyncState::Verify, 0, false)
         );
-        push(&mut st, &[0xa5, 0x02, 0xa5, 0x03, 0xa5, 0x04]);
+        push(&mut st, &[0xa5, 0x02]);
+        let s = st.status();
+        assert_eq!((s.state, s.good), (SyncState::Verify, 1));
+        push(&mut st, &[0xa5, 0x03, 0xa5, 0x04]);
         let s = st.status();
         assert_eq!((s.state, s.good), (SyncState::Lock, 0));
         assert_eq!(s.entered, [0, 1, 1, 0]);
@@ -1837,7 +1898,8 @@ mod tests {
             location: 0,
             max_errors: 0,
             aperture: 0,
-            verify: 1,
+            // Locking on the first pattern, so that every frame is given.
+            verify: 0,
             check: 1,
             check_relock: false,
             frames_given: FramesGiven::FromLockingFrame,

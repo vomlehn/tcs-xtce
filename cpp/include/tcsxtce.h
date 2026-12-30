@@ -4770,7 +4770,8 @@ typedef struct xtce_pk_frame_spec {
 	unsigned max_errors;
 	/* How many bits from where it should be a pattern may be found. */
 	size_t aperture;
-	/* How many frames in a row Verify needs. */
+	/* How many frames in a row Verify needs after the one Search found;
+	 * 0 locks on that one. */
 	unsigned verify;
 	/* How many frames in a row Check needs. */
 	unsigned check;
@@ -4817,8 +4818,10 @@ typedef struct xtce_pk_frame_spec {
 
 /* Finds the frames of a FixedFrameStream in a stream of bytes, by the state
  * machine XTCE describes: in Search, it looks for the sync pattern at every
- * bit; in Verify, it needs `verify` frames in a row whose patterns are where
- * the frame length (give or take `aperture` bits) says, then it locks.  It
+ * bit; in Verify, it needs `verify` frames in a row after the one Search
+ * found whose patterns are where the frame length (give or take `aperture`
+ * bits) says, then it locks, or with a `verify` of 0 locks on the pattern
+ * Search found.  It
  * gives the frames `frames_given` says: those whose patterns it found in
  * Lock, and under XTCE_PK_FRAMES_FROM_LOCKING the frame whose pattern took
  * it into Lock, each once the place of the pattern after it has come; under
@@ -4920,8 +4923,9 @@ enum {
 typedef struct xtce_pk_sync_status {
 	/* XTCE_PK_SEARCH, XTCE_PK_VERIFY, XTCE_PK_LOCK or XTCE_PK_CHECK. */
 	int state;
-	/* In Verify or Check, the good patterns in a row found so far, the
-	 * one that started Verify counting; 0 in Search and Lock. */
+	/* In Verify or Check, the good patterns in a row found so far in
+	 * that state, not counting the one Search found; 0 in Search and
+	 * Lock. */
 	unsigned good;
 	/* Whether AutoInvert has inverted the stream. */
 	bool inverted;

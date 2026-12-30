@@ -528,10 +528,11 @@ impl Compiler<'_> {
         }
         // XTCE doesn't say whether the marker Search found counts toward
         // verifyToLockGoodFrames, or what a missed marker in Verify does
-        // (ambiguous 10), but every reading of sync-check counts it and
-        // goes back to Search on a miss (the user, 2026-12-22, Q254), so
-        // they differ only in Check, and only where it needs more than one
-        // good marker (the user, 2026-12-23, Q282).
+        // (ambiguous 10), but every reading of sync-check counts only the
+        // good markers Verify finds after it (the user, 2026-12-30,
+        // Q-frames-1) and goes back to Search on a miss (2026-12-22,
+        // Q254), so they differ only in Check, and only where it needs more
+        // than one good marker (the user, 2026-12-23, Q282).
         if out.check > 1 && self.resolve.is("sync-check", "reject") {
             return crate::resolve::rejected(
                 "sync-check",

@@ -11,12 +11,14 @@
      gives those and also each frame whose marker takes it into Lock from
      Verify or Check. Either way a frame whose marker is missed isn't
      given, and a stream a ``StreamRef`` feeds is given only the frames
-     given. The marker Search finds counts toward
-     ``verifyToLockGoodFrames``, so where that is 1 the first marker found
-     takes the stream into Lock, and its frame is given under
-     ``from-locking-frame``; where it is 0 the stream goes into Lock on
-     the first marker found, whose frame is found in Lock and given under
-     every reading. A reading that gives every frame found, those found
+     given. The marker Search finds doesn't count toward
+     ``verifyToLockGoodFrames``: Verify needs that many good markers of
+     its own after it, so where that is 1 the second marker found takes
+     the stream into Lock, and its frame is the one
+     ``from-locking-frame`` adds, the first frame not being given under
+     any reading; where it is 0 the stream goes into Lock on the first
+     marker found, whose frame is found in Lock and given under every
+     reading (`reading-ambiguous-10`_). A reading that gives every frame found, those found
      outside Lock marked as not good, isn't offered yet: a frame's mark
      has no place in the runtimes' interfaces. tcs-xtce 0 gave the frames
      ``from-locking-frame`` gives and also the frame before each one whose

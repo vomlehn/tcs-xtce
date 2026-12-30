@@ -592,6 +592,19 @@ Rust, <code>XTCE_PK_FRAMES_*</code> in C, its name in Python); in C it
 follows <code>check_relock</code>, and the synchronizer’s state
 <code>xtce_pk_frame_sync</code> gains <code>cur_given</code> and
 <code>cur_from</code> after <code>cur_good</code>.</li>
+<li>A fixed frame stream’s Verify counts only the good sync markers it
+finds after the one Search found toward
+<code>verifyToLockGoodFrames</code> (the user, Q-frames-1; ambiguous
+10), so that a stream locks one frame later than 0.8.1, which counted
+Search’s marker as Verify’s first: a <code>verifyToLockGoodFrames</code>
+of 1 locks on the second marker, not the first, and one of 0 still locks
+on the first. No reading gives 0.8.1’s counting; a document lowers
+<code>verifyToLockGoodFrames</code> by 1 to lock where 0.8.1 did. The
+synchronizer status’s <code>good</code> (<code>SyncStatus</code> in
+Rust, <code>xtce_pk_sync_status</code> in C, <code>good</code> in
+Python) counts Verify’s markers alike, starting at 0, and a stream keeps
+one frame’s bits more (<code>frame_sync_bits</code>,
+<code>FrameSpec::kept_bits</code>).</li>
 <li>A <code>SyncPattern</code> whose <code>mask</code> isn’t as long as
 its pattern is refused as invalid, where 0.8.1 compared the bits of the
 pattern a shorter mask didn’t reach: the mask is

@@ -1364,7 +1364,7 @@ impl SyncStatus {
     }
 
     /// Gives, in Verify or Check, the good patterns in a row found so
-    /// far, the one that started Verify counting.
+    /// far in that state, not counting the one Search found.
     ///
     /// # Returns
     ///

@@ -6736,17 +6736,19 @@ as invalid; see <a class="reference internal" href="#reading-undefined-29">readi
 <tt class="docutils literal">maxBitErrorsInSyncPattern</tt> bits wrong. The pattern may have any
 length. It works as the schema
 says: in Search it looks for the pattern at every bit; in Verify it
-needs <tt class="docutils literal">verifyToLockGoodFrames</tt> frames in a row whose patterns are
-one frame apart, give or take <tt class="docutils literal">syncApertureInBits</tt> (the nearest
-first, and always after the frame before), and then locks;
+needs <tt class="docutils literal">verifyToLockGoodFrames</tt> frames in a row after the one Search
+found whose patterns are one frame apart, give or take
+<tt class="docutils literal">syncApertureInBits</tt> (the nearest first, and always after the frame
+before), and then locks, or with a <tt class="docutils literal">verifyToLockGoodFrames</tt> of 0
+locks on the pattern Search found;
 in Lock a missed
 pattern sends it to Check, where <tt class="docutils literal">checkToLockGoodFrames</tt> good
 patterns in a row lock it again (the missed frame isn't given) and a
 missed one sends it back to Search. That is read so only under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sync-check:consecutive</span></tt> for a
-<tt class="docutils literal">checkToLockGoodFrames</tt> above 1; every reading counts the pattern
-Search found toward Verify's frames, and sends a miss in Verify back
-to Search (see <a class="reference internal" href="#reading-ambiguous-10">reading-ambiguous-10</a>). A <tt class="docutils literal">checkToLockGoodFrames</tt>
+<tt class="docutils literal">checkToLockGoodFrames</tt> above 1; every reading counts only Verify's
+own patterns, after the one Search found, and sends a miss in Verify
+back to Search (see <a class="reference internal" href="#reading-ambiguous-10">reading-ambiguous-10</a>). A <tt class="docutils literal">checkToLockGoodFrames</tt>
 of 0 is refused unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-zero</span></tt> sends Check back
 to Lock, or on to Search, at the time of the miss (see
 <a class="reference internal" href="#reading-undefined-193">reading-undefined-193</a>).
@@ -9260,12 +9262,14 @@ whose markers are found in Lock; under <tt class="docutils literal"><span class=
 gives those and also each frame whose marker takes it into Lock from
 Verify or Check. Either way a frame whose marker is missed isn't
 given, and a stream a <tt class="docutils literal">StreamRef</tt> feeds is given only the frames
-given. The marker Search finds counts toward
-<tt class="docutils literal">verifyToLockGoodFrames</tt>, so where that is 1 the first marker found
-takes the stream into Lock, and its frame is given under
-<tt class="docutils literal"><span class="pre">from-locking-frame</span></tt>; where it is 0 the stream goes into Lock on
-the first marker found, whose frame is found in Lock and given under
-every reading. A reading that gives every frame found, those found
+given. The marker Search finds doesn't count toward
+<tt class="docutils literal">verifyToLockGoodFrames</tt>: Verify needs that many good markers of
+its own after it, so where that is 1 the second marker found takes
+the stream into Lock, and its frame is the one
+<tt class="docutils literal"><span class="pre">from-locking-frame</span></tt> adds, the first frame not being given under
+any reading; where it is 0 the stream goes into Lock on the first
+marker found, whose frame is found in Lock and given under every
+reading (<a class="reference internal" href="#reading-ambiguous-10">reading-ambiguous-10</a>). A reading that gives every frame found, those found
 outside Lock marked as not good, isn't offered yet: a frame's mark
 has no place in the runtimes' interfaces. tcs-xtce 0 gave the frames
 <tt class="docutils literal"><span class="pre">from-locking-frame</span></tt> gives and also the frame before each one whose
@@ -12905,9 +12909,12 @@ specified number of successive good sync markers are found&quot; (XTCE 1.3
 schema, line 3076), <tt class="docutils literal">verifyToLockGoodFrames</tt>, 4 by default, but
 doesn't say whether the marker Search found is one of them, or what a
 missed marker in Verify does. Every reading tcs-xtce offers counts
-the marker Search found as the first of them, and sends a miss in
-Verify back to Search (the user, 2026-12-22, Q254), so that the
-readings differ only in Check.</p>
+only the good markers Verify finds after the one Search found (the
+user, 2026-12-30, Q-frames-1), so that a <tt class="docutils literal">verifyToLockGoodFrames</tt>
+of 1 locks on the second marker and one of 0 on the first, and sends
+a miss in Verify back to Search (2026-12-22, Q254), so that the
+readings differ only in Check. tcs-xtce 0 counted the marker Search
+found as the first of Verify's, so locked one frame sooner.</p>
 <p>The schema's <tt class="docutils literal">SyncStrategyType</tt> has Check go back to Lock &quot;if the
 next sync marker is where it's expected within a specified number of
 frames&quot; (XTCE 1.3 schema, line 3076): one good marker within
@@ -12917,10 +12924,8 @@ is 1, its default. Under <tt class="docutils literal"><span class="pre">--resolv
 tcs-xtce 0's reading, tcs-xtce's own, which follows the attribute's
 name, Check needs <tt class="docutils literal">checkToLockGoodFrames</tt> good markers in a row, and
 a miss sends it back to Search. Verify, too, needs good markers in a
-row, the marker Search found being the first of them, so that a
-<tt class="docutils literal">verifyToLockGoodFrames</tt> of 1 locks on it; and a miss in Verify
-sends it back to Search, which looks again from the bit after that
-marker. One good marker within the frames isn't offered yet.</p>
+row after the one Search found; and a miss in Verify sends it back to
+Search, which looks again from the bit after that marker. One good marker within the frames isn't offered yet.</p>
 <p>By default tcs-xtce refuses as unsupported a fixed frame stream's
 <tt class="docutils literal">SyncStrategy</tt> with a <tt class="docutils literal">checkToLockGoodFrames</tt> above 1, where the
 readings differ (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sync-check:reject</span></tt>; the user,
@@ -19374,9 +19379,10 @@ reading, as every reading counts Verify alike.</td>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">consecutive</tt></td>
 <td>Verify and Check lock after <tt class="docutils literal">verifyToLockGoodFrames</tt> and
-<tt class="docutils literal">checkToLockGoodFrames</tt> good markers in a row, the marker Search
-found counting toward Verify's; a miss in either goes back to
-Search. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+<tt class="docutils literal">checkToLockGoodFrames</tt> good markers in a row, Verify's counted
+after the marker Search found; a miss in either goes back to
+Search. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it,
+though tcs-xtce 0 counted Search's marker toward Verify's.
 Source: tcs-xtce's own, after the attributes' names.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">sync-pattern-length</span></tt></td>

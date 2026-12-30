@@ -8981,7 +8981,8 @@ impl FrameSpec<'_> {
 /// * `pattern_bits` - The bits of its sync pattern.
 /// * `location`     - Where in the frame the pattern is, in bits.
 /// * `aperture`     - How many bits either way the pattern may be found.
-/// * `verify`       - The frames in a row that verify a lock.
+/// * `verify`       - The frames in a row that verify a lock, after the
+///                    one Search found.
 ///
 /// # Returns
 ///
@@ -8993,27 +8994,28 @@ pub const fn frame_sync_bits(
     aperture: usize,
     verify: usize,
 ) -> usize {
-    let verify = if verify < 2 { 2 } else { verify };
-    (verify + 2) * frame_bits + 2 * aperture + location + pattern_bits + 16
+    // Verify keeps the frame Search found and the `verify` after it.
+    let frames = if verify < 1 { 2 } else { verify + 1 };
+    (frames + 2) * frame_bits + 2 * aperture + location + pattern_bits + 16
 }
 
-/// Finds the frames of a FixedFrameStream in a stream of bytes, by the
-/// state machine XTCE describes: in Search, it looks for the sync pattern at
-/// every bit; in Verify, it needs `verify` frames in a row whose patterns are
-/// where the frame length (give or take `aperture` bits) says, then it
-/// locks.  It gives the frames `frames_given` says: those whose patterns it
-/// found in Lock, and under [`FramesGiven::FromLockingFrame`] the frame
-/// whose pattern took it into Lock, each once the place of the pattern
-/// after it has come; under [`FramesGiven::Reject`] a frame found outside
-/// Lock stops it.  In Lock, a missed pattern sends it to Check, where
-/// `check` good patterns in a row lock it again and a missed one sends it
-/// back to Search; a `check` of 0 goes back to Lock, or on to Search, at
-/// once, as `check_relock` says.  Searching `invert_after` bits (when not 0)
-/// without finding a pattern inverts the bits, as does failing Verify
-/// `invert_fails` times (when not 0) since the stream was last locked or
-/// inverted; with `invert_revert`, losing the lock undoes the inversion.  It
-/// keeps up to `BITS` bits and gives frames of `BYTES` bytes; the generated
-/// stream types choose both.
+/// Finds the frames of a FixedFrameStream in a stream of bytes, by the state
+/// machine XTCE describes: in Search, it looks for the sync pattern at every
+/// bit; in Verify, it needs `verify` frames in a row after the one Search found
+/// whose patterns are where the frame length (give or take `aperture` bits)
+/// says, then it locks, or with a `verify` of 0 locks on the pattern Search
+/// found.  It gives the frames `frames_given` says: those whose patterns it
+/// found in Lock, and under [`FramesGiven::FromLockingFrame`] the frame whose
+/// pattern took it into Lock, each once the place of the pattern after it has
+/// come; under [`FramesGiven::Reject`] a frame found outside Lock stops it.  In
+/// Lock, a missed pattern sends it to Check, where `check` good patterns in a
+/// row lock it again and a missed one sends it back to Search; a `check` of 0
+/// goes back to Lock, or on to Search, at once, as `check_relock`
+/// says.  Searching `invert_after` bits (when not 0) without finding a pattern
+/// inverts the bits, as does failing Verify `invert_fails` times (when not 0)
+/// since the stream was last locked or inverted; with `invert_revert`, losing
+/// the lock undoes the inversion.  It keeps up to `BITS` bits and gives frames
+/// of `BYTES` bytes; the generated stream types choose both.
 pub type FrameSync<'a, const BITS: usize, const BYTES: usize> =
     FrameSyncIn<'a, [u8; BITS], [u8; BYTES]>;
 
@@ -11917,7 +11919,9 @@ mod tests {
         let (mut a, mut b) = (Vec::new(), Vec::new());
         assert_eq!(fixed.push(&data, |f| a.push(f.to_vec())), Ok(()));
         assert_eq!(sized.push(&data, |f| b.push(f.to_vec())), Ok(()));
-        assert_eq!(a, [vec![0xa5, 0x01], vec![0xa5, 0x02]]);
+        // Search finds A5 01's pattern and Verify A5 02's, which locks
+        // the stream; A5 03's frame isn't complete.
+        assert_eq!(a, [vec![0xa5, 0x02]]);
         assert_eq!(a, b);
     }
 
