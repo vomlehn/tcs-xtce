@@ -20,13 +20,15 @@
 //! and a CustomStream with a line code or an inversion
 //! (`custom-stream-line-code`, undefined 187).
 //!
-//! Last, undefined 29's other points: `start-level-value`, the level an
-//! NRZ-M or NRZ-S stream starts from; `sync-mask-ones`, what a 1 in a
-//! sync mask means; `frame-length-units`, what a Bi-phase stream's
-//! `frameLengthInBits` counts; and `flag-pattern`, a variable stream's
-//! flag. Each's `reject` is tried on one construct that reaches it, with
-//! every other point read, and each reading that changes what is found
-//! in the run-time codec and in the generated C and Python.
+//! Then undefined 29's other points: `start-level-value`, the level an
+//! NRZ-M or NRZ-S stream starts from, and `flag-pattern`, a variable
+//! stream's flag. Each's `reject` is tried on one construct that reaches
+//! it, with every other point read, and each reading that changes what is
+//! found in the run-time codec and in the generated C and Python.
+//!
+//! Last, two of a stream's settings that are not open: a sync mask, whose
+//! 0 bits are ignored, and a Bi-phase stream's `frameLengthInBits`, which
+//! counts data bits, each tried the same way.
 
 #[path = "../tcsxtce-parse/tests/xtce/mod.rs"]
 mod xtce;
@@ -46,8 +48,7 @@ use xtce::{compile_with, try_compile_with, Options};
 /// points, which tcs-xtce 0 took.
 const SYNC: &str = "sync-check:consecutive,auto-invert-count:bits-searched,\
                     auto-invert-lock-loss:keep,start-level-value:zero,\
-                    frame-length-units:bits,flag-pattern:hdlc,\
-                    sync-mask-ones:compare";
+                    flag-pattern:hdlc";
 
 /// Gives [`SYNC`] without one point's reading, so that the point is left
 /// at its default, `reject`.
@@ -1226,9 +1227,8 @@ fn the_generated_python_starts_at_the_level_its_readings_say() {
     }
 }
 
-/// A stream whose sync pattern, A5, has the mask FF: every bit of the
-/// pattern compared under `sync-mask-ones:compare`, and none under
-/// `ignore`.
+/// A stream whose sync pattern, A5, has the mask F0: its high four bits
+/// compared, and its low four ignored.
 ///
 /// # Returns
 ///
@@ -1237,104 +1237,79 @@ fn masked_doc() -> String {
     fixed(
         r#"frameLengthInBits="16""#,
         "",
-        r#"pattern="A5" mask="FF" patternLengthInBits="8""#,
+        r#"pattern="A5" mask="F0" patternLengthInBits="8""#,
     )
 }
 
-/// The bytes the sync-mask-ones tests push: frames with no A5 in them, nor
-/// any eight bits in a row that are A5. `compare` finds no pattern, so no
-/// frame; `ignore` compares no bit, so finds a pattern at the first bit,
-/// and the first three frames.
+/// The bytes the mask tests push: frames whose first byte matches A5 in
+/// its high four bits only, which the mask F0 finds, and the first three
+/// frames given, as the last isn't followed by a pattern.
 ///
 /// # Returns
 ///
-/// The stream of bytes, and the frames each reading finds, as
-/// hexadecimal text: `compare`'s, then `ignore`'s.
-fn mask_case() -> (Vec<Vec<u8>>, String, String) {
-    let frames = [0x00, 0x11, 0x00, 0x22, 0x00, 0x33, 0x00, 0x44];
-    (vec![frames.to_vec()], String::new(), hex(&frames[..6]))
+/// The stream of bytes, and the frames found, as hexadecimal text.
+fn mask_case() -> (Vec<Vec<u8>>, String) {
+    let frames = [0xa0, 0x11, 0xaf, 0x22, 0xa3, 0x33, 0xaa, 0x44];
+    (vec![frames.to_vec()], hex(&frames[..6]))
 }
 
 #[test]
-fn sync_mask_ones_reject_refuses_a_mask() {
-    let flags = sync_without("sync-mask-ones");
-    let d = masked_doc();
-    for got in [refusal(&d, flags), runtime_refusal(&d, flags)] {
-        assert!(got.contains("a SyncPattern with a mask"), "{got}");
-        check_point_refusal(&got, "sync-mask-ones", "compare, ignore");
-    }
-    // A pattern without a mask doesn't reach it.
-    compile_with(&[&doc("", "")], &Options::current(flags));
-    check_pin("sync-mask-ones", "compare");
+fn a_masks_bits_are_compared_where_it_has_ones() {
+    let m = compile_with(&[&masked_doc()], &Options::current(SYNC));
+    assert_eq!(m.streams[0].get(&m.recs).mask, 0xf0.into());
+    // No mask compares every bit: the same bytes give no frame.
+    let (data, _) = mask_case();
+    let d = doc("", "");
+    assert!(runtime_frames(&d, SYNC, &data, None)[0].is_empty());
 }
 
 #[test]
-fn the_sync_mask_ones_readings_set_the_mask() {
-    for (value, mask) in [("compare", 0xff), ("ignore", 0)] {
-        let flags = sync_with("sync-mask-ones", value);
-        let m = compile_with(&[&masked_doc()], &Options::current(flags));
-        assert_eq!(m.streams[0].get(&m.recs).mask, mask.into(), "{value}");
-    }
-    // Bits of the pattern a shorter mask doesn't reach are compared under
-    // both: the mask 3 of 2 bits leaves the high six bits compared.
-    let short = fixed(
-        r#"frameLengthInBits="16""#,
-        "",
-        r#"pattern="A5" mask="03" maskLengthInBits="2"
-           patternLengthInBits="8""#,
-    );
-    for (value, mask) in [("compare", 0xff), ("ignore", 0xfc)] {
-        let flags = sync_with("sync-mask-ones", value);
-        let m = compile_with(&[&short], &Options::current(flags));
-        assert_eq!(m.streams[0].get(&m.recs).mask, mask.into(), "{value}");
+fn the_run_time_codec_refuses_a_mask_whose_length_is_not_its_patterns() {
+    for (mask, said) in [
+        (
+            r#"mask="0F" maskLengthInBits="4""#,
+            r#"maskLengthInBits="4""#,
+        ),
+        (
+            r#"mask="FFFF""#,
+            "4 hexadecimal digits and no maskLengthInBits",
+        ),
+    ] {
+        let d = fixed(
+            r#"frameLengthInBits="16""#,
+            "",
+            &format!(r#"pattern="A5" {mask} patternLengthInBits="8""#),
+        );
+        let got = runtime_refusal(&d, SYNC);
+        assert!(got.contains("/Inv/Inv"), "{got}");
+        assert!(got.contains(said), "{got}");
+        assert!(got.contains("a mask must be as long as"), "{got}");
     }
 }
 
 #[test]
-fn the_run_time_codec_masks_as_its_readings_say() {
-    let (data, compare, ignore) = mask_case();
-    for (value, want) in [("compare", compare), ("ignore", ignore)] {
-        let flags = sync_with("sync-mask-ones", value);
-        let got = runtime_frames(&masked_doc(), flags, &data, None);
-        assert_eq!(got, [want], "{value}");
-    }
+fn the_run_time_codec_ignores_a_masks_zero_bits() {
+    let (data, want) = mask_case();
+    let got = runtime_frames(&masked_doc(), SYNC, &data, None);
+    assert_eq!(got, [want]);
 }
 
 #[test]
-fn the_generated_c_masks_as_its_readings_say() {
-    let (data, compare, ignore) = mask_case();
-    for (value, want) in [("compare", compare), ("ignore", ignore)] {
-        let flags = sync_with("sync-mask-ones", value);
-        let Some(got) = c_frames(&masked_doc(), flags, &data, None) else {
-            return;
-        };
-        assert_eq!(got, [want], "{value}");
-    }
+fn the_generated_c_ignores_a_masks_zero_bits() {
+    let (data, want) = mask_case();
+    let Some(got) = c_frames(&masked_doc(), SYNC, &data, None) else {
+        return;
+    };
+    assert_eq!(got, [want]);
 }
 
 #[test]
-fn the_generated_python_masks_as_its_readings_say() {
-    let (data, compare, ignore) = mask_case();
-    for (value, want) in [("compare", compare), ("ignore", ignore)] {
-        let flags = sync_with("sync-mask-ones", value);
-        let Some(got) = python_frames(&masked_doc(), flags, &data, None) else {
-            return;
-        };
-        assert_eq!(got, [want], "{value}");
-    }
-}
-
-/// A Bi-phase-M stream whose `frameLengthInBits` is some length.
-///
-/// # Arguments
-///
-/// * `length` - The length.
-///
-/// # Returns
-///
-/// Its document.
-fn biphase_doc(length: u32) -> String {
-    doc_length(length, r#"pcmType="BiPhaseM""#)
+fn the_generated_python_ignores_a_masks_zero_bits() {
+    let (data, want) = mask_case();
+    let Some(got) = python_frames(&masked_doc(), SYNC, &data, None) else {
+        return;
+    };
+    assert_eq!(got, [want]);
 }
 
 /// A stream whose `frameLengthInBits` is some length, of the frames of
@@ -1357,101 +1332,49 @@ fn doc_length(length: u32, attrs: &str) -> String {
 }
 
 #[test]
-fn frame_length_units_reject_refuses_a_biphase_stream() {
-    let flags = sync_without("frame-length-units");
-    for pcm in ["BiPhaseL", "BiPhaseM", "BiPhaseS"] {
+fn a_frame_length_counts_data_bits_for_every_line_code() {
+    let codes = ["NRZL", "NRZM", "NRZS", "BiPhaseL", "BiPhaseM", "BiPhaseS"];
+    for pcm in codes {
         let d = doc_length(16, &format!(r#"pcmType="{pcm}""#));
-        for got in [refusal(&d, flags), runtime_refusal(&d, flags)] {
-            let what = format!("pcmType=\"{pcm}\", whose bits each take");
-            assert!(got.contains(&what), "{got}");
-            check_point_refusal(&got, "frame-length-units", "bits, half-bits");
-        }
-    }
-    check_pin("frame-length-units", "bits");
-}
-
-#[test]
-fn frame_length_units_is_not_reached_by_a_level_a_bit() {
-    let flags = sync_without("frame-length-units");
-    let flags = leak(format!("{flags},frame-length-units:half-bits"));
-    for pcm in ["NRZL", "NRZM", "NRZS"] {
-        let d = doc_length(16, &format!(r#"pcmType="{pcm}""#));
-        let m = compile_with(&[&d], &Options::current(flags));
+        let m = compile_with(&[&d], &Options::current(SYNC));
         assert_eq!(m.streams[0].get(&m.recs).frame_bits, 16, "{pcm}");
     }
 }
 
-#[test]
-fn the_frame_length_units_readings_set_the_frame_length() {
-    for (value, bits) in [("bits", 32), ("half-bits", 16)] {
-        let flags = sync_with("frame-length-units", value);
-        let m = compile_with(&[&biphase_doc(32)], &Options::current(flags));
-        assert_eq!(m.streams[0].get(&m.recs).frame_bits, bits, "{value}");
-    }
-}
-
-#[test]
-fn an_odd_length_in_half_bits_is_refused() {
-    let flags = sync_with("frame-length-units", "half-bits");
-    let d = biphase_doc(33);
-    for got in [refusal(&d, flags), runtime_refusal(&d, flags)] {
-        assert!(got.contains("frameLengthInBits=\"33\""), "{got}");
-        assert!(got.contains("in the middle of a bit"), "{got}");
-        assert!(got.contains("frame-length-units:bits"), "{got}");
-    }
-}
-
-/// A document, and the `--resolve-open` readings it is read with.
-type ReadDoc = (String, &'static str);
-
-/// The streams the frame-length-units tests read the same bytes with:
-/// a Bi-phase-M stream of 16 under `bits`, and of 32 under `half-bits`,
-/// each a 16-bit frame.
+/// The case the Bi-phase frame length tests read: a Bi-phase-M stream of
+/// 16-bit frames, whose `frameLengthInBits` is 16, and the bytes coded
+/// as Bi-phase-M.
 ///
 /// # Returns
 ///
-/// Each document and its readings, and the bytes and the frames both
-/// find, as hexadecimal text.
-fn length_case() -> ([ReadDoc; 2], Vec<Vec<u8>>, String) {
-    let docs = [
-        (biphase_doc(16), sync_with("frame-length-units", "bits")),
-        (
-            biphase_doc(32),
-            sync_with("frame-length-units", "half-bits"),
-        ),
-    ];
-    (docs, vec![biphase_m(&bits_of(&FRAMES))], hex(&FRAMES[..6]))
+/// The document, the bytes, and the frames found, as hexadecimal text.
+fn length_case() -> (String, Vec<Vec<u8>>, String) {
+    let d = doc_length(16, r#"pcmType="BiPhaseM""#);
+    (d, vec![biphase_m(&bits_of(&FRAMES))], hex(&FRAMES[..6]))
 }
 
 #[test]
-fn the_run_time_codec_counts_frames_as_its_readings_say() {
-    let (docs, data, want) = length_case();
-    for (d, flags) in docs {
-        let got = runtime_frames(&d, flags, &data, None);
-        assert_eq!(got, std::slice::from_ref(&want), "{flags}");
-    }
+fn the_run_time_codec_counts_a_biphase_frame_in_data_bits() {
+    let (d, data, want) = length_case();
+    assert_eq!(runtime_frames(&d, SYNC, &data, None), [want]);
 }
 
 #[test]
-fn the_generated_c_counts_frames_as_its_readings_say() {
-    let (docs, data, want) = length_case();
-    for (d, flags) in docs {
-        let Some(got) = c_frames(&d, flags, &data, None) else {
-            return;
-        };
-        assert_eq!(got, std::slice::from_ref(&want), "{flags}");
-    }
+fn the_generated_c_counts_a_biphase_frame_in_data_bits() {
+    let (d, data, want) = length_case();
+    let Some(got) = c_frames(&d, SYNC, &data, None) else {
+        return;
+    };
+    assert_eq!(got, [want]);
 }
 
 #[test]
-fn the_generated_python_counts_frames_as_its_readings_say() {
-    let (docs, data, want) = length_case();
-    for (d, flags) in docs {
-        let Some(got) = python_frames(&d, flags, &data, None) else {
-            return;
-        };
-        assert_eq!(got, std::slice::from_ref(&want), "{flags}");
-    }
+fn the_generated_python_counts_a_biphase_frame_in_data_bits() {
+    let (d, data, want) = length_case();
+    let Some(got) = python_frames(&d, SYNC, &data, None) else {
+        return;
+    };
+    assert_eq!(got, [want]);
 }
 
 #[test]

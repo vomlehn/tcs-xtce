@@ -1,10 +1,11 @@
 * - ``alarm-reevaluation``
   - ``reject``
   - An alarm whose ``AlarmConditions`` or ``ContextMatch`` reads
-    another parameter that comes in a packet without the alarm's own
-    is refused as unsupported, as XTCE doesn't say whether such an
-    alarm is evaluated again when that parameter is updated
-    (`incomplete 17`_).
+    another parameter that comes in a packet without the alarm's own,
+    or a ``ValidityCondition`` that reads one coming in a packet without
+    its parameter, is refused as unsupported, as XTCE doesn't say
+    whether such an alarm or condition is evaluated again when that
+    parameter is updated (`incomplete 17`_).
 * -
   - ``own-update``
   - The alarm is evaluated when its own parameter is updated, with the
@@ -18,6 +19,9 @@
     `reading-incomplete-17`_).
 * -
   - ``same-packet``
-  - The alarm is evaluated only with values of the packet its own
-    value comes in, when that packet is decoded. It was the default
+  - The alarm or ``ValidityCondition`` is evaluated only with values
+    of the packet its own value comes in, when that packet is decoded:
+    a parameter that packet doesn't hold has no value there, whatever
+    the current value table holds, and the ``no-value-yet-`` point of
+    the condition's context decides what it gives. It was the default
     before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.

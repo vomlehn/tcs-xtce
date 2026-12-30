@@ -389,7 +389,9 @@ nothing is set unless the whole packet decodes:
    both). A ``ValidityCondition`` or an alarm that reads a parameter of
    another packet reads the table's entry, when the alarm is evaluated
    as ``alarm-reevaluation`` says (`incomplete 17
-   <xtce-issues.html#incomplete-17>`__). Where one reads an output that
+   <xtce-issues.html#incomplete-17>`__); under its ``same-packet``,
+   which judges them with the packet's values alone, it reads no
+   value, and the condition's ``no-value-yet-`` point decides. Where one reads an output that
    an algorithm computes from this packet, ``derivation-order``
    decides (`O6`_): under ``after-derivation`` the processor runs the
    algorithms the packet triggers before this step, their outputs

@@ -199,6 +199,82 @@ fn input_xref(ch: &InputRef<'_>) -> Option<XRef> {
     }
 }
 
+/// Lists the parameter references of telemetry match criteria: each
+/// Comparison's, each Condition's on both sides, and a custom
+/// criterion's inputs.
+///
+/// # Arguments
+///
+/// * `mc` - The criteria.
+///
+/// # Returns
+///
+/// The references, in document order.
+pub(crate) fn match_refs(mc: &x::MatchCriteriaType) -> Vec<XRef> {
+    /// Adds a Condition's references.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`   - The Condition.
+    /// * `out` - Where they go.
+    fn check(c: &x::ComparisonCheckType, out: &mut Vec<XRef>) {
+        out.push(XRef::param(&c.parameter_instance_ref));
+        if let x::ComparisonCheckChoice::ParameterInstanceRef(r) = &c.choice {
+            out.push(XRef::param(r));
+        }
+    }
+    /// Adds an ANDedConditions' references.
+    ///
+    /// # Arguments
+    ///
+    /// * `a`   - The ANDedConditions.
+    /// * `out` - Where they go.
+    fn anded(a: &x::ANDedConditionsType, out: &mut Vec<XRef>) {
+        for i in &a.items {
+            match i {
+                x::ANDedConditionsChoice::Condition(c) => check(c, out),
+                x::ANDedConditionsChoice::ORedConditions(o) => ored(o, out),
+            }
+        }
+    }
+    /// Adds an ORedConditions' references.
+    ///
+    /// # Arguments
+    ///
+    /// * `o`   - The ORedConditions.
+    /// * `out` - Where they go.
+    fn ored(o: &x::ORedConditionsType, out: &mut Vec<XRef>) {
+        for i in &o.items {
+            match i {
+                x::ORedConditionsChoice::Condition(c) => check(c, out),
+                x::ORedConditionsChoice::ANDedConditions(a) => anded(a, out),
+            }
+        }
+    }
+    let mut out = Vec::new();
+    match &mc.choice {
+        x::MatchCriteriaChoice::Comparison(c) => {
+            out.push(XRef::comparison(c));
+        }
+        x::MatchCriteriaChoice::ComparisonList(l) => {
+            out.extend(l.comparison.iter().map(XRef::comparison));
+        }
+        x::MatchCriteriaChoice::BooleanExpression(b) => match &b.choice {
+            x::BooleanExpressionChoice::Condition(c) => check(c, &mut out),
+            x::BooleanExpressionChoice::ANDedConditions(a) => {
+                anded(a, &mut out);
+            }
+            x::BooleanExpressionChoice::ORedConditions(o) => {
+                ored(o, &mut out);
+            }
+        },
+        x::MatchCriteriaChoice::CustomAlgorithm(alg) => {
+            out.extend(inputs_of(alg).iter().filter_map(input_xref));
+        }
+    }
+    out
+}
+
 /// Names the inputs of a custom algorithm for the generated code: each
 /// its name in snake case, numbered where that is another's.
 ///
@@ -277,6 +353,12 @@ pub enum CondOf {
         /// The context it is read in, for a parameter it reads with no
         /// value yet.
         ctx: NoValueCtx,
+        /// For an alarm's criteria or a ValidityCondition, the key of
+        /// the parameter whose value they judge, as its Local gives it,
+        /// which `--resolve-open alarm-reevaluation:same-packet`
+        /// (incomplete 17) judges with its own packet's values alone;
+        /// `None` for any other condition.
+        judged: Option<String>,
     },
 }
 
@@ -4572,6 +4654,20 @@ impl Compiler<'_> {
                 r.instance
             )));
         }
+        if let CondOf::Named {
+            judged: Some(mine),
+            ctx,
+            ..
+        } = of
+        {
+            if self.resolve.is("alarm-reevaluation", "same-packet")
+                && self.apart(&pkey, mine)
+            {
+                return self.own_packet_ref(
+                    *ctx, &key, &pkey, &name, r, members, where_, back,
+                );
+            }
+        }
         // Each earlier value is kept in a ring made with the table, so
         // how far back the mission may reach is a limit of its setup.
         if back > self.history_depth {
@@ -4657,10 +4753,197 @@ impl Compiler<'_> {
             back,
             withheld,
             raw,
+            own_packet: false,
         });
         self.table_reads
             .push(crate::model::TableRead { local, node });
         Ok((local, Vec::new(), mvt, ref_text(&pkey, members)))
+    }
+
+    /// Refuses, under `--resolve-open no-value-yet-validity:reject`, the
+    /// default, the ValidityCondition of a parameter that no telemetry
+    /// packet holds where it reads another parameter that may have no
+    /// value yet (undefined 129): one with no initialValue, or an
+    /// earlier value of any. Such a parameter's value is one
+    /// set, or its initialValue, which a processor may judge at its start
+    /// (the user, 2026-12-25, Q480), and its condition reads the other
+    /// parameter's last recorded value (undefined 168). The packets'
+    /// own ValidityConditions are refused as they are bound (see
+    /// [`Self::unset_reading`]). The other readings refuse nothing here:
+    /// the run-time codec judges no value a packet doesn't give.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming the point and the readings that relax it.
+    pub(crate) fn refuse_unheld_validity(&mut self) -> Result<()> {
+        if !self.resolve.is("no-value-yet-validity", "reject") {
+            return Ok(());
+        }
+        let Some(held) = self.held_params() else {
+            return Ok(());
+        };
+        for key in self.params.keys().to_vec() {
+            if held.contains(&key) {
+                continue;
+            }
+            let lkey = qname(&key);
+            let Some((ppath, mc)) = self.validity_condition(&lkey) else {
+                continue;
+            };
+            let own = self.params.get(&key).map(|(_, p)| p.name.clone());
+            let where_ = format!(
+                "validity condition of {}",
+                as_written(&own.unwrap_or_default(), &lkey)
+            );
+            for r in match_refs(mc) {
+                // A reference that names nothing is refused where the
+                // document's references are checked.
+                let Ok((rkey, steps)) = self.param_ref(&r.name, &ppath) else {
+                    continue;
+                };
+                // A value yet to come is a later instance, which this
+                // point, about a value that may not have come yet, isn't.
+                if rkey == key || r.instance > 0 {
+                    continue;
+                }
+                let pkey = qname(&rkey);
+                let starts = r.instance == 0
+                    && match self.param_value_parts(&rkey) {
+                        Ok((vt, initial)) => walk_members(&vt, &steps, "")
+                            .map_or(true, |(m, _)| {
+                                initial_at(&vt, initial.as_ref(), &m)
+                            }),
+                        Err(_) => true,
+                    };
+                if starts {
+                    continue;
+                }
+                let head = format!(
+                    "no packet holds the parameter, so its value is one set \
+                     or its initialValue, and it reads parameter {}, from \
+                     the current value table, the parameter's last recorded \
+                     value, as the Green Book reads it (CCSDS 660.1-G-2, \
+                     3.4.4, p. 3-18; undefined 168)",
+                    as_written(&r.name, &pkey)
+                );
+                let back = u32::try_from(r.instance.unsigned_abs())
+                    .unwrap_or(u32::MAX);
+                self.unset_reading(NoValueCtx::Validity, &where_, &head, back)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Finds the parameters that the document's containers hold: those
+    /// each SequenceContainer's entries name, whether or not the
+    /// container is abstract or supported, so that a parameter only an
+    /// unsupported container holds still counts as one a packet holds.
+    ///
+    /// # Returns
+    ///
+    /// Their keys; `None` where a container has an
+    /// IndirectParameterRefEntry, which may name any parameter, so that
+    /// none can be said to be in no packet.
+    fn held_params(&self) -> Option<HashSet<Key>> {
+        let mut held = HashSet::new();
+        for (_, (path, c)) in self.containers.iter() {
+            for e in &c.entry_list.items {
+                let name = match e {
+                    x::EntryListChoice::ParameterRefEntry(p) => {
+                        &p.parameter_ref
+                    }
+                    x::EntryListChoice::ParameterSegmentRefEntry(p) => {
+                        &p.parameter_ref
+                    }
+                    x::EntryListChoice::ArrayParameterRefEntry(p) => {
+                        &p.parameter_ref
+                    }
+                    x::EntryListChoice::IndirectParameterRefEntry(_) => {
+                        return None;
+                    }
+                    x::EntryListChoice::ContainerRefEntry(_)
+                    | x::EntryListChoice::ContainerSegmentRefEntry(_)
+                    | x::EntryListChoice::StreamSegmentEntry(_) => continue,
+                };
+                // A reference that names nothing is refused where the
+                // container is compiled.
+                if let Ok((k, _)) = self.param_ref(name, path) {
+                    held.insert(k);
+                }
+            }
+        }
+        Some(held)
+    }
+
+    /// Makes the value an alarm's criteria or a ValidityCondition read of
+    /// a parameter that comes in a packet without the value they judge,
+    /// under `--resolve-open alarm-reevaluation:same-packet` (incomplete
+    /// 17): they are judged with the values of the packet the judged
+    /// value comes in alone, which holds none of the parameter, so the
+    /// current value table is never read, and what the comparison gives
+    /// is what the context's `no-value-yet-` point gives a parameter with
+    /// no value (undefined 129), whatever the table holds and whether or
+    /// not the parameter has an initialValue.
+    ///
+    /// # Arguments
+    ///
+    /// * `ctx`     - The context the criteria are read in.
+    /// * `key`     - The parameter's key.
+    /// * `pkey`    - Its qualified name.
+    /// * `name`    - Its name as the reference writes it, for messages.
+    /// * `r`       - The reference.
+    /// * `members` - The member and index steps after the parameter's name.
+    /// * `where_`  - What the criteria are in, for error messages.
+    /// * `back`    - How many values before the latest it reads.
+    ///
+    /// # Returns
+    ///
+    /// The value, as [`Self::table_ref`] gives one.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under the context's `no-value-yet-` point's `reject`,
+    /// naming the readings that relax it, and for another parameter's
+    /// AlarmConditions always; Invalid or Unsupported, as resolving the
+    /// parameter, its type or its members refuses them.
+    #[allow(clippy::too_many_arguments)] // the reference and its names
+    fn own_packet_ref(
+        &mut self,
+        ctx: NoValueCtx,
+        key: &Key,
+        pkey: &str,
+        name: &str,
+        r: &XRef,
+        members: &[Step],
+        where_: &str,
+        back: u32,
+    ) -> Result<Found> {
+        let (vt, _) = self.param_value_parts(key)?;
+        let (member, mvt) = walk_members(
+            &vt,
+            members,
+            &format!("{where_}: criterion on {pkey}"),
+        )?;
+        let head = format!(
+            "it reads parameter {name}, which comes in a packet without the \
+             value it judges, and under \u{2}--resolve-open \
+             alarm-reevaluation:same-packet it is judged with the values of \
+             that value's packet alone (incomplete 17)"
+        );
+        let why = "this packet doesn't hold the parameter, so it has no \
+                   value here, and XTCE doesn't say what a condition reading \
+                   a parameter with no value gives (undefined 129)";
+        let unset = self.no_value_reading(ctx, where_, &head, why, "")?;
+        let local = self.local(&r.name, pkey, mvt.clone());
+        local.get_mut(&mut self.recs).table = Some(TableRef {
+            path: member,
+            unset,
+            back,
+            withheld: false,
+            raw: false,
+            own_packet: true,
+        });
+        Ok((local, Vec::new(), mvt, ref_text(pkey, members)))
     }
 
     /// Checks that `--resolve-open withheld-across-packets` says what a
@@ -4883,12 +5166,47 @@ impl Compiler<'_> {
         } else {
             ""
         };
+        self.no_value_reading(ctx, where_, head, &why, cure)
+    }
+
+    /// Gives what a comparison of a parameter with no value gives, as the
+    /// `--resolve-open` point of the condition's context reads it
+    /// (undefined 129), for [`Self::unset_reading`] and
+    /// [`Self::own_packet_ref`].
+    ///
+    /// # Arguments
+    ///
+    /// * `ctx`    - The condition's context.
+    /// * `where_` - What the condition is in, for the refusal.
+    /// * `head`   - Words the refusal begins with, saying what the
+    ///              condition reads and why it may have no value.
+    /// * `why`    - Why the point is asked, after `head`.
+    /// * `cure`   - Words the refusal ends with, saying what else relaxes
+    ///              it, beginning with `. `, or "".
+    ///
+    /// # Returns
+    ///
+    /// The reading.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under the point's `reject`, naming the readings that
+    /// relax it; for an alarm's AlarmConditions, whose point's other
+    /// readings tcs-xtce doesn't implement yet, always.
+    fn no_value_reading(
+        &self,
+        ctx: NoValueCtx,
+        where_: &str,
+        head: &str,
+        why: &str,
+        cure: &str,
+    ) -> Result<Unset> {
         let (point, offered): (&str, &[&str]) = match ctx {
             NoValueCtx::Alarm => {
-                let cure = if back == 0 {
-                    ". Give the parameter an initialValue"
-                } else {
+                let cure = if cure.is_empty() {
                     ""
+                } else {
+                    ". Give the parameter an initialValue"
                 };
                 return unsupported(format!(
                     "{where_}: {head}; {why}: \u{2}--resolve-open \

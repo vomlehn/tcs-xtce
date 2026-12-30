@@ -6084,6 +6084,10 @@ Validity conditions
 
    * one that reads a value the packet doesn't hold or computes from its
      data (a checksum field is read as received, as for alarms);
+   * under ``--resolve-open alarm-reevaluation:reject``, the default,
+     one that reads a parameter that comes in a packet without the
+     value it judges, as an alarm that does is refused
+     (`reading-incomplete-17`_);
    * one on a parameter that the packet only fixes, by the
      ``RestrictionCriteria`` of a container it derives from;
    * one on a parameter inside an aggregate or array of the packet, such
@@ -6448,18 +6452,17 @@ Streams
    `reading-undefined-184`_).
 
    A fixed stream finds its frames by the ``SyncPattern``
-   (``patternLengthInBits`` of ``pattern``, and of ``mask`` when given,
-   both truncated from the left, a pattern that holds more than its
-   length only under ``--resolve-open sync-pattern-length:truncate-left``
-   (see `reading-contradictory-43`_); a 1 in the mask compares the
-   pattern's bit there under ``--resolve-open sync-mask-ones:compare``
-   and ignores it under ``ignore``, a stream with a mask being refused
-   by default, and bits of the pattern that a shorter mask doesn't reach
-   are compared under both), at ``bitLocationFromStartOfContainer`` in
-   each ``frameLengthInBits`` frame (a Bi-phase stream's counted in bits
-   under ``--resolve-open frame-length-units:bits`` and in half-bit
-   levels under ``half-bits``, such a stream being refused by default;
-   see `reading-undefined-29`_), with up to
+   (``patternLengthInBits`` of ``pattern``, truncated from the left, a
+   pattern that holds more than its length only under ``--resolve-open
+   sync-pattern-length:truncate-left``, see
+   `reading-contradictory-43`_; and the ``mask``, when given, whose 1s
+   mark the bits of the stream that must match the pattern and whose 0s
+   the bits ignored; the mask is ``maskLengthInBits`` long, truncated
+   from the left, or without it as long as its hexadecimal digits make
+   it, and a mask whose length isn't ``patternLengthInBits`` is refused
+   as invalid; see `reading-undefined-29`_), at
+   ``bitLocationFromStartOfContainer`` in each frame of
+   ``frameLengthInBits`` data bits, a Bi-phase stream's too, with up to
    ``maxBitErrorsInSyncPattern`` bits wrong. The pattern may have any
    length. It works as the schema
    says: in Search it looks for the pattern at every bit; in Verify it

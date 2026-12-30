@@ -6342,6 +6342,10 @@ can't evaluate is:</p>
 <ul class="simple">
 <li>one that reads a value the packet doesn't hold or computes from its
 data (a checksum field is read as received, as for alarms);</li>
+<li>under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-reevaluation:reject</span></tt>, the default,
+one that reads a parameter that comes in a packet without the
+value it judges, as an alarm that does is refused
+(<a class="reference internal" href="#reading-incomplete-17">reading-incomplete-17</a>);</li>
 <li>one on a parameter that the packet only fixes, by the
 <tt class="docutils literal">RestrictionCriteria</tt> of a container it derives from;</li>
 <li>one on a parameter inside an aggregate or array of the packet, such
@@ -6705,18 +6709,17 @@ under <tt class="docutils literal"><span class="pre">start-level:before-inversio
 bit, and under <tt class="docutils literal"><span class="pre">after-inversion</span></tt> it changes the first (see
 <a class="reference internal" href="#reading-undefined-184">reading-undefined-184</a>).</p>
 <p>A fixed stream finds its frames by the <tt class="docutils literal">SyncPattern</tt>
-(<tt class="docutils literal">patternLengthInBits</tt> of <tt class="docutils literal">pattern</tt>, and of <tt class="docutils literal">mask</tt> when given,
-both truncated from the left, a pattern that holds more than its
-length only under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sync-pattern-length:truncate-left</span></tt>
-(see <a class="reference internal" href="#reading-contradictory-43">reading-contradictory-43</a>); a 1 in the mask compares the
-pattern's bit there under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sync-mask-ones:compare</span></tt>
-and ignores it under <tt class="docutils literal">ignore</tt>, a stream with a mask being refused
-by default, and bits of the pattern that a shorter mask doesn't reach
-are compared under both), at <tt class="docutils literal">bitLocationFromStartOfContainer</tt> in
-each <tt class="docutils literal">frameLengthInBits</tt> frame (a Bi-phase stream's counted in bits
-under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">frame-length-units:bits</span></tt> and in half-bit
-levels under <tt class="docutils literal"><span class="pre">half-bits</span></tt>, such a stream being refused by default;
-see <a class="reference internal" href="#reading-undefined-29">reading-undefined-29</a>), with up to
+(<tt class="docutils literal">patternLengthInBits</tt> of <tt class="docutils literal">pattern</tt>, truncated from the left, a
+pattern that holds more than its length only under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">sync-pattern-length:truncate-left</span></tt>, see
+<a class="reference internal" href="#reading-contradictory-43">reading-contradictory-43</a>; and the <tt class="docutils literal">mask</tt>, when given, whose 1s
+mark the bits of the stream that must match the pattern and whose 0s
+the bits ignored; the mask is <tt class="docutils literal">maskLengthInBits</tt> long, truncated
+from the left, or without it as long as its hexadecimal digits make
+it, and a mask whose length isn't <tt class="docutils literal">patternLengthInBits</tt> is refused
+as invalid; see <a class="reference internal" href="#reading-undefined-29">reading-undefined-29</a>), at
+<tt class="docutils literal">bitLocationFromStartOfContainer</tt> in each frame of
+<tt class="docutils literal">frameLengthInBits</tt> data bits, a Bi-phase stream's too, with up to
 <tt class="docutils literal">maxBitErrorsInSyncPattern</tt> bits wrong. The pattern may have any
 length. It works as the schema
 says: in Search it looks for the pattern at every bit; in Verify it
@@ -9113,22 +9116,6 @@ levels are inverted, whether the starting level is inverted with
 them is <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">start-level</span></tt>'s (<a class="reference external" href="xtce-issues.html#undefined-184">undefined 184</a>). The
 runtimes' stream specs carry the reading as <tt class="docutils literal">start_one</tt>, true for
 <tt class="docutils literal">one</tt>.</li>
-<li><tt class="docutils literal"><span class="pre">sync-mask-ones</span></tt>, what a 1 in a <tt class="docutils literal">SyncPattern</tt>'s <tt class="docutils literal">mask</tt>
-means: <tt class="docutils literal">reject</tt> refuses a sync pattern with a mask; <tt class="docutils literal">compare</tt>
-compares the pattern's bit there, as tcs-xtce 0 did, and
-<tt class="docutils literal">ignore</tt> leaves it out of the comparison. Under both, the mask
-is truncated from the left as the schema says, and bits of the
-pattern that a shorter <tt class="docutils literal">maskLengthInBits</tt> doesn't reach are
-compared.</li>
-<li><tt class="docutils literal"><span class="pre">frame-length-units</span></tt>, what a <tt class="docutils literal">FixedFrameStream</tt>'s
-<tt class="docutils literal">frameLengthInBits</tt> counts when its <tt class="docutils literal">pcmType</tt> is <tt class="docutils literal">BiPhaseL</tt>,
-<tt class="docutils literal">BiPhaseM</tt> or <tt class="docutils literal">BiPhaseS</tt>, whose bits each take two levels of
-the line: <tt class="docutils literal">reject</tt> refuses such a stream; <tt class="docutils literal">bits</tt> counts the
-frame's data bits, as tcs-xtce 0 did, and <tt class="docutils literal"><span class="pre">half-bits</span></tt> its
-half-bit levels, two to a bit, refusing an odd length, which would
-end the frame in the middle of a bit. Every other length in the
-stream, of the sync pattern and its place, is in data bits under
-both.</li>
 <li><tt class="docutils literal"><span class="pre">flag-pattern</span></tt>, a <tt class="docutils literal">VariableFrameStream</tt>'s flag, of which XTCE
 says only that it is a series of ones or zeros kept out of the
 frames by bit insertion: <tt class="docutils literal">reject</tt> refuses every variable stream;
@@ -9140,6 +9127,19 @@ reading besides <tt class="docutils literal">reject</tt>, as no other has been f
 XTCE names no other pattern, and the bit-insertion rule it speaks
 of is HDLC's.</li>
 </ul>
+<p>Two of the stream's other settings are not open, and have no point:
+a <tt class="docutils literal">FixedFrameStream</tt>'s <tt class="docutils literal">frameLengthInBits</tt> counts the frame's data bits whatever its
+<tt class="docutils literal">pcmType</tt>, a Bi-phase stream's too, as every other length in XTCE
+counts data bits and the Element Description's stream example (4.3.6,
+p. 4-156) does; and a 1 in a <tt class="docutils literal">SyncPattern</tt>'s <tt class="docutils literal">mask</tt> marks a bit
+of the stream that must match the pattern's bit there, a 0 one that
+is ignored, as a bit mask ANDed with the bits it masks does. The mask
+is as long as its <tt class="docutils literal">maskLengthInBits</tt>, or, without one, as its
+hexadecimal digits make it, four bits to a digit (<tt class="docutils literal">FFFF00FF</tt> is 32
+bits), and a mask whose length isn't the pattern's
+<tt class="docutils literal">patternLengthInBits</tt> is refused as invalid. A mask that holds more
+than its <tt class="docutils literal">maskLengthInBits</tt> is truncated from the left, as the
+schema says.</p>
 <p>A flag of 1 bit is rejected (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">short-flag:reject</span></tt>,
 its only resolution), before <tt class="docutils literal"><span class="pre">flag-pattern</span></tt> is read: no reasonable
 reading exists, as a bit stuffed after no ones would follow every
@@ -11544,7 +11544,16 @@ a later packet: <tt class="docutils literal"><span class="pre">no-value-yet-deco
 reads an <tt class="docutils literal">IncludeCondition</tt>, <tt class="docutils literal">true</tt> and <tt class="docutils literal"><span class="pre">packet-error</span></tt>, the
 packet failing with <tt class="docutils literal">NoValueYet</tt>; the other two have
 <tt class="docutils literal"><span class="pre">not-evaluated</span></tt>, <tt class="docutils literal">false</tt> and <tt class="docutils literal">true</tt>. The current value
-table's design gives the readings (<a class="reference external" href="cvt-design.html">Current Value Table design</a>, O2). The other six have the readings the issue
+table's design gives the readings (<a class="reference external" href="cvt-design.html">Current Value Table design</a>, O2). Under <tt class="docutils literal"><span class="pre">alarm-reevaluation:same-packet</span></tt>
+the last two decide too what a parameter gives that the packet
+holding the value judged doesn't hold, which has no value there
+whatever the table holds (<a class="reference internal" href="#reading-incomplete-17">reading-incomplete-17</a>).
+<tt class="docutils literal"><span class="pre">no-value-yet-validity</span></tt>'s <tt class="docutils literal">reject</tt> refuses as well the
+<tt class="docutils literal">ValidityCondition</tt> of a parameter no container holds, whose
+value is one set or its <tt class="docutils literal">initialValue</tt>, which a processor may
+judge at its start, as the user ruled on 2026-12-25, where it
+reads a parameter with no <tt class="docutils literal">initialValue</tt>, or an earlier value of
+one. The other six have the readings the issue
 offers: <tt class="docutils literal">reject</tt>, refusing what can read a parameter without an
 <tt class="docutils literal">initialValue</tt> before it has come; <tt class="docutils literal"><span class="pre">not-evaluated</span></tt>, the
 algorithm or condition not evaluated until a value exists;
@@ -12289,26 +12298,41 @@ doesn't touch that.</p>
 <h3>Alarms, algorithms and names</h3>
 <ol class="arabic simple" start="17">
 <li><p id="reading-incomplete-17"><strong>When an alarm that reads another parameter is evaluated again</strong>
-(<a class="reference external" href="xtce-issues.html#incomplete-17">incomplete 17</a>). By default tcs-xtce refuses as unsupported an
-alarm whose <tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">ContextMatch</tt> reads a
-parameter that some packet holds without the alarm's own, naming
+(<a class="reference external" href="xtce-issues.html#incomplete-17">incomplete 17</a>). The point takes in a <tt class="docutils literal">ValidityCondition</tt> as
+well as an alarm, as the user ruled on 2026-12-22: each judges its
+parameter's value with other parameters' values. By default
+tcs-xtce refuses as unsupported an alarm whose <tt class="docutils literal">AlarmConditions</tt>
+or <tt class="docutils literal">ContextMatch</tt>, or a <tt class="docutils literal">ValidityCondition</tt> whose criteria, read
+a parameter that some packet holds without the value judged, naming
 both (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-reevaluation:reject</span></tt>); with
-<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the packet leaves the alarm out. Elsewhere
-every reading gives the same levels, and the alarm is evaluated as
-usual. Under <tt class="docutils literal"><span class="pre">alarm-reevaluation:same-packet</span></tt>, tcs-xtce 0's
-reading, an alarm is evaluated when a packet holding its value is
-decoded, with that packet's values; <tt class="docutils literal"><span class="pre">alarm-reevaluation:tcsxtce-0</span></tt>
-and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. Under
-<tt class="docutils literal"><span class="pre">alarm-reevaluation:own-update</span></tt> it is evaluated when its own
-parameter is updated, with the latest value of each other parameter,
-as XTCE says of a <tt class="docutils literal">CustomAlarm</tt>; in a packet that holds them all
-that is the packet's values, which is all tcs-xtce evaluates, so it
-gives what <tt class="docutils literal"><span class="pre">same-packet</span></tt> does. <tt class="docutils literal"><span class="pre">alarm-reevaluation:any-named</span></tt>,
-evaluating the alarm again whenever a parameter it reads is
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the packet leaves the alarm or condition out.
+Where every packet holding the parameter read holds the value
+judged too, every reading gives the same result, and the alarm or
+condition is evaluated as usual. The readings differ where the
+packet that holds the value judged doesn't hold the parameter read,
+which the run-time codec otherwise reads from the current value
+table (<a class="reference internal" href="#reading-undefined-168">reading-undefined-168</a>). Under
+<tt class="docutils literal"><span class="pre">alarm-reevaluation:same-packet</span></tt>, tcs-xtce 0's reading, an alarm or
+condition is evaluated when a packet holding its value is decoded,
+with that packet's values alone: the parameter read has no value
+there, whatever the table holds, and what a comparison of it gives
+is what the <tt class="docutils literal"><span class="pre">no-value-yet-</span></tt> point of the condition's context gives
+a parameter with no value (<a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a>), with or
+without an <tt class="docutils literal">initialValue</tt>: <tt class="docutils literal"><span class="pre">no-value-yet-context</span></tt> for an alarm's
+<tt class="docutils literal">ContextMatch</tt> and <tt class="docutils literal"><span class="pre">no-value-yet-validity</span></tt> for a
+<tt class="docutils literal">ValidityCondition</tt>, each refusing it under its <tt class="docutils literal">reject</tt>, and
+<tt class="docutils literal"><span class="pre">no-value-yet-alarm</span></tt>, which refuses it, for an <tt class="docutils literal">AlarmConditions</tt>.
+<tt class="docutils literal"><span class="pre">alarm-reevaluation:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
+<tt class="docutils literal"><span class="pre">same-packet</span></tt> too. Under <tt class="docutils literal"><span class="pre">alarm-reevaluation:own-update</span></tt> it is
+evaluated when its own parameter is updated, with the latest value
+of each other parameter, as XTCE says of a <tt class="docutils literal">CustomAlarm</tt>: the
+table's value of a parameter the packet doesn't hold. In a packet
+that holds them all that is the packet's values, which gives what
+<tt class="docutils literal"><span class="pre">same-packet</span></tt> does. <tt class="docutils literal"><span class="pre">alarm-reevaluation:any-named</span></tt>, evaluating
+the alarm or condition again whenever a parameter it reads is
 updated, is refused as not implemented: in a packet without the
-alarm's own value it needs that value from an earlier packet. Under
-every reading, an alarm that reads a parameter its packet doesn't
-hold is unsupported, as before (see Alarms under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+value judged it needs that value from an earlier packet, and a
+processor to evaluate it when the other packet comes.</p>
 </li>
 <li><p id="reading-incomplete-18"><strong>A change alarm before enough samples exist</strong> (<a class="reference external" href="xtce-issues.html#incomplete-18">incomplete 18</a>).
 By default tcs-xtce refuses, as unsupported, every
@@ -15170,10 +15194,11 @@ only resolution for now.</td>
 <tr><td><tt class="docutils literal"><span class="pre">alarm-reevaluation</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An alarm whose <tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">ContextMatch</tt> reads
-another parameter that comes in a packet without the alarm's own
-is refused as unsupported, as XTCE doesn't say whether such an
-alarm is evaluated again when that parameter is updated
-(<a class="reference external" href="xtce-issues.html#incomplete-17">incomplete 17</a>).</td>
+another parameter that comes in a packet without the alarm's own,
+or a <tt class="docutils literal">ValidityCondition</tt> that reads one coming in a packet without
+its parameter, is refused as unsupported, as XTCE doesn't say
+whether such an alarm or condition is evaluated again when that
+parameter is updated (<a class="reference external" href="xtce-issues.html#incomplete-17">incomplete 17</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">own-update</span></tt></td>
@@ -15190,8 +15215,11 @@ reads, too. Not implemented: it needs a processor (see
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">same-packet</span></tt></td>
-<td>The alarm is evaluated only with values of the packet its own
-value comes in, when that packet is decoded. It was the default
+<td>The alarm or <tt class="docutils literal">ValidityCondition</tt> is evaluated only with values
+of the packet its own value comes in, when that packet is decoded:
+a parameter that packet doesn't hold has no value there, whatever
+the current value table holds, and the <tt class="docutils literal"><span class="pre">no-value-yet-</span></tt> point of
+the condition's context decides what it gives. It was the default
 before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">algorithm-loop</span></tt></td>
@@ -17251,27 +17279,6 @@ is built, the value the program gives that argument; decoding such a command fai
 are read as under <tt class="docutils literal">reject</tt>. Source: the Green Book's example in
 5.8.4 (p. 5-29), whose condition compares a value that comes later.</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">frame-length-units</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A <tt class="docutils literal">FixedFrameStream</tt> whose <tt class="docutils literal">pcmType</tt> is <tt class="docutils literal">BiPhaseL</tt>,
-<tt class="docutils literal">BiPhaseM</tt> or <tt class="docutils literal">BiPhaseS</tt> is refused as unsupported, as XTCE
-doesn't say whether its <tt class="docutils literal">frameLengthInBits</tt> counts data bits or
-half-bit levels of the line (<a class="reference external" href="xtce-issues.html#undefined-29">undefined 29</a>). tcs-xtce 0 counted
-data bits, so <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes <tt class="docutils literal">bits</tt>.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">bits</tt></td>
-<td><tt class="docutils literal">frameLengthInBits</tt> counts the frame's data bits. Source: tcs-xtce
-0, which read it so, and the other lengths of a stream, which count
-data bits.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">half-bits</span></tt></td>
-<td><tt class="docutils literal">frameLengthInBits</tt> counts the frame's half-bit levels, two to
-each data bit; an odd length is refused, as the frame would end in
-the middle of a bit. Source: the bits on the line, which for a
-bi-phase code are its half bits.</td>
-</tr>
 <tr><td><tt class="docutils literal"><span class="pre">hook-input-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An input of a checksum's or transform's algorithm that the packet
@@ -17924,7 +17931,12 @@ so nothing is refused.</td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">ValidityCondition</tt> that reads from the current value table a
 parameter with no <tt class="docutils literal">initialValue</tt>, which may have no value yet, is
-refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-129">undefined 129</a>).</td>
+refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-129">undefined 129</a>), and so is one that reads
+a parameter its packet doesn't hold under
+<tt class="docutils literal"><span class="pre">alarm-reevaluation:same-packet</span></tt>. So is the <tt class="docutils literal">ValidityCondition</tt>
+of a parameter no container holds, whose value is one set or its
+<tt class="docutils literal">initialValue</tt>, that reads a parameter with no <tt class="docutils literal">initialValue</tt>
+or an earlier value of one.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">not-evaluated</span></tt></td>
@@ -19245,27 +19257,6 @@ above 0 (4 by default), is refused as unsupported
 found counting toward Verify's; a miss in either goes back to
 Search. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
 Source: tcs-xtce's own, after the attributes' names.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">sync-mask-ones</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A <tt class="docutils literal">SyncPattern</tt> with a <tt class="docutils literal">mask</tt> is refused as unsupported, as
-XTCE doesn't say whether a 1 in the mask compares the pattern's bit
-there or ignores it (<a class="reference external" href="xtce-issues.html#undefined-29">undefined 29</a>). tcs-xtce 0 compared it, so
-<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes <tt class="docutils literal">compare</tt>.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">compare</tt></td>
-<td>A 1 in the mask compares the pattern's bit there, and a 0 ignores
-it; bits that a shorter <tt class="docutils literal">maskLengthInBits</tt> doesn't reach are
-compared. Source: tcs-xtce 0, which read it so, and the mask's
-attribute name, <tt class="docutils literal">mask</tt>, as a mask of the bits that count.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">ignore</tt></td>
-<td>A 1 in the mask leaves the pattern's bit there out of the
-comparison, and a 0 compares it; bits that a shorter
-<tt class="docutils literal">maskLengthInBits</tt> doesn't reach are compared. Source: a mask
-read as marking the bits to leave out.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">sync-pattern-length</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

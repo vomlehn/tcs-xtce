@@ -546,13 +546,7 @@ refused by default, each under a new <code>--resolve-open</code> point
 whose other readings include what 0.8.1 did, which
 <code>all:tcsxtce-0</code> gives: an NRZ-M or NRZ-S stream under
 <code>start-level-value</code>, the level its first bit is decoded
-against (<code>zero</code>, as 0.8.1 read it, or <code>one</code>); a
-<code>SyncPattern</code> with a <code>mask</code> under
-<code>sync-mask-ones</code> (<code>compare</code>, as 0.8.1 read a 1 in
-the mask, or <code>ignore</code>); a Bi-phase
-<code>FixedFrameStream</code> under <code>frame-length-units</code>,
-what its <code>frameLengthInBits</code> counts (<code>bits</code>, as
-0.8.1 read it, or <code>half-bits</code>, refusing an odd length); and
+against (<code>zero</code>, as 0.8.1 read it, or <code>one</code>); and
 every <code>VariableFrameStream</code> under <code>flag-pattern</code>
 (<code>hdlc</code>, as 0.8.1 read its flag, the only reading found
 reasonable). The runtimes’ stream specs, <code>FrameSpec</code> and
@@ -563,6 +557,16 @@ reasonable). The runtimes’ stream specs, <code>FrameSpec</code> and
 <code>Line::new</code>, <code>Line::of</code> and
 <code>level_inverted_bit</code> in Rust take it. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/352">#352</a>)</li>
+<li>A <code>SyncPattern</code> whose <code>mask</code> isn’t as long as
+its pattern is refused as invalid, where 0.8.1 compared the bits of the
+pattern a shorter mask didn’t reach: the mask is
+<code>maskLengthInBits</code> long, or without it as long as its
+hexadecimal digits make it (<code>FFFF00FF</code> is 32 bits), and must
+be <code>patternLengthInBits</code> long. Give the mask the pattern’s
+length, 1s for the bits to compare. A 1 in the mask compares the
+stream’s bit there with the pattern’s and a 0 ignores it, and a Bi-phase
+stream’s <code>frameLengthInBits</code> counts data bits, as 0.8.1 read
+both; neither has a <code>--resolve-open</code> point.</li>
 <li>The run-time codec’s store keeps, of a parameter a packet holds more
 than once, the value instance 0 is (contradictory 28, in <a
 href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
@@ -727,6 +731,22 @@ once: <code>reject</code> refuses the commit
 (<code>CvtError::HeldTwice</code>), <code>first-in-packet</code> records
 the first, <code>last</code> each in order. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/340">#340</a>)</p></li>
+<li><p><code>--resolve-open alarm-reevaluation</code> (incomplete 17)
+now takes in a <code>ValidityCondition</code> as it takes in an alarm:
+<code>reject</code>, the default, refuses one that reads a parameter
+coming in a packet without the value it judges. Under
+<code>same-packet</code>, an alarm or <code>ValidityCondition</code>
+that reads such a parameter is judged with its own packet’s values
+alone, never the current value table’s: the parameter has no value
+there, and <code>no-value-yet-context</code> or
+<code>no-value-yet-validity</code> says what the comparison gives, an
+<code>AlarmConditions</code> reading one being refused as
+<code>no-value-yet-alarm</code> refuses it.
+<code>no-value-yet-validity:reject</code> also refuses the
+<code>ValidityCondition</code> of a parameter no container holds, whose
+value is one set or its <code>initialValue</code>, where it reads a
+parameter with no <code>initialValue</code> or an earlier value of one
+(undefined 129).</p></li>
 <li><p>Earlier values in the current value table: a condition that reads
 a negative <code>instance</code> of a parameter from the table reads the
 value recorded that many values before the latest, from a ring the table

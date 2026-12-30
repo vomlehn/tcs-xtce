@@ -1,23 +1,38 @@
 17. .. _reading-incomplete-17:
 
     **When an alarm that reads another parameter is evaluated again**
-    (`incomplete 17`_). By default tcs-xtce refuses as unsupported an
-    alarm whose ``AlarmConditions`` or ``ContextMatch`` reads a
-    parameter that some packet holds without the alarm's own, naming
+    (`incomplete 17`_). The point takes in a ``ValidityCondition`` as
+    well as an alarm, as the user ruled on 2026-12-22: each judges its
+    parameter's value with other parameters' values. By default
+    tcs-xtce refuses as unsupported an alarm whose ``AlarmConditions``
+    or ``ContextMatch``, or a ``ValidityCondition`` whose criteria, read
+    a parameter that some packet holds without the value judged, naming
     both (``--resolve-open alarm-reevaluation:reject``); with
-    ``--skip-unsupported`` the packet leaves the alarm out. Elsewhere
-    every reading gives the same levels, and the alarm is evaluated as
-    usual. Under ``alarm-reevaluation:same-packet``, tcs-xtce 0's
-    reading, an alarm is evaluated when a packet holding its value is
-    decoded, with that packet's values; ``alarm-reevaluation:tcsxtce-0``
-    and ``all:tcsxtce-0`` give it too. Under
-    ``alarm-reevaluation:own-update`` it is evaluated when its own
-    parameter is updated, with the latest value of each other parameter,
-    as XTCE says of a ``CustomAlarm``; in a packet that holds them all
-    that is the packet's values, which is all tcs-xtce evaluates, so it
-    gives what ``same-packet`` does. ``alarm-reevaluation:any-named``,
-    evaluating the alarm again whenever a parameter it reads is
+    ``--skip-unsupported`` the packet leaves the alarm or condition out.
+    Where every packet holding the parameter read holds the value
+    judged too, every reading gives the same result, and the alarm or
+    condition is evaluated as usual. The readings differ where the
+    packet that holds the value judged doesn't hold the parameter read,
+    which the run-time codec otherwise reads from the current value
+    table (`reading-undefined-168`_). Under
+    ``alarm-reevaluation:same-packet``, tcs-xtce 0's reading, an alarm or
+    condition is evaluated when a packet holding its value is decoded,
+    with that packet's values alone: the parameter read has no value
+    there, whatever the table holds, and what a comparison of it gives
+    is what the ``no-value-yet-`` point of the condition's context gives
+    a parameter with no value (`reading-undefined-129`_), with or
+    without an ``initialValue``: ``no-value-yet-context`` for an alarm's
+    ``ContextMatch`` and ``no-value-yet-validity`` for a
+    ``ValidityCondition``, each refusing it under its ``reject``, and
+    ``no-value-yet-alarm``, which refuses it, for an ``AlarmConditions``.
+    ``alarm-reevaluation:tcsxtce-0`` and ``all:tcsxtce-0`` give
+    ``same-packet`` too. Under ``alarm-reevaluation:own-update`` it is
+    evaluated when its own parameter is updated, with the latest value
+    of each other parameter, as XTCE says of a ``CustomAlarm``: the
+    table's value of a parameter the packet doesn't hold. In a packet
+    that holds them all that is the packet's values, which gives what
+    ``same-packet`` does. ``alarm-reevaluation:any-named``, evaluating
+    the alarm or condition again whenever a parameter it reads is
     updated, is refused as not implemented: in a packet without the
-    alarm's own value it needs that value from an earlier packet. Under
-    every reading, an alarm that reads a parameter its packet doesn't
-    hold is unsupported, as before (see Alarms under `Supported XTCE`_).
+    value judged it needs that value from an earlier packet, and a
+    processor to evaluate it when the other packet comes.

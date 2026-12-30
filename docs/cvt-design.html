@@ -771,7 +771,9 @@ A packet whose decoding fails leaves it as it was.</p>
 packet's values first and the table's behind them (a <tt class="docutils literal">Look</tt> over
 both). A <tt class="docutils literal">ValidityCondition</tt> or an alarm that reads a parameter of
 another packet reads the table's entry, when the alarm is evaluated
-as <tt class="docutils literal"><span class="pre">alarm-reevaluation</span></tt> says (<a class="reference external" href="xtce-issues.html#incomplete-17">incomplete 17</a>). Where one reads an output that
+as <tt class="docutils literal"><span class="pre">alarm-reevaluation</span></tt> says (<a class="reference external" href="xtce-issues.html#incomplete-17">incomplete 17</a>); under its <tt class="docutils literal"><span class="pre">same-packet</span></tt>,
+which judges them with the packet's values alone, it reads no
+value, and the condition's <tt class="docutils literal"><span class="pre">no-value-yet-</span></tt> point decides. Where one reads an output that
 an algorithm computes from this packet, <tt class="docutils literal"><span class="pre">derivation-order</span></tt>
 decides (<a class="reference internal" href="#o6">O6</a>): under <tt class="docutils literal"><span class="pre">after-derivation</span></tt> the processor runs the
 algorithms the packet triggers before this step, their outputs
