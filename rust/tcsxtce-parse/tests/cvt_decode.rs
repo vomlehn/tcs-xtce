@@ -461,7 +461,12 @@ fn a_validity_condition_reads_the_tables_value() {
              <ValidityCondition><Comparison parameterRef="Z" value="1"/>
              </ValidityCondition></ParameterProperties></Parameter>"#,
     );
-    let m = read(&text, &[]);
+    // Whether A's validity is judged again when Z changes is incomplete
+    // 17's point; own-update judges it on A's own values. Under
+    // alarm-reevaluation:reject, the default, it is refused.
+    let got = refused(&text, &[]);
+    assert!(got.contains("alarm-reevaluation"), "{got}");
+    let m = read(&text, &["alarm-reevaluation:own-update"]);
     let cvt = table(&m);
     let p = m.container(m.top(), "/Sat/P").unwrap();
     let a = m.parameter(m.top(), "/Sat/A").unwrap();
@@ -563,6 +568,54 @@ fn an_alarm_condition_on_a_parameter_with_no_initial_value_is_refused() {
     let got = refused(&text, &["alarm-reevaluation:own-update"]);
     assert!(got.contains("has no initialValue"), "{got}");
     assert!(got.contains("no-value-yet-alarm"), "{got}");
+}
+
+/// Builds a document whose parameter X, which no container holds, has a
+/// ValidityCondition comparing `reads` with 1; H, an unsigned byte with
+/// no initialValue, is in no container either.
+///
+/// # Arguments
+///
+/// * `reads` - The parameter the condition reads.
+///
+/// # Returns
+///
+/// The document.
+fn unheld_validity(reads: &str) -> String {
+    doc(PLAIN_A, PLAIN_C, A_ONLY, "").replace(
+        "</ParameterSet>",
+        &format!(
+            r#"<Parameter name="H" parameterTypeRef="U8"/>
+               <Parameter name="X" parameterTypeRef="U8">
+                 <ParameterProperties><ValidityCondition>
+                   <Comparison parameterRef="{reads}" value="1"/>
+                 </ValidityCondition></ParameterProperties></Parameter>
+               </ParameterSet>"#
+        ),
+    )
+}
+
+#[test]
+fn a_validity_condition_of_a_parameter_no_packet_holds_is_refused() {
+    // X's value comes from no packet: one set, or its initialValue
+    // judged at processor start (the user, 2026-12-25, Q480), when H,
+    // with no initialValue, may have no value yet (undefined 129).
+    let text = unheld_validity("H");
+    let got = refused(&text, &[]);
+    assert!(got.contains("validity condition of X"), "{got}");
+    assert!(got.contains("it reads parameter H (/Sat/H)"), "{got}");
+    assert!(got.contains("has no initialValue"), "{got}");
+    assert!(got.contains("undefined 129"), "{got}");
+    assert!(got.contains("no-value-yet-validity:reject"), "{got}");
+    assert!(got.contains("not-evaluated, false, true"), "{got}");
+    for reading in ["not-evaluated", "false", "true"] {
+        read(&text, &[&format!("no-value-yet-validity:{reading}")]);
+    }
+    // X itself, which has no initialValue either, isn't what is refused:
+    // the condition reads X's own value only where X has one.
+    read(&unheld_validity("X"), &[]);
+    // Z has an initialValue, so it always has a value.
+    read(&unheld_validity("Z"), &[]);
 }
 
 #[test]
@@ -948,6 +1001,8 @@ fn withheld_across_packets_no_value_reads_an_invalid_value_as_none() {
             "validity-effect:withhold",
             "withheld-across-packets:no-value",
             "no-value-yet-decode:false",
+            // Z's condition reads A, which P holds without Z.
+            "alarm-reevaluation:own-update",
         ],
     );
     let cvt = table(&m);
@@ -1185,7 +1240,15 @@ fn no_value_yet_validity_readings() {
         ("false", Validity::Invalid),
         ("true", Validity::Valid),
     ] {
-        let m = read(&text, &[&format!("no-value-yet-validity:{reading}")]);
+        // Whether A's validity is judged again when N changes is
+        // incomplete 17's point; own-update judges it on A's own values.
+        let m = read(
+            &text,
+            &[
+                &format!("no-value-yet-validity:{reading}"),
+                "alarm-reevaluation:own-update",
+            ],
+        );
         let cvt = table(&m);
         let p = m.container(m.top(), "/Sat/P").unwrap();
         let a = m.parameter(m.top(), "/Sat/A").unwrap();

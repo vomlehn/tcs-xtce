@@ -6334,6 +6334,10 @@ can't evaluate is:</p>
 <ul class="simple">
 <li>one that reads a value the packet doesn't hold or computes from its
 data (a checksum field is read as received, as for alarms);</li>
+<li>under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-reevaluation:reject</span></tt>, the default,
+one that reads a parameter that comes in a packet without the
+value it judges, as an alarm that does is refused
+(<a class="reference internal" href="#reading-incomplete-17">reading-incomplete-17</a>);</li>
 <li>one on a parameter that the packet only fixes, by the
 <tt class="docutils literal">RestrictionCriteria</tt> of a container it derives from;</li>
 <li>one on a parameter inside an aggregate or array of the packet, such
@@ -11516,7 +11520,16 @@ a later packet: <tt class="docutils literal"><span class="pre">no-value-yet-deco
 reads an <tt class="docutils literal">IncludeCondition</tt>, <tt class="docutils literal">true</tt> and <tt class="docutils literal"><span class="pre">packet-error</span></tt>, the
 packet failing with <tt class="docutils literal">NoValueYet</tt>; the other two have
 <tt class="docutils literal"><span class="pre">not-evaluated</span></tt>, <tt class="docutils literal">false</tt> and <tt class="docutils literal">true</tt>. The current value
-table's design gives the readings (<a class="reference external" href="cvt-design.html">Current Value Table design</a>, O2). The other six have the readings the issue
+table's design gives the readings (<a class="reference external" href="cvt-design.html">Current Value Table design</a>, O2). Under <tt class="docutils literal"><span class="pre">alarm-reevaluation:same-packet</span></tt>
+the last two decide too what a parameter gives that the packet
+holding the value judged doesn't hold, which has no value there
+whatever the table holds (<a class="reference internal" href="#reading-incomplete-17">reading-incomplete-17</a>).
+<tt class="docutils literal"><span class="pre">no-value-yet-validity</span></tt>'s <tt class="docutils literal">reject</tt> refuses as well the
+<tt class="docutils literal">ValidityCondition</tt> of a parameter no container holds, whose
+value is one set or its <tt class="docutils literal">initialValue</tt>, which a processor may
+judge at its start, as the user ruled on 2026-12-25, where it
+reads a parameter with no <tt class="docutils literal">initialValue</tt>, or an earlier value of
+one. The other six have the readings the issue
 offers: <tt class="docutils literal">reject</tt>, refusing what can read a parameter without an
 <tt class="docutils literal">initialValue</tt> before it has come; <tt class="docutils literal"><span class="pre">not-evaluated</span></tt>, the
 algorithm or condition not evaluated until a value exists;
@@ -12261,26 +12274,41 @@ doesn't touch that.</p>
 <h3>Alarms, algorithms and names</h3>
 <ol class="arabic simple" start="17">
 <li><p id="reading-incomplete-17"><strong>When an alarm that reads another parameter is evaluated again</strong>
-(<a class="reference external" href="xtce-issues.html#incomplete-17">incomplete 17</a>). By default tcs-xtce refuses as unsupported an
-alarm whose <tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">ContextMatch</tt> reads a
-parameter that some packet holds without the alarm's own, naming
+(<a class="reference external" href="xtce-issues.html#incomplete-17">incomplete 17</a>). The point takes in a <tt class="docutils literal">ValidityCondition</tt> as
+well as an alarm, as the user ruled on 2026-12-22: each judges its
+parameter's value with other parameters' values. By default
+tcs-xtce refuses as unsupported an alarm whose <tt class="docutils literal">AlarmConditions</tt>
+or <tt class="docutils literal">ContextMatch</tt>, or a <tt class="docutils literal">ValidityCondition</tt> whose criteria, read
+a parameter that some packet holds without the value judged, naming
 both (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-reevaluation:reject</span></tt>); with
-<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the packet leaves the alarm out. Elsewhere
-every reading gives the same levels, and the alarm is evaluated as
-usual. Under <tt class="docutils literal"><span class="pre">alarm-reevaluation:same-packet</span></tt>, tcs-xtce 0's
-reading, an alarm is evaluated when a packet holding its value is
-decoded, with that packet's values; <tt class="docutils literal"><span class="pre">alarm-reevaluation:tcsxtce-0</span></tt>
-and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. Under
-<tt class="docutils literal"><span class="pre">alarm-reevaluation:own-update</span></tt> it is evaluated when its own
-parameter is updated, with the latest value of each other parameter,
-as XTCE says of a <tt class="docutils literal">CustomAlarm</tt>; in a packet that holds them all
-that is the packet's values, which is all tcs-xtce evaluates, so it
-gives what <tt class="docutils literal"><span class="pre">same-packet</span></tt> does. <tt class="docutils literal"><span class="pre">alarm-reevaluation:any-named</span></tt>,
-evaluating the alarm again whenever a parameter it reads is
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the packet leaves the alarm or condition out.
+Where every packet holding the parameter read holds the value
+judged too, every reading gives the same result, and the alarm or
+condition is evaluated as usual. The readings differ where the
+packet that holds the value judged doesn't hold the parameter read,
+which the run-time codec otherwise reads from the current value
+table (<a class="reference internal" href="#reading-undefined-168">reading-undefined-168</a>). Under
+<tt class="docutils literal"><span class="pre">alarm-reevaluation:same-packet</span></tt>, tcs-xtce 0's reading, an alarm or
+condition is evaluated when a packet holding its value is decoded,
+with that packet's values alone: the parameter read has no value
+there, whatever the table holds, and what a comparison of it gives
+is what the <tt class="docutils literal"><span class="pre">no-value-yet-</span></tt> point of the condition's context gives
+a parameter with no value (<a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a>), with or
+without an <tt class="docutils literal">initialValue</tt>: <tt class="docutils literal"><span class="pre">no-value-yet-context</span></tt> for an alarm's
+<tt class="docutils literal">ContextMatch</tt> and <tt class="docutils literal"><span class="pre">no-value-yet-validity</span></tt> for a
+<tt class="docutils literal">ValidityCondition</tt>, each refusing it under its <tt class="docutils literal">reject</tt>, and
+<tt class="docutils literal"><span class="pre">no-value-yet-alarm</span></tt>, which refuses it, for an <tt class="docutils literal">AlarmConditions</tt>.
+<tt class="docutils literal"><span class="pre">alarm-reevaluation:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
+<tt class="docutils literal"><span class="pre">same-packet</span></tt> too. Under <tt class="docutils literal"><span class="pre">alarm-reevaluation:own-update</span></tt> it is
+evaluated when its own parameter is updated, with the latest value
+of each other parameter, as XTCE says of a <tt class="docutils literal">CustomAlarm</tt>: the
+table's value of a parameter the packet doesn't hold. In a packet
+that holds them all that is the packet's values, which gives what
+<tt class="docutils literal"><span class="pre">same-packet</span></tt> does. <tt class="docutils literal"><span class="pre">alarm-reevaluation:any-named</span></tt>, evaluating
+the alarm or condition again whenever a parameter it reads is
 updated, is refused as not implemented: in a packet without the
-alarm's own value it needs that value from an earlier packet. Under
-every reading, an alarm that reads a parameter its packet doesn't
-hold is unsupported, as before (see Alarms under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+value judged it needs that value from an earlier packet, and a
+processor to evaluate it when the other packet comes.</p>
 </li>
 <li><p id="reading-incomplete-18"><strong>A change alarm before enough samples exist</strong> (<a class="reference external" href="xtce-issues.html#incomplete-18">incomplete 18</a>).
 By default tcs-xtce refuses, as unsupported, every
@@ -15142,10 +15170,11 @@ only resolution for now.</td>
 <tr><td><tt class="docutils literal"><span class="pre">alarm-reevaluation</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An alarm whose <tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">ContextMatch</tt> reads
-another parameter that comes in a packet without the alarm's own
-is refused as unsupported, as XTCE doesn't say whether such an
-alarm is evaluated again when that parameter is updated
-(<a class="reference external" href="xtce-issues.html#incomplete-17">incomplete 17</a>).</td>
+another parameter that comes in a packet without the alarm's own,
+or a <tt class="docutils literal">ValidityCondition</tt> that reads one coming in a packet without
+its parameter, is refused as unsupported, as XTCE doesn't say
+whether such an alarm or condition is evaluated again when that
+parameter is updated (<a class="reference external" href="xtce-issues.html#incomplete-17">incomplete 17</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">own-update</span></tt></td>
@@ -15162,8 +15191,11 @@ reads, too. Not implemented: it needs a processor (see
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">same-packet</span></tt></td>
-<td>The alarm is evaluated only with values of the packet its own
-value comes in, when that packet is decoded. It was the default
+<td>The alarm or <tt class="docutils literal">ValidityCondition</tt> is evaluated only with values
+of the packet its own value comes in, when that packet is decoded:
+a parameter that packet doesn't hold has no value there, whatever
+the current value table holds, and the <tt class="docutils literal"><span class="pre">no-value-yet-</span></tt> point of
+the condition's context decides what it gives. It was the default
 before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">algorithm-loop</span></tt></td>
@@ -17890,7 +17922,12 @@ so nothing is refused.</td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">ValidityCondition</tt> that reads from the current value table a
 parameter with no <tt class="docutils literal">initialValue</tt>, which may have no value yet, is
-refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-129">undefined 129</a>).</td>
+refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-129">undefined 129</a>), and so is one that reads
+a parameter its packet doesn't hold under
+<tt class="docutils literal"><span class="pre">alarm-reevaluation:same-packet</span></tt>. So is the <tt class="docutils literal">ValidityCondition</tt>
+of a parameter no container holds, whose value is one set or its
+<tt class="docutils literal">initialValue</tt>, that reads a parameter with no <tt class="docutils literal">initialValue</tt>
+or an earlier value of one.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">not-evaluated</span></tt></td>

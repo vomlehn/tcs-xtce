@@ -6076,6 +6076,10 @@ Validity conditions
 
    * one that reads a value the packet doesn't hold or computes from its
      data (a checksum field is read as received, as for alarms);
+   * under ``--resolve-open alarm-reevaluation:reject``, the default,
+     one that reads a parameter that comes in a packet without the
+     value it judges, as an alarm that does is refused
+     (`reading-incomplete-17`_);
    * one on a parameter that the packet only fixes, by the
      ``RestrictionCriteria`` of a container it derives from;
    * one on a parameter inside an aggregate or array of the packet, such

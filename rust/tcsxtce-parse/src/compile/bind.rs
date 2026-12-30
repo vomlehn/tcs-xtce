@@ -1684,6 +1684,7 @@ impl Compiler<'_> {
                     let outer = self.condition.replace(CondOf::Named {
                         what: "a context calibrator's ContextMatch".into(),
                         ctx: NoValueCtx::Decode,
+                        judged: None,
                     });
                     let terms = self.match_(
                         CritRef::context(&mc.value),
@@ -2180,6 +2181,7 @@ impl Compiler<'_> {
             let outer = self.condition.replace(CondOf::Named {
                 what: "a DiscreteLookup".into(),
                 ctx: NoValueCtx::Decode,
+                judged: None,
             });
             let mut got = Ok(());
             for (c, value) in crits {

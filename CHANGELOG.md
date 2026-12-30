@@ -437,6 +437,19 @@ fail; each says how to get the old behaviour back where there is a way.
   `reject` refuses the commit (`CvtError::HeldTwice`), `first-in-packet`
   records the first, `last` each in order.
   ([#340](https://github.com/vomlehn/tcs-xtce/pull/340))
+- `--resolve-open alarm-reevaluation` (incomplete 17) now takes in a
+  `ValidityCondition` as it takes in an alarm: `reject`, the default,
+  refuses one that reads a parameter coming in a packet without the
+  value it judges. Under `same-packet`, an alarm or `ValidityCondition`
+  that reads such a parameter is judged with its own packet's values
+  alone, never the current value table's: the parameter has no value
+  there, and `no-value-yet-context` or `no-value-yet-validity` says what
+  the comparison gives, an `AlarmConditions` reading one being refused
+  as `no-value-yet-alarm` refuses it. `no-value-yet-validity:reject`
+  also refuses the `ValidityCondition` of a parameter no container
+  holds, whose value is one set or its `initialValue`, where it reads a
+  parameter with no `initialValue` or an earlier value of one
+  (undefined 129).
 - Earlier values in the current value table: a condition that reads a
   negative `instance` of a parameter from the table reads the value
   recorded that many values before the latest, from a ring the table

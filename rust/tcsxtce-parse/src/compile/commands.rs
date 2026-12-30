@@ -3599,6 +3599,7 @@ impl<'a> Compiler<'a> {
                             let outer = self.condition.replace(CondOf::Named {
                                 what: format!("{text}: its IncludeCondition"),
                                 ctx: NoValueCtx::Decode,
+                                judged: None,
                             });
                             let got =
                                 self.match_(c, path, values, where_, arg_key);

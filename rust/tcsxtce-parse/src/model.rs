@@ -3954,6 +3954,13 @@ pub struct TableRef {
     /// decides: `--resolve-open raw-of-unencoded:no-value` (incomplete
     /// 35; `docs/cvt-design.rst`, O5).
     pub raw: bool,
+    /// Whether the condition is an alarm's or a ValidityCondition judged
+    /// with its own packet's values alone, under `--resolve-open
+    /// alarm-reevaluation:same-packet` (incomplete 17), the parameter
+    /// coming in a packet without the value judged: the table is never
+    /// read, the value is always absent, and `unset` decides. Such a
+    /// value is no [`TableRead`].
+    pub own_packet: bool,
 }
 
 /// What a comparison of a value read from the current value table gives

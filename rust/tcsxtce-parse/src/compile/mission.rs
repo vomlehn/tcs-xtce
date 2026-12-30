@@ -1510,6 +1510,7 @@ impl<'a> Compiler<'a> {
                     .collect()
             })
             .collect();
+        self.refuse_unheld_validity()?;
         for n in &concrete {
             self.fit_initials(n)?;
             // A value its alarms and ValidityConditions read from the
@@ -2620,7 +2621,7 @@ impl<'a> Compiler<'a> {
                         &a.path,
                         scope,
                         &w,
-                        NoValueCtx::Context,
+                        judged(NoValueCtx::Context, own.local, &self.recs),
                     )? {
                         Some(t) => t,
                         None => continue,
@@ -2632,7 +2633,7 @@ impl<'a> Compiler<'a> {
                 self.drop_criteria(n, why);
                 continue;
             }
-            self.reject_reevaluation(&terms, own, &w)?;
+            self.reject_reevaluation(&terms, own.local, "an alarm", &w)?;
             let d = self.bound_def(d, a, own, scope, known, where_)?;
             contexts.push((AlarmContext::Bound(terms), d));
         }
@@ -2722,16 +2723,20 @@ impl<'a> Compiler<'a> {
     }
 
     /// Refuses, under `--resolve-open alarm-reevaluation:reject`
-    /// (incomplete 17), criteria of an alarm that read another parameter
-    /// which some packet holds without the alarm's own: there, reading the
-    /// alarm again on each update of a parameter it names would evaluate
-    /// it where its own value isn't, which reading it on its own updates,
-    /// with its own packet's values, doesn't.
+    /// (incomplete 17), criteria of an alarm or a ValidityCondition that
+    /// read another parameter which some packet holds without the value
+    /// judged: there, judging them again on each update of a parameter
+    /// they name would judge them where the value isn't, which judging
+    /// them on the value's own updates, with its own packet's values,
+    /// doesn't. The user ruled on 2026-12-22 (Q186) that the point takes
+    /// in a ValidityCondition.
     ///
     /// # Arguments
     ///
     /// * `terms`  - The criteria, bound.
-    /// * `own`    - The field the alarm's value is in.
+    /// * `own`    - The field the value judged is in.
+    /// * `of`     - What the criteria are of, `an alarm` or
+    ///              `a ValidityCondition`, for messages.
     /// * `where_` - Names the criteria, for messages.
     ///
     /// # Errors
@@ -2740,35 +2745,29 @@ impl<'a> Compiler<'a> {
     fn reject_reevaluation(
         &self,
         terms: &[Term],
-        own: Own<'_>,
+        own: &Shared<Local>,
+        of: &str,
         where_: &str,
     ) -> Result<()> {
         if !self.resolve.is("alarm-reevaluation", "reject") {
             return Ok(());
         }
-        let mine = own.local.get(&self.recs).key.clone();
+        let mine = own.get(&self.recs).key.clone();
         for t in terms {
             for l in t.locals(&self.recs) {
                 let other = l.get(&self.recs).key.clone();
-                if other == mine {
-                    continue;
-                }
-                let apart = self
-                    .packet_values
-                    .iter()
-                    .any(|p| p.contains(&other) && !p.contains(&mine));
-                if apart {
+                if self.apart(&other, &mine) {
                     return crate::resolve::rejected_offering(
                         "alarm-reevaluation",
                         where_,
                         &format!(
                             "they read {}, which comes in a packet without \
-                             {}, and XTCE doesn't say whether such an alarm \
+                             {}, and XTCE doesn't say whether such {of} \
                              is evaluated again only when its own parameter \
                              is updated or also when one it reads is \
                              (incomplete 17)",
                             l.get(&self.recs).name,
-                            own.local.get(&self.recs).name
+                            own.get(&self.recs).name
                         ),
                         &crate::resolve::implemented_others(
                             "alarm-reevaluation",
@@ -2778,6 +2777,28 @@ impl<'a> Compiler<'a> {
             }
         }
         Ok(())
+    }
+
+    /// Says whether a parameter comes in a telemetry packet without
+    /// another, the question `--resolve-open alarm-reevaluation`
+    /// (incomplete 17) asks of a parameter that an alarm or a
+    /// ValidityCondition reads and the parameter judged.
+    ///
+    /// # Arguments
+    ///
+    /// * `other` - The key of the parameter read, as a Local gives it.
+    /// * `mine`  - The key of the parameter judged.
+    ///
+    /// # Returns
+    ///
+    /// Whether some packet holds `other` and not `mine`; false where they
+    /// are one parameter.
+    pub(crate) fn apart(&self, other: &str, mine: &str) -> bool {
+        other != mine
+            && self
+                .packet_values
+                .iter()
+                .any(|p| p.contains(other) && !p.contains(mine))
     }
 
     /// Finds whether criteria of an element's alarm, or of a member's of
@@ -2901,8 +2922,19 @@ impl<'a> Compiler<'a> {
                 &ppath,
                 &scope,
                 &where_,
-                NoValueCtx::Validity,
+                judged(NoValueCtx::Validity, lc, &self.recs),
             )? {
+                // As an alarm's are, with --skip-unsupported dropping it.
+                let reread = self.reject_reevaluation(
+                    &terms,
+                    lc,
+                    "a ValidityCondition",
+                    &where_,
+                );
+                if let Err(e) = reread {
+                    self.drop_failed(n, e)?;
+                    continue;
+                }
                 n.get_mut(&mut self.recs).validity.push((
                     name.clone(),
                     *lc,
@@ -3543,8 +3575,7 @@ impl<'a> Compiler<'a> {
     /// * `path`   - The key of the SpaceSystem they are written in.
     /// * `scope`  - The packet's values.
     /// * `where_` - What the criteria are of, for error messages.
-    /// * `ctx`    - The context they are read in, for a parameter they
-    ///              read with no value yet.
+    /// * `of`     - What they are, as `judged` gives it.
     ///
     /// # Returns
     ///
@@ -3560,11 +3591,11 @@ impl<'a> Compiler<'a> {
         path: &Key,
         scope: &[Shared<Local>],
         where_: &str,
-        ctx: NoValueCtx,
+        of: CondOf,
     ) -> Result<Option<Vec<Term>>> {
         // The packet's fields and the values it fixes.
         let known = self.known(n);
-        let terms = self.alarm_terms(mc, path, scope, &known, where_, ctx);
+        let terms = self.alarm_terms(mc, path, scope, &known, where_, of);
         match terms {
             Ok(terms) => Ok(Some(terms)),
             Err(e) => {
@@ -3584,8 +3615,7 @@ impl<'a> Compiler<'a> {
     /// * `scope`  - The packet's values.
     /// * `known`  - The packet's fields and the values it fixes.
     /// * `where_` - What the criteria are of, for error messages.
-    /// * `ctx`    - The context they are read in, for a parameter they
-    ///              read with no value yet.
+    /// * `of`     - What they are, as `judged` gives it.
     ///
     /// # Returns
     ///
@@ -3601,7 +3631,7 @@ impl<'a> Compiler<'a> {
         scope: &[Shared<Local>],
         known: &[Shared<Local>],
         where_: &str,
-        ctx: NoValueCtx,
+        of: CondOf,
     ) -> Result<Vec<Term>> {
         // A checksum field is read as received, which decoding keeps in
         // the packet's record, as a raw value compared is (see
@@ -3610,10 +3640,7 @@ impl<'a> Compiler<'a> {
         self.received = true;
         // One on a parameter the packet doesn't carry is refused as not
         // yet supported (undefined 168).
-        self.condition = Some(CondOf::Named {
-            what: "the condition".to_string(),
-            ctx,
-        });
+        self.condition = Some(of);
         let ts = self.match_(mc, path, scope, where_, None);
         self.condition = None;
         self.received = false;
@@ -3718,7 +3745,7 @@ impl<'a> Compiler<'a> {
                         scope,
                         known,
                         where_,
-                        NoValueCtx::Alarm,
+                        judged(NoValueCtx::Alarm, own.local, &self.recs),
                     );
                     terms?
                 }
@@ -3728,7 +3755,7 @@ impl<'a> Compiler<'a> {
             if let Some(why) = self.same_instance(&terms, own, &w) {
                 return unsupported(why);
             }
-            self.reject_reevaluation(&terms, own, &w)?;
+            self.reject_reevaluation(&terms, own.local, "an alarm", &w)?;
             conditions.push((*lv, AlarmCriteria::Bound(terms)));
         }
         Ok(AlarmDef {
@@ -4553,6 +4580,28 @@ fn members_with_keys(vt: &VType, out: &mut Vec<Member>) {
             }
         }
         _ => {}
+    }
+}
+
+/// Describes an alarm's criteria or a ValidityCondition, for compiling
+/// them: what reads a parameter its packet doesn't carry, in which
+/// context, judging which parameter's value.
+///
+/// # Arguments
+///
+/// * `ctx`  - The context they are read in, for a parameter they read
+///            with no value yet.
+/// * `own`  - The field the value judged is in.
+/// * `recs` - The records the field is in.
+///
+/// # Returns
+///
+/// What they are.
+fn judged(ctx: NoValueCtx, own: &Shared<Local>, recs: &Records) -> CondOf {
+    CondOf::Named {
+        what: "the condition".to_string(),
+        ctx,
+        judged: Some(own.get(recs).key.clone()),
     }
 }
 
