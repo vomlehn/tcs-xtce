@@ -4685,8 +4685,29 @@ pub struct NextSeek {
     /// first ends there; `None` where the entry's end, that of its last
     /// copy, does.
     pub first_copy: Option<FirstCopy>,
+    /// The entries after it with an IncludeCondition that it counts from
+    /// only when they are there, nearest first, until one without an
+    /// IncludeCondition is compiled; empty for none.
+    pub skipped: Vec<Skipped>,
 }
 value_record!(NextSeek, "NextSeek", [offset]);
+
+/// While compiling: an entry with an IncludeCondition, placed at a fixed
+/// address, that an entry located from the next entry counts from when it
+/// is there: one left out is "as if the entry does not exist" (the XTCE
+/// schema's annotation of SequenceEntryType's IncludeCondition,
+/// xtce-1.3.xsd line 689).
+#[derive(Debug, Clone)]
+pub struct Skipped {
+    /// Its IncludeCondition's criteria, bound.
+    pub criteria: Vec<Term>,
+    /// The Mark it is placed from.
+    pub mark: i64,
+    /// Its bits from the Mark.
+    pub offset: i64,
+    /// Its name, for messages.
+    pub name: String,
+}
 
 /// Remember the current position as the start of an included container.
 #[derive(Debug, Clone)]
