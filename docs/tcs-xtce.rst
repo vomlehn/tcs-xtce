@@ -5583,18 +5583,21 @@ Sending a command
    command-alarm-check`` reads XTCE (see `reading-undefined-153`_); and
    ``Mission::alarm_suspensions`` each parameter whose alarms it
    suspends, with the ``suspenseTime`` and the stage that starts it (see
-   `reading-undefined-57`_). A stage that none of the meta-command's
-   verifiers checks is reached when the stage before it is, as the
-   Element Description has it for a parameter to set; an ``Interlock``
-   or an alarm suspension that waits for one is refused unless
-   ``--resolve-open stage-without-verifier:assumed`` reads it so too,
-   but for the alarm suspensions of a meta-command with no verifiers at
-   all, which start at its release. Such a meta-command's
-   ``Interlock`` is refused like any other, and under ``assumed`` is
-   released when the command is; tcs-xtce 0.8.1 and earlier read it
-   so, as they read every such wait (see `reading-incomplete-12`_).
-   Where every
-   verifier of such a stage, or every ``FailedVerifier`` of a command
+   `reading-undefined-57`_). An ``Interlock``, an alarm suspension or a
+   parameter to set that waits for a stage none of the meta-command's
+   verifiers checks is refused unless ``--resolve-open
+   stage-without-verifier:assumed`` reads the stage as reached when the
+   stage before it is, but for the alarm suspensions and parameters to
+   set of a meta-command with no verifiers at all, which the Element
+   Description settles: its suspensions start at its release, and its
+   parameters to set are made then too, every stage being taken as
+   reached from release. Such a
+   meta-command's ``Interlock`` is refused like any other, and under
+   ``assumed`` is released when the command is; tcs-xtce 0.8.1 and
+   earlier read it so, as they read every such wait (see
+   `reading-incomplete-12`_). Where every
+   verifier of an ``Interlock``'s or alarm suspension's stage, or every
+   ``FailedVerifier`` of a command
    with a parameter to set at ``failed``, has an
    ``ArgumentRestrictionList``, the command is refused unless
    ``--resolve-open verifier-restricted:present-always`` counts the
@@ -5871,7 +5874,9 @@ Alarms
    ``ContextAlarm`` elements whose ``ContextMatch`` holds pick a
    definition, as ``--resolve-open context-alarms`` reads them (the
    first, by default refused where the readings differ; see
-   `contradictory 82`_), else the ``DefaultAlarm`` applies; the level a
+   `contradictory 82`_), else the ``DefaultAlarm`` applies (with none,
+   ``--resolve-open context-none-active`` says whether the value is
+   normal or has no level; see `incomplete 42`_); the level a
    definition gives is the most severe of
    what the definition says (a definition with ranges of more than one
    kind, or with ranges, labels or patterns and also ``AlarmConditions``
@@ -6189,6 +6194,16 @@ Validity conditions
    and its generated documentation says why. An issue in a condition,
    one that names a parameter that doesn't exist or compares a value
    with what it can't be, always fails the run, as it does in an alarm.
+
+   A condition on a parameter that no container holds, whose values
+   come only from a command's ``ParameterToSet``, the program's sets or
+   its ``initialValue``, is judged for none of them: the run-time codec
+   judges only what a packet gives. XTCE doesn't say whether or when
+   such a condition is judged (`reading-undefined-192`_), so by default
+   the document is refused, naming the parameter, with or without
+   ``--skip-unsupported``; ``--resolve-open
+   validity-without-packet:never`` reads it, its values recorded with
+   no validity.
 
 Algorithms
    An ``AlgorithmSet``'s ``MathAlgorithm``, a postfix expression like a
@@ -7219,9 +7234,11 @@ Not a codec's work
    * Readings of open points that need a processor, which
      ``--resolve-open`` refuses as not implemented:
      ``trigger-update:changed-value`` (`reading-ambiguous-104`_),
-     ``alarm-reevaluation:any-named`` (`reading-incomplete-17`_), and
+     ``alarm-reevaluation:any-named`` (`reading-incomplete-17`_),
      every reading but ``reject`` of the ``no-value-yet`` contexts
-     (`reading-undefined-129`_).
+     (`reading-undefined-129`_), and
+     ``validity-without-packet:on-set`` and ``on-set-and-initial``
+     (`reading-undefined-192`_).
    * An algorithm a packet triggers whose inputs it doesn't hold or
      computes itself, or that uses ``ThisParameterOperand``, the
      output's own earlier value; with ``--skip-unsupported`` only that

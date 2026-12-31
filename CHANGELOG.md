@@ -532,6 +532,34 @@ fail; each says how to get the old behaviour back where there is a way.
   `all:tcsxtce-0`, for the old behaviour. Entries that take more than a
   fixed size in every packet are refused as before, now as unsupported
   rather than invalid, the message naming `size-overrun:entries-win`.
+- A `ValidityCondition` on a parameter that no container holds, whose
+  values come only from a command's `ParameterToSet`, the program's sets
+  or its `initialValue`, which 0.8.1 read and never judged, is refused by
+  default under the new `--resolve-open validity-without-packet`
+  (undefined 192, in [the issues document][issues]), as XTCE doesn't say
+  whether or when such a condition is judged. Give
+  `validity-without-packet:never`, or `all:tcsxtce-0`, for the old
+  behaviour. Its readings `on-set` and `on-set-and-initial` are refused
+  as not implemented: they are a processor's work.
+- A `ParameterToSet` whose `setOnVerification` names a stage none of its
+  meta-command's verifiers checks, on a meta-command with some verifiers,
+  which 0.8.1 read as set when the stage before it is reached, is refused
+  by default under `--resolve-open stage-without-verifier`, which until
+  now covered only an `Interlock` and an alarm suspension (incomplete
+  12, in [the issues document][issues]): the Element Description takes
+  such a stage as completed, but doesn't say when. Give
+  `stage-without-verifier:assumed`, or `all:tcsxtce-0`, for the old
+  behaviour. A `ParameterToSet` on a meta-command with no verifiers at
+  all is read as before.
+- An alarm with context alarms and no `DefaultAlarm`, which 0.8.1 gave
+  the level normal where none of its contexts held, is refused by
+  default under the new `--resolve-open context-none-active`
+  (incomplete 42), unless its contexts always match. Give
+  `context-none-active:normal`, or `all:tcsxtce-0`, for the old
+  behaviour, or `context-none-active:no-level` to give such a value no
+  level, its sample recorded but not counted, as Yamcs gives it no
+  monitoring result; the run-time codec and the generated Rust, C and
+  Python read all three.
 - A little-endian value of more than a byte that isn't whole bytes, with
   `bitOrder` `leastSignificantBitFirst`, is laid out by `--resolve-open
   partial-bit-order` alone, whatever `partial-byte-order` says (undefined
@@ -546,11 +574,15 @@ fail; each says how to get the old behaviour back where there is a way.
 - Under `--resolve-open alarm-reevaluation:reject`, the default, the
   ValidityCondition of a parameter that no packet holds is refused where
   it reads a parameter that a packet holds, as one of a parameter a
-  packet holds is; it was read.
-- `--resolve-open no-value-yet-validity:reject` checks the
-  ValidityCondition of a parameter in no packet in a document with an
-  IndirectParameterRefEntry too, the entry holding only the parameters
-  its value can name; it refused nothing there.
+  packet holds is; it was read. Under `validity-without-packet:never`,
+  which never judges such a condition, it isn't refused (incomplete 17
+  and undefined 192, in [the issues document][issues]).
+- Under `--resolve-open validity-without-packet:never`, which never
+  judges the ValidityCondition of a parameter that no packet holds,
+  `no-value-yet-validity` isn't reached for that condition, whatever it
+  reads (undefined 129 and 192, in [the issues document][issues]). An
+  `IndirectParameterRefEntry` holds only the parameters its value can
+  name, for both points.
 
 ### Added
 

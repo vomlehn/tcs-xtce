@@ -823,6 +823,41 @@ or <code>all:tcsxtce-0</code>, for the old behaviour. Entries that take
 more than a fixed size in every packet are refused as before, now as
 unsupported rather than invalid, the message naming
 <code>size-overrun:entries-win</code>.</li>
+<li>A <code>ValidityCondition</code> on a parameter that no container
+holds, whose values come only from a command’s
+<code>ParameterToSet</code>, the program’s sets or its
+<code>initialValue</code>, which 0.8.1 read and never judged, is refused
+by default under the new
+<code>--resolve-open validity-without-packet</code> (undefined 192, in
+<a href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>), as XTCE doesn’t say whether or when such a
+condition is judged. Give <code>validity-without-packet:never</code>, or
+<code>all:tcsxtce-0</code>, for the old behaviour. Its readings
+<code>on-set</code> and <code>on-set-and-initial</code> are refused as
+not implemented: they are a processor’s work.</li>
+<li>A <code>ParameterToSet</code> whose <code>setOnVerification</code>
+names a stage none of its meta-command’s verifiers checks, on a
+meta-command with some verifiers, which 0.8.1 read as set when the stage
+before it is reached, is refused by default under
+<code>--resolve-open stage-without-verifier</code>, which until now
+covered only an <code>Interlock</code> and an alarm suspension
+(incomplete 12, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>): the Element Description takes such a stage as
+completed, but doesn’t say when. Give
+<code>stage-without-verifier:assumed</code>, or
+<code>all:tcsxtce-0</code>, for the old behaviour. A
+<code>ParameterToSet</code> on a meta-command with no verifiers at all
+is read as before.</li>
+<li>An alarm with context alarms and no <code>DefaultAlarm</code>, which
+0.8.1 gave the level normal where none of its contexts held, is refused
+by default under the new <code>--resolve-open context-none-active</code>
+(incomplete 42), unless its contexts always match. Give
+<code>context-none-active:normal</code>, or <code>all:tcsxtce-0</code>,
+for the old behaviour, or <code>context-none-active:no-level</code> to
+give such a value no level, its sample recorded but not counted, as
+Yamcs gives it no monitoring result; the run-time codec and the
+generated Rust, C and Python read all three.</li>
 <li>A little-endian value of more than a byte that isn’t whole bytes,
 with <code>bitOrder</code> <code>leastSignificantBitFirst</code>, is
 laid out by <code>--resolve-open partial-bit-order</code> alone,
@@ -840,11 +875,18 @@ bit-field layout, remove the <code>bitOrder</code>, or give
 <li>Under <code>--resolve-open alarm-reevaluation:reject</code>, the
 default, the ValidityCondition of a parameter that no packet holds is
 refused where it reads a parameter that a packet holds, as one of a
-parameter a packet holds is; it was read.</li>
-<li><code>--resolve-open no-value-yet-validity:reject</code> checks the
-ValidityCondition of a parameter in no packet in a document with an
-IndirectParameterRefEntry too, the entry holding only the parameters its
-value can name; it refused nothing there.</li>
+parameter a packet holds is; it was read. Under
+<code>validity-without-packet:never</code>, which never judges such a
+condition, it isn’t refused (incomplete 17 and undefined 192, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>).</li>
+<li>Under <code>--resolve-open validity-without-packet:never</code>,
+which never judges the ValidityCondition of a parameter that no packet
+holds, <code>no-value-yet-validity</code> isn’t reached for that
+condition, whatever it reads (undefined 129 and 192, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>). An <code>IndirectParameterRefEntry</code> holds
+only the parameters its value can name, for both points.</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>

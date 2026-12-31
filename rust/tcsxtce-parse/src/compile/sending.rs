@@ -729,29 +729,36 @@ impl<'a> Compiler<'a> {
     /// Rejects, as `--resolve-open stage-without-verifier:reject` asks,
     /// an Interlock or an alarm suspension that waits for a stage which
     /// none of the meta-command's verifiers, with its bases', checks
-    /// (incomplete 12), and, as `verifier-restricted:reject` asks, one
-    /// whose stage is reached as a verifier with an
-    /// ArgumentRestrictionList says (undefined 156), and, under
+    /// (incomplete 12), and a parameter to set at such a stage on a
+    /// meta-command that has some verifiers (the user, 2026-12-27,
+    /// Q-180-1), and, as `verifier-restricted:reject` asks, an Interlock
+    /// or an alarm suspension whose stage is reached as a verifier with
+    /// an ArgumentRestrictionList says (undefined 156), and, under
     /// `verifier-restricted:present-always`, as
     /// `restricted-stage-empty:reject` asks, the same one, as nothing
     /// says what the wait does when the command is sent with argument
     /// values every such verifier's list leaves out (undefined 157). The
-    /// Element
-    /// Description settles the first case only for a parameter to set
-    /// (660.1-G-2 4.4.5.3.7): the stage is reached when the stage before
-    /// it is, which tcs-xtce follows with no option, and so a parameter
-    /// to set is never refused here. `release`, which no verifier checks,
-    /// and `failed`, which isn't a step in the order of stages, are never
-    /// refused here either; nor is an alarm suspension of a meta-command
-    /// with no verifiers at all, its bases' included, which the Element
-    /// Description takes to have been released (660.1-G-2 4.4.5.3.8), and
-    /// so starts at its release. The Interlock of such a meta-command is
-    /// refused like any other (the user, 2026-12-25, Q478): the Element
-    /// Description says nothing of an Interlock waiting for a stage with
-    /// no verifier, and has the Interlock "tied to a verifier"
-    /// (4.4.5.3.5.5); under `stage-without-verifier:assumed` it is
-    /// released when the command is, each stage being reached in turn
-    /// from release.
+    /// Element Description takes a stage with no verifier as completed
+    /// for a parameter to set (660.1-G-2 4.4.5.3.7), but doesn't say
+    /// when; under `stage-without-verifier:assumed` it is reached when the
+    /// stage before it is. A parameter to set on a meta-command with no
+    /// verifiers at all is never refused here, as the Element Description
+    /// takes such a command to have completed. Where the stage of a
+    /// parameter to set has verifiers that all have an
+    /// ArgumentRestrictionList, it is read as before, as neither
+    /// `verifier-restricted` nor `restricted-stage-empty` names a
+    /// parameter to set at a stage other than `failed`. `release`, which
+    /// no verifier checks, and `failed`, which isn't a step in the order
+    /// of stages, are never refused here; nor is an alarm suspension of a
+    /// meta-command with no verifiers at all, its bases' included, which
+    /// the Element Description takes to have been released (660.1-G-2
+    /// 4.4.5.3.8), and so starts at its release. The Interlock of such a
+    /// meta-command is refused like any other (the user, 2026-12-25,
+    /// Q478): the Element Description says nothing of an Interlock
+    /// waiting for a stage with no verifier, and has the Interlock "tied
+    /// to a verifier" (4.4.5.3.5.5); under
+    /// `stage-without-verifier:assumed` it is released when the command
+    /// is, each stage being reached in turn from release.
     ///
     /// A stage is reached as a restricted verifier says where every
     /// verifier of it has an ArgumentRestrictionList; under
@@ -781,12 +788,15 @@ impl<'a> Compiler<'a> {
         // suspensions (4.4.5.3.8), which so start at release. Its
         // Interlock is still looked at below.
         let unverified = verifiers.is_empty();
-        let mut waiting: Vec<(String, &str, &str)> = Vec::new();
+        // Each wait: what waits, its attribute, the stage, and whether it
+        // is a parameter to set.
+        let mut waiting: Vec<(String, &str, &str, bool)> = Vec::new();
         if let Some(il) = &sending.interlock {
             waiting.push((
                 format!("its Interlock (given by {})", il.by),
                 "verificationToWaitFor",
                 &il.wait_for,
+                false,
             ));
         }
         let suspensions: &[AlarmSuspension] = if unverified {
@@ -802,9 +812,27 @@ impl<'a> Compiler<'a> {
                 ),
                 "verifierToTriggerOn",
                 &s.trigger_on,
+                false,
             ));
         }
-        for (what, attribute, stage) in waiting {
+        // A parameter to set on a meta-command with no verifiers at all is
+        // the Element Description's (4.4.5.3.7), set as the command is
+        // taken to complete; on one with some, the point is the user's
+        // (2026-12-27, Q-180-1).
+        let to_set: &[ParameterToSet] =
+            if unverified { &[] } else { &sending.to_set };
+        for s in to_set {
+            waiting.push((
+                format!(
+                    "its ParameterToSet {} (given by {})",
+                    s.parameter.parameter, s.by
+                ),
+                "setOnVerification",
+                &s.set_on,
+                true,
+            ));
+        }
+        for (what, attribute, stage, setting) in waiting {
             let Some(mut at) = STAGES.iter().position(|(s, _)| *s == stage)
             else {
                 continue;
@@ -815,6 +843,12 @@ impl<'a> Compiler<'a> {
                 let of: Vec<&Verifier> =
                     verifiers.iter().filter(|v| v.stage == stage_of).collect();
                 if of.iter().any(|v| v.arguments.is_empty()) {
+                    break;
+                }
+                // Neither verifier-restricted nor restricted-stage-empty
+                // names a parameter to set at such a stage: it is read as
+                // before.
+                if !of.is_empty() && setting {
                     break;
                 }
                 if !of.is_empty() {
@@ -880,6 +914,23 @@ impl<'a> Compiler<'a> {
                         ),
                     );
                 }
+                if missing_refused && setting {
+                    return rejected(
+                        "stage-without-verifier",
+                        &format!("meta-command {}", qname(key)),
+                        &format!(
+                            "{what} is made at the stage \
+                             {attribute}=\"{stage}\", but neither the \
+                             meta-command nor any base it extends gives a \
+                             {element}, so nothing tells when that stage \
+                             is reached; the Element Description takes \
+                             such a stage as completed, but doesn't say \
+                             when (incomplete 12). Give the meta-command a \
+                             {element}, or set the parameter at a stage a \
+                             verifier checks"
+                        ),
+                    );
+                }
                 if missing_refused {
                     return rejected(
                         "stage-without-verifier",
@@ -889,9 +940,9 @@ impl<'a> Compiler<'a> {
                              {attribute}=\"{stage}\", but neither the \
                              meta-command nor any base it extends gives a \
                              {element}, so nothing tells when that stage \
-                             is reached; XTCE says when such a stage is \
-                             reached only for a parameter to set \
-                             (incomplete 12)"
+                             is reached; XTCE takes such a stage as \
+                             completed only for a parameter to set, and \
+                             doesn't say when (incomplete 12)"
                         ),
                     );
                 }

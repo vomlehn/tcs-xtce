@@ -445,12 +445,18 @@ fn an_alarm_context_reads_the_tables_value() {
           </ContextMatch></ContextAlarm></ContextAlarmList>
         </IntegerParameterType>"#;
     let text = doc(at, PLAIN_C, A_ONLY, "");
-    let m = read(&text, &["alarm-reevaluation:own-update"]);
-    let cvt = table(&m);
-    // No context holds and there is no default alarm: no alarm.
-    assert_eq!(level(&m, &cvt, &[7]), Some(AlarmLevel::Normal));
-    set_z(&m, &cvt, 1);
-    assert_eq!(level(&m, &cvt, &[7]), Some(AlarmLevel::Watch));
+    // No context holds and there is no default alarm: the level normal,
+    // or none, as context-none-active reads it (incomplete 42).
+    for (reading, none) in
+        [("normal", Some(AlarmLevel::Normal)), ("no-level", None)]
+    {
+        let flag = format!("context-none-active:{reading}");
+        let m = read(&text, &["alarm-reevaluation:own-update", &flag]);
+        let cvt = table(&m);
+        assert_eq!(level(&m, &cvt, &[7]), none, "{reading}");
+        set_z(&m, &cvt, 1);
+        assert_eq!(level(&m, &cvt, &[7]), Some(AlarmLevel::Watch));
+    }
 }
 
 #[test]
@@ -582,13 +588,30 @@ fn an_alarm_condition_on_a_parameter_with_no_initial_value_is_refused() {
 ///
 /// The document.
 fn unheld_validity(reads: &str) -> String {
+    unheld_validity_of(reads, "0")
+}
+
+/// Builds the document of [`unheld_validity`], whose condition reads
+/// the given instance of `reads`.
+///
+/// # Arguments
+///
+/// * `reads`    - The parameter the condition reads.
+/// * `instance` - The instance read: 0 for the latest, -1 for the one
+///                before it.
+///
+/// # Returns
+///
+/// The document.
+fn unheld_validity_of(reads: &str, instance: &str) -> String {
     doc(PLAIN_A, PLAIN_C, A_ONLY, "").replace(
         "</ParameterSet>",
         &format!(
             r#"<Parameter name="H" parameterTypeRef="U8"/>
                <Parameter name="X" parameterTypeRef="U8">
                  <ParameterProperties><ValidityCondition>
-                   <Comparison parameterRef="{reads}" value="1"/>
+                   <Comparison parameterRef="{reads}"
+                     instance="{instance}" value="1"/>
                  </ValidityCondition></ParameterProperties></Parameter>
                </ParameterSet>"#
         ),
@@ -596,30 +619,113 @@ fn unheld_validity(reads: &str) -> String {
 }
 
 #[test]
-fn a_validity_condition_of_a_parameter_no_packet_holds_is_refused() {
-    // X's value comes from no packet: one set, or its initialValue
-    // judged at processor start (the user, 2026-12-25, Q480), when H,
-    // with no initialValue, may have no value yet (undefined 129).
+fn never_leaves_no_value_yet_validity_unreached() {
+    // X's value comes from no packet: one set, or its initialValue. Its
+    // condition reads H, with no initialValue, which may have no value
+    // yet (undefined 129); but under validity-without-packet:never the
+    // condition is never judged (undefined 192), so whether H has a value
+    // never arises, and no-value-yet-validity:reject, the default,
+    // refuses nothing (the user, 2026-12-30, suite #202). It used to
+    // refuse it.
+    let never = "validity-without-packet:never";
     let text = unheld_validity("H");
-    let got = refused(&text, &[]);
-    assert!(got.contains("validity condition of X"), "{got}");
-    assert!(got.contains("it reads parameter H (/Sat/H)"), "{got}");
-    assert!(got.contains("has no initialValue"), "{got}");
-    assert!(got.contains("undefined 129"), "{got}");
-    assert!(got.contains("no-value-yet-validity:reject"), "{got}");
-    assert!(got.contains("not-evaluated, false, true"), "{got}");
-    for reading in ["not-evaluated", "false", "true"] {
-        read(&text, &[&format!("no-value-yet-validity:{reading}")]);
+    read(&text, &[never]);
+    for reading in ["reject", "not-evaluated", "false", "true"] {
+        read(&text, &[never, &format!("no-value-yet-validity:{reading}")]);
     }
-    // X itself, which has no initialValue either, isn't what is refused:
-    // the condition reads X's own value only where X has one.
-    read(&unheld_validity("X"), &[]);
-    // Z has an initialValue, so it always has a value; but packet Other
-    // holds it without X, which alarm-reevaluation:reject, the default,
-    // refuses (incomplete 17).
-    let got = refused(&unheld_validity("Z"), &[]);
-    assert!(got.contains("alarm-reevaluation:reject"), "{got}");
-    read(&unheld_validity("Z"), &["alarm-reevaluation:own-update"]);
+    // An earlier value of one with an initialValue is no more reached.
+    read(&unheld_validity_of("Z", "-1"), &[never]);
+    // X itself, which has no initialValue either.
+    read(&unheld_validity("X"), &[never]);
+}
+
+#[test]
+fn never_leaves_alarm_reevaluation_unreached() {
+    // Z has an initialValue, so it always has a value, and packet Other
+    // holds it without X, whose condition reads it; but under
+    // validity-without-packet:never X's condition is never judged, so
+    // whether it is judged again when Other brings Z never arises, and
+    // alarm-reevaluation:reject, the default, refuses nothing (the user,
+    // 2026-12-30, Q-vwp-2). It used to refuse it (incomplete 17).
+    let never = "validity-without-packet:never";
+    for reading in ["reject", "own-update", "same-packet"] {
+        let flag = format!("alarm-reevaluation:{reading}");
+        read(&unheld_validity("Z"), &[never, &flag]);
+    }
+}
+
+#[test]
+fn validity_without_packet_refuses_by_default() {
+    // Z has an initialValue, so no-value-yet-validity isn't reached:
+    // only X's being in no container is refused (undefined 192).
+    let text = unheld_validity("Z");
+    for flags in [&[][..], &["no-value-yet-validity:false"][..]] {
+        let got = refused(&text, flags);
+        assert!(got.contains("parameter X (/Sat/X)"), "{got}");
+        assert!(got.contains("no container holds it"), "{got}");
+        assert!(got.contains("undefined 192"), "{got}");
+        assert!(got.contains("validity-without-packet:reject"), "{got}");
+        // Only the reading built is offered.
+        assert!(got.contains("never"), "{got}");
+        assert!(!got.contains("on-set"), "{got}");
+    }
+    // Under no-value-yet-validity's reject too, X's being in no container
+    // is what is refused first, as the suite's map orders the points.
+    let got = refused(&unheld_validity("H"), &[]);
+    assert!(got.contains("validity-without-packet:reject"), "{got}");
+    // --skip-unsupported doesn't drop it: no packet has it to leave out.
+    let mut opts = xtce::Options::current("no-value-yet-validity:false");
+    opts.skip = true;
+    let got = xtce::try_compile_with(&[&text], &opts).err().unwrap();
+    let got = got.to_string();
+    assert!(got.contains("validity-without-packet:reject"), "{got}");
+}
+
+#[test]
+fn validity_without_packet_leaves_a_held_parameter_alone() {
+    // A, which container P holds, has a ValidityCondition reading Z,
+    // which has an initialValue: the point isn't reached.
+    let text = doc(PLAIN_A, PLAIN_C, A_ONLY, "").replace(
+        r#"<Parameter name="A" parameterTypeRef="AT"/>"#,
+        r#"<Parameter name="A" parameterTypeRef="AT"><ParameterProperties>
+             <ValidityCondition><Comparison parameterRef="Z" value="1"/>
+             </ValidityCondition></ParameterProperties></Parameter>"#,
+    );
+    assert!(text.contains("<ValidityCondition>"), "{text}");
+    // Z comes in another packet, which alarm-reevaluation's reject
+    // refuses (incomplete 17); own-update reads it.
+    read(&text, &["alarm-reevaluation:own-update"]);
+}
+
+#[test]
+fn validity_without_packet_never_judges_nothing() {
+    let text = unheld_validity("Z");
+    // Packet Other holds Z without X, which alarm-reevaluation doesn't
+    // reach under never, which never judges X's condition (Q-vwp-2).
+    for flags in [
+        &["validity-without-packet:never"][..],
+        &["validity-without-packet:tcsxtce-0"][..],
+    ] {
+        let m = read(&text, flags);
+        let cvt = table(&m);
+        let x = m.parameter(m.top(), "/Sat/X").unwrap();
+        cvt.set(x, Datum::Int(1), Time(5), Origin::Operator)
+            .unwrap();
+        let g = cvt.read().unwrap();
+        // Z is 0, so the condition doesn't hold, but it isn't judged.
+        assert_eq!(g.entry(x).unwrap().validity, Validity::Unjudged);
+    }
+}
+
+#[test]
+fn validity_without_packet_on_set_readings_are_not_implemented() {
+    for reading in ["on-set", "on-set-and-initial"] {
+        let flag = format!("validity-without-packet:{reading}");
+        let e = Resolutions::parse([flag.as_str()]).unwrap_err();
+        let m = e.render(Spelling::CommandLine);
+        assert!(m.contains("is not implemented"), "{reading}: {m}");
+        assert!(m.contains("processor"), "{reading}: {m}");
+    }
 }
 
 /// Adds to a document an enumerated parameter S, a byte whose labels
@@ -668,23 +774,40 @@ fn with_indirect(text: &str, labels: [&str; 2]) -> String {
 }
 
 #[test]
-fn an_indirect_entry_holds_only_the_parameters_it_can_name() {
+fn never_leaves_an_indirect_entrys_unheld_parameter_unrefused() {
     // I's IndirectParameterRefEntry can name A or B alone: X is still in
-    // no packet, and its condition is refused as without the entry. Any
-    // IndirectParameterRefEntry used to stop the check altogether.
-    // S's other values are a run-time error (undefined 13).
-    let flags = ["unlisted-enum:runtime-error"];
-    let text = with_indirect(&unheld_validity("H"), ["A", "B"]);
-    let got = refused(&text, &flags);
-    assert!(got.contains("validity condition of X"), "{got}");
-    assert!(got.contains("no packet holds the parameter"), "{got}");
-    assert!(got.contains("no-value-yet-validity:reject"), "{got}");
-    // Where it can name X, a packet may hold X, and the check of a
-    // parameter in no packet leaves it to the packet's own.
+    // no packet. Under validity-without-packet:never its condition, which
+    // reads H with no initialValue, is never judged, so
+    // no-value-yet-validity:reject, the default, refuses nothing (suite
+    // #202). S's other values are a run-time error (undefined 13).
+    let flags = [
+        "unlisted-enum:runtime-error",
+        "validity-without-packet:never",
+    ];
+    read(&with_indirect(&unheld_validity("H"), ["A", "B"]), &flags);
+    // Where it can name X, a packet may hold X, and the packet's own
+    // check refuses X's condition, which a packet's value is judged by.
     let text = with_indirect(&unheld_validity("H"), ["A", "X"]);
     let got = refused(&text, &flags);
     assert!(!got.contains("no packet holds the parameter"), "{got}");
     assert!(got.contains("no-value-yet-validity:reject"), "{got}");
+}
+
+#[test]
+fn validity_without_packet_counts_what_an_indirect_entry_can_name() {
+    // validity-without-packet:reject, the default, holds a parameter in
+    // a container where an IndirectParameterRefEntry can name it, as the
+    // no-value-yet-validity check does: one naming only A or B leaves X
+    // in no container (undefined 192).
+    let flags = ["unlisted-enum:runtime-error"];
+    let text = with_indirect(&unheld_validity("H"), ["A", "B"]);
+    let got = refused(&text, &flags);
+    assert!(got.contains("parameter X (/Sat/X)"), "{got}");
+    assert!(got.contains("validity-without-packet:reject"), "{got}");
+    // One that can name X holds it, and the point isn't reached.
+    let text = with_indirect(&unheld_validity("H"), ["A", "X"]);
+    let got = refused(&text, &flags);
+    assert!(!got.contains("validity-without-packet"), "{got}");
 }
 
 #[test]
@@ -1270,7 +1393,16 @@ fn no_value_yet_context_readings() {
         ("true", Some(AlarmLevel::Watch)),
     ] {
         let flag = format!("no-value-yet-context:{reading}");
-        let m = read(&text, &["alarm-reevaluation:own-update", &flag]);
+        // Where the context doesn't hold, there being no DefaultAlarm, the
+        // level is normal (incomplete 42).
+        let m = read(
+            &text,
+            &[
+                "alarm-reevaluation:own-update",
+                "context-none-active:normal",
+                &flag,
+            ],
+        );
         let cvt = table(&m);
         assert_eq!(level(&m, &cvt, &[7]), want, "{reading}");
         // Once N has a value, the context is judged.

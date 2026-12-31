@@ -15,22 +15,26 @@ when it is reached, but each of those verifiers is optional, as is the
 verifier checks, and nothing of when, or whether, a stage is reached
 that no verifier checks.
 
-The Element Description settles the point for a parameter to set only:
+The Element Description speaks of the point for a parameter to set:
 where no ``CompleteVerifier`` is given, the command is taken to have
 completed successfully, and "The same would be true for any other
 specified setOnVerification value". It doesn't say when such a stage is
-reached; tcs-xtce takes it to be reached when the stage before it is, as
-nothing else marks it. For an alarm suspension it says only that a
+reached; ``assumed`` takes it to be reached when the stage before it
+is, as nothing else marks it. For an alarm suspension it says only that a
 command with no verifiers at all is taken to have been released, which
 is the default stage and one no verifier checks. For an ``Interlock`` it
 says nothing of a stage no verifier checks, even for a command with no
 verifiers at all; it says only that the ``Interlock`` "is tied to a
 verifier" (4.4.5.3.5.5). tcs-xtce follows the Element Description, with
-no option, where it settles the point: for a parameter to set, and for
-an alarm suspension of a command with no verifiers at all. For an
-``Interlock``, of a command with verifiers or without, and for an alarm
-suspension of a command with some verifiers, ``--resolve-open
-stage-without-verifier`` chooses.
+no option, where it settles the point: for a parameter to set of a
+command with no verifiers at all, which it takes to have completed, and
+so to have reached every stage from release, and for an alarm
+suspension of one, which it takes to have been released. For
+an ``Interlock``, of a command with verifiers or without, and for an
+alarm suspension or a parameter to set of a command with some
+verifiers, where the Element Description doesn't say when a stage with
+no verifier is reached, ``--resolve-open stage-without-verifier``
+chooses (the user, 2026-12-27, for a parameter to set).
 
 A ``failed`` stage where no ``FailedVerifier`` is given isn't covered
 here: ``failed`` isn't a step in the order the other stages follow, and
@@ -64,9 +68,9 @@ Locations:
 tcs-xtce's reading: `incomplete 12 in the manual
 <tcs-xtce.html#reading-incomplete-12>`__.
 
-Why no option for a parameter to set, and for a suspension of a command
-with no verifiers: the specification and the schemas leave the point
-open, and the Element Description settles it, so tcs-xtce follows it
+Why no option for a parameter to set or a suspension of a command with
+no verifiers: the specification and the schemas leave the point open,
+and the Element Description settles it, so tcs-xtce follows it
 (`where the Element Description settles a point
 <tcs-xtce.html#where-the-element-description-settles-a-point>`__). Why
 an option for an ``Interlock`` of a command with no verifiers, though
@@ -75,10 +79,17 @@ says so of an alarm suspension, not of an ``Interlock``, which it ties
 to a verifier, and so leaves the point open; the default refuses it,
 and ``assumed`` reads it by analogy with 4.4.5.3.7 and 4.4.5.3.8, the
 ``Interlock`` released when the command is (the user, 2026-12-25). For
-an ``Interlock`` or an alarm suspension of a command with some
-verifiers, ``--resolve-open stage-without-verifier`` chooses too.
+an ``Interlock``, an alarm suspension or a parameter to set of a
+command with some verifiers, ``--resolve-open stage-without-verifier``
+chooses too: for a parameter to set the Element Description takes the
+stage as completed but doesn't say when, and the XTCE 1.3 schema's
+annotation of ``ParameterToSetType`` (line 2255), which has the
+parameter set "after the command has been verified", doesn't say
+either.
 
 Text to add, for a committee proposal: the annotation of
 ``InterlockType``'s ``verificationToWaitFor`` should say when an
 ``Interlock`` is released whose stage no verifier of the command
-checks, and in particular for a command with no verifiers at all.
+checks, and in particular for a command with no verifiers at all; that
+of ``ParameterToSetType``'s ``setOnVerification``, when a parameter is
+set whose stage no verifier of a command with other verifiers checks.

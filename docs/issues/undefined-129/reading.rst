@@ -36,7 +36,14 @@
      value is one set or its ``initialValue``, which a processor may
      judge at its start, as the user ruled on 2026-12-25, where it
      reads a parameter with no ``initialValue``, or an earlier value of
-     one. A container holds each parameter that an
+     one; but not under ``validity-without-packet:never``, which never
+     judges that condition, so the point doesn't arise (the user,
+     2026-12-30; see `reading-undefined-192`_). Under
+     ``validity-without-packet:reject``, the default, the parameter is
+     refused first, and its other readings, ``on-set`` and
+     ``on-set-and-initial``, aren't built yet; so for now
+     ``no-value-yet-validity`` refuses no such condition. A container
+     holds each parameter that an
      ``IndirectParameterRefEntry`` of it can name: by an enumeration's
      labels or a boolean's strings, by aliases in its
      ``aliasNameSpace``, or by the names an integer or a string can

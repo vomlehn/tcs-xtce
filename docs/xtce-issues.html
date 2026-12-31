@@ -1367,6 +1367,11 @@ number leads to the issue itself.</p>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-188">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-192">192</a></td>
+<td>A <tt class="docutils literal">ValidityCondition</tt> on a parameter no container holds</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-192">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -1575,6 +1580,11 @@ clear it</td>
 <td>A matched container's own size in a union of containers</td>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-41">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#incomplete-42">42</a></td>
+<td>Context alarms, no <tt class="docutils literal">DefaultAlarm</tt>, and no context in effect</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-42">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -7908,6 +7918,53 @@ nothing on what follows.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-119">undefined 119 in the manual</a>.</p>
 </div>
+<div class="section" id="undefined-192-a-validitycondition-on-a-parameter-no-container-holds">
+<span id="undefined-192"></span><h3>Undefined 192: A <tt class="docutils literal">ValidityCondition</tt> on a parameter no container holds</h3>
+<p>A parameter's <tt class="docutils literal">ValidityCondition</tt>, in its <tt class="docutils literal">ParameterProperties</tt>,
+is a condition that must hold for the parameter to be valid. Any
+parameter may have one, among them a parameter that no container
+holds: one whose values come only from a command's
+<tt class="docutils literal">ParameterToSet</tt>, from a set made by the system using the
+document, or from its <tt class="docutils literal">initialValue</tt>. The Element Description
+speaks of the condition as one for the telemetry to be valid, and
+its example is of telemetry, a subsystem's status deciding whether
+another value means anything. Nothing says whether such a condition
+is judged for a value no packet brings, and if it is, when: at each
+set of the value, at each set and for the <tt class="docutils literal">initialValue</tt> too, once
+the system starts, or never, the values being neither valid nor
+invalid.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ParameterPropertiesType</tt> (line 1044), its
+<tt class="docutils literal">ValidityCondition</tt> (line 1054), whose annotation says only that
+the condition must be true for the parameter to be valid;
+<tt class="docutils literal">ParameterType</tt>'s <tt class="docutils literal">initialValue</tt> (line 1104);
+<tt class="docutils literal">ParameterToSetType</tt> (line 2253).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, lines 1007, 1017, 1067 and 2189.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">ParameterPropertiesType</tt> (line 594), its
+<tt class="docutils literal">ValidityCondition</tt> (line 604); <tt class="docutils literal">ParameterToSetType</tt> (line 1381).</li>
+<li>660.1-G-2: 4.3.3.10, &quot;ValidityCondition Element&quot;, p. 4-128, which
+speaks of the conditions for telemetry to be valid, and says nothing
+of a value that comes from no packet.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Related: <a class="reference internal" href="#undefined-119">undefined 119</a>, what a condition that doesn't hold does;
+<a class="reference internal" href="#undefined-129">undefined 129</a>, a condition that reads a parameter with no value
+yet.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-192">undefined 192 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">validity-without-packet</span></tt>, with the resolutions <tt class="docutils literal">reject</tt>, the
+default, <tt class="docutils literal"><span class="pre">on-set</span></tt>, <tt class="docutils literal"><span class="pre">on-set-and-initial</span></tt> and <tt class="docutils literal">never</tt> (the user,
+2026-12-25). <tt class="docutils literal"><span class="pre">on-set</span></tt> and <tt class="docutils literal"><span class="pre">on-set-and-initial</span></tt> are refused as not
+implemented: judging a value as it is set is the work of the processor
+that sets it.</p>
+<p>Text to add, for a committee proposal: the annotation of
+<tt class="docutils literal">ParameterPropertiesType</tt>'s <tt class="docutils literal">ValidityCondition</tt> should say whether
+the condition is judged for a value that comes from no packet, a value
+set by a command or the parameter's <tt class="docutils literal">initialValue</tt>, and if so when.</p>
+</div>
 <div class="section" id="undefined-185-a-packet-s-alarms-and-validity-and-outputs-derived-from-it">
 <span id="undefined-185"></span><h3>Undefined 185: A packet's alarms and validity, and outputs derived from it</h3>
 <p>An algorithm whose trigger is the update of a packet's parameter
@@ -9175,22 +9232,26 @@ when it is reached, but each of those verifiers is optional, as is the
 <tt class="docutils literal">VerifierSet</tt> itself. The specification and the schemas say what each
 verifier checks, and nothing of when, or whether, a stage is reached
 that no verifier checks.</p>
-<p>The Element Description settles the point for a parameter to set only:
+<p>The Element Description speaks of the point for a parameter to set:
 where no <tt class="docutils literal">CompleteVerifier</tt> is given, the command is taken to have
 completed successfully, and &quot;The same would be true for any other
 specified setOnVerification value&quot;. It doesn't say when such a stage is
-reached; tcs-xtce takes it to be reached when the stage before it is, as
-nothing else marks it. For an alarm suspension it says only that a
+reached; <tt class="docutils literal">assumed</tt> takes it to be reached when the stage before it
+is, as nothing else marks it. For an alarm suspension it says only that a
 command with no verifiers at all is taken to have been released, which
 is the default stage and one no verifier checks. For an <tt class="docutils literal">Interlock</tt> it
 says nothing of a stage no verifier checks, even for a command with no
 verifiers at all; it says only that the <tt class="docutils literal">Interlock</tt> &quot;is tied to a
 verifier&quot; (4.4.5.3.5.5). tcs-xtce follows the Element Description, with
-no option, where it settles the point: for a parameter to set, and for
-an alarm suspension of a command with no verifiers at all. For an
-<tt class="docutils literal">Interlock</tt>, of a command with verifiers or without, and for an alarm
-suspension of a command with some verifiers, <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">stage-without-verifier</span></tt> chooses.</p>
+no option, where it settles the point: for a parameter to set of a
+command with no verifiers at all, which it takes to have completed, and
+so to have reached every stage from release, and for an alarm
+suspension of one, which it takes to have been released. For
+an <tt class="docutils literal">Interlock</tt>, of a command with verifiers or without, and for an
+alarm suspension or a parameter to set of a command with some
+verifiers, where the Element Description doesn't say when a stage with
+no verifier is reached, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier</span></tt>
+chooses (the user, 2026-12-27, for a parameter to set).</p>
 <p>A <tt class="docutils literal">failed</tt> stage where no <tt class="docutils literal">FailedVerifier</tt> is given isn't covered
 here: <tt class="docutils literal">failed</tt> isn't a step in the order the other stages follow, and
 a command reaches it in place of the stages after it. For a parameter to
@@ -9220,9 +9281,9 @@ example gives one of the stage it waits for.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-12">incomplete 12 in the manual</a>.</p>
-<p>Why no option for a parameter to set, and for a suspension of a command
-with no verifiers: the specification and the schemas leave the point
-open, and the Element Description settles it, so tcs-xtce follows it
+<p>Why no option for a parameter to set or a suspension of a command with
+no verifiers: the specification and the schemas leave the point open,
+and the Element Description settles it, so tcs-xtce follows it
 (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description settles a point</a>). Why
 an option for an <tt class="docutils literal">Interlock</tt> of a command with no verifiers, though
 the Element Description takes such a command to have been released: it
@@ -9230,12 +9291,19 @@ says so of an alarm suspension, not of an <tt class="docutils literal">Interlock
 to a verifier, and so leaves the point open; the default refuses it,
 and <tt class="docutils literal">assumed</tt> reads it by analogy with 4.4.5.3.7 and 4.4.5.3.8, the
 <tt class="docutils literal">Interlock</tt> released when the command is (the user, 2026-12-25). For
-an <tt class="docutils literal">Interlock</tt> or an alarm suspension of a command with some
-verifiers, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier</span></tt> chooses too.</p>
+an <tt class="docutils literal">Interlock</tt>, an alarm suspension or a parameter to set of a
+command with some verifiers, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier</span></tt>
+chooses too: for a parameter to set the Element Description takes the
+stage as completed but doesn't say when, and the XTCE 1.3 schema's
+annotation of <tt class="docutils literal">ParameterToSetType</tt> (line 2255), which has the
+parameter set &quot;after the command has been verified&quot;, doesn't say
+either.</p>
 <p>Text to add, for a committee proposal: the annotation of
 <tt class="docutils literal">InterlockType</tt>'s <tt class="docutils literal">verificationToWaitFor</tt> should say when an
 <tt class="docutils literal">Interlock</tt> is released whose stage no verifier of the command
-checks, and in particular for a command with no verifiers at all.</p>
+checks, and in particular for a command with no verifiers at all; that
+of <tt class="docutils literal">ParameterToSetType</tt>'s <tt class="docutils literal">setOnVerification</tt>, when a parameter is
+set whose stage no verifier of a command with other verifiers checks.</p>
 </div>
 <div class="section" id="incomplete-28-a-readonly-parameter-in-a-parametertoset">
 <span id="incomplete-28"></span><h3>Incomplete 28: A <tt class="docutils literal">readOnly</tt> parameter in a <tt class="docutils literal">ParameterToSet</tt></h3>
@@ -9450,6 +9518,64 @@ says only that the percentage change between samples is calculated.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-22">incomplete 22 in the manual</a>.</p>
+</div>
+<div class="section" id="incomplete-42-context-alarms-no-defaultalarm-and-no-context-in-effect">
+<span id="incomplete-42"></span><h3>Incomplete 42: Context alarms, no <tt class="docutils literal">DefaultAlarm</tt>, and no context in effect</h3>
+<p>A parameter type's alarm may have a <tt class="docutils literal">ContextAlarmList</tt> and no
+<tt class="docutils literal">DefaultAlarm</tt>, as both are optional. Where none of its contexts'
+<tt class="docutils literal">ContextMatch</tt> holds, the schema and the Green Book say only that the
+<tt class="docutils literal">DefaultAlarm</tt> then applies; with none, they say nothing of the value's
+alarm level. Two readings are reasonable: the value is in limits, its
+level normal, as no definition finds anything wrong; or it has no level
+at all, as no definition judges it, so that it neither raises an alarm
+nor counts towards clearing one. They differ wherever a sample meets no
+context, and, for a value monitored over its samples, in whether such a
+sample counts towards a definition's <tt class="docutils literal">minConformance</tt>.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">IntegerParameterType</tt>'s <tt class="docutils literal">DefaultAlarm</tt> (line
+1002) and <tt class="docutils literal">ContextAlarmList</tt> (line 1007), both <tt class="docutils literal"><span class="pre">minOccurs=&quot;0&quot;</span></tt>,
+whose annotation (line 1009) has the <tt class="docutils literal">DefaultAlarm</tt>'s definitions
+&quot;remain in effect&quot; where no context is; the same of
+<tt class="docutils literal">FloatParameterType</tt> (lines 981, 986 and 988),
+<tt class="docutils literal">StringParameterType</tt> (lines 1226, 1231 and 1233) and
+<tt class="docutils literal">RelativeTimeParameterType</tt> (lines 1247, 1252 and 1254). The
+annotations of <tt class="docutils literal">BinaryParameterType</tt>'s (line 913),
+<tt class="docutils literal">BooleanParameterType</tt>'s (line 934) and
+<tt class="docutils literal">EnumeratedParameterType</tt>'s (line 955) <tt class="docutils literal">ContextAlarmList</tt> say
+when a context applies and nothing of when none does.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">IntegerParameterType</tt> (lines 965, 970
+and 972), <tt class="docutils literal">FloatParameterType</tt> (lines 944, 949 and 951),
+<tt class="docutils literal">StringParameterType</tt> (lines 1189, 1194 and 1196) and
+<tt class="docutils literal">RelativeTimeParameterType</tt> (lines 1210, 1215 and 1217); the
+annotations of <tt class="docutils literal">BooleanParameterType</tt>'s (line 897) and
+<tt class="docutils literal">EnumeratedParameterType</tt>'s (line 918) <tt class="docutils literal">ContextAlarmList</tt> as in
+1.3.</li>
+<li>XTCE 1.1 specification: not addressed; Annex A reprints the schema.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">IntegerParameterType</tt>'s <tt class="docutils literal">DefaultAlarm</tt> (line
+767) and <tt class="docutils literal">ContextAlarmList</tt> (line 768), both optional, without an
+annotation; the other types' the same.</li>
+<li>660.1-G-2: 4.3.2.3.2, &quot;DefaultAlarm and ContextAlarmList&quot;, p. 4-46,
+has contexts take precedence over the <tt class="docutils literal">DefaultAlarm</tt>; 4.3.2.3.4,
+&quot;ContextAlarmList&quot;, p. 4-53, has the default &quot;considered next&quot; when
+no context is active. Neither says what applies where there is no
+default.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Other implementations: Yamcs 5.14.2 gives such a value no monitoring
+result (<tt class="docutils literal">ParameterAlarmChecker</tt>, which looks for a default only when
+no context matched and checks ranges only where it found a definition),
+and its alarm server then takes a value without a monitoring result as
+in limits (<tt class="docutils literal">AlarmServer.isOkNoAlarm</tt>), so it counts towards clearing
+an alarm already raised.</p>
+<p>Related: <a class="reference internal" href="#undefined-94">undefined 94</a>, the same question for context calibrators with
+no <tt class="docutils literal">DefaultCalibrator</tt>; <a class="reference internal" href="#contradictory-82">contradictory 82</a>, which of several
+contexts gives the level.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-42">incomplete 42 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">context-none-active</span></tt>, with the resolutions <tt class="docutils literal">reject</tt>, the default,
+<tt class="docutils literal">normal</tt> and <tt class="docutils literal"><span class="pre">no-level</span></tt>.</p>
 </div>
 <div class="section" id="incomplete-29-the-order-of-a-change-alarm-s-ranges-of-the-inside-form">
 <span id="incomplete-29"></span><h3>Incomplete 29: The order of a change alarm's ranges of the inside form</h3>

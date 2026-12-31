@@ -31,8 +31,8 @@ use tcsxtce_parse::names::snake;
 use tcsxtce_parse::packet::{PercentZero, SpanUse};
 
 use super::alarm_plan::{
-    context_steps, raises, site_plan, tracks_arm, ContextMode, Raise, Step,
-    Walk,
+    context_steps, raises, site_plan, tracks_arm, unmatched_no_level,
+    ContextMode, Raise, Step, Walk,
 };
 use super::codec_plan::{
     element_is, guarded, kept_raws, walk_read, walk_write, Alternative, At,
@@ -8611,13 +8611,31 @@ impl<'m> CEmitter<'m> {
              set to this one's, recorded in `err`, if it is the first.",
         ));
         params.push(("err", "Receives the error, if any; may be NULL."));
+        let unmatched = unmatched_no_level(cx.m, al);
+        // Why the level may be XTCE_PK_ABSENT, no level.
+        let mut absent = Vec::new();
+        if !raws.0.is_empty() {
+            absent.push("the packet's raw values weren't kept");
+        }
+        if live && al.waits() {
+            absent.push(
+                "its change ranges can't judge this sample (--resolve-open \
+                 change-too-few:no-level or change-unjudged:no-level)",
+            );
+        }
+        if unmatched {
+            absent.push(
+                "none of its contexts hold (--resolve-open \
+                 context-none-active:no-level)",
+            );
+        }
         let returns = format!(
             "The level, XTCE_PK_NORMAL to XTCE_PK_SEVERE{}, or \
              XTCE_PK_UNJUDGED when it can't be judged: {}.",
-            if raws.0.is_empty() {
-                ""
+            if absent.is_empty() {
+                String::new()
             } else {
-                ", XTCE_PK_ABSENT when the packet's raw values weren't kept"
+                format!(", XTCE_PK_ABSENT when {}", absent.join(", or when "))
             },
             if live && al.changes() {
                 "a change range's change is a percentage of a sample of 0 \
@@ -8662,7 +8680,7 @@ impl<'m> CEmitter<'m> {
         if live && al.changes() {
             self.line("bool zero = false;", 1);
         }
-        if live && al.waits() {
+        if (live && al.waits()) || unmatched {
             self.line("bool wait = false;", 1);
         }
         if live && al.carries() {
@@ -8674,7 +8692,7 @@ impl<'m> CEmitter<'m> {
         let history = live.then(|| al.history());
         let mut depth = 1;
         let mode = ContextMode::of(cx.m);
-        for step in context_steps(al, mode, live) {
+        for step in context_steps(al, mode, live, unmatched) {
             match step {
                 Step::DeclareHit => self.line("bool hit = false;", depth),
                 Step::If(t) => {
@@ -8774,6 +8792,10 @@ impl<'m> CEmitter<'m> {
                         self.line("mc = 1;", depth);
                     }
                 }
+                Step::Unmatched => {
+                    self.line("/* No context holds: no level. */", depth);
+                    self.line("wait = true;", depth);
+                }
             }
         }
         // A criterion whose custom algorithm can't say is the error,
@@ -8808,7 +8830,7 @@ impl<'m> CEmitter<'m> {
                 self.line("}", 1);
             }
 
-            if al.waits() {
+            if al.waits() || unmatched {
                 // Recorded, but not counted.
                 self.line("if (wait)", 1);
                 self.line("return XTCE_PK_ABSENT;", 2);
@@ -8827,6 +8849,10 @@ impl<'m> CEmitter<'m> {
                 self.line("return xtce_pk_alarm_update(s, lv, mv, mc);", 1);
             }
         } else {
+            if unmatched {
+                self.line("if (wait)", 1);
+                self.line("return XTCE_PK_ABSENT;", 2);
+            }
             self.line("return lv;", 1);
         }
         self.line("}", 0);

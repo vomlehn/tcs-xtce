@@ -5849,18 +5849,21 @@ the parameter's alarm when it sets the value, as <tt class="docutils literal"><s
 <span class="pre">command-alarm-check</span></tt> reads XTCE (see <a class="reference internal" href="#reading-undefined-153">reading-undefined-153</a>); and
 <tt class="docutils literal"><span class="pre">Mission::alarm_suspensions</span></tt> each parameter whose alarms it
 suspends, with the <tt class="docutils literal">suspenseTime</tt> and the stage that starts it (see
-<a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a>). A stage that none of the meta-command's
-verifiers checks is reached when the stage before it is, as the
-Element Description has it for a parameter to set; an <tt class="docutils literal">Interlock</tt>
-or an alarm suspension that waits for one is refused unless
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier:assumed</span></tt> reads it so too,
-but for the alarm suspensions of a meta-command with no verifiers at
-all, which start at its release. Such a meta-command's
-<tt class="docutils literal">Interlock</tt> is refused like any other, and under <tt class="docutils literal">assumed</tt> is
-released when the command is; tcs-xtce 0.8.1 and earlier read it
-so, as they read every such wait (see <a class="reference internal" href="#reading-incomplete-12">reading-incomplete-12</a>).
-Where every
-verifier of such a stage, or every <tt class="docutils literal">FailedVerifier</tt> of a command
+<a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a>). An <tt class="docutils literal">Interlock</tt>, an alarm suspension or a
+parameter to set that waits for a stage none of the meta-command's
+verifiers checks is refused unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">stage-without-verifier:assumed</span></tt> reads the stage as reached when the
+stage before it is, but for the alarm suspensions and parameters to
+set of a meta-command with no verifiers at all, which the Element
+Description settles: its suspensions start at its release, and its
+parameters to set are made then too, every stage being taken as
+reached from release. Such a
+meta-command's <tt class="docutils literal">Interlock</tt> is refused like any other, and under
+<tt class="docutils literal">assumed</tt> is released when the command is; tcs-xtce 0.8.1 and
+earlier read it so, as they read every such wait (see
+<a class="reference internal" href="#reading-incomplete-12">reading-incomplete-12</a>). Where every
+verifier of an <tt class="docutils literal">Interlock</tt>'s or alarm suspension's stage, or every
+<tt class="docutils literal">FailedVerifier</tt> of a command
 with a parameter to set at <tt class="docutils literal">failed</tt>, has an
 <tt class="docutils literal">ArgumentRestrictionList</tt>, the command is refused unless
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">verifier-restricted:present-always</span></tt> counts the
@@ -6125,7 +6128,9 @@ to a member or element whose candidates differ in their layout.</p>
 <tt class="docutils literal">ContextAlarm</tt> elements whose <tt class="docutils literal">ContextMatch</tt> holds pick a
 definition, as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-alarms</span></tt> reads them (the
 first, by default refused where the readings differ; see
-<a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>), else the <tt class="docutils literal">DefaultAlarm</tt> applies; the level a
+<a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>), else the <tt class="docutils literal">DefaultAlarm</tt> applies (with none,
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-none-active</span></tt> says whether the value is
+normal or has no level; see <a class="reference external" href="xtce-issues.html#incomplete-42">incomplete 42</a>); the level a
 definition gives is the most severe of
 what the definition says (a definition with ranges of more than one
 kind, or with ranges, labels or patterns and also <tt class="docutils literal">AlarmConditions</tt>
@@ -6443,11 +6448,20 @@ holds where it reads one that a packet holds;</li>
 as an entry of a repeated container, which <tt class="docutils literal">validity()</tt> doesn't
 list.</li>
 </ul>
-<p class="last">With <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the condition alone is dropped, with a
+<p>With <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the condition alone is dropped, with a
 warning, and the value has no validity; the packet keeps the rest,
 and its generated documentation says why. An issue in a condition,
 one that names a parameter that doesn't exist or compares a value
 with what it can't be, always fails the run, as it does in an alarm.</p>
+<p class="last">A condition on a parameter that no container holds, whose values
+come only from a command's <tt class="docutils literal">ParameterToSet</tt>, the program's sets or
+its <tt class="docutils literal">initialValue</tt>, is judged for none of them: the run-time codec
+judges only what a packet gives. XTCE doesn't say whether or when
+such a condition is judged (<a class="reference internal" href="#reading-undefined-192">reading-undefined-192</a>), so by default
+the document is refused, naming the parameter, with or without
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>; <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">validity-without-packet:never</span></tt> reads it, its values recorded with
+no validity.</p>
 </dd>
 <dt>Algorithms</dt>
 <dd><p class="first">An <tt class="docutils literal">AlgorithmSet</tt>'s <tt class="docutils literal">MathAlgorithm</tt>, a postfix expression like a
@@ -7468,9 +7482,11 @@ the inputs as they are then.</p>
 <li>Readings of open points that need a processor, which
 <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> refuses as not implemented:
 <tt class="docutils literal"><span class="pre">trigger-update:changed-value</span></tt> (<a class="reference internal" href="#reading-ambiguous-104">reading-ambiguous-104</a>),
-<tt class="docutils literal"><span class="pre">alarm-reevaluation:any-named</span></tt> (<a class="reference internal" href="#reading-incomplete-17">reading-incomplete-17</a>), and
+<tt class="docutils literal"><span class="pre">alarm-reevaluation:any-named</span></tt> (<a class="reference internal" href="#reading-incomplete-17">reading-incomplete-17</a>),
 every reading but <tt class="docutils literal">reject</tt> of the <tt class="docutils literal"><span class="pre">no-value-yet</span></tt> contexts
-(<a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a>).</li>
+(<a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a>), and
+<tt class="docutils literal"><span class="pre">validity-without-packet:on-set</span></tt> and <tt class="docutils literal"><span class="pre">on-set-and-initial</span></tt>
+(<a class="reference internal" href="#reading-undefined-192">reading-undefined-192</a>).</li>
 <li>An algorithm a packet triggers whose inputs it doesn't hold or
 computes itself, or that uses <tt class="docutils literal">ThisParameterOperand</tt>, the
 output's own earlier value; with <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> only that
@@ -11675,6 +11691,36 @@ own, applied alike in the generated Rust, C and Python and in the
 run-time codec.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="192">
+<li><p id="reading-undefined-192"><strong>A ValidityCondition on a parameter no container holds</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-192">undefined 192</a>). A parameter that no <tt class="docutils literal">SequenceContainer</tt>'s
+entries name, whose values come only from a command's
+<tt class="docutils literal">ParameterToSet</tt>, the program's sets or its <tt class="docutils literal">initialValue</tt>, and
+that has a <tt class="docutils literal">ValidityCondition</tt>, is refused as unsupported by
+default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">validity-without-packet:reject</span></tt>), naming
+the parameter, with or without <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>, as XTCE
+doesn't say whether or when the condition is judged for such a
+value. A container holds each parameter that an
+<tt class="docutils literal">IndirectParameterRefEntry</tt> of it can name, as
+<a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a> says. <tt class="docutils literal"><span class="pre">validity-without-packet:never</span></tt>
+reads the document, the condition judged for none of the
+parameter's values, which the current value table records with no
+validity; tcs-xtce 0 read it so, and <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. As the
+condition is never judged, neither whether a parameter it reads has
+a value yet nor whether it is judged again when a packet brings
+that parameter arises: <tt class="docutils literal"><span class="pre">no-value-yet-validity</span></tt> and
+<tt class="docutils literal"><span class="pre">alarm-reevaluation</span></tt> refuse nothing of it, whatever their
+readings (the user, 2026-12-30, suite #202 and Q-vwp-2; see
+<a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a> and <a class="reference internal" href="#reading-incomplete-17">reading-incomplete-17</a>).
+Two further readings, <tt class="docutils literal"><span class="pre">on-set</span></tt>, the condition judged at each set
+of the value, and <tt class="docutils literal"><span class="pre">on-set-and-initial</span></tt>, at each set and for the
+<tt class="docutils literal">initialValue</tt> once, at processor start (the user, 2026-12-25,
+Q480), are refused as not implemented (see <a class="reference internal" href="#not-implemented">Not implemented</a>): the
+run-time codec judges only what a packet gives, and judging a value
+as it is set is the work of the processor that sets it. Each is
+the user's reading, as XTCE says nothing of it.</p>
+</li>
+</ol>
 <ol class="arabic" start="185">
 <li><p id="reading-undefined-185"><strong>A packet's alarms and validity, and outputs derived from it</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-185">undefined 185</a>). An alarm (its <tt class="docutils literal">AlarmConditions</tt> or
@@ -11752,7 +11798,14 @@ whatever the table holds (<a class="reference internal" href="#reading-incomplet
 value is one set or its <tt class="docutils literal">initialValue</tt>, which a processor may
 judge at its start, as the user ruled on 2026-12-25, where it
 reads a parameter with no <tt class="docutils literal">initialValue</tt>, or an earlier value of
-one. A container holds each parameter that an
+one; but not under <tt class="docutils literal"><span class="pre">validity-without-packet:never</span></tt>, which never
+judges that condition, so the point doesn't arise (the user,
+2026-12-30; see <a class="reference internal" href="#reading-undefined-192">reading-undefined-192</a>). Under
+<tt class="docutils literal"><span class="pre">validity-without-packet:reject</span></tt>, the default, the parameter is
+refused first, and its other readings, <tt class="docutils literal"><span class="pre">on-set</span></tt> and
+<tt class="docutils literal"><span class="pre">on-set-and-initial</span></tt>, aren't built yet; so for now
+<tt class="docutils literal"><span class="pre">no-value-yet-validity</span></tt> refuses no such condition. A container
+holds each parameter that an
 <tt class="docutils literal">IndirectParameterRefEntry</tt> of it can name: by an enumeration's
 labels or a boolean's strings, by aliases in its
 <tt class="docutils literal">aliasNameSpace</tt>, or by the names an integer or a string can
@@ -12530,25 +12583,40 @@ is reached when the stage before it is reached, in the order
 before it in that order is reached on release. tcs-xtce acts on
 none of these stages: it reports each as written, and this is how a
 commanding system that uses its data is to read them.</p>
-<p>For a <tt class="docutils literal">ParameterToSet</tt>, tcs-xtce follows the Element Description
-(4.4.5.3.7, p. 4-178), which says that a command with no verifier of
-the stage a parameter is set at is taken to have reached it, and
-refuses nothing. Why no option: the specification and the schemas
-leave the point open, and the Element Description settles it, as
-<a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element Description settles a point</a> says.</p>
-<p>For an <tt class="docutils literal">Interlock</tt> and an alarm suspension, which the Element
-Description doesn't settle, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier</span></tt>
-chooses: <tt class="docutils literal">reject</tt>, the default, refuses a meta-command whose
-<tt class="docutils literal">Interlock</tt> (its own or its nearest base's) waits for such a
-stage, or one of whose alarm suspensions starts at one; <tt class="docutils literal">assumed</tt>
-reads the stage as a parameter to set's is read, and reports it as
-given. <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes <tt class="docutils literal">assumed</tt>. A suspension at
-<tt class="docutils literal">release</tt>, the default, is never refused, and nor is one, or an
-<tt class="docutils literal">Interlock</tt>, at <tt class="docutils literal">failed</tt>. Nor is an alarm suspension of a
-meta-command with no verifiers at all, its bases' included: the
-Element Description (4.4.5.3.8, p. 4-179) takes such a command to
-have been released, and tcs-xtce follows it with no option, its
-suspensions starting at its release.</p>
+<p>For a <tt class="docutils literal">ParameterToSet</tt> on a meta-command with no verifiers at all,
+its bases' included, tcs-xtce follows the Element Description
+(4.4.5.3.7, p. 4-178), which takes such a command to have completed
+successfully, and refuses nothing. Why no option: the specification
+and the schemas leave the point open, and the Element Description
+settles it, as <a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element Description settles a point</a>
+says.</p>
+<p>For a <tt class="docutils literal">ParameterToSet</tt> on a meta-command with some verifiers, an
+<tt class="docutils literal">Interlock</tt> and an alarm suspension, which the Element Description
+doesn't settle, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier</span></tt> chooses:
+<tt class="docutils literal">reject</tt>, the default, refuses a meta-command whose <tt class="docutils literal">Interlock</tt>
+(its own or its nearest base's) waits for such a stage, one of whose
+alarm suspensions starts at one, or one with verifiers whose
+<tt class="docutils literal">ParameterToSet</tt> (its own or a base's) has a
+<tt class="docutils literal">setOnVerification</tt> naming one; <tt class="docutils literal">assumed</tt> takes the stage as
+reached when the stage before it is, and reports it as given.
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes <tt class="docutils literal">assumed</tt>. The Element Description takes such
+a stage as completed for a parameter to set (4.4.5.3.7), but doesn't
+say when, which the XTCE 1.3 schema's &quot;after the command has been
+verified&quot; (<tt class="docutils literal">ParameterToSetType</tt>'s annotation, line 2255) doesn't
+settle either, and so the parameter to set on a command with
+verifiers is the point's too (the user, 2026-12-27, Q-180-1). A suspension or a
+parameter to set at <tt class="docutils literal">release</tt>, the default for a suspension, is
+never refused, and nor is one, or an <tt class="docutils literal">Interlock</tt>, at <tt class="docutils literal">failed</tt>,
+which <a class="reference internal" href="#reading-undefined-154">reading-undefined-154</a> and <a class="reference internal" href="#reading-undefined-155">reading-undefined-155</a> cover
+for a parameter to set. Nor is an alarm suspension of a meta-command
+with no verifiers at all, its bases' included: the Element
+Description (4.4.5.3.8, p. 4-179) takes such a command to have been
+released, and tcs-xtce follows it with no option, its suspensions
+starting at its release. A <tt class="docutils literal">ParameterToSet</tt> at a stage whose
+every verifier has an <tt class="docutils literal">ArgumentRestrictionList</tt> is read as before,
+the stage taken as reached as those verifiers say: neither
+<tt class="docutils literal"><span class="pre">verifier-restricted</span></tt> nor <tt class="docutils literal"><span class="pre">restricted-stage-empty</span></tt> speaks of a
+parameter to set at a stage other than <tt class="docutils literal">failed</tt>.</p>
 <p>The <tt class="docutils literal">Interlock</tt> of a meta-command with no verifiers at all, waiting
 for a stage after <tt class="docutils literal">release</tt> (<tt class="docutils literal">complete</tt> unless
 <tt class="docutils literal">verificationToWaitFor</tt> says otherwise), is read by the same
@@ -12623,7 +12691,10 @@ both (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span
 The <tt class="docutils literal">ValidityCondition</tt> of a parameter that no packet holds, whose
 value is one set or its <tt class="docutils literal">initialValue</tt>, is refused too where it
 reads a parameter that a packet holds, as every packet holding that
-parameter holds it without the value judged.
+parameter holds it without the value judged; but not under
+<tt class="docutils literal"><span class="pre">validity-without-packet:never</span></tt>, which never judges such a
+condition, so the point doesn't arise for it (the user, 2026-12-30,
+Q-vwp-2; see <a class="reference internal" href="#reading-undefined-192">reading-undefined-192</a>).
 Where every packet holding the parameter read holds the value
 judged too, every reading gives the same result, and the alarm or
 condition is evaluated as usual. The readings differ where the
@@ -12751,6 +12822,39 @@ Python runtimes take the readings as flags of the change rule:
 <tt class="docutils literal">XTCE_PK_CHANGE_NEGATIVE_SIGNED</tt> in C, and <tt class="docutils literal">CHANGE_ZERO_NO_ALARM</tt>,
 <tt class="docutils literal">CHANGE_ZERO_INFINITE</tt> and <tt class="docutils literal">CHANGE_NEGATIVE_SIGNED</tt> in Python;
 without them, the rule reads <tt class="docutils literal">error</tt> and <tt class="docutils literal">absolute</tt>.</p>
+</li>
+</ol>
+<ol class="arabic" start="42">
+<li><p id="reading-incomplete-42"><strong>Context alarms, no DefaultAlarm, and no context in effect</strong>
+(<a class="reference external" href="xtce-issues.html#incomplete-42">incomplete 42</a>). By default tcs-xtce refuses as unsupported an
+alarm with a <tt class="docutils literal">ContextAlarmList</tt> and no <tt class="docutils literal">DefaultAlarm</tt>
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-none-active:reject</span></tt>), unless its contexts
+always match: as far as tcs-xtce can tell, where one context compares
+a value that is never absent with a constant by <tt class="docutils literal">==</tt> and another
+compares it with the same constant by <tt class="docutils literal">!=</tt>, as for <a class="reference external" href="xtce-issues.html#undefined-94">undefined 94</a>.
+Contexts that cover every value in some other way, such as by ranges,
+are refused all the same. Under <tt class="docutils literal"><span class="pre">alarm-disabled:reached</span></tt> a disabled
+context that the search reaches stands in for the default
+(<a class="reference internal" href="#reading-ambiguous-14">reading-ambiguous-14</a>), so the point doesn't arise there.</p>
+<p>Under <tt class="docutils literal"><span class="pre">context-none-active:normal</span></tt>, tcs-xtce 0's reading, a value
+none of whose contexts hold has the level normal, as if a definition
+had found nothing wrong: a monitored value's sample counts as one in
+limits, towards clearing an alarm raised before, with a
+<tt class="docutils literal">minConformance</tt> of 1. <tt class="docutils literal"><span class="pre">context-none-active:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too.</p>
+<p>Under <tt class="docutils literal"><span class="pre">context-none-active:no-level</span></tt> such a value has no level:
+<tt class="docutils literal">alarms()</tt> gives it none (in C <tt class="docutils literal">XTCE_PK_ABSENT</tt>), and the monitor
+records the sample, for change ranges to look back on, but doesn't
+count it, so it neither raises nor clears an alarm, and the run of
+samples towards a <tt class="docutils literal">minViolations</tt> or <tt class="docutils literal">minConformance</tt> waits for the
+next sample that a context judges. A context whose criteria hold,
+disabled or not, is a context in effect, whatever level it gives,
+under every reading of <a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>. Yamcs 5.14.2 gives such a
+value no monitoring result too, but its alarm server takes the value
+as in limits, counting it towards clearing an alarm already raised,
+which <tt class="docutils literal"><span class="pre">no-level</span></tt> doesn't.</p>
+<p>The run-time codec, and the generated Rust, C and Python, read all
+three alike.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="29">
@@ -15571,7 +15675,9 @@ only resolution for now.</td>
 another parameter that comes in a packet without the alarm's own,
 or a <tt class="docutils literal">ValidityCondition</tt> that reads one coming in a packet without
 its parameter, a parameter no packet holds included, is refused as
-unsupported, as XTCE doesn't say
+unsupported, but for the condition of a parameter no packet holds
+under <tt class="docutils literal"><span class="pre">validity-without-packet:never</span></tt>, which never judges it, as
+XTCE doesn't say
 whether such an alarm or condition is evaluated again when that
 parameter is updated (<a class="reference external" href="xtce-issues.html#incomplete-17">incomplete 17</a>).</td>
 </tr>
@@ -17028,6 +17134,25 @@ as for a type with no calibrator. It was the default before 1.0;
 <td>Where no context matches, decoding and encoding refuse the value
 with <tt class="docutils literal">Calibration</tt>. Source: tcs-xtce's own.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">context-none-active</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An alarm with context alarms and no <tt class="docutils literal">DefaultAlarm</tt> is refused as
+unsupported, unless its contexts always match: one compares a value
+that is never absent with a constant by <tt class="docutils literal">==</tt>, another with the same
+constant by <tt class="docutils literal">!=</tt> (<a class="reference external" href="xtce-issues.html#incomplete-42">incomplete 42</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">normal</tt></td>
+<td>Where no context's criteria hold, the value has the level normal,
+and a monitored sample counts as one in limits. It was the default
+before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">no-level</span></tt></td>
+<td>Where no context's criteria hold, the value has no level, and a
+monitored sample is recorded but not counted. Source: Yamcs 5.14.2's
+<tt class="docutils literal">ParameterAlarmChecker</tt>, which gives no monitoring result.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">context-run</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>Under a reading of <tt class="docutils literal"><span class="pre">alarm-context-count</span></tt> that counts each alarm
@@ -18370,8 +18495,10 @@ a parameter its packet doesn't hold under
 <tt class="docutils literal"><span class="pre">alarm-reevaluation:same-packet</span></tt>. So is the <tt class="docutils literal">ValidityCondition</tt>
 of a parameter no container holds, whose value is one set or its
 <tt class="docutils literal">initialValue</tt>, that reads a parameter with no <tt class="docutils literal">initialValue</tt>
-or an earlier value of one; a parameter that an
-<tt class="docutils literal">IndirectParameterRefEntry</tt> can name is one a container holds.</td>
+or an earlier value of one, except under
+<tt class="docutils literal"><span class="pre">validity-without-packet:never</span></tt>, which never judges that
+condition; a parameter that an <tt class="docutils literal">IndirectParameterRefEntry</tt> can
+name is one a container holds.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">not-evaluated</span></tt></td>
@@ -19539,26 +19666,29 @@ Source: tcs-xtce's own.</td>
 <td>A meta-command whose <tt class="docutils literal">Interlock</tt> (its own or its nearest base's)
 waits for, or one of whose alarm suspensions starts at, a stage
 that none of its verifiers, its bases' included, checks is refused
-as unsupported, as XTCE says when such a stage is reached only for
-a parameter to set (<a class="reference external" href="xtce-issues.html#incomplete-12">incomplete 12</a>). <tt class="docutils literal">release</tt>, which no
-verifier checks, and <tt class="docutils literal">failed</tt> are never refused under this
-setting, and nor is an alarm suspension of a meta-command with no
-verifiers at all, which starts at its release. Its <tt class="docutils literal">Interlock</tt> is
-refused like any other: the Element Description says nothing of an
-<tt class="docutils literal">Interlock</tt> waiting for a stage no verifier checks, and has the
-<tt class="docutils literal">Interlock</tt> &quot;tied to a verifier&quot; (4.4.5.3.5.5, p. 4-174).
-tcs-xtce 0.8.1 and earlier read every such wait as <tt class="docutils literal">assumed</tt> does,
-and so read a document this refuses.</td>
+as unsupported, and so is one with some verifiers one of whose
+<tt class="docutils literal">ParameterToSet</tt> is made at such a stage: XTCE takes such a stage
+as completed only for a parameter to set, and doesn't say when
+(<a class="reference external" href="xtce-issues.html#incomplete-12">incomplete 12</a>). <tt class="docutils literal">release</tt>, which no verifier checks, and
+<tt class="docutils literal">failed</tt> are never refused under this setting, and nor is an
+alarm suspension or a <tt class="docutils literal">ParameterToSet</tt> of a meta-command with no
+verifiers at all, which the Element Description settles. Its
+<tt class="docutils literal">Interlock</tt> is refused like any other: the Element Description
+says nothing of an <tt class="docutils literal">Interlock</tt> waiting for a stage no verifier
+checks, and has the <tt class="docutils literal">Interlock</tt> &quot;tied to a verifier&quot;
+(4.4.5.3.5.5, p. 4-174). tcs-xtce 0.8.1 and earlier read every such
+wait as <tt class="docutils literal">assumed</tt> does, and so read a document this refuses.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">assumed</tt></td>
 <td>The stage is reported as given, to be taken as reached when the
-stage before it is, as the Element Description has it for a
-parameter to set; an <tt class="docutils literal">Interlock</tt> of a meta-command with no
-verifiers is so released when the command is. It was the default
-before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: by analogy with the
-Element Description, 4.4.5.3.7, p. 4-178, and, for a meta-command
-with no verifiers, 4.4.5.3.8, p. 4-179.</td>
+stage before it is; an <tt class="docutils literal">Interlock</tt> of a meta-command with no
+verifiers is so released when the command is, and a parameter to
+set at such a stage is made then. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: by analogy with the Element
+Description, 4.4.5.3.7, p. 4-178, which takes such a stage as
+completed for a parameter to set, and, for a meta-command with no
+verifiers, 4.4.5.3.8, p. 4-179.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">start-level</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -20263,6 +20393,35 @@ Source: tcs-xtce's own.</td>
 <td><tt class="docutils literal"><span class="pre">withhold-calibration</span></tt></td>
 <td>As <tt class="docutils literal">withhold</tt>, and absent to context calibrators' matches too.
 Source: tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">validity-without-packet</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A parameter that no container holds, whose values come only from a
+command's <tt class="docutils literal">ParameterToSet</tt>, the program's sets or its
+<tt class="docutils literal">initialValue</tt>, and that has a <tt class="docutils literal">ValidityCondition</tt>, is refused
+as unsupported (<a class="reference external" href="xtce-issues.html#undefined-192">undefined 192</a>), with or without
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>. A parameter that an
+<tt class="docutils literal">IndirectParameterRefEntry</tt> can name is one a container holds.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">on-set</span></tt></td>
+<td>The condition is judged at each set of the value. Source: the
+user's reading (2026-12-25). Not implemented: it is the work of the
+processor that sets the value.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">on-set-and-initial</span></tt></td>
+<td>The condition is judged at each set of the value, and for its
+<tt class="docutils literal">initialValue</tt> once, at processor start. Source: the user's
+reading (2026-12-25, Q480). Not implemented, as <tt class="docutils literal"><span class="pre">on-set</span></tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">never</tt></td>
+<td>The condition is judged for none of the parameter's values, which
+are neither valid nor invalid, and so neither
+<tt class="docutils literal"><span class="pre">no-value-yet-validity</span></tt> nor <tt class="docutils literal"><span class="pre">alarm-reevaluation</span></tt> is reached for
+it, whatever the condition reads. Source: tcs-xtce 0's
+reading, which <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">variable-stream-auto-invert</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

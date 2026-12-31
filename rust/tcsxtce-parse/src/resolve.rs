@@ -125,6 +125,21 @@ pub const NOT_IMPLEMENTED: &[(&str, &str, &str)] = &[
         "running an algorithm only when a value differs from the last needs \
          that value from an earlier packet",
     ),
+    (
+        "validity-without-packet",
+        "on-set",
+        "judging the ValidityCondition of a value no packet gives, as it \
+         is set, is the work of the processor that sets it: the run-time \
+         codec judges only what a packet gives",
+    ),
+    (
+        "validity-without-packet",
+        "on-set-and-initial",
+        "judging the ValidityCondition of a value no packet gives, as it \
+         is set and for its initialValue at processor start, is the work \
+         of a processor: the run-time codec judges only what a packet \
+         gives",
+    ),
 ];
 
 /// Finds why tcs-xtce refuses one of an issue's resolutions as not
@@ -994,6 +1009,17 @@ pub const ISSUES: &[Issue] = &[
         "context-no-match",
         &["reject", "raw", "runtime-error"],
         &["raw"],
+    ),
+    // An alarm with context alarms and no DefaultAlarm, where none of the
+    // contexts' criteria hold (incomplete 42): refused unless the
+    // contexts always match; the level normal, as tcs-xtce 0 gave it; or
+    // no level, the sample neither counted nor raising nor clearing an
+    // alarm, as Yamcs 5.14.2's ParameterAlarmChecker gives no monitoring
+    // result.
+    was(
+        "context-none-active",
+        &["reject", "normal", "no-level"],
+        &["normal"],
     ),
     // A context's run of alarm samples while another context applies
     // (undefined 89), which arises only under a count of each context's
@@ -2017,9 +2043,12 @@ pub const ISSUES: &[Issue] = &[
     // or whose operator finds too few operands, is invalid.
     issue("stack-result", &["reject", "top"]),
     // An Interlock or an alarm suspension waiting for a stage no verifier
-    // of the meta-command checks (incomplete 12): refused, or the stage
-    // taken as reached when the stage before it is, as the Element
-    // Description has it for a parameter to set, as tcs-xtce 0 took it.
+    // of the meta-command checks, or a parameter to set at one on a
+    // meta-command with some verifiers (incomplete 12; the user,
+    // 2026-12-27, Q-180-1): refused, or the stage taken as reached when
+    // the stage before it is, as tcs-xtce 0 took it, by analogy with the
+    // Element Description, which takes it as completed for a parameter to
+    // set but doesn't say when.
     was(
         "stage-without-verifier",
         &["reject", "assumed"],
@@ -2333,6 +2362,18 @@ pub const ISSUES: &[Issue] = &[
             "withhold-calibration",
         ],
         &["no-alarm"],
+    ),
+    // A ValidityCondition on a parameter that no container holds, whose
+    // values come only from a command's ParameterToSet, an application's
+    // set or its initialValue (undefined 192; the user, 2026-12-25, Q472
+    // and Q480): refused; judged at each set; judged at each set and for
+    // its initialValue once, at processor start; or never judged, as
+    // tcs-xtce 0 read it, judging only what a packet gives. Only reject
+    // and never are implemented: the other two are a processor's.
+    was(
+        "validity-without-packet",
+        &["reject", "on-set", "on-set-and-initial", "never"],
+        &["never"],
     ),
     // An AutoInvert in a VariableFrameStream's SyncStrategy (undefined
     // 186; the user, Q-349-1): XTCE counts badFramesToAutoInvert in
@@ -4071,6 +4112,7 @@ mod tests {
         ("constraint-sense", "send-when-true"),
         ("context-alarms", "first-active"),
         ("context-no-match", "raw"),
+        ("context-none-active", "normal"),
         ("crc-direction", "cancel"),
         ("crc-init", "direct-register"),
         ("custom-alarm-level", "hook-level"),
@@ -4157,6 +4199,7 @@ mod tests {
         ("valid-range-domain", "calibrated"),
         ("valid-range-inheritance", "override"),
         ("validity-effect", "no-alarm"),
+        ("validity-without-packet", "never"),
     ];
 
     #[test]
