@@ -4760,23 +4760,34 @@ impl Compiler<'_> {
         Ok((local, Vec::new(), mvt, ref_text(&pkey, members)))
     }
 
-    /// Refuses, under `--resolve-open no-value-yet-validity:reject`, the
-    /// default, the ValidityCondition of a parameter that no telemetry
-    /// packet holds where it reads another parameter that may have no
-    /// value yet (undefined 129): one with no initialValue, or an
-    /// earlier value of any. Such a parameter's value is one
-    /// set, or its initialValue, which a processor may judge at its start
-    /// (the user, 2026-12-25, Q480), and its condition reads the other
-    /// parameter's last recorded value (undefined 168). The packets'
-    /// own ValidityConditions are refused as they are bound (see
+    /// Refuses the ValidityCondition of a parameter that no container
+    /// holds, whose value is one set, or its initialValue: under
+    /// `--resolve-open validity-without-packet:reject`, the default,
+    /// whatever it reads, as XTCE doesn't say whether or when such a
+    /// condition is judged (undefined 192); and under
+    /// `no-value-yet-validity:reject`, the default, where it reads
+    /// another parameter that may have no value yet (undefined 129): one
+    /// with no initialValue, or an earlier value of any. A processor may
+    /// judge such a parameter's initialValue at its start (the user,
+    /// 2026-12-25, Q480), and its condition reads the other parameter's
+    /// last recorded value (undefined 168). The packets' own
+    /// ValidityConditions are refused as they are bound (see
     /// [`Self::unset_reading`]). The other readings refuse nothing here:
-    /// the run-time codec judges no value a packet doesn't give.
+    /// the run-time codec judges no value a packet doesn't give, which
+    /// is what `validity-without-packet:never` says.
+    ///
+    /// Where a container has an IndirectParameterRefEntry, which may name
+    /// any parameter, no parameter can be said to be in no container, and
+    /// nothing is refused here.
     ///
     /// # Errors
     ///
     /// Unsupported, naming the point and the readings that relax it.
     pub(crate) fn refuse_unheld_validity(&mut self) -> Result<()> {
-        if !self.resolve.is("no-value-yet-validity", "reject") {
+        let unheld_refused =
+            self.resolve.is("validity-without-packet", "reject");
+        let unset_refused = self.resolve.is("no-value-yet-validity", "reject");
+        if !unheld_refused && !unset_refused {
             return Ok(());
         }
         let Some(held) = self.held_params() else {
@@ -4791,10 +4802,26 @@ impl Compiler<'_> {
                 continue;
             };
             let own = self.params.get(&key).map(|(_, p)| p.name.clone());
-            let where_ = format!(
-                "validity condition of {}",
-                as_written(&own.unwrap_or_default(), &lkey)
-            );
+            let shown = as_written(&own.unwrap_or_default(), &lkey);
+            if unheld_refused {
+                let tag = "validity-without-packet";
+                return crate::resolve::rejected_offering(
+                    tag,
+                    &format!("parameter {shown}"),
+                    "it has a ValidityCondition, but no container holds \
+                     it, so its values come only from a command's \
+                     ParameterToSet, the program's sets or its \
+                     initialValue, and XTCE doesn't say whether or when \
+                     such a value's ValidityCondition is judged \
+                     (undefined 192); remove the ValidityCondition, or \
+                     place the parameter in a container",
+                    &crate::resolve::implemented_others(tag),
+                );
+            }
+            if !unset_refused {
+                continue;
+            }
+            let where_ = format!("validity condition of {shown}");
             for r in match_refs(mc) {
                 // A reference that names nothing is refused where the
                 // document's references are checked.

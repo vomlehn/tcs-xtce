@@ -6130,6 +6130,16 @@ Validity conditions
    one that names a parameter that doesn't exist or compares a value
    with what it can't be, always fails the run, as it does in an alarm.
 
+   A condition on a parameter that no container holds, whose values
+   come only from a command's ``ParameterToSet``, the program's sets or
+   its ``initialValue``, is judged for none of them: the run-time codec
+   judges only what a packet gives. XTCE doesn't say whether or when
+   such a condition is judged (`reading-undefined-192`_), so by default
+   the document is refused, naming the parameter, with or without
+   ``--skip-unsupported``; ``--resolve-open
+   validity-without-packet:never`` reads it, its values recorded with
+   no validity.
+
 Algorithms
    An ``AlgorithmSet``'s ``MathAlgorithm``, a postfix expression like a
    ``MathOperationCalibrator``'s (see Calibrators) that computes its
@@ -7142,9 +7152,11 @@ Not a codec's work
    * Readings of open points that need a processor, which
      ``--resolve-open`` refuses as not implemented:
      ``trigger-update:changed-value`` (`reading-ambiguous-104`_),
-     ``alarm-reevaluation:any-named`` (`reading-incomplete-17`_), and
+     ``alarm-reevaluation:any-named`` (`reading-incomplete-17`_),
      every reading but ``reject`` of the ``no-value-yet`` contexts
-     (`reading-undefined-129`_).
+     (`reading-undefined-129`_), and
+     ``validity-without-packet:on-set`` and ``on-set-and-initial``
+     (`reading-undefined-192`_).
    * An algorithm a packet triggers whose inputs it doesn't hold or
      computes itself, or that uses ``ThisParameterOperand``, the
      output's own earlier value; with ``--skip-unsupported`` only that

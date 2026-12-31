@@ -6382,11 +6382,20 @@ value it judges, as an alarm that does is refused
 as an entry of a repeated container, which <tt class="docutils literal">validity()</tt> doesn't
 list.</li>
 </ul>
-<p class="last">With <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the condition alone is dropped, with a
+<p>With <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the condition alone is dropped, with a
 warning, and the value has no validity; the packet keeps the rest,
 and its generated documentation says why. An issue in a condition,
 one that names a parameter that doesn't exist or compares a value
 with what it can't be, always fails the run, as it does in an alarm.</p>
+<p class="last">A condition on a parameter that no container holds, whose values
+come only from a command's <tt class="docutils literal">ParameterToSet</tt>, the program's sets or
+its <tt class="docutils literal">initialValue</tt>, is judged for none of them: the run-time codec
+judges only what a packet gives. XTCE doesn't say whether or when
+such a condition is judged (<a class="reference internal" href="#reading-undefined-192">reading-undefined-192</a>), so by default
+the document is refused, naming the parameter, with or without
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>; <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">validity-without-packet:never</span></tt> reads it, its values recorded with
+no validity.</p>
 </dd>
 <dt>Algorithms</dt>
 <dd><p class="first">An <tt class="docutils literal">AlgorithmSet</tt>'s <tt class="docutils literal">MathAlgorithm</tt>, a postfix expression like a
@@ -7390,9 +7399,11 @@ the inputs as they are then.</p>
 <li>Readings of open points that need a processor, which
 <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> refuses as not implemented:
 <tt class="docutils literal"><span class="pre">trigger-update:changed-value</span></tt> (<a class="reference internal" href="#reading-ambiguous-104">reading-ambiguous-104</a>),
-<tt class="docutils literal"><span class="pre">alarm-reevaluation:any-named</span></tt> (<a class="reference internal" href="#reading-incomplete-17">reading-incomplete-17</a>), and
+<tt class="docutils literal"><span class="pre">alarm-reevaluation:any-named</span></tt> (<a class="reference internal" href="#reading-incomplete-17">reading-incomplete-17</a>),
 every reading but <tt class="docutils literal">reject</tt> of the <tt class="docutils literal"><span class="pre">no-value-yet</span></tt> contexts
-(<a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a>).</li>
+(<a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a>), and
+<tt class="docutils literal"><span class="pre">validity-without-packet:on-set</span></tt> and <tt class="docutils literal"><span class="pre">on-set-and-initial</span></tt>
+(<a class="reference internal" href="#reading-undefined-192">reading-undefined-192</a>).</li>
 <li>An algorithm a packet triggers whose inputs it doesn't hold or
 computes itself, or that uses <tt class="docutils literal">ThisParameterOperand</tt>, the
 output's own earlier value; with <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> only that
@@ -11557,6 +11568,32 @@ that read one another in a loop are a fatal error under both,
 naming each parameter of the loop. All the readings are tcs-xtce's
 own, applied alike in the generated Rust, C and Python and in the
 run-time codec.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="192">
+<li><p id="reading-undefined-192"><strong>A ValidityCondition on a parameter no container holds</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-192">undefined 192</a>). A parameter that no <tt class="docutils literal">SequenceContainer</tt>'s
+entries name, whose values come only from a command's
+<tt class="docutils literal">ParameterToSet</tt>, the program's sets or its <tt class="docutils literal">initialValue</tt>, and
+that has a <tt class="docutils literal">ValidityCondition</tt>, is refused as unsupported by
+default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">validity-without-packet:reject</span></tt>), naming
+the parameter, with or without <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>, as XTCE
+doesn't say whether or when the condition is judged for such a
+value. Where a container has an <tt class="docutils literal">IndirectParameterRefEntry</tt>,
+which may name any parameter, no parameter is taken to be in no
+container, and none is refused. <tt class="docutils literal"><span class="pre">validity-without-packet:never</span></tt>
+reads the document, the condition judged for none of the
+parameter's values, which the current value table records with no
+validity; tcs-xtce 0 read it so, and <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. A
+condition that reads a parameter that may have no value yet is
+refused under it all the same, as <a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a> says.
+Two further readings, <tt class="docutils literal"><span class="pre">on-set</span></tt>, the condition judged at each set
+of the value, and <tt class="docutils literal"><span class="pre">on-set-and-initial</span></tt>, at each set and for the
+<tt class="docutils literal">initialValue</tt> once, at processor start (the user, 2026-12-25,
+Q480), are refused as not implemented (see <a class="reference internal" href="#not-implemented">Not implemented</a>): the
+run-time codec judges only what a packet gives, and judging a value
+as it is set is the work of the processor that sets it. Each is
+the user's reading, as XTCE says nothing of it.</p>
 </li>
 </ol>
 <ol class="arabic" start="185">
@@ -19914,6 +19951,33 @@ Source: tcs-xtce's own.</td>
 <td><tt class="docutils literal"><span class="pre">withhold-calibration</span></tt></td>
 <td>As <tt class="docutils literal">withhold</tt>, and absent to context calibrators' matches too.
 Source: tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">validity-without-packet</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A parameter that no container holds, whose values come only from a
+command's <tt class="docutils literal">ParameterToSet</tt>, the program's sets or its
+<tt class="docutils literal">initialValue</tt>, and that has a <tt class="docutils literal">ValidityCondition</tt>, is refused
+as unsupported (<a class="reference external" href="xtce-issues.html#undefined-192">undefined 192</a>), with or without
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>. Nothing is refused where a container has an
+<tt class="docutils literal">IndirectParameterRefEntry</tt>, which may name any parameter.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">on-set</span></tt></td>
+<td>The condition is judged at each set of the value. Source: the
+user's reading (2026-12-25). Not implemented: it is the work of the
+processor that sets the value.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">on-set-and-initial</span></tt></td>
+<td>The condition is judged at each set of the value, and for its
+<tt class="docutils literal">initialValue</tt> once, at processor start. Source: the user's
+reading (2026-12-25, Q480). Not implemented, as <tt class="docutils literal"><span class="pre">on-set</span></tt>.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">never</tt></td>
+<td>The condition is judged for none of the parameter's values, which
+are neither valid nor invalid. Source: tcs-xtce 0's reading, which
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">variable-stream-auto-invert</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

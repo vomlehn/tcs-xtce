@@ -770,6 +770,18 @@ or <code>all:tcsxtce-0</code>, for the old behaviour. Entries that take
 more than a fixed size in every packet are refused as before, now as
 unsupported rather than invalid, the message naming
 <code>size-overrun:entries-win</code>.</li>
+<li>A <code>ValidityCondition</code> on a parameter that no container
+holds, whose values come only from a command’s
+<code>ParameterToSet</code>, the program’s sets or its
+<code>initialValue</code>, which 0.8.1 read and never judged, is refused
+by default under the new
+<code>--resolve-open validity-without-packet</code> (undefined 192, in
+<a href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>), as XTCE doesn’t say whether or when such a
+condition is judged. Give <code>validity-without-packet:never</code>, or
+<code>all:tcsxtce-0</code>, for the old behaviour. Its readings
+<code>on-set</code> and <code>on-set-and-initial</code> are refused as
+not implemented: they are a processor’s work.</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>

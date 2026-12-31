@@ -1362,6 +1362,11 @@ number leads to the issue itself.</p>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-187">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-192">192</a></td>
+<td>A <tt class="docutils literal">ValidityCondition</tt> on a parameter no container holds</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-192">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -7833,6 +7838,53 @@ nothing on what follows.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-119">undefined 119 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-192-a-validitycondition-on-a-parameter-no-container-holds">
+<span id="undefined-192"></span><h3>Undefined 192: A <tt class="docutils literal">ValidityCondition</tt> on a parameter no container holds</h3>
+<p>A parameter's <tt class="docutils literal">ValidityCondition</tt>, in its <tt class="docutils literal">ParameterProperties</tt>,
+is a condition that must hold for the parameter to be valid. Any
+parameter may have one, among them a parameter that no container
+holds: one whose values come only from a command's
+<tt class="docutils literal">ParameterToSet</tt>, from a set made by the system using the
+document, or from its <tt class="docutils literal">initialValue</tt>. The Element Description
+speaks of the condition as one for the telemetry to be valid, and
+its example is of telemetry, a subsystem's status deciding whether
+another value means anything. Nothing says whether such a condition
+is judged for a value no packet brings, and if it is, when: at each
+set of the value, at each set and for the <tt class="docutils literal">initialValue</tt> too, once
+the system starts, or never, the values being neither valid nor
+invalid.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ParameterPropertiesType</tt> (line 1044), its
+<tt class="docutils literal">ValidityCondition</tt> (line 1054), whose annotation says only that
+the condition must be true for the parameter to be valid;
+<tt class="docutils literal">ParameterType</tt>'s <tt class="docutils literal">initialValue</tt> (line 1104);
+<tt class="docutils literal">ParameterToSetType</tt> (line 2253).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, lines 1007, 1017, 1067 and 2189.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">ParameterPropertiesType</tt> (line 594), its
+<tt class="docutils literal">ValidityCondition</tt> (line 604); <tt class="docutils literal">ParameterToSetType</tt> (line 1381).</li>
+<li>660.1-G-2: 4.3.3.10, &quot;ValidityCondition Element&quot;, p. 4-128, which
+speaks of the conditions for telemetry to be valid, and says nothing
+of a value that comes from no packet.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Related: <a class="reference internal" href="#undefined-119">undefined 119</a>, what a condition that doesn't hold does;
+<a class="reference internal" href="#undefined-129">undefined 129</a>, a condition that reads a parameter with no value
+yet.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-192">undefined 192 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">validity-without-packet</span></tt>, with the resolutions <tt class="docutils literal">reject</tt>, the
+default, <tt class="docutils literal"><span class="pre">on-set</span></tt>, <tt class="docutils literal"><span class="pre">on-set-and-initial</span></tt> and <tt class="docutils literal">never</tt> (the user,
+2026-12-25). <tt class="docutils literal"><span class="pre">on-set</span></tt> and <tt class="docutils literal"><span class="pre">on-set-and-initial</span></tt> are refused as not
+implemented: judging a value as it is set is the work of the processor
+that sets it.</p>
+<p>Text to add, for a committee proposal: the annotation of
+<tt class="docutils literal">ParameterPropertiesType</tt>'s <tt class="docutils literal">ValidityCondition</tt> should say whether
+the condition is judged for a value that comes from no packet, a value
+set by a command or the parameter's <tt class="docutils literal">initialValue</tt>, and if so when.</p>
 </div>
 <div class="section" id="undefined-185-a-packet-s-alarms-and-validity-and-outputs-derived-from-it">
 <span id="undefined-185"></span><h3>Undefined 185: A packet's alarms and validity, and outputs derived from it</h3>

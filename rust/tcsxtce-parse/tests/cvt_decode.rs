@@ -600,8 +600,11 @@ fn a_validity_condition_of_a_parameter_no_packet_holds_is_refused() {
     // X's value comes from no packet: one set, or its initialValue
     // judged at processor start (the user, 2026-12-25, Q480), when H,
     // with no initialValue, may have no value yet (undefined 129).
+    // validity-without-packet:never reads such a condition at all
+    // (undefined 192); its reject, the default, refuses it first.
+    let never = "validity-without-packet:never";
     let text = unheld_validity("H");
-    let got = refused(&text, &[]);
+    let got = refused(&text, &[never]);
     assert!(got.contains("validity condition of X"), "{got}");
     assert!(got.contains("it reads parameter H (/Sat/H)"), "{got}");
     assert!(got.contains("has no initialValue"), "{got}");
@@ -609,13 +612,85 @@ fn a_validity_condition_of_a_parameter_no_packet_holds_is_refused() {
     assert!(got.contains("no-value-yet-validity:reject"), "{got}");
     assert!(got.contains("not-evaluated, false, true"), "{got}");
     for reading in ["not-evaluated", "false", "true"] {
-        read(&text, &[&format!("no-value-yet-validity:{reading}")]);
+        read(&text, &[never, &format!("no-value-yet-validity:{reading}")]);
     }
     // X itself, which has no initialValue either, isn't what is refused:
     // the condition reads X's own value only where X has one.
-    read(&unheld_validity("X"), &[]);
+    read(&unheld_validity("X"), &[never]);
     // Z has an initialValue, so it always has a value.
-    read(&unheld_validity("Z"), &[]);
+    read(&unheld_validity("Z"), &[never]);
+}
+
+#[test]
+fn validity_without_packet_refuses_by_default() {
+    // Z has an initialValue, so no-value-yet-validity isn't reached:
+    // only X's being in no container is refused (undefined 192).
+    let text = unheld_validity("Z");
+    for flags in [&[][..], &["no-value-yet-validity:false"][..]] {
+        let got = refused(&text, flags);
+        assert!(got.contains("parameter X (/Sat/X)"), "{got}");
+        assert!(got.contains("no container holds it"), "{got}");
+        assert!(got.contains("undefined 192"), "{got}");
+        assert!(got.contains("validity-without-packet:reject"), "{got}");
+        // Only the reading built is offered.
+        assert!(got.contains("never"), "{got}");
+        assert!(!got.contains("on-set"), "{got}");
+    }
+    // Under no-value-yet-validity's reject too, X's being in no container
+    // is what is refused first, as the suite's map orders the points.
+    let got = refused(&unheld_validity("H"), &[]);
+    assert!(got.contains("validity-without-packet:reject"), "{got}");
+    // --skip-unsupported doesn't drop it: no packet has it to leave out.
+    let mut opts = xtce::Options::current("no-value-yet-validity:false");
+    opts.skip = true;
+    let got = xtce::try_compile_with(&[&text], &opts).err().unwrap();
+    let got = got.to_string();
+    assert!(got.contains("validity-without-packet:reject"), "{got}");
+}
+
+#[test]
+fn validity_without_packet_leaves_a_held_parameter_alone() {
+    // A, which container P holds, has a ValidityCondition reading Z,
+    // which has an initialValue: the point isn't reached.
+    let text = doc(PLAIN_A, PLAIN_C, A_ONLY, "").replace(
+        r#"<Parameter name="A" parameterTypeRef="AT"/>"#,
+        r#"<Parameter name="A" parameterTypeRef="AT"><ParameterProperties>
+             <ValidityCondition><Comparison parameterRef="Z" value="1"/>
+             </ValidityCondition></ParameterProperties></Parameter>"#,
+    );
+    assert!(text.contains("<ValidityCondition>"), "{text}");
+    // Z comes in another packet, which alarm-reevaluation's reject
+    // refuses (incomplete 17); own-update reads it.
+    read(&text, &["alarm-reevaluation:own-update"]);
+}
+
+#[test]
+fn validity_without_packet_never_judges_nothing() {
+    let text = unheld_validity("Z");
+    for flags in [
+        &["validity-without-packet:never"][..],
+        &["validity-without-packet:tcsxtce-0"][..],
+    ] {
+        let m = read(&text, flags);
+        let cvt = table(&m);
+        let x = m.parameter(m.top(), "/Sat/X").unwrap();
+        cvt.set(x, Datum::Int(1), Time(5), Origin::Operator)
+            .unwrap();
+        let g = cvt.read().unwrap();
+        // Z is 0, so the condition doesn't hold, but it isn't judged.
+        assert_eq!(g.entry(x).unwrap().validity, Validity::Unjudged);
+    }
+}
+
+#[test]
+fn validity_without_packet_on_set_readings_are_not_implemented() {
+    for reading in ["on-set", "on-set-and-initial"] {
+        let flag = format!("validity-without-packet:{reading}");
+        let e = Resolutions::parse([flag.as_str()]).unwrap_err();
+        let m = e.render(Spelling::CommandLine);
+        assert!(m.contains("is not implemented"), "{reading}: {m}");
+        assert!(m.contains("processor"), "{reading}: {m}");
+    }
 }
 
 #[test]

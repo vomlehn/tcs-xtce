@@ -125,6 +125,21 @@ pub const NOT_IMPLEMENTED: &[(&str, &str, &str)] = &[
         "running an algorithm only when a value differs from the last needs \
          that value from an earlier packet",
     ),
+    (
+        "validity-without-packet",
+        "on-set",
+        "judging the ValidityCondition of a value no packet gives, as it \
+         is set, is the work of the processor that sets it: the run-time \
+         codec judges only what a packet gives",
+    ),
+    (
+        "validity-without-packet",
+        "on-set-and-initial",
+        "judging the ValidityCondition of a value no packet gives, as it \
+         is set and for its initialValue at processor start, is the work \
+         of a processor: the run-time codec judges only what a packet \
+         gives",
+    ),
 ];
 
 /// Finds why tcs-xtce refuses one of an issue's resolutions as not
@@ -2279,6 +2294,18 @@ pub const ISSUES: &[Issue] = &[
         ],
         &["no-alarm"],
     ),
+    // A ValidityCondition on a parameter that no container holds, whose
+    // values come only from a command's ParameterToSet, an application's
+    // set or its initialValue (undefined 192; the user, 2026-12-25, Q472
+    // and Q480): refused; judged at each set; judged at each set and for
+    // its initialValue once, at processor start; or never judged, as
+    // tcs-xtce 0 read it, judging only what a packet gives. Only reject
+    // and never are implemented: the other two are a processor's.
+    was(
+        "validity-without-packet",
+        &["reject", "on-set", "on-set-and-initial", "never"],
+        &["never"],
+    ),
     // An AutoInvert in a VariableFrameStream's SyncStrategy (undefined
     // 186; the user, Q-349-1): XTCE counts badFramesToAutoInvert in
     // frames while searching for a sync marker, and a variable stream has
@@ -4102,6 +4129,7 @@ mod tests {
         ("valid-range-domain", "calibrated"),
         ("valid-range-inheritance", "override"),
         ("validity-effect", "no-alarm"),
+        ("validity-without-packet", "never"),
     ];
 
     #[test]
