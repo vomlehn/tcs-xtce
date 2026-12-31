@@ -2872,7 +2872,8 @@ formats the message.</p>
 <td>The packet ends before a field does</td>
 </tr>
 <tr><td><tt class="docutils literal">BadPosition</tt></td>
-<td>A location offset places a field before the start of the packet</td>
+<td>A location places a field before the start of the packet, or before
+the end of the fields before it</td>
 </tr>
 <tr><td><tt class="docutils literal">NoMatch</tt></td>
 <td>No concrete container or command in the tree matches</td>
@@ -5534,8 +5535,12 @@ before the start of the entry after it in the same entry list: a
 values decoded before it give. When that entry is located from its
 container's start or end, this one goes back from there by the
 distance and its size: a fixed one, or one that values decoded before
-it give (failing with <tt class="docutils literal">BadPosition</tt> if that is before the previous
-entry's end). Before an entry located from the end of a packet whose
+it give. Where values give the distance or the size, a start before
+the previous entry's end fails with <tt class="docutils literal">BadPosition</tt> under every
+reading of <tt class="docutils literal"><span class="pre">--resolve-open</span> overlap</tt>, which doesn't cover such a
+start (<a class="reference external" href="xtce-issues.html#undefined-8">undefined 8</a>; the user's decision, 2026-12-30), and the
+document isn't refused for it, nor for the place of the entry after
+it, which starts no earlier than this one ends. Before an entry located from the end of a packet whose
 size varies, encoding writes it after the entry before it, then the
 distance's bits as zeros. Several entries in a row located from the
 next entry go back, one after another, from the first entry after them
@@ -8096,10 +8101,13 @@ Decoding checks them as <tt class="docutils literal"><span class="pre">--resolve
 order, so a later one overwrites; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">overlap:runtime-error</span></tt>
 refuses them. The point doesn't cover an entry that a value places,
 through the distance of a <tt class="docutils literal">containerEnd</tt> location or the entry's own
-size (the user's decision, 2026-12-27): where the value puts it before
-the end of the entry before it, decoding fails with <tt class="docutils literal">BadPosition</tt>
-under every reading, never reading those bits again, and no reading
-refuses the document for it.</p>
+size (the user's decision, 2026-12-27), nor one located from the next
+entry whose start a value gives, through the distance or its size
+(the user's decision, 2026-12-30): where the value puts it before the
+end of the entry before it, decoding fails with <tt class="docutils literal">BadPosition</tt> under
+every reading, never reading those bits again, and no reading refuses
+the document for it, or for the entry after it, which starts no
+earlier than it ends.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> overlap:reject</tt>); the reading above is
 <tt class="docutils literal">overlap:overwrite</tt>, which <tt class="docutils literal"><span class="pre">overlap:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
@@ -18508,7 +18516,10 @@ may, unless nothing is placed before it, as a short packet puts it
 over the entries before it. Where a value gives the distance or the
 entry's size, <tt class="docutils literal">overlap</tt> doesn't cover the place: decoding a packet
 that puts it over the entries before it fails with <tt class="docutils literal">BadPosition</tt>
-under every reading, and the document isn't refused for it.</td>
+under every reading, and the document isn't refused for it. The same
+holds for an entry located from the next entry whose start a value
+gives, through the distance or its size; the entry after it, which
+starts no earlier than it ends, isn't refused for lying over it.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">overwrite</tt></td>

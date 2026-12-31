@@ -1502,6 +1502,12 @@ pub(crate) fn may_overlap(items: &[Item], recs: &Records) -> Option<Overlap> {
         at_end: bool,
         /// Where each Mark is, when known.
         marks: HashMap<i64, Option<i64>>,
+        /// After entries that values place back from the next entry's
+        /// place: the Mark that place is from, and the furthest bit placed
+        /// otherwise, `i64::MIN` for none. The furthest bit placed is then
+        /// no further on than the greater of that bit and the next entry's
+        /// place, as those entries end no later than it starts.
+        capped: Option<(i64, i64)>,
     }
     /// Moves the position, keeping the furthest bit.
     ///
@@ -1561,17 +1567,48 @@ pub(crate) fn may_overlap(items: &[Item], recs: &Records) -> Option<Overlap> {
                         _ => None,
                     };
                     let target = base.zip(delta).map(|(b, d)| b + d);
+                    // The next entry's place, after entries values place
+                    // back from it, lies over none of them; only the bits
+                    // placed otherwise can be after it (the user's
+                    // decision Q-200-1, 2026-12-30).
+                    let capped = match (st.capped, s.from_start) {
+                        (Some((m, c)), Some(f)) if m == f => {
+                            st.capped = None;
+                            Some(c)
+                        }
+                        _ => None,
+                    };
                     // A Seek that always goes ahead fails at run time
                     // under every reading.
                     let fine = s.ahead
-                        || match s.from_start {
-                            None => st.at_end && delta.is_some_and(|d| d >= 0),
-                            Some(_) => {
+                        || match (s.from_start, capped) {
+                            (Some(_), Some(i64::MIN)) => true,
+                            (Some(_), Some(c)) => {
+                                target.is_some_and(|t| t >= c)
+                            }
+                            (None, _) => {
+                                st.at_end && delta.is_some_and(|d| d >= 0)
+                            }
+                            (Some(_), None) => {
                                 target.zip(st.end).is_some_and(|(t, e)| t >= e)
                             }
                         };
                     if !fine {
                         return Some(Overlap::Location);
+                    }
+                    if s.before_next {
+                        // Its entry starts no earlier than the position,
+                        // which fails at run time otherwise, and ends no
+                        // later than the next entry starts.
+                        let other =
+                            if st.at_end { Some(i64::MIN) } else { st.end };
+                        st.capped = match (s.from_start, other) {
+                            (Some(m), Some(o)) => {
+                                let c = st.capped.map_or(o, |(_, c)| c.max(o));
+                                Some((m, c))
+                            }
+                            _ => None,
+                        };
                     }
                     st.at_end = true;
                     go(st, target);
@@ -1588,9 +1625,23 @@ pub(crate) fn may_overlap(items: &[Item], recs: &Records) -> Option<Overlap> {
                     go(st, st.pos.zip(bits).map(|(p, b)| p + b));
                 }
                 Item::Cond(c) => {
-                    let (pos, at_end) = (st.pos, st.at_end);
+                    let (pos, end, at_end) = (st.pos, st.end, st.at_end);
+                    let capped = st.capped;
                     if let Some(o) = walk(st, &c.items, recs) {
                         return Some(o);
+                    }
+                    if st.capped != capped {
+                        // Entries values place back from the next entry's
+                        // place, under a condition: where it doesn't hold,
+                        // the bits placed before them are the furthest.
+                        let before = match capped {
+                            Some((_, c)) => Some(c),
+                            None => end,
+                        };
+                        st.capped = st
+                            .capped
+                            .zip(before)
+                            .map(|((m, c), b)| (m, c.max(b)));
                     }
                     if st.pos != pos {
                         st.at_end = st.at_end && at_end;
@@ -1631,6 +1682,7 @@ pub(crate) fn may_overlap(items: &[Item], recs: &Records) -> Option<Overlap> {
         end: Some(0),
         at_end: true,
         marks: HashMap::from([(0, Some(0))]),
+        capped: None,
     };
     walk(&mut st, items, recs)
 }

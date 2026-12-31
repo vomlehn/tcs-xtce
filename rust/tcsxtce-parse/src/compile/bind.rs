@@ -3047,6 +3047,9 @@ impl Compiler<'_> {
             }
         };
         let varies = !spans.is_empty() || !dists.is_empty() || k_dyn.is_some();
+        // A distance a value gives is never negative: one that would be
+        // fails with BadSize.
+        let not_back = k_dyn.is_some() || k_bits >= 0;
         items[at] = match &mut next[0] {
             Item::Seek(s) => {
                 let mut back = (**s).clone();
@@ -3058,6 +3061,11 @@ impl Compiler<'_> {
                 back.dists.extend(dists);
                 back.dists.extend(k_dyn);
                 back.ahead = s.ahead || varies;
+                // Where values place it, the entry after it, which
+                // starts no earlier than this one ends, needn't be
+                // checked for overlap against it (the user's decision
+                // Q-200-1, 2026-12-30).
+                back.before_next = varies && not_back;
                 Item::Seek(Box::new(back))
             }
             Item::TailSeek(t) => {
@@ -3076,8 +3084,12 @@ impl Compiler<'_> {
             _ => unreachable!("a place"),
         };
         if tail {
-            // The entry after it follows it, the distance on.
-            next.splice(0..1, gap(ahead));
+            // The entry after it follows it, the distance on. A distance
+            // a value gives never goes back, as one that would fails with
+            // BadSize: overlap doesn't cover it (the user's decision
+            // Q-200-1, 2026-12-30), and checking that it goes ahead
+            // changes nothing at run time.
+            next.splice(0..1, gap(ahead || matches!(k, Count::Dyn(_))));
         }
         Ok(())
     }

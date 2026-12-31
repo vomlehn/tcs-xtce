@@ -2474,7 +2474,8 @@ formats the message.
    * - ``Truncated``
      - The packet ends before a field does
    * - ``BadPosition``
-     - A location offset places a field before the start of the packet
+     - A location places a field before the start of the packet, or before
+       the end of the fields before it
    * - ``NoMatch``
      - No concrete container or command in the tree matches
    * - ``Mismatch``
@@ -5260,8 +5261,12 @@ Locations
    values decoded before it give. When that entry is located from its
    container's start or end, this one goes back from there by the
    distance and its size: a fixed one, or one that values decoded before
-   it give (failing with ``BadPosition`` if that is before the previous
-   entry's end). Before an entry located from the end of a packet whose
+   it give. Where values give the distance or the size, a start before
+   the previous entry's end fails with ``BadPosition`` under every
+   reading of ``--resolve-open overlap``, which doesn't cover such a
+   start (`undefined 8`_; the user's decision, 2026-12-30), and the
+   document isn't refused for it, nor for the place of the entry after
+   it, which starts no earlier than this one ends. Before an entry located from the end of a packet whose
    size varies, encoding writes it after the entry before it, then the
    distance's bits as zeros. Several entries in a row located from the
    next entry go back, one after another, from the first entry after them

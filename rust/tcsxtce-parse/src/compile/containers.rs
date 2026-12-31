@@ -3871,6 +3871,7 @@ impl<'a> Compiler<'a> {
                     ahead,
                     spans: span.into_iter().collect(),
                     dists: dist.into_iter().collect(),
+                    before_next: false,
                 })),
                 Vec::new(),
             ),
@@ -3886,6 +3887,7 @@ impl<'a> Compiler<'a> {
                         ahead: true,
                         spans: span.into_iter().collect(),
                         dists: dist.into_iter().collect(),
+                        before_next: false,
                     })),
                     Vec::new(),
                 )
