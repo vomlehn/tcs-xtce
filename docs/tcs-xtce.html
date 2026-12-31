@@ -1015,6 +1015,12 @@ a name: one or more characters, none of them '.', '[', ']', ':', '/',
 a space or a tab, as the XTCE 1.3 schema requires there (its pattern
 [^.\[\]:/ \t]+); correct the value
 </pre>
+<p>libxml2 gives a place the schema refuses as a line alone, and the
+column is found from the element or attribute libxml2 names there.
+Where that element can't be found, as in a document with a DOCTYPE,
+which tcs-xtce's own reader doesn't take, the place is given as its line
+alone, <tt class="docutils literal">mission.xtce:27: ...</tt>, with no column rather than a guessed
+one.</p>
 <p>So a document is either valid against the schema, or not read at all:
 what tcs-xtce says of a document's meaning is said only of one the
 schema allows. There is one exception, which is asked for: a
@@ -1412,7 +1418,8 @@ names readers alone <tt class="docutils literal">document 1</tt> and so on.
 <tt class="docutils literal">Cycle</tt> -- holds a <tt class="docutils literal">Reason</tt>, whose <tt class="docutils literal">issues()</tt> (also
 <tt class="docutils literal"><span class="pre">Error::issues()</span></tt>) lists each <tt class="docutils literal">Issue</tt>: its <tt class="docutils literal">location</tt>, an
 <tt class="docutils literal">Option&lt;Location&gt;</tt> of <tt class="docutils literal">document</tt>, <tt class="docutils literal">name</tt> and <tt class="docutils literal">position</tt>, an
-<tt class="docutils literal">Option&lt;Position&gt;</tt> of <tt class="docutils literal">line</tt> and <tt class="docutils literal">column</tt>, and its
+<tt class="docutils literal">Option&lt;Position&gt;</tt> of <tt class="docutils literal">line</tt> and <tt class="docutils literal">column</tt> (0 where only the
+line is known), and its
 <tt class="docutils literal">message</tt>, without where. <tt class="docutils literal"><span class="pre">Reason::heading()</span></tt> gives the heading of
 a list, such as <tt class="docutils literal">issues in the XTCE documents:</tt>, and <tt class="docutils literal">None</tt> for
 one issue alone.</dd>
@@ -1421,7 +1428,8 @@ one issue alone.</dd>
 number it) and <tt class="docutils literal">text</tt>, which <tt class="docutils literal">XTCE_DYN_DOC(name, p, n)</tt> makes.
 The <tt class="docutils literal">xtce_dyn_result</tt> of a mission that couldn't be read holds the
 first issue's <tt class="docutils literal">document</tt> (<tt class="docutils literal">SIZE_MAX</tt> for none), <tt class="docutils literal">line</tt> and
-<tt class="docutils literal">column</tt> (0 for none), and the number of <tt class="docutils literal">issues</tt>; the read
+<tt class="docutils literal">column</tt> (0 for none, or where only the line is known), and the
+number of <tt class="docutils literal">issues</tt>; the read
 functions' last argument, an <tt class="docutils literal">xtce_dyn_read_error **</tt>, if not NULL,
 is given every issue, which <tt class="docutils literal">xtce_dyn_read_error_issue</tt> (an
 <tt class="docutils literal">xtce_dyn_issue</tt> of the three numbers), <tt class="docutils literal">xtce_dyn_read_error_name</tt>,
@@ -6406,7 +6414,9 @@ data (a checksum field is read as received, as for alarms);</li>
 <li>under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-reevaluation:reject</span></tt>, the default,
 one that reads a parameter that comes in a packet without the
 value it judges, as an alarm that does is refused
-(<a class="reference internal" href="#reading-incomplete-17">reading-incomplete-17</a>);</li>
+(<a class="reference internal" href="#reading-incomplete-17">reading-incomplete-17</a>); this refuses too, with or without
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>, the condition of a parameter that no packet
+holds where it reads one that a packet holds;</li>
 <li>one on a parameter that the packet only fixes, by the
 <tt class="docutils literal">RestrictionCriteria</tt> of a container it derives from;</li>
 <li>one on a parameter inside an aggregate or array of the packet, such
@@ -11712,7 +11722,11 @@ whatever the table holds (<a class="reference internal" href="#reading-incomplet
 value is one set or its <tt class="docutils literal">initialValue</tt>, which a processor may
 judge at its start, as the user ruled on 2026-12-25, where it
 reads a parameter with no <tt class="docutils literal">initialValue</tt>, or an earlier value of
-one. The other six have the readings the issue
+one. A container holds each parameter that an
+<tt class="docutils literal">IndirectParameterRefEntry</tt> of it can name: by an enumeration's
+labels or a boolean's strings, by aliases in its
+<tt class="docutils literal">aliasNameSpace</tt>, or by the names an integer or a string can
+hold, as the entry is compiled. The other six have the readings the issue
 offers: <tt class="docutils literal">reject</tt>, refusing what can read a parameter without an
 <tt class="docutils literal">initialValue</tt> before it has come; <tt class="docutils literal"><span class="pre">not-evaluated</span></tt>, the
 algorithm or condition not evaluated until a value exists;
@@ -12514,6 +12528,10 @@ or <tt class="docutils literal">ContextMatch</tt>, or a <tt class="docutils lite
 a parameter that some packet holds without the value judged, naming
 both (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-reevaluation:reject</span></tt>); with
 <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the packet leaves the alarm or condition out.
+The <tt class="docutils literal">ValidityCondition</tt> of a parameter that no packet holds, whose
+value is one set or its <tt class="docutils literal">initialValue</tt>, is refused too where it
+reads a parameter that a packet holds, as every packet holding that
+parameter holds it without the value judged.
 Where every packet holding the parameter read holds the value
 judged too, every reading gives the same result, and the alarm or
 condition is evaluated as usual. The readings differ where the
@@ -15409,7 +15427,8 @@ only resolution for now.</td>
 <td>An alarm whose <tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">ContextMatch</tt> reads
 another parameter that comes in a packet without the alarm's own,
 or a <tt class="docutils literal">ValidityCondition</tt> that reads one coming in a packet without
-its parameter, is refused as unsupported, as XTCE doesn't say
+its parameter, a parameter no packet holds included, is refused as
+unsupported, as XTCE doesn't say
 whether such an alarm or condition is evaluated again when that
 parameter is updated (<a class="reference external" href="xtce-issues.html#incomplete-17">incomplete 17</a>).</td>
 </tr>
@@ -18189,7 +18208,8 @@ a parameter its packet doesn't hold under
 <tt class="docutils literal"><span class="pre">alarm-reevaluation:same-packet</span></tt>. So is the <tt class="docutils literal">ValidityCondition</tt>
 of a parameter no container holds, whose value is one set or its
 <tt class="docutils literal">initialValue</tt>, that reads a parameter with no <tt class="docutils literal">initialValue</tt>
-or an earlier value of one.</td>
+or an earlier value of one; a parameter that an
+<tt class="docutils literal">IndirectParameterRefEntry</tt> can name is one a container holds.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">not-evaluated</span></tt></td>

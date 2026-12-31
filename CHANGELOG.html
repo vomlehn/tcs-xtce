@@ -365,6 +365,10 @@ program linked statically against the C library needs
 <code>-lxml2</code>. The libxml2 wrapper is the new crate
 <code>tcsxtce-validate</code>. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/315">#315</a>)</li>
+<li>A place the schema refuses whose element can’t be found, as in a
+document with a DOCTYPE, is given by libxml2’s line alone
+(<code>7: ...</code>), with column 0 (<code>None</code> in Python), not
+at a guessed column 1.</li>
 <li>A checksum field that isn’t in whole bytes, such as a parity’s 1-bit
 field, is refused under <code>--resolve-open check-field:reject</code>,
 the default, and under <code>all:tcsxtce-0</code>, as the manual’s
@@ -833,6 +837,14 @@ it is now laid out by <code>partial-bit-order</code> too. To keep the C
 bit-field layout, remove the <code>bitOrder</code>, or give
 <code>--match-implementation bit-order:yamcs</code>, which ignores every
 <code>bitOrder</code> as Yamcs does.</li>
+<li>Under <code>--resolve-open alarm-reevaluation:reject</code>, the
+default, the ValidityCondition of a parameter that no packet holds is
+refused where it reads a parameter that a packet holds, as one of a
+parameter a packet holds is; it was read.</li>
+<li><code>--resolve-open no-value-yet-validity:reject</code> checks the
+ValidityCondition of a parameter in no packet in a document with an
+IndirectParameterRefEntry too, the entry holding only the parameters its
+value can name; it refused nothing there.</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>

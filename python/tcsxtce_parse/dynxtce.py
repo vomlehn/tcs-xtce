@@ -78,7 +78,8 @@ issue is -- ``document`` (its place in the order given, from 0), ``name``,
 ``line`` and ``column`` (from 1, counted in characters), each ``None``
 where it isn't known -- and ``issues``, a list of every ``Issue``, each
 with those attributes and its ``message``, without where.  ``str()`` of
-either gives it as ``NAME: LINE:COLUMN: MESSAGE``.
+either gives it as ``NAME: LINE:COLUMN: MESSAGE``, or
+``NAME: LINE: MESSAGE`` where only the line is known.
 
     try:
         Mission([text], names=["sat.xtce"])

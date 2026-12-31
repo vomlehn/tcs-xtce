@@ -323,7 +323,8 @@ fn py_issue(i: &xd::Issue) -> Issue {
         document: at.map(|l| l.document),
         name: at.map(|l| l.name.as_str().to_string()),
         line: pos.map(|p| p.line),
-        column: pos.map(|p| p.column),
+        // A column of 0 is a line alone: no column, None to Python.
+        column: pos.and_then(|p| (p.column > 0).then_some(p.column)),
         message: render(&i.message, Spelling::Python),
         settings: i.settings().map(py_setting).collect(),
         text: i.render(Spelling::Python),

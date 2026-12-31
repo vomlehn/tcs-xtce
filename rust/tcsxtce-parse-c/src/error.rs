@@ -28,7 +28,8 @@ pub struct xtce_parse_error {
     pub message: [c_char; XTCE_PARSE_MESSAGE_SIZE],
     /// The 1-based line in the document, or 0 when not tied to one.
     pub line: usize,
-    /// The 1-based column in the document, or 0 when not tied to one.
+    /// The 1-based column in the document, or 0 when not tied to one or
+    /// when only the line is known.
     pub column: usize,
 }
 

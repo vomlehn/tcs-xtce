@@ -111,8 +111,10 @@ pub fn read(
     if let Some(e) = refused {
         // The message keeps the marks of the settings it names, which
         // the command line names as options when it writes it.
-        let at = if e.line > 0 {
+        let at = if e.line > 0 && e.column > 0 {
             format!("{}:{}: ", e.line, e.column)
+        } else if e.line > 0 {
+            format!("{}: ", e.line)
         } else {
             String::new()
         };
