@@ -4779,9 +4779,7 @@ impl Compiler<'_> {
         if !self.resolve.is("no-value-yet-validity", "reject") {
             return Ok(());
         }
-        let Some(held) = self.held_params() else {
-            return Ok(());
-        };
+        let held = self.held_params();
         for key in self.params.keys().to_vec() {
             if held.contains(&key) {
                 continue;
@@ -4838,15 +4836,24 @@ impl Compiler<'_> {
     /// each SequenceContainer's entries name, whether or not the
     /// container is abstract or supported, so that a parameter only an
     /// unsupported container holds still counts as one a packet holds.
+    /// An IndirectParameterRefEntry holds each parameter that the value
+    /// of its ParameterInstance can name, as compiling the entry finds
+    /// them (see [`Compiler::nameable`]): a boolean's by its strings
+    /// even under `--resolve-open indirect-boolean:reject`, which
+    /// refuses the entry, as an unsupported container's are counted.
     ///
     /// # Returns
     ///
-    /// Their keys; `None` where a container has an
-    /// IndirectParameterRefEntry, which may name any parameter, so that
-    /// none can be said to be in no packet.
-    fn held_params(&self) -> Option<HashSet<Key>> {
+    /// Their keys.
+    fn held_params(&mut self) -> HashSet<Key> {
         let mut held = HashSet::new();
-        for (_, (path, c)) in self.containers.iter() {
+        let containers: Vec<_> = self
+            .containers
+            .iter()
+            .map(|(_, (p, c))| (p.clone(), *c))
+            .collect();
+        for (path, c) in containers {
+            let path = &path;
             for e in &c.entry_list.items {
                 let name = match e {
                     x::EntryListChoice::ParameterRefEntry(p) => {
@@ -4858,8 +4865,9 @@ impl Compiler<'_> {
                     x::EntryListChoice::ArrayParameterRefEntry(p) => {
                         &p.parameter_ref
                     }
-                    x::EntryListChoice::IndirectParameterRefEntry(_) => {
-                        return None;
+                    x::EntryListChoice::IndirectParameterRefEntry(i) => {
+                        held.extend(self.indirect_held(i, path));
+                        continue;
                     }
                     x::EntryListChoice::ContainerRefEntry(_)
                     | x::EntryListChoice::ContainerSegmentRefEntry(_)
@@ -4872,7 +4880,42 @@ impl Compiler<'_> {
                 }
             }
         }
-        Some(held)
+        held
+    }
+
+    /// Lists the parameters an IndirectParameterRefEntry can name, for
+    /// [`Self::held_params`].
+    ///
+    /// # Arguments
+    ///
+    /// * `e`    - The entry.
+    /// * `path` - The key of the SpaceSystem it is in.
+    ///
+    /// # Returns
+    ///
+    /// Their keys; none where its ParameterInstance names nothing, or a
+    /// value whose type can't be had or names no parameter, each of
+    /// which is refused where the container is compiled.
+    fn indirect_held(
+        &mut self,
+        e: &x::IndirectParameterRefEntryType,
+        path: &Key,
+    ) -> Vec<Key> {
+        let r = &e.parameter_instance.parameter_ref;
+        let Ok((rkey, steps)) = self.param_ref(r, path) else {
+            return Vec::new();
+        };
+        let Ok((vt, _)) = self.param_value_parts(&rkey) else {
+            return Vec::new();
+        };
+        let Ok((_, vt)) = walk_members(&vt, &steps, "") else {
+            return Vec::new();
+        };
+        self.nameable(e.alias_name_space.as_deref(), &vt, path)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|(_, k)| k)
+            .collect()
     }
 
     /// Makes the value an alarm's criteria or a ValidityCondition read of

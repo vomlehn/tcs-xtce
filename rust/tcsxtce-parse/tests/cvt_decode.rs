@@ -620,8 +620,77 @@ fn a_validity_condition_of_a_parameter_no_packet_holds_is_refused() {
     // X itself, which has no initialValue either, isn't what is refused:
     // the condition reads X's own value only where X has one.
     read(&unheld_validity("X"), &[]);
-    // Z has an initialValue, so it always has a value.
-    read(&unheld_validity("Z"), &[]);
+    // Z has an initialValue, so it always has a value; but packet Other
+    // holds it without X, which alarm-reevaluation:reject, the default,
+    // refuses (incomplete 17).
+    let got = refused(&unheld_validity("Z"), &[]);
+    assert!(got.contains("alarm-reevaluation:reject"), "{got}");
+    read(&unheld_validity("Z"), &["alarm-reevaluation:own-update"]);
+}
+
+/// Adds to a document an enumerated parameter S, a byte whose labels
+/// for 0 and 1 are `labels`, and a container I holding S and then the
+/// parameter S's value names, by an IndirectParameterRefEntry.
+///
+/// # Arguments
+///
+/// * `text`   - The document.
+/// * `labels` - S's labels, for 0 and 1, each a parameter's name.
+///
+/// # Returns
+///
+/// The document.
+fn with_indirect(text: &str, labels: [&str; 2]) -> String {
+    let enums: String = labels
+        .iter()
+        .enumerate()
+        .map(|(i, l)| format!(r#"<Enumeration value="{i}" label="{l}"/>"#))
+        .collect();
+    text.replacen(
+        "</ParameterTypeSet>",
+        &format!(
+            r#"<EnumeratedParameterType name="ST">
+                 <IntegerDataEncoding sizeInBits="8"/>
+                 <EnumerationList>{enums}</EnumerationList>
+               </EnumeratedParameterType></ParameterTypeSet>"#
+        ),
+        1,
+    )
+    .replacen(
+        "</ParameterSet>",
+        r#"<Parameter name="S" parameterTypeRef="ST"/></ParameterSet>"#,
+        1,
+    )
+    .replacen(
+        "</ContainerSet>",
+        r#"<SequenceContainer name="I"><EntryList>
+             <ParameterRefEntry parameterRef="S"/>
+             <IndirectParameterRefEntry>
+               <ParameterInstance parameterRef="S"/>
+             </IndirectParameterRefEntry></EntryList>
+           </SequenceContainer></ContainerSet>"#,
+        1,
+    )
+}
+
+#[test]
+fn an_indirect_entry_holds_only_the_parameters_it_can_name() {
+    // I's IndirectParameterRefEntry can name A or B alone: X is still in
+    // no packet, and its condition is refused as without the entry. Any
+    // IndirectParameterRefEntry used to stop the check altogether.
+    // S's other values are a run-time error (undefined 13).
+    let flags = ["unlisted-enum:runtime-error"];
+    let text = with_indirect(&unheld_validity("H"), ["A", "B"]);
+    let got = refused(&text, &flags);
+    assert!(got.contains("validity condition of X"), "{got}");
+    assert!(got.contains("no packet holds the parameter"), "{got}");
+    assert!(got.contains("no-value-yet-validity:reject"), "{got}");
+    // Where it can name X, a packet may hold X, and the check of a
+    // parameter in no packet leaves it to the packet's own.
+    let text = with_indirect(&unheld_validity("H"), ["A", "X"]);
+    let got = refused(&text, &flags);
+    assert!(!got.contains("no packet holds the parameter"), "{got}");
+    assert!(got.contains("no-value-yet-validity:reject"), "{got}");
 }
 
 #[test]

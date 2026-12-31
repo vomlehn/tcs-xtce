@@ -443,3 +443,43 @@ fn reject_refuses_a_validity_condition_reading_another_packet() {
     assert_ne!(together, text);
     read_current(&together, &["no-value-yet-validity:false"]).unwrap();
 }
+
+#[test]
+fn reject_refuses_the_validity_condition_of_a_parameter_in_no_packet() {
+    // V in no packet: its value is one set, or its initialValue, and its
+    // ValidityCondition reads M, which packets Both and Mode hold. It was
+    // never refused, as the check ran only as packets were bound.
+    // Both keeps M alone, and Value is left with no entry.
+    let text = apart_doc(PLAIN_T, VALID_M)
+        .replace(r#"<ParameterRefEntry parameterRef="V"/>"#, "");
+    assert!(!text.contains(r#"Entry parameterRef="V""#), "{text}");
+    for nvy in ["not-evaluated", "false", "true"] {
+        let flag = format!("no-value-yet-validity:{nvy}");
+        let why = read_current(&text, &[&flag]).unwrap_err();
+        assert!(why.contains("alarm-reevaluation:reject"), "{why}");
+        assert!(
+            why.contains(
+                "validity condition of V: they read M, which comes in a \
+                 packet without V"
+            ),
+            "{why}"
+        );
+        assert!(why.contains("(incomplete 17)"), "{why}");
+        // Another reading takes it.
+        read_current(&text, &[&flag, "alarm-reevaluation:own-update"]).unwrap();
+    }
+    // --skip-unsupported doesn't drop it: no packet has it to leave out.
+    let mut opts = current("no-value-yet-validity:false");
+    opts.skip = true;
+    match try_compile_with(&[&text], &opts) {
+        Err(Error::Unsupported(why)) => {
+            assert!(why.to_string().contains("(incomplete 17)"), "{why}");
+        }
+        other => panic!("{other:?}"),
+    }
+    // Where no packet holds M either, nothing comes apart from V.
+    let entry = r#"<ParameterRefEntry parameterRef="M"/>"#;
+    let neither = text.replace(entry, "");
+    assert!(!neither.contains(entry), "{neither}");
+    read_current(&neither, &["no-value-yet-validity:false"]).unwrap();
+}

@@ -228,3 +228,20 @@ fn a_position_counts_characters_not_bytes() {
         "{e}"
     );
 }
+
+#[test]
+fn a_place_known_by_its_line_alone_is_given_with_no_column() {
+    // The schema refuses the bogus attribute on line 3; the DOCTYPE
+    // stops tcs-xtce's own reader from finding its column, so the issue
+    // is at line 3 with column 0, written as `NAME: 3: `.
+    let text = "<!DOCTYPE SpaceSystem>\n\
+        <SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\"\n \
+        name=\"Sat\" bogus=\"1\"/>\n";
+    let e = Mission::read_from([("mine", text.as_bytes())]).unwrap_err();
+    assert_eq!(
+        place(&e.issues()[0]),
+        (0, "mine".into(), Some((3, 0))),
+        "{e}"
+    );
+    assert!(e.to_string().starts_with("mine: 3: "), "{e}");
+}
