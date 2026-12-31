@@ -3936,16 +3936,26 @@ Locations from the next entry
    parameter whose size isn't fixed (when each has a fixed size, it is
    placed by the size of the one it holds; a string selector, which may
    name any parameter of the mission, makes every parameter one it can
-   name); one before an entry with an ``IncludeCondition`` located from
-   the end of a packet whose size varies (where it ends when that entry
-   is absent isn't known); and one before an
-   ``IndirectParameterRefEntry`` located from its container's end, which
-   places each parameter it may name in another place. Of entries with
-   an ``IncludeCondition`` located from the next entry, it refuses one
-   before an entry located from its container's end (it places only one
-   entry, with those located from it, from that end), and one in a chain
-   of entries located from the next entry (where the others are would
-   depend on whether it is there). XTCE sets no such limit.
+   name); and one before an ``IndirectParameterRefEntry`` located from its
+   container's end, which places each parameter it may name in another
+   place. Of entries with an ``IncludeCondition`` located from the next
+   entry, it refuses one before an entry located from its container's
+   end (it places only one entry, with those located from it, from that
+   end), and one in a chain of entries located from the next entry
+   (where the others are would depend on whether it is there). Where the
+   next entry has an ``IncludeCondition``, so that the entry counts from
+   the next entry the packet holds, tcs-xtce doesn't yet place it unless
+   all of these hold, and refuses it as unsupported otherwise:
+
+   - each entry it may count from is placed a fixed number of bits from
+     its container's start, those with an ``IncludeCondition`` before
+     the first without one;
+   - it is the only entry in a row located from the next entry;
+   - it has no ``IncludeCondition`` of its own;
+   - the conditions of the entries it may count from read no value of
+     it.
+
+   XTCE sets no such limit.
 
 Segments put together
    tcs-xtce refuses as unsupported the segments of a container that make
@@ -5232,7 +5242,16 @@ Locations
    this way when its condition holds; when it doesn't, the entry isn't
    there (the XTCE 1.3 schema's ``IncludeCondition``, line 687), nor is
    its distance: the entry after it is placed as though it weren't in
-   the list. The next entry must have a fixed address: one placed from
+   the list. Where the next entry has an ``IncludeCondition`` instead,
+   and the packet leaves it out, the location counts from the next entry
+   the packet holds: the schema's annotation of ``IncludeCondition``
+   says that then "it is as if the entry does not exist" (XTCE 1.2
+   schema, line 652; XTCE 1.3 schema, line 689). Where the packet holds
+   none of the entries after it with an ``IncludeCondition``, it counts
+   from the first after them without one. tcs-xtce 0.8.1 and earlier
+   counted from where the left-out entry would have been; the
+   Limitations say which such layouts tcs-xtce doesn't yet place. The
+   next entry must have a fixed address: one placed from
    its container's start or end, or, through a chain of entries located
    from the next entry, the first after them placed so. One that follows
    on from the entry before it, with no location or a ``previousEntry``
