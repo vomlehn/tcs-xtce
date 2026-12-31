@@ -200,6 +200,29 @@ pub fn frames_given(given: &str) -> (&'static str, &'static str, &'static str) {
     }
 }
 
+/// Gives the reading of `--resolve-open frame-too-long` (undefined 193)
+/// a variable frame stream's synchronizer takes, as each runtime names
+/// it.
+///
+/// # Arguments
+///
+/// * `reading` - The model's reading: `truncate` or `reject`; any other
+///               text is read as `reject`, the most restrictive.
+///
+/// # Returns
+///
+/// The Rust runtime's `LongFrames` variant, the C runtime's
+/// `XTCE_PK_LONG_*` constant and the Python runtime's name, in that
+/// order.
+pub fn long_frames(
+    reading: &str,
+) -> (&'static str, &'static str, &'static str) {
+    match reading {
+        "truncate" => ("Truncate", "XTCE_PK_LONG_TRUNCATE", "truncate"),
+        _ => ("Reject", "XTCE_PK_LONG_REJECT", "reject"),
+    }
+}
+
 /// Names the runtimes' integer encoding of an XTCE integer encoding: BCD
 /// values are decoded to unsigned ones.
 ///

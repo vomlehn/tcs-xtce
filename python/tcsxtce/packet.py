@@ -125,9 +125,10 @@ class PacketError(ValueError):
     ``Trailing``, ``PartWord``, ``OneWay``, ``Changed``, ``ShortArray``,
     ``InvertFailed``, ``InvertAnswer``, ``NoValueYet`` (the run-time
     codec's only), ``CriterionFailed``, ``AlarmFailed``, ``AlarmLevel``,
-    ``ChecksumFailed``, ``DecodeFailed``, ``FrameOutsideLock`` or
-    ``BinarySpan``. The messages are the Rust runtime's, with ``{0}`` to
-    ``{3}`` for the names and numbers in ``what``.
+    ``ChecksumFailed``, ``DecodeFailed``, ``FrameOutsideLock``,
+    ``BinarySpan`` or ``FrameTooLong``. The messages are the Rust
+    runtime's, with ``{0}`` to ``{3}`` for the names and numbers in
+    ``what``.
 
     Attributes:
         kind:   The error's name.
@@ -746,7 +747,8 @@ class FlagSync:
     def __init__(self, flag_bits: int, flag_ones: bool, max_bits: int,
                  pcm: str = "NRZL", inverted: bool = False,
                  invert_bits: bool = False, invert_start: bool = False,
-                 start_one: bool = False) -> None:
+                 start_one: bool = False, too_long: str = "reject",
+                 stream: str = "") -> None:
         """Makes a synchronizer hunting for a flag.
 
         Args:
@@ -768,9 +770,21 @@ class FlagSync:
             start_one:    Whether an NRZ-M or NRZ-S stream's starting
                           level is 1 (``--resolve-open
                           start-level-value:one``), not 0 (``zero``).
+            too_long:     What is done with a frame of more than
+                          ``max_bits`` (``--resolve-open
+                          frame-too-long``): ``"reject"`` stops the
+                          synchronizer with a ``PacketError``,
+                          ``"truncate"`` gives its first ``max_bits``.
+            stream:       The stream's qualified name, which an error
+                          names.
+
+        Raises:
+            ValueError: For a ``pcm`` or a ``too_long`` there is none of,
+                        or a flag of fewer than 2 bits.
         """
         self._sync = _FlagSync(flag_bits, flag_ones, max_bits, pcm, inverted,
-                               invert_bits, invert_start, start_one)
+                               invert_bits, invert_start, start_one, too_long,
+                               stream)
 
     def push(self, data) -> list:
         """Finds the frames that the next bytes of the stream complete.
@@ -780,6 +794,12 @@ class FlagSync:
 
         Returns:
             The frames, each as bytes (its bits padded with zeros).
+
+        Raises:
+            PacketError: Of kind ``FrameTooLong``, naming the stream, when
+                under ``too_long="reject"`` the bytes complete a frame of
+                more than ``max_bits``, which stops the synchronizer: the
+                rest of the bytes are not taken.
         """
         return self._sync.push(data)
 

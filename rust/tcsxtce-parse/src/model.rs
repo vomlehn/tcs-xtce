@@ -6962,6 +6962,10 @@ pub struct Stream {
     pub flag_ones: bool,
     /// The most bits a variable stream's frame holds.
     pub max_bits: i64,
+    /// What a variable stream does with a frame of more than `max_bits`,
+    /// the reading of `--resolve-open frame-too-long` (undefined 193):
+    /// `truncate` or `reject`; empty for another kind of stream.
+    pub frame_too_long: String,
     /// The qualified names of a service's containers.
     pub service: Vec<String>,
     /// Whether it is a CustomStream.
@@ -7044,6 +7048,7 @@ value_record!(
         flag_bits,
         flag_ones,
         max_bits,
+        frame_too_long,
         service,
         custom,
         decoder,

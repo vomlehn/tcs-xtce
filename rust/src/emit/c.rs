@@ -47,13 +47,13 @@ use super::common::{
     header_lines, hex_items, hook_doc, ident, ignores_trailing, inputs,
     int_bytes, int_enc, int_encoding, int_role, int_width, invert_gives,
     inverter_inputs, invertible, items_hooks, late_requires, leaf_calibrators,
-    lit_f64, lit_int, lit_truth, lsb_bytes, mark, mask_hex, math_value, notes,
-    num_lit, outward, past_type, past_type_bounds, patched_at, pattern_name,
-    pick_words, post_place, py_opt, raw_call, raw_what, raws_field, raws_read,
-    record_raws, refusal, refuses_excluded, refuses_overflow, region,
-    region_skip, resolved, rounding, scaled_time, seek_call,
-    site_level_summary, site_state, size_args, size_span, skipped_by,
-    starts_full, str_cap, stream_algorithm, stream_doc, stream_fn,
+    lit_f64, lit_int, lit_truth, long_frames, lsb_bytes, mark, mask_hex,
+    math_value, notes, num_lit, outward, past_type, past_type_bounds,
+    patched_at, pattern_name, pick_words, post_place, py_opt, raw_call,
+    raw_what, raws_field, raws_read, record_raws, refusal, refuses_excluded,
+    refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
+    seek_call, site_level_summary, site_state, size_args, size_span,
+    skipped_by, starts_full, str_cap, stream_algorithm, stream_doc, stream_fn,
     stream_inputs, string_spec, terms_hooks, tf, unscaled_time,
     used_checked_name, validity_inputs, validity_of, withholds, BoundCall, Doc,
     FormatValue, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref,
@@ -9538,14 +9538,16 @@ impl<'m> CEmitter<'m> {
             self.line(
                 &format!(
                     "static const xtce_pk_flag_spec {t}_spec = {{{}, {}, {}, \
-                     {pcm}, {}, {}, {}, {}}};",
+                     {pcm}, {}, {}, {}, {}, {}, {}}};",
                     st.flag_bits,
                     tf(st.flag_ones),
                     st.max_bits,
                     tf(st.inverted),
                     tf(st.invert_bits),
                     tf(st.invert_start),
-                    tf(st.start_one)
+                    tf(st.start_one),
+                    long_frames(&st.frame_too_long).1,
+                    cs(&st.key)
                 ),
                 0,
             );
@@ -9715,9 +9717,10 @@ impl<'m> CEmitter<'m> {
                     1,
                 );
             } else {
+                self.line("if (k->rc != XTCE_PK_OK) return;", 1);
                 self.line(
-                    "xtce_pk_flag_sync_push(&k->s->sync, data, len, k->f, \
-                     k->ctx);",
+                    "k->rc = xtce_pk_flag_sync_push(&k->s->sync, data, len, \
+                     k->f, k->ctx, k->err);",
                     1,
                 );
             }
@@ -9763,7 +9766,10 @@ impl<'m> CEmitter<'m> {
                  naming the stream and the state, when under \
                  --resolve-open frames-given:reject the bytes complete a \
                  frame of one of them whose pattern was found outside \
-                 Lock; or XTCE_PK_DECODE_FAILED, naming the stream and its \
+                 Lock; XTCE_PK_FRAME_TOO_LONG, naming the stream, when \
+                 under --resolve-open frame-too-long:reject they complete \
+                 a frame of one of them longer than the largest container \
+                 it holds; or XTCE_PK_DECODE_FAILED, naming the stream and its \
                  DecodingAlgorithm, when the DecodingAlgorithm of such a \
                  CustomStream returns false. Any of these stops it: the \
                  rest of the bytes are not taken.",
@@ -9826,12 +9832,11 @@ impl<'m> CEmitter<'m> {
                 1,
             );
         } else {
-            self.line("(void)err;", 1);
             self.line(
-                "xtce_pk_flag_sync_push(&s->sync, data, len, f, ctx);",
+                "return xtce_pk_flag_sync_push(&s->sync, data, len, f, ctx, \
+                 err);",
                 1,
             );
-            self.line("return XTCE_PK_OK;", 1);
         }
         self.line("}", 0);
     }

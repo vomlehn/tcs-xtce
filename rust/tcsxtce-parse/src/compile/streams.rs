@@ -474,6 +474,11 @@ impl Compiler<'_> {
                         ),
                     );
                 }
+                // A frame longer than the largest container the stream
+                // holds (undefined 193): cut to that size, or refused at
+                // run time by the input that completes it.
+                out.frame_too_long =
+                    self.resolve.get("frame-too-long").to_string();
                 return Ok((Mut::new(&mut self.recs, out), refs));
             }
             S::FixedFrameStream(s) => s,

@@ -308,7 +308,9 @@ these differences:
   returns a ``StreamError`` when an InvertAlgorithm, of the stream or of
   one feeding it, gives no answer or one that is neither 0 nor 1, when,
   under ``--resolve-open frames-given:reject``, the bytes complete a
-  frame whose pattern was found outside Lock, or when a
+  frame whose pattern was found outside Lock, when, under
+  ``--resolve-open frame-too-long:reject``, they complete a variable
+  stream's frame longer than the largest container it holds, or when a
   DecodingAlgorithm can't decode its bytes: a ``StreamFault``, the
   runtime's ``SyncError`` or ``Decode``, and how many streams back it
   arose, which

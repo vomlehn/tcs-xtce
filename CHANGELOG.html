@@ -574,6 +574,28 @@ runtimes’ stream specs, <code>FrameSpec</code> in Rust,
 Python, gain <code>check_relock</code> for the reading; in C it follows
 <code>check</code>, so a spec written with positional initializers needs
 it.</li>
+<li>What a variable frame stream does with a frame longer than the
+largest container it holds, such as two frames a corrupted flag joins,
+follows the new <code>--resolve-open frame-too-long</code> (undefined
+193): under <code>truncate</code>, the default by the user’s decision
+(2026-12-31), an exception to the rule that every issue’s default
+refuses, the frame is cut to that container’s size and its first bits
+decoded; under <code>reject</code>, pushing the input that completes it
+fails with the new error <code>FrameTooLong</code>
+(<code>XTCE_PK_FRAME_TOO_LONG</code>, 42, in C, and
+<code>XTCE_DYN_ERROR_FRAME_TOO_LONG</code>, 89, from the C run-time
+codec’s <code>xtce_dyn_deframer_push</code>), naming the stream and the
+most bits a frame may have. 0.8.1 dropped such a frame without a word,
+which no reading does, so <code>all:tcsxtce-0</code> gives
+<code>reject</code>. The runtimes’ variable stream specs,
+<code>FlagSpec</code> in Rust, <code>xtce_pk_flag_spec</code> in C and
+<code>FlagSync</code> in Python, gain <code>too_long</code> for the
+reading, and C’s and Python’s the stream’s name for the error, at the
+end of <code>xtce_pk_flag_spec</code>; the runtimes’ pushes to a
+variable stream, <code>FlagSync::push</code> in Rust and
+<code>xtce_pk_flag_bit</code> and <code>xtce_pk_flag_sync_push</code> in
+C, now return an error, C’s taking an <code>xtce_pk_error*</code>
+last.</li>
 <li>Which frames a fixed frame stream gives follows the new
 <code>--resolve-open frames-given</code> (undefined 188), as XTCE says
 only that frames in Lock are good: under <code>reject</code>, the
@@ -1676,6 +1698,11 @@ good data, and a stream it fed was given that frame too; it now gives
 the frames <code>--resolve-open frames-given</code> says, and by default
 refuses the input that would complete a frame found outside Lock (see
 Changed).</p></li>
+<li><p>A variable frame stream dropped a frame longer than the largest
+container it holds, such as two frames a corrupted flag joins, without a
+word; it now cuts such a frame to that container’s size and decodes its
+first bits, or refuses it, as the new
+<code>--resolve-open frame-too-long</code> says (see Changed).</p></li>
 <li><p>Converting an XTCE 1.2 document to 1.3, as tcs-xtcee’s conversion
 and tcs-xtce’s reading of a 1.2 document do, left an integer
 <code>Member</code>‘s <code>initialValue</code> written with a

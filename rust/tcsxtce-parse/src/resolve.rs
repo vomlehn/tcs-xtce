@@ -53,8 +53,14 @@ pub const NO_REJECT: [&str; 6] = [
 /// (contradictory 54, 2026-12-20) keeps the schema's reading, which
 /// tcs-xtce has always taken, as its refusal would refuse every integer
 /// type whose encoding is unsigned and whose `signed` is left at its
-/// default.
-pub const REJECT_NOT_DEFAULT: [&str; 2] = ["path-scope", "signed-encoding"];
+/// default; `frame-too-long` (undefined 193, 2026-12-31, Q-long-1) cuts a
+/// variable frame stream's frame longer than the largest container it
+/// holds to that container's size and decodes it, an exception the user
+/// made to the rule that the most restrictive reading is the default; its
+/// tcsxtce-0 pin gives `reject`, as tcs-xtce 0 dropped such a frame
+/// without a word, which no reading does.
+pub const REJECT_NOT_DEFAULT: [&str; 3] =
+    ["frame-too-long", "path-scope", "signed-encoding"];
 
 /// Rows of [`NOT_IMPLEMENTED`] or [`NOT_BUILT`] by issue: each tag with
 /// its rows, each a resolution and why, as build.rs writes them from the
@@ -1641,6 +1647,7 @@ mod tests {
             // The default of each of REJECT_NOT_DEFAULT, as the user
             // approved it.
             let first = match is.tag {
+                "frame-too-long" => "truncate",
                 "path-scope" => "upward",
                 "signed-encoding" => "keep-raw",
                 t => {

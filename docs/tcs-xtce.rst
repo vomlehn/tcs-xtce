@@ -2684,6 +2684,15 @@ formats the message.
        ``XTCE_PK_BINARY_SPAN``, 41, in C). To fix it, see that the size
        in the packet is right, or choose ``binary-span:exact-bits`` or
        ``whole-bytes``
+   * - ``FrameTooLong``
+     - Under ``--resolve-open frame-too-long:reject``, the bytes pushed
+       to a variable frame stream complete a frame between flags longer
+       than the largest container the stream holds, as where a corrupted
+       flag joins two frames (`undefined 193`_;
+       ``XTCE_PK_FRAME_TOO_LONG``, 42, in C, with the most bits a frame
+       may have in ``bits``). The stream stops; the error names the
+       stream. To fix it, see that the stream's flags arrive intact, or
+       choose ``frame-too-long:truncate``, the default
 
 
 Canonical text
@@ -6723,9 +6732,12 @@ Streams
    ``flagSizeInBits`` ones (or zeros), with a bit of the other kind on
    either side, as HDLC's are with six ones: the bit of the other kind
    stuffed after ``flagSizeInBits - 1`` in a row in a frame is removed,
-   and more in a row abort the frame, as does a frame larger than the
-   container's largest packet; frames are found again from the next
-   flag. A variable stream has no sync states, so its
+   and more in a row abort the frame; frames are found again from the
+   next flag. A frame larger than the container's largest packet, as
+   where a corrupted flag joins two frames, is cut to that packet's size
+   and its first bits decoded, by default, or refused at run time with
+   ``FrameTooLong`` under ``--resolve-open frame-too-long:reject`` (see
+   `reading-undefined-193`_). A variable stream has no sync states, so its
    ``SyncStrategy``'s other settings don't apply, and an ``AutoInvert``
    in it is refused under ``--resolve-open
    variable-stream-auto-invert:reject``, its only resolution (see

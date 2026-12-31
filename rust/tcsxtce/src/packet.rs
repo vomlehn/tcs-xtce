@@ -23,7 +23,9 @@ use crate::buffer::Buffer;
 pub use crate::fixed::{CapacityError, FixedBytes, FixedString, FixedVec};
 pub use crate::flat::algorithm::{ChangeRule, Delta, PercentZero, SpanUse};
 use crate::flat::stream::{FlagState, Flags, FrameState, Frames, Invert, Line};
-pub use crate::flat::stream::{FramesGiven, SyncError, SyncState, SyncStatus};
+pub use crate::flat::stream::{
+    FramesGiven, LongFrames, SyncError, SyncState, SyncStatus,
+};
 use crate::flat::swap_bytes;
 pub use crate::numfmt::{
     format_float, format_int, format_uint, ExponentForm, FractionRounding,
@@ -285,6 +287,12 @@ pub enum PacketError {
         state: &'static str,
         start: usize,
     },
+    /// When finding the frames of the VariableFrameStream `stream`, the
+    /// bytes complete a frame between flags of more than `max` bits, the
+    /// size of the largest container the stream holds, such as two frames
+    /// a corrupted flag joins, which `--resolve-open frame-too-long:reject`
+    /// refuses (undefined 193).
+    FrameTooLong { stream: &'static str, max: usize },
     /// Binary data whose size another value gives in bits, and which
     /// isn't whole bytes in this packet, is followed by `field`, measured
     /// by `field`'s container, or followed within its own value, which
@@ -297,7 +305,7 @@ pub enum PacketError {
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 41] = [
+    pub const KINDS: [&'static str; 42] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -339,6 +347,7 @@ impl PacketError {
         "DecodeFailed",
         "FrameOutsideLock",
         "BinarySpan",
+        "FrameTooLong",
     ];
 
     /// Gives the error's name, identical in the Rust, C++ and Python
@@ -390,6 +399,7 @@ impl PacketError {
             Self::DecodeFailed { .. } => "DecodeFailed",
             Self::FrameOutsideLock { .. } => "FrameOutsideLock",
             Self::BinarySpan { .. } => "BinarySpan",
+            Self::FrameTooLong { .. } => "FrameTooLong",
         }
     }
 
@@ -417,8 +427,8 @@ impl PacketError {
     ///
     /// The error, or `None` if no error has that name. A `Changed` made
     /// so holds no text of the packet's value, and an `InvertFailed`, an
-    /// `InvertAnswer`, an `AlarmLevel` or a `FrameOutsideLock` holds 0 for
-    /// its numbers.
+    /// `InvertAnswer`, an `AlarmLevel`, a `FrameOutsideLock` or a
+    /// `FrameTooLong` holds 0 for its numbers.
     pub fn from_kind(
         kind: &str,
         first: &'static str,
@@ -524,6 +534,10 @@ impl PacketError {
                 start: 0,
             },
             "BinarySpan" => Self::BinarySpan { field },
+            "FrameTooLong" => Self::FrameTooLong {
+                stream: field,
+                max: 0,
+            },
             _ => return None,
         })
     }
@@ -602,7 +616,8 @@ impl PacketError {
             | Self::PercentOfZero { field: n }
             | Self::PartWord { field: n, .. }
             | Self::ShortArray { field: n, .. }
-            | Self::BinarySpan { field: n } => (n, ""),
+            | Self::BinarySpan { field: n }
+            | Self::FrameTooLong { stream: n, .. } => (n, ""),
         }
     }
 
@@ -617,7 +632,8 @@ impl PacketError {
     /// an `InvertAnswer`'s InvertAlgorithm was given, and 0 or the
     /// `InvertAnswer`'s answer; the level an `AlarmLevel`'s algorithm
     /// gave, and 0; the bit of the stream a `FrameOutsideLock`'s frame
-    /// starts at, and 0; 0 and 0 for every other error.
+    /// starts at, and 0; the most bits a `FrameTooLong`'s stream's frame
+    /// may have, and 0; 0 and 0 for every other error.
     pub fn numbers(&self) -> (usize, usize) {
         match *self {
             Self::PartWord { bits, word, .. } => (bits, word),
@@ -628,6 +644,7 @@ impl PacketError {
             }
             Self::AlarmLevel { level, .. } => (level.into(), 0),
             Self::FrameOutsideLock { start, .. } => (start, 0),
+            Self::FrameTooLong { max, .. } => (max, 0),
             _ => (0, 0),
         }
     }
@@ -984,6 +1001,16 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
              frames out, or \u{1}--resolve-open \
              frames-given:from-locking-frame to give also the frame whose \
              pattern takes the stream into Lock"
+        ),
+        "FrameTooLong" => write!(
+            f,
+            "stream {n} found a frame between flags of more than {bits} \
+             bits, the size of the largest container it holds, as where a \
+             corrupted flag joins two frames; XTCE doesn't say what is done \
+             with such a frame, and \u{2}--resolve-open frame-too-long:reject \
+             refuses it (undefined 193), stopping the stream: see that the \
+             stream's flags arrive intact, or give \u{1}--resolve-open \
+             frame-too-long:truncate to decode its first {bits} bits"
         ),
         "BinarySpan" => write!(
             f,
@@ -9753,6 +9780,12 @@ pub struct FlagSpec {
     /// `--resolve-open start-level-value:one` reads it (undefined 29),
     /// not 0 (`zero`).
     pub start_one: bool,
+    /// What is done with a frame of more than `max_bits`, as
+    /// `--resolve-open frame-too-long` reads it (undefined 193): under
+    /// [`LongFrames::Reject`] the input completing it stops the
+    /// synchronizer; under [`LongFrames::Truncate`] its first `max_bits`
+    /// are given.
+    pub too_long: LongFrames,
 }
 
 impl FlagSpec {
@@ -9787,8 +9820,9 @@ pub const fn flag_sync_bits(max_bits: usize, flag_bits: usize) -> usize {
 /// lie between flags, each `flag_bits` ones (or zeros, unless `flag_ones`)
 /// with a bit of the other kind on either side, and a bit of the other kind
 /// is stuffed into a frame after `flag_bits - 1` in a row, which this
-/// removes.  More than `flag_bits` in a row abort the frame, as does a frame
-/// of more than `max_bits`; frames are found again from the next flag.  It
+/// removes.  More than `flag_bits` in a row abort the frame; frames are
+/// found again from the next flag.  A frame of more than `max_bits` is cut
+/// to its first `max_bits` or refused, as the spec's `too_long` says.  It
 /// keeps up to `BITS` bits (`max_bits + flag_bits + 2`) and gives frames of
 /// up to `BYTES` bytes.
 pub type FlagSync<const BITS: usize, const BYTES: usize> =
@@ -9864,14 +9898,25 @@ where
     ///
     /// * `data` - The next bytes, most significant bit first.
     /// * `f`    - Called with each frame.
-    pub fn push(&mut self, data: &[u8], mut f: impl FnMut(&[u8])) {
+    ///
+    /// # Errors
+    ///
+    /// [`SyncError::TooLong`] where the bytes complete a frame of more
+    /// than `max_bits` and the spec's `too_long` is
+    /// [`LongFrames::Reject`], which stops it: the bits after the one
+    /// that ended the frame are not taken.
+    pub fn push(
+        &mut self,
+        data: &[u8],
+        mut f: impl FnMut(&[u8]),
+    ) -> core::result::Result<(), SyncError> {
         Flags {
             spec: &self.spec,
             st: &mut self.state,
             bits: self.bits.as_mut(),
             frame: self.frame.as_mut(),
         }
-        .push(data, &mut f);
+        .push(data, &mut f)
     }
 }
 

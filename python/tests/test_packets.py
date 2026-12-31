@@ -16,9 +16,9 @@ import demo  # noqa: E402
 from tcsxtce import ManagedBuffer  # noqa: E402
 from tcsxtce.packet import (  # noqa: E402
     AlarmLevel, Batch, alarm_index, alarm_name, BitReader, BitWriter, Codec,
-    PacketError, bcd_decode, bcd_encode, checksum, decode_text, encode_text,
-    enum_value, float_decode, float_encode, float_to_raw, from_unsigned,
-    math_op, read_string, spline_orders, to_signed, write_string)
+    FlagSync, PacketError, bcd_decode, bcd_encode, checksum, decode_text,
+    encode_text, enum_value, float_decode, float_encode, float_to_raw,
+    from_unsigned, math_op, read_string, spline_orders, to_signed, write_string)
 
 
 def housekeeping(**kw) -> demo.Housekeeping:
@@ -1160,6 +1160,66 @@ class StreamStatusTests(unittest.TestCase):
         with self.assertRaises(Refused):
             demo.ScrambledStream(raises).push(data)
         self.assertEqual(demo.ScrambledStream(lambda b: b).push(data), [data])
+
+def flagged(first: list) -> bytes:
+    """Makes the bytes of a flag-delimited stream: a flag of six ones,
+    ``first``'s bits, a flag, the frame A5 22, a flag, then ones to the end
+    of the byte.
+
+    Args:
+        first: The first frame's bits, each 0 or 1, holding no run of five
+               ones, so that no bit is stuffed.
+
+    Returns:
+        The bytes.
+    """
+    flag = [0, 1, 1, 1, 1, 1, 1, 0]
+    bits = flag + first + flag + bits_of(b"\xa5\x22") + flag
+    bits += [1] * (-len(bits) % 8)
+    return bytes(int("".join(map(str, bits[i:i + 8])), 2)
+                 for i in range(0, len(bits), 8))
+
+
+def bits_of(data: bytes) -> list:
+    """Gives the bits of bytes, most significant first.
+
+    Args:
+        data: The bytes.
+
+    Returns:
+        Their bits, each 0 or 1.
+    """
+    return [(b >> k) & 1 for b in data for k in range(7, -1, -1)]
+
+
+class FrameTooLongTests(unittest.TestCase):
+    """A FlagSync's frames longer than its ``max_bits``, under each of
+    ``--resolve-open frame-too-long``'s readings (undefined 193)."""
+
+    def test_a_frame_of_the_most_bits_is_given_whole(self) -> None:
+        for too_long in ("reject", "truncate"):
+            s = FlagSync(6, True, 16, too_long=too_long, stream="/S/V")
+            got = s.push(flagged(bits_of(b"\xa5\x11")))
+            self.assertEqual(got, [b"\xa5\x11", b"\xa5\x22"], too_long)
+
+    def test_truncate_gives_the_first_bits(self) -> None:
+        for extra in ([0], bits_of(b"\xa5\x11\xa5")):
+            s = FlagSync(6, True, 16, too_long="truncate", stream="/S/V")
+            got = s.push(flagged(bits_of(b"\xa5\x11") + extra))
+            self.assertEqual(got, [b"\xa5\x11", b"\xa5\x22"])
+
+    def test_reject_refuses_a_frame_one_bit_too_long(self) -> None:
+        s = FlagSync(6, True, 16, too_long="reject", stream="/S/V")
+        with self.assertRaises(PacketError) as e:
+            s.push(flagged(bits_of(b"\xa5\x11") + [0]))
+        self.assertEqual(e.exception.kind, "FrameTooLong")
+        self.assertIn("/S/V", str(e.exception))
+        self.assertIn("frame-too-long:truncate", str(e.exception))
+
+    def test_an_unknown_reading_is_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            FlagSync(6, True, 16, too_long="drop")
+
 
 if __name__ == "__main__":
     unittest.main()

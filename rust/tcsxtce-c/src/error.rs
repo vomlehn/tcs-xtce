@@ -169,6 +169,12 @@ pub const XTCE_PK_FRAME_OUTSIDE_LOCK: c_int = 40;
 /// `--resolve-open binary-span:reject` refuses (incomplete 6): `field`
 /// names what follows it, or the data itself.
 pub const XTCE_PK_BINARY_SPAN: c_int = 41;
+/// When finding a variable frame stream's frames, the bytes complete a
+/// frame between flags longer than the largest container the stream
+/// holds, which `--resolve-open frame-too-long:reject` refuses
+/// (undefined 193): `field` names the stream, and `bits` the most bits a
+/// frame may have.
+pub const XTCE_PK_FRAME_TOO_LONG: c_int = 42;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out
 /// and reads it.
@@ -197,7 +203,8 @@ pub struct xtce_pk_error {
     /// the bit or level the InvertAlgorithm was given; for
     /// `XTCE_PK_ALARM_LEVEL`, the level the algorithm gave; for
     /// `XTCE_PK_FRAME_OUTSIDE_LOCK`, the bit of the stream the frame
-    /// starts at; 0 for the others.
+    /// starts at; for `XTCE_PK_FRAME_TOO_LONG`, the most bits a frame may
+    /// have; 0 for the others.
     pub bits: usize,
     /// For `XTCE_PK_PART_WORD`, the bits in each word the CRC takes its
     /// data in; for `XTCE_PK_SHORT_ARRAY`, the elements the array has;
@@ -422,6 +429,9 @@ pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
             (XTCE_PK_FRAME_OUTSIDE_LOCK, stream, Some(state))
         }
         PacketError::BinarySpan { field } => (XTCE_PK_BINARY_SPAN, field, None),
+        PacketError::FrameTooLong { stream, .. } => {
+            (XTCE_PK_FRAME_TOO_LONG, stream, None)
+        }
         // PacketError is non_exhaustive, for crates that may be built
         // with a later tcsxtce, but this bridge is built only with the
         // tcsxtce of its own workspace, whose every kind of error is
@@ -565,6 +575,7 @@ pub fn xtce_pk_error_kind(code: c_int) -> char_p::Ref<'static> {
         XTCE_PK_DECODE_FAILED => c!("DecodeFailed"),
         XTCE_PK_FRAME_OUTSIDE_LOCK => c!("FrameOutsideLock"),
         XTCE_PK_BINARY_SPAN => c!("BinarySpan"),
+        XTCE_PK_FRAME_TOO_LONG => c!("FrameTooLong"),
         _ => c!("Unknown"),
     }
 }
@@ -682,6 +693,10 @@ fn rust_error(e: &xtce_pk_error) -> Option<PacketError> {
             start: e.bits,
         },
         XTCE_PK_BINARY_SPAN => PacketError::BinarySpan { field },
+        XTCE_PK_FRAME_TOO_LONG => PacketError::FrameTooLong {
+            stream: field,
+            max: e.bits,
+        },
         _ => return None,
     })
 }
@@ -712,9 +727,11 @@ pub fn xtce_pk_error_message(
     t.len as c_int
 }
 
-/// Records why a fixed frame stream's synchronizer stopped, if there is a
-/// C error to record it in: its InvertAlgorithm's answer can't be used,
-/// or the bytes complete a frame found outside Lock.
+/// Records why a stream's synchronizer stopped, if there is a C error to
+/// record it in: a fixed frame stream's InvertAlgorithm's answer can't be
+/// used, or the bytes complete a frame found outside Lock; or they
+/// complete a variable frame stream's frame longer than the largest
+/// container it holds.
 ///
 /// # Arguments
 ///
@@ -725,8 +742,8 @@ pub fn xtce_pk_error_message(
 ///
 /// # Returns
 ///
-/// The error's code: `XTCE_PK_INVERT_FAILED`, `XTCE_PK_INVERT_ANSWER` or
-/// `XTCE_PK_FRAME_OUTSIDE_LOCK`.
+/// The error's code: `XTCE_PK_INVERT_FAILED`, `XTCE_PK_INVERT_ANSWER`,
+/// `XTCE_PK_FRAME_OUTSIDE_LOCK` or `XTCE_PK_FRAME_TOO_LONG`.
 pub fn record_sync(
     err: Option<&mut xtce_pk_error>,
     e: packet::SyncError,
@@ -748,6 +765,7 @@ pub fn record_sync(
                 _ => unreachable!("a SyncState this bridge doesn't know"),
             }),
         ),
+        S::TooLong { .. } => (XTCE_PK_FRAME_TOO_LONG, None),
         // SyncError is non_exhaustive, for crates that may be built with
         // a later tcsxtce, but this bridge is built only with the tcsxtce
         // of its own workspace, whose every kind is matched above.
@@ -861,7 +879,7 @@ mod tests {
     fn every_kind_of_packet_error_has_a_c_code() {
         // The kinds parts() gives a code, in PacketError::KINDS's order: a kind
         // added to the runtime must be added to parts() and here.
-        const MAPPED: [&str; 41] = [
+        const MAPPED: [&str; 42] = [
             "Truncated",
             "BadPosition",
             "NoMatch",
@@ -903,6 +921,7 @@ mod tests {
             "DecodeFailed",
             "FrameOutsideLock",
             "BinarySpan",
+            "FrameTooLong",
         ];
         assert_eq!(PacketError::KINDS, MAPPED);
     }

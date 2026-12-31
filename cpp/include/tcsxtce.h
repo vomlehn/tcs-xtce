@@ -613,6 +613,12 @@ enum {
 	 * the error's field names what follows the data, or the data
 	 * itself. */
 	XTCE_PK_BINARY_SPAN = 41,
+	/* When finding a variable frame stream's frames, the bytes complete
+	 * a frame between flags longer than the largest container the
+	 * stream holds, which --resolve-open frame-too-long:reject refuses
+	 * (undefined 193): the error's field names the stream, and its bits
+	 * the most bits a frame may have. */
+	XTCE_PK_FRAME_TOO_LONG = 42,
 };
 
 /* The size of an xtce_pk_error's found: the most bytes of a value's
@@ -643,7 +649,8 @@ typedef struct xtce_pk_error {
 	 * bit or level the InvertAlgorithm was given; for
 	 * XTCE_PK_ALARM_LEVEL, the level the algorithm gave; for
 	 * XTCE_PK_FRAME_OUTSIDE_LOCK, the bit of the stream the frame starts
-	 * at; 0 for the others. */
+	 * at; for XTCE_PK_FRAME_TOO_LONG, the most bits a frame may have; 0
+	 * for the others. */
 	size_t bits;
 	/* For XTCE_PK_PART_WORD, the bits in each word the CRC takes its
 	 * data in; for XTCE_PK_SHORT_ARRAY, the elements the array has; for
@@ -5209,6 +5216,17 @@ int xtce_pk_frame_sync_push_ctx(xtce_pk_frame_sync* s, xtce_bytes_ref data,
 	xtce_pk_frame_sync_push_ctx((s), XTCE_REF0((data), (len)), (f), \
 				    (ctx), (invert), (invert_ctx), (err))
 
+/* What a variable frame stream does with a frame longer than the largest
+ * container it holds, as --resolve-open frame-too-long reads it: an
+ * xtce_pk_flag_spec's too_long. */
+enum {
+	/* The bytes that complete such a frame stop the synchronizer with
+	 * XTCE_PK_FRAME_TOO_LONG (reject). */
+	XTCE_PK_LONG_REJECT = 0,
+	/* The frame's first max_bits are given (truncate). */
+	XTCE_PK_LONG_TRUNCATE = 1
+};
+
 /* The parameters of a VariableFrameStream; see xtce_pk_flag_sync. */
 typedef struct xtce_pk_flag_spec {
 	/* How many flag bits in a row make a flag. */
@@ -5233,15 +5251,24 @@ typedef struct xtce_pk_flag_spec {
 	/* Whether an NRZM or NRZS stream's starting level is 1
 	 * (--resolve-open start-level-value:one), not 0 (zero). */
 	bool start_one;
+	/* What is done with a frame of more than max_bits, as
+	 * --resolve-open frame-too-long reads it: XTCE_PK_LONG_REJECT or
+	 * XTCE_PK_LONG_TRUNCATE; any other value is read as
+	 * XTCE_PK_LONG_REJECT. */
+	int too_long;
+	/* The stream's qualified name, a string constant, which an error of
+	 * its synchronizer names; or NULL. */
+	const char* stream;
 } xtce_pk_flag_spec;
 
 /* Finds the frames of a VariableFrameStream in a stream of bytes: frames lie
  * between flags, each `flag_bits` ones (or zeros, unless `flag_ones`) with a
  * bit of the other kind on either side, and a bit of the other kind is
  * stuffed into a frame after `flag_bits - 1` in a row, which this removes.
- * More than `flag_bits` in a row abort the frame, as does a frame of more
- * than `max_bits`; frames are found again from the next flag.  It keeps up
- * to `cap` bits (max_bits + flag_bits + 2) in `bits` and builds frames in
+ * More than `flag_bits` in a row abort the frame; frames are found again
+ * from the next flag.  A frame of more than `max_bits` is cut to its first
+ * `max_bits` or refused, as the spec's `too_long` says.  It keeps up to
+ * `cap` bits (max_bits + flag_bits + 2) in `bits` and builds frames in
  * `frame`.  Its fields are the library's. */
 typedef struct xtce_pk_flag_sync {
 	/* The stream's parameters. */
@@ -5279,27 +5306,39 @@ void xtce_pk_flag_sync_init(xtce_pk_flag_sync* s,
 					((spec)->max_bits + 8) / 8))
 
 /** Takes one data bit of a VariableFrameStream: drops stuffed bits, ends
- * a frame at a flag and aborts one that is too long or has more than
- * `flag_bits` in a row.
+ * a frame at a flag, aborts one that has more than `flag_bits` in a row,
+ * and cuts or refuses one longer than `max_bits`, as the spec's
+ * `too_long` says.
  *
  * @param s    The state.
  * @param b    The bit, 0 or 1.
  * @param f    Given each frame found.
- * @param ctx  What to pass `f`. */
-void xtce_pk_flag_bit(xtce_pk_flag_sync* s, uint8_t b, xtce_pk_frame_fn f,
-		      void* ctx);
+ * @param ctx  What to pass `f`.
+ * @param err  Where an error is recorded, or NULL.
+ * @return     XTCE_PK_OK, or XTCE_PK_FRAME_TOO_LONG when the bit ends a
+ *             frame of more than max_bits and the spec's too_long is
+ *             XTCE_PK_LONG_REJECT; the synchronizer goes on from the
+ *             flag after the frame. */
+int xtce_pk_flag_bit(xtce_pk_flag_sync* s, uint8_t b, xtce_pk_frame_fn f,
+		     void* ctx, xtce_pk_error* err);
 
 /** Takes the next bytes of a VariableFrameStream, and gives `f` each frame
- * they complete; called as (s, data, len, f, ctx).
+ * they complete; called as (s, data, len, f, ctx, err).
  *
  * @param s     The state.
  * @param data  The bytes.
  * @param f     Given each frame found.
- * @param ctx   What to pass `f`. */
-void xtce_pk_flag_sync_push(xtce_pk_flag_sync* s, xtce_bytes_ref data,
-			    xtce_pk_frame_fn f, void* ctx);
-#define xtce_pk_flag_sync_push(s, data, len, f, ctx) \
-	xtce_pk_flag_sync_push((s), XTCE_REF0((data), (len)), (f), (ctx))
+ * @param ctx   What to pass `f`.
+ * @param err   Where an error is recorded, or NULL.
+ * @return      XTCE_PK_OK, or XTCE_PK_FRAME_TOO_LONG when the bytes
+ *              complete a frame of more than max_bits and the spec's
+ *              too_long is XTCE_PK_LONG_REJECT, which stops it: the bits
+ *              after the one that ended the frame are not taken. */
+int xtce_pk_flag_sync_push(xtce_pk_flag_sync* s, xtce_bytes_ref data,
+			   xtce_pk_frame_fn f, void* ctx, xtce_pk_error* err);
+#define xtce_pk_flag_sync_push(s, data, len, f, ctx, err)                  \
+	xtce_pk_flag_sync_push((s), XTCE_REF0((data), (len)), (f), (ctx), \
+			       (err))
 
 /* --- batches ----------------------------------------------------------- */
 
@@ -14020,6 +14059,14 @@ typedef struct xtce_dyn_result {
  * the push's `why` names the stream and the state the pattern was found
  * in. */
 #define XTCE_DYN_ERROR_FRAME_OUTSIDE_LOCK 88
+/* Under --resolve-open frame-too-long:reject, the bytes pushed to a
+ * stream complete a variable frame stream's frame longer than the
+ * largest container it holds, which stopped the stream: `packet` is
+ * XTCE_PK_FRAME_TOO_LONG, `at` which stream's frame (0 for the one pushed
+ * to, 1 for the one its input comes from, and so on) and `n` the most
+ * bits that stream's frame may have; the push's `why` names the
+ * stream. */
+#define XTCE_DYN_ERROR_FRAME_TOO_LONG 89
 
 /* What is wrong in bytes given as a save, in the `packet` of a result of
  * XTCE_DYN_ERROR_CVT_FORMAT. */
@@ -18724,8 +18771,11 @@ typedef void (*xtce_dyn_frame_fn)(void* ctx, const uint8_t* frame,
  *                 XTCE_DYN_ERROR_FRAME_OUTSIDE_LOCK when, under
  *                 --resolve-open frames-given:reject, the bytes complete
  *                 a frame of one of them whose pattern was found outside
- *                 Lock; any of these stops it: the rest of the bytes are
- *                 not taken. */
+ *                 Lock, or with XTCE_DYN_ERROR_FRAME_TOO_LONG when, under
+ *                 --resolve-open frame-too-long:reject, they complete a
+ *                 frame of one of them longer than the largest container
+ *                 it holds; any of these stops it: the rest of the bytes
+ *                 are not taken. */
 xtce_dyn_result xtce_dyn_deframer_push(xtce_dyn_deframer* d,
 				       xtce_bytes_ref data,
 				       xtce_dyn_frame_fn f, void* ctx,
@@ -21845,7 +21895,12 @@ public:
 	 *              or XTCE_DYN_ERROR_FRAME_OUTSIDE_LOCK with the message
 	 *              naming the stream and the state, when under
 	 *              --resolve-open frames-given:reject the bytes complete a
-	 *              frame found outside Lock; any of these stops it. */
+	 *              frame found outside Lock, or
+	 *              XTCE_DYN_ERROR_FRAME_TOO_LONG with the message naming
+	 *              the stream, when under --resolve-open
+	 *              frame-too-long:reject they complete a frame longer
+	 *              than the largest container it holds; any of these
+	 *              stops it. */
 	template <class F>
 	Result<void> push(std::span<const std::uint8_t> data, F&& f) {
 		using Fn = std::remove_reference_t<F>;

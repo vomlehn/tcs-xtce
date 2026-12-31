@@ -711,6 +711,14 @@ pub const XTCE_DYN_ERROR_DECODE: i32 = 87;
 /// starts at; the push's `why` names the stream and the state the pattern
 /// was found in.
 pub const XTCE_DYN_ERROR_FRAME_OUTSIDE_LOCK: i32 = 88;
+/// Under `--resolve-open frame-too-long:reject`, the bytes pushed to a
+/// stream complete a variable frame stream's frame longer than the
+/// largest container it holds, which stopped the stream: `packet` is
+/// `XTCE_PK_FRAME_TOO_LONG`, `at` which stream's frame (0 for the one
+/// pushed to, 1 for the one its input comes from, and so on) and `n` the
+/// most bits that stream's frame may have; the push's `why` names the
+/// stream.
+pub const XTCE_DYN_ERROR_FRAME_TOO_LONG: i32 = 89;
 
 /// The `packet` of XTCE_DYN_ERROR_COPIES: slot `at`, of a later copy, is
 /// set, but slot `n`, of an earlier copy with nothing set, isn't.
@@ -920,7 +928,7 @@ const MESSAGES: [(i32, &str); 49] = [
 const MORE_WANTS: [&str; 2] = ["a string of UTF-8", "a datum of a known kind"];
 
 /// The `packet` code of each kind of [`PacketError`].
-const PACKET_KINDS: [(i32, &str); 41] = [
+const PACKET_KINDS: [(i32, &str); 42] = [
     (pk::XTCE_PK_TRUNCATED, "Truncated"),
     (pk::XTCE_PK_BAD_POSITION, "BadPosition"),
     (pk::XTCE_PK_NO_MATCH, "NoMatch"),
@@ -961,6 +969,7 @@ const PACKET_KINDS: [(i32, &str); 41] = [
     (pk::XTCE_PK_DECODE_FAILED, "DecodeFailed"),
     (pk::XTCE_PK_FRAME_OUTSIDE_LOCK, "FrameOutsideLock"),
     (pk::XTCE_PK_BINARY_SPAN, "BinarySpan"),
+    (pk::XTCE_PK_FRAME_TOO_LONG, "FrameTooLong"),
     (XTCE_DYN_PACKET_UNSET, "Unset"),
 ];
 
@@ -1777,6 +1786,15 @@ fn describe(
              outside Lock, which --resolve-open frames-given:reject \
              refuses once the frame is complete; the push's why names the \
              stream and the state",
+            r.at, r.n
+        ),
+        // As for XTCE_DYN_ERROR_INVERT, the push's why names the stream.
+        XTCE_DYN_ERROR_FRAME_TOO_LONG => write!(
+            f,
+            "the stream {} back from the one pushed to (0 for that one) \
+             found a frame between flags of more than {} bits, the size of \
+             the largest container it holds, which --resolve-open \
+             frame-too-long:reject refuses; the push's why names the stream",
             r.at, r.n
         ),
         XTCE_DYN_ERROR_NO_FORMAT => write!(f, "{}", FormatError::NoFormat),
@@ -6601,9 +6619,11 @@ impl fmt::Display for StreamMessage<'_> {
 /// CustomStream returns false, or with
 /// `XTCE_DYN_ERROR_FRAME_OUTSIDE_LOCK` when, under `--resolve-open
 /// frames-given:reject`, the bytes complete a frame of one of them whose
-/// pattern was found outside Lock; any of these stops it: the rest of
-/// the bytes
-/// are not taken.
+/// pattern was found outside Lock, or with
+/// `XTCE_DYN_ERROR_FRAME_TOO_LONG` when, under `--resolve-open
+/// frame-too-long:reject`, they complete a frame of one of them longer
+/// than the largest container it holds; any of these stops it: the rest
+/// of the bytes are not taken.
 #[ffi_export]
 pub fn xtce_dyn_deframer_push(
     d: &mut xtce_dyn_deframer,
@@ -6635,6 +6655,9 @@ pub fn xtce_dyn_deframer_push(
                     pk::XTCE_PK_FRAME_OUTSIDE_LOCK,
                     XTCE_DYN_ERROR_FRAME_OUTSIDE_LOCK,
                 ),
+                StreamFault::Sync(SyncError::TooLong { .. }) => {
+                    (pk::XTCE_PK_FRAME_TOO_LONG, XTCE_DYN_ERROR_FRAME_TOO_LONG)
+                }
                 StreamFault::Decode => {
                     (pk::XTCE_PK_DECODE_FAILED, XTCE_DYN_ERROR_DECODE)
                 }

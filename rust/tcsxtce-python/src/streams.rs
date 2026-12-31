@@ -124,7 +124,8 @@ fn call_invert(f: &Bound<'_, PyAny>, b: u8) -> PyResult<Option<u8>> {
 /// `InvertFailed` or `InvertAnswer` when it returns None or answers
 /// neither 0 nor 1, or of kind `FrameOutsideLock`, naming the state in
 /// place of the algorithm, when the synchronizer refuses a frame found
-/// outside Lock.
+/// outside Lock, or of kind `FrameTooLong` when it refuses a frame too
+/// long.
 fn frames<'py>(
     py: Python<'py>,
     invert: Option<&Bound<'py, PyAny>>,
@@ -436,6 +437,8 @@ impl FrameSync {
 pub(crate) struct FlagSync {
     /// The synchronizer.
     s: pk::FlagSyncIn<Vec<u8>, Vec<u8>>,
+    /// The stream's qualified name, for its errors.
+    stream: String,
 }
 
 #[pymethods]
@@ -461,6 +464,11 @@ impl FlagSync {
     /// * `start_one`    - Whether an NRZ-M or NRZ-S stream's starting
     ///                    level is 1 (`--resolve-open
     ///                    start-level-value:one`), not 0 (`zero`).
+    /// * `too_long`     - What is done with a frame of more than
+    ///                    `max_bits` (`--resolve-open frame-too-long`):
+    ///                    `reject` or `truncate`.
+    /// * `stream`       - The stream's qualified name, which an error
+    ///                    names.
     ///
     /// # Returns
     ///
@@ -468,12 +476,13 @@ impl FlagSync {
     ///
     /// # Errors
     ///
-    /// `ValueError` for a PCM type there is none of, or a flag of fewer
-    /// than 2 bits.
+    /// `ValueError` for a PCM type or a `too_long` there is none of, or a
+    /// flag of fewer than 2 bits.
     #[new]
     #[pyo3(signature = (flag_bits, flag_ones, max_bits, pcm = "NRZL",
                         inverted = false, invert_bits = false,
-                        invert_start = false, start_one = false))]
+                        invert_start = false, start_one = false,
+                        too_long = "reject", stream = String::new()))]
     #[allow(clippy::too_many_arguments)] // Python's keyword arguments
     fn new(
         flag_bits: u32,
@@ -484,10 +493,18 @@ impl FlagSync {
         invert_bits: bool,
         invert_start: bool,
         start_one: bool,
+        too_long: &str,
+        stream: String,
     ) -> PyResult<Self> {
         if flag_bits < 2 {
             return Err(PyValueError::new_err("a flag of fewer than 2 bits"));
         }
+        let Some(too_long) = pk::LongFrames::named(too_long) else {
+            return Err(PyValueError::new_err(format!(
+                "too_long {too_long:?} is no reading of --resolve-open \
+                 frame-too-long: give \"reject\" or \"truncate\""
+            )));
+        };
         let spec = pk::FlagSpec {
             flag_bits,
             flag_ones,
@@ -497,11 +514,13 @@ impl FlagSync {
             invert_bits,
             invert_start,
             start_one,
+            too_long,
         };
         let bits = vec![0u8; spec.kept_bits()];
         let frame = vec![0u8; (max_bits + 8) / 8];
         Ok(Self {
             s: pk::FlagSyncIn::with_storage(spec, bits, frame),
+            stream,
         })
     }
 
@@ -517,15 +536,18 @@ impl FlagSync {
     ///
     /// # Errors
     ///
-    /// `TypeError` if `data` isn't bytes-like.
+    /// `TypeError` if `data` isn't bytes-like; `PacketError` of kind
+    /// `FrameTooLong`, naming the stream, when under `too_long="reject"`
+    /// the bytes complete a frame of more than `max_bits`, which stops the
+    /// synchronizer: the rest of the bytes are not taken.
     fn push<'py>(
         &mut self,
         data: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyList>> {
         let d = bytes_of(data)?;
-        frames(data.py(), None, ("", ""), |_, add| {
-            self.s.push(&d, add);
-            Ok(())
+        let s = &mut self.s;
+        frames(data.py(), None, (self.stream.as_str(), ""), |_, add| {
+            s.push(&d, add)
         })
     }
 }

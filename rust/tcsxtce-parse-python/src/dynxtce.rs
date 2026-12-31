@@ -1508,7 +1508,10 @@ impl Deframer {
     /// neither 0 nor 1; `PacketError` `FrameOutsideLock`, naming the
     /// stream and the state, when under `--resolve-open
     /// frames-given:reject` the bytes complete a frame of one of them
-    /// whose pattern was found outside Lock; or `PacketError`
+    /// whose pattern was found outside Lock; `PacketError`
+    /// `FrameTooLong`, naming the stream, when under `--resolve-open
+    /// frame-too-long:reject` they complete a frame of one of them longer
+    /// than the largest container it holds; or `PacketError`
     /// `DecodeFailed`, naming the stream and its DecodingAlgorithm, when
     /// the DecodingAlgorithm of such a CustomStream returns None, saying
     /// it can't decode the bytes it was given. Each leaves the stream as

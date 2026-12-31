@@ -131,6 +131,92 @@ impl FramesGiven {
     }
 }
 
+/// A frame of a VariableFrameStream longer than its largest container
+/// refuses the input completing it: `XTCE_PK_LONG_REJECT`.
+pub const LONG_REJECT: i32 = 0;
+/// Such a frame is cut to its first bits, as many as the largest
+/// container has: `XTCE_PK_LONG_TRUNCATE`.
+pub const LONG_TRUNCATE: i32 = 1;
+
+/// What a VariableFrameStream does with a frame longer than the largest
+/// container it holds, such as two frames joined where a flag between
+/// them was corrupted, as `--resolve-open frame-too-long` reads it
+/// (undefined 193): XTCE gives the stream no size but that of what it
+/// holds, and doesn't say.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum LongFrames {
+    /// The input that completes such a frame stops the synchronizer with
+    /// [`SyncError::TooLong`] (`reject`): [`LONG_REJECT`].
+    Reject,
+    /// The frame's first bits, as many as the largest container has, are
+    /// given as the frame, and the rest left out (`truncate`, the
+    /// default by the user's decision, 2026-12-31): [`LONG_TRUNCATE`].
+    Truncate,
+}
+
+impl LongFrames {
+    /// Gives the reading a C code stands for.
+    ///
+    /// # Arguments
+    ///
+    /// * `code` - [`LONG_REJECT`] or [`LONG_TRUNCATE`].
+    ///
+    /// # Returns
+    ///
+    /// The reading, or `None` for a code that is neither.
+    pub fn of(code: i32) -> Option<Self> {
+        match code {
+            LONG_REJECT => Some(Self::Reject),
+            LONG_TRUNCATE => Some(Self::Truncate),
+            _ => None,
+        }
+    }
+
+    /// Gives the reading's C code.
+    ///
+    /// # Returns
+    ///
+    /// [`LONG_REJECT`] or [`LONG_TRUNCATE`].
+    pub fn code(self) -> i32 {
+        match self {
+            Self::Reject => LONG_REJECT,
+            Self::Truncate => LONG_TRUNCATE,
+        }
+    }
+
+    /// Gives the reading a `--resolve-open frame-too-long` resolution
+    /// names.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - `reject` or `truncate`.
+    ///
+    /// # Returns
+    ///
+    /// The reading, or `None` for a name that is neither.
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "reject" => Some(Self::Reject),
+            "truncate" => Some(Self::Truncate),
+            _ => None,
+        }
+    }
+
+    /// Gives the name of the `--resolve-open frame-too-long` resolution
+    /// that is the reading.
+    ///
+    /// # Returns
+    ///
+    /// `reject` or `truncate`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Reject => "reject",
+            Self::Truncate => "truncate",
+        }
+    }
+}
+
 /// The state of a FixedFrameStream's synchronizer, as XTCE's
 /// `SyncStrategyType` names them.
 #[non_exhaustive]
@@ -586,12 +672,14 @@ impl FrameState {
 /// back into the interpreter.
 pub type Invert<'s> = &'s dyn Fn(u8) -> Option<u8>;
 
-/// Why a fixed frame stream's synchronizer stopped: its InvertAlgorithm's
-/// answer can't be used, as its function gave none, or gave one that is
-/// neither 0 nor 1; or the bytes would complete a frame found outside
-/// Lock, which `--resolve-open frames-given:reject` refuses.  It names no
-/// stream or algorithm, which the synchronizer doesn't know;
-/// [`SyncError::at`] adds them.
+/// Why a stream's synchronizer stopped: a fixed frame stream's
+/// InvertAlgorithm's answer can't be used, as its function gave none, or
+/// gave one that is neither 0 nor 1; the bytes would complete a frame
+/// found outside Lock, which `--resolve-open frames-given:reject`
+/// refuses; or they complete a variable frame stream's frame longer than
+/// the largest container it holds, which `--resolve-open
+/// frame-too-long:reject` refuses.  It names no stream or algorithm,
+/// which the synchronizer doesn't know; [`SyncError::at`] adds them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum SyncError {
@@ -616,6 +704,13 @@ pub enum SyncError {
         state: SyncState,
         /// Where the frame starts, in bits from the stream's first.
         start: usize,
+    },
+    /// A VariableFrameStream found a frame between flags of more than
+    /// `max` bits, the size of the largest container it holds, which
+    /// [`LongFrames::Reject`] refuses (undefined 193).
+    TooLong {
+        /// The most bits a frame may have.
+        max: usize,
     },
 }
 
@@ -656,13 +751,14 @@ impl SyncError {
                 state: state.name(),
                 start,
             },
+            Self::TooLong { max } => E::FrameTooLong { stream, max },
         }
     }
 
     /// Gives the second name the message of the packet runtime's error
     /// holds, as [`crate::packet::PacketError::names`] gives it: the
     /// stream's InvertAlgorithm, or for `OutsideLock` the state the
-    /// frame's pattern was found in.
+    /// frame's pattern was found in; for `TooLong`, none.
     ///
     /// # Arguments
     ///
@@ -674,6 +770,7 @@ impl SyncError {
     pub fn second<'n>(&self, algorithm: &'n str) -> &'n str {
         match self {
             Self::OutsideLock { state, .. } => state.name(),
+            Self::TooLong { .. } => "",
             _ => algorithm,
         }
     }
@@ -684,12 +781,14 @@ impl SyncError {
     ///
     /// # Returns
     ///
-    /// `InvertFailed`, `InvertAnswer` or `FrameOutsideLock`.
+    /// `InvertFailed`, `InvertAnswer`, `FrameOutsideLock` or
+    /// `FrameTooLong`.
     pub fn kind(&self) -> &'static str {
         match self {
             Self::Failed { .. } => "InvertFailed",
             Self::NotABit { .. } => "InvertAnswer",
             Self::OutsideLock { .. } => "FrameOutsideLock",
+            Self::TooLong { .. } => "FrameTooLong",
         }
     }
 
@@ -698,13 +797,15 @@ impl SyncError {
     ///
     /// # Returns
     ///
-    /// The bit or level given, and the answer, 0 for none; or where the
-    /// frame refused starts, and 0.
+    /// The bit or level given, and the answer, 0 for none; where the
+    /// frame refused starts, and 0; or the most bits a frame may have,
+    /// and 0.
     pub fn numbers(&self) -> (usize, usize) {
         match *self {
             Self::Failed { given } => (given.into(), 0),
             Self::NotABit { given, answer } => (given.into(), answer.into()),
             Self::OutsideLock { start, .. } => (start, 0),
+            Self::TooLong { max } => (max, 0),
         }
     }
 }
@@ -1233,9 +1334,10 @@ impl FlagState {
 /// lie between flags, each `flag_bits` ones (or zeros, unless
 /// `flag_ones`) with a bit of the other kind on either side, and a bit of
 /// the other kind is stuffed into a frame after `flag_bits - 1` in a row,
-/// which this removes.  More than `flag_bits` in a row abort the frame, as
-/// does a frame of more than `max_bits`; frames are found again from the
-/// next flag.
+/// which this removes.  More than `flag_bits` in a row abort the frame;
+/// frames are found again from the next flag.  A frame of more than
+/// `max_bits` is cut to its first `max_bits` or refused, as the spec's
+/// `too_long` says (undefined 193).
 ///
 /// It is made for each call from the parts its owner keeps.
 #[derive(Debug)]
@@ -1251,36 +1353,39 @@ pub struct Flags<'s> {
 }
 
 impl Flags<'_> {
-    /// Keeps a bit of a frame, aborting the frame if it is too long.
+    /// Keeps a bit of a frame, counting but not keeping those past the
+    /// room for one, which only a frame too long has.
     ///
     /// # Arguments
     ///
     /// * `b` - The bit.
     fn keep(&mut self, b: u8) {
-        let sp = self.spec;
         let s = &mut *self.st;
         if s.len < self.bits.len() {
             self.bits[s.len] = b;
         }
-        s.len += 1;
-        let most = sp
-            .max_bits
-            .wrapping_add(sp.flag_bits as usize)
-            .wrapping_add(1);
-        if s.len > most {
-            s.hunting = true;
-            s.len = 0;
-        }
+        s.len = s.len.saturating_add(1);
     }
 
-    /// Takes one data bit: drops stuffed bits, ends a frame at a flag and
-    /// aborts one that is too long or has more than `flag_bits` in a row.
+    /// Takes one data bit: drops stuffed bits, ends a frame at a flag,
+    /// aborts one that has more than `flag_bits` in a row, and cuts or
+    /// refuses one longer than `max_bits`, as the spec's `too_long` says.
     ///
     /// # Arguments
     ///
     /// * `b` - The bit, 0 or 1.
     /// * `f` - Called with each frame's bytes, padded with zeros.
-    pub fn bit(&mut self, b: u8, f: &mut impl FnMut(&[u8])) {
+    ///
+    /// # Errors
+    ///
+    /// [`SyncError::TooLong`] where the bit ends a frame of more than
+    /// `max_bits` and `too_long` is [`LongFrames::Reject`]; the
+    /// synchronizer then goes on from the flag after the frame.
+    pub fn bit(
+        &mut self,
+        b: u8,
+        f: &mut impl FnMut(&[u8]),
+    ) -> Result<(), SyncError> {
         let sp = self.spec;
         let flag = u8::from(sp.flag_ones);
         let fb = sp.flag_bits;
@@ -1295,24 +1400,12 @@ impl Flags<'_> {
             if self.st.hunting {
                 self.st.len = 0;
             }
-            return;
+            return Ok(());
         }
+        let mut got = Ok(());
         if self.st.run == fb {
             if !self.st.hunting {
-                let mut n = self.st.len.wrapping_sub(fb as usize);
-                if n > 0 && self.bits.get(n - 1).is_some_and(|&x| x != flag) {
-                    n -= 1;
-                }
-                // Never fewer, with the buffers the generator gives.
-                let n = n.min(self.bits.len()).min(self.frame.len() * 8);
-                if n > 0 {
-                    let bits = &*self.bits;
-                    let bytes = pack(self.frame, n, |i| Ok(bits[i]))
-                        .unwrap_or_else(
-                            |e: core::convert::Infallible| match e {},
-                        );
-                    f(&self.frame[..bytes]);
-                }
+                got = self.end_frame(flag, f);
             }
             self.st.hunting = false;
             self.st.len = 0;
@@ -1322,6 +1415,54 @@ impl Flags<'_> {
             self.keep(b);
         }
         self.st.run = 0;
+        got
+    }
+
+    /// Gives the frame a flag ends, its bits being those kept before the
+    /// flag: cut to `max_bits`, or refused, where it is longer, as the
+    /// spec's `too_long` says (undefined 193).
+    ///
+    /// # Arguments
+    ///
+    /// * `flag` - The flag's bit, 1 or 0.
+    /// * `f`    - Called with the frame's bytes, padded with zeros.
+    ///
+    /// # Errors
+    ///
+    /// [`SyncError::TooLong`] where the frame has more than `max_bits`
+    /// and `too_long` is [`LongFrames::Reject`].
+    fn end_frame(
+        &mut self,
+        flag: u8,
+        f: &mut impl FnMut(&[u8]),
+    ) -> Result<(), SyncError> {
+        let sp = self.spec;
+        let kept = self.bits.len();
+        // The bits kept before the flag's own; the bit of the other kind
+        // before them is the flag's, unless it was a stuffed bit,
+        // dropped.
+        let mut n = self.st.len.wrapping_sub(sp.flag_bits as usize);
+        // A frame whose bits weren't all kept is longer than max_bits
+        // whatever that bit was, as kept is max_bits + flag_bits + 2.
+        let long = n > kept;
+        if !long && n > 0 && self.bits[n - 1] != flag {
+            n -= 1;
+        }
+        if long || n > sp.max_bits {
+            if sp.too_long == LongFrames::Reject {
+                return Err(SyncError::TooLong { max: sp.max_bits });
+            }
+            n = sp.max_bits;
+        }
+        // Never fewer, with the buffers the generator gives.
+        let n = n.min(kept).min(self.frame.len() * 8);
+        if n > 0 {
+            let bits = &*self.bits;
+            let bytes = pack(self.frame, n, |i| Ok(bits[i]))
+                .unwrap_or_else(|e: core::convert::Infallible| match e {});
+            f(&self.frame[..bytes]);
+        }
+        Ok(())
     }
 
     /// Takes the next bytes of the stream, and gives `f` each frame they
@@ -1331,15 +1472,25 @@ impl Flags<'_> {
     ///
     /// * `data` - The next bytes, most significant bit first.
     /// * `f`    - Called with each frame's bytes, padded with zeros.
-    pub fn push(&mut self, data: &[u8], f: &mut impl FnMut(&[u8])) {
+    ///
+    /// # Errors
+    ///
+    /// As [`Flags::bit`]'s, which stops it: the bits after the one that
+    /// ended the frame refused are not taken.
+    pub fn push(
+        &mut self,
+        data: &[u8],
+        f: &mut impl FnMut(&[u8]),
+    ) -> Result<(), SyncError> {
         for &byte in data {
             for k in (0..8).rev() {
                 let b = self.st.line.decode((byte >> k) & 1);
                 if b != NO_BIT {
-                    self.bit(b, f);
+                    self.bit(b, f)?;
                 }
             }
         }
+        Ok(())
     }
 }
 
@@ -2001,6 +2152,7 @@ mod tests {
             invert_bits: false,
             invert_start: false,
             start_one: false,
+            too_long: LongFrames::Reject,
         };
         let mut st =
             FlagState::new(Line::of(spec.pcm, false, false, false, false));
@@ -2018,7 +2170,116 @@ mod tests {
         .push(&data, &mut |f: &[u8]| {
             got[..f.len()].copy_from_slice(f);
             n = f.len();
-        });
+        })
+        .unwrap();
         assert_eq!(&got[..n], &[0xf8]);
+    }
+
+    /// Runs a flag synchronizer of 16-bit frames, flags of six ones, on
+    /// a flag, `data` bits of alternating ones and zeros, another flag
+    /// and a frame of 8 such bits ended by a third, taken a bit at a
+    /// time.
+    ///
+    /// # Arguments
+    ///
+    /// * `data`     - How many bits the first frame has.
+    /// * `too_long` - What is done with a frame of more than 16 bits.
+    ///
+    /// # Returns
+    ///
+    /// The bytes of each frame given, and the error that stopped the
+    /// synchronizer, if any; the bits after it are pushed too, as a
+    /// caller pushing again would.
+    fn long_frame(
+        data: usize,
+        too_long: LongFrames,
+    ) -> (Vec<Vec<u8>>, Option<SyncError>) {
+        let spec = FlagSpec {
+            flag_bits: 6,
+            flag_ones: true,
+            max_bits: 16,
+            pcm: Pcm::Nrzl,
+            inverted: false,
+            invert_bits: false,
+            invert_start: false,
+            start_one: false,
+            too_long,
+        };
+        let mut st =
+            FlagState::new(Line::of(spec.pcm, false, false, false, false));
+        let mut bits = vec![0u8; spec.kept_bits()];
+        let mut frame = [0u8; 3];
+        let flag = [0, 1, 1, 1, 1, 1, 1, 0];
+        let alternating = |n: usize| (0..n).map(|i| u8::from(i % 2 == 0));
+        let stream: Vec<u8> = flag
+            .iter()
+            .copied()
+            .chain(alternating(data))
+            .chain(flag)
+            .chain(alternating(8))
+            .chain(flag)
+            .collect();
+        let mut frames = Vec::new();
+        let mut failed = None;
+        let mut sync = Flags {
+            spec: &spec,
+            st: &mut st,
+            bits: &mut bits,
+            frame: &mut frame,
+        };
+        for b in stream {
+            let got = sync.bit(b, &mut |f: &[u8]| frames.push(f.to_vec()));
+            if let Err(e) = got {
+                failed.get_or_insert(e);
+            }
+        }
+        (frames, failed)
+    }
+
+    /// A frame exactly as long as the largest container is given whole
+    /// under either reading of frame-too-long (undefined 193).
+    #[test]
+    fn a_frame_of_the_most_bits_is_given() {
+        for too_long in [LongFrames::Reject, LongFrames::Truncate] {
+            let (frames, failed) = long_frame(16, too_long);
+            assert_eq!(failed, None, "{too_long:?}");
+            assert_eq!(
+                frames,
+                [[0xaa, 0xaa].as_slice(), &[0xaa]],
+                "{too_long:?}"
+            );
+        }
+    }
+
+    /// A frame one bit longer than the largest container, or far
+    /// longer, past the bits the synchronizer keeps, is refused under
+    /// frame-too-long:reject, and the frame after it is found from the
+    /// flag that ended it; under truncate its first 16 bits are given.
+    #[test]
+    fn a_frame_too_long_is_refused_or_cut_as_frame_too_long_says() {
+        for data in [17, 18, 100] {
+            let (frames, failed) = long_frame(data, LongFrames::Reject);
+            assert_eq!(failed, Some(SyncError::TooLong { max: 16 }), "{data}");
+            assert_eq!(frames, [[0xaa]], "{data}");
+            let (frames, failed) = long_frame(data, LongFrames::Truncate);
+            assert_eq!(failed, None, "{data}");
+            assert_eq!(frames, [[0xaa, 0xaa].as_slice(), &[0xaa]], "{data}");
+        }
+    }
+
+    /// The readings of frame-too-long keep their names and C codes.
+    #[test]
+    fn long_frames_names_and_codes() {
+        for r in [LongFrames::Reject, LongFrames::Truncate] {
+            assert_eq!(LongFrames::named(r.name()), Some(r));
+            assert_eq!(LongFrames::of(r.code()), Some(r));
+        }
+        assert_eq!(LongFrames::named("drop"), None);
+        assert_eq!(LongFrames::of(2), None);
+        let e = SyncError::TooLong { max: 16 };
+        assert_eq!(
+            (e.kind(), e.numbers(), e.second("A")),
+            ("FrameTooLong", (16, 0), "")
+        );
     }
 }

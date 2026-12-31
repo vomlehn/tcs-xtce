@@ -333,6 +333,24 @@ fail; each says how to get the old behaviour back where there is a way.
   `xtce_pk_frame_spec` in C and `FrameSync` in Python, gain
   `check_relock` for the reading; in C it follows `check`, so a spec
   written with positional initializers needs it.
+- What a variable frame stream does with a frame longer than the
+  largest container it holds, such as two frames a corrupted flag joins,
+  follows the new `--resolve-open frame-too-long` (undefined 193):
+  under `truncate`, the default by the user's decision (2026-12-31), an
+  exception to the rule that every issue's default refuses, the frame is
+  cut to that container's size and its first bits decoded; under
+  `reject`, pushing the input that completes it fails with the new error
+  `FrameTooLong` (`XTCE_PK_FRAME_TOO_LONG`, 42, in C, and
+  `XTCE_DYN_ERROR_FRAME_TOO_LONG`, 89, from the C run-time codec's
+  `xtce_dyn_deframer_push`), naming the stream and the most bits a frame
+  may have. 0.8.1 dropped such a frame without a word, which no reading
+  does, so `all:tcsxtce-0` gives `reject`. The runtimes' variable stream
+  specs, `FlagSpec` in Rust, `xtce_pk_flag_spec` in C and `FlagSync` in
+  Python, gain `too_long` for the reading, and C's and Python's the
+  stream's name for the error, at the end of `xtce_pk_flag_spec`; the
+  runtimes' pushes to a variable stream, `FlagSync::push` in Rust and
+  `xtce_pk_flag_bit` and `xtce_pk_flag_sync_push` in C, now return an
+  error, C's taking an `xtce_pk_error*` last.
 - Which frames a fixed frame stream gives follows the new
   `--resolve-open frames-given` (undefined 188), as XTCE says only that
   frames in Lock are good: under `reject`, the default, pushing the input
@@ -1266,6 +1284,11 @@ branch since are left out.
   data, and a stream it fed was given that frame too; it now gives the
   frames `--resolve-open frames-given` says, and by default refuses the
   input that would complete a frame found outside Lock (see Changed).
+- A variable frame stream dropped a frame longer than the largest
+  container it holds, such as two frames a corrupted flag joins, without
+  a word; it now cuts such a frame to that container's size and decodes
+  its first bits, or refuses it, as the new `--resolve-open
+  frame-too-long` says (see Changed).
 - Converting an XTCE 1.2 document to 1.3, as tcs-xtcee's conversion and
   tcs-xtce's reading of a 1.2 document do, left an integer `Member`'s
   `initialValue` written with a `0x`, `0o` or `0b` prefix as it was, and

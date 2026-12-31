@@ -1372,6 +1372,11 @@ number leads to the issue itself.</p>
 <td>Alarms, algorithms and names</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-192">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-193">193</a></td>
+<td>A variable frame stream's frame too long for its containers</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-193">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -4629,6 +4634,45 @@ frames.</li>
 <p>Related: <a class="reference internal" href="#ambiguous-10">ambiguous 10</a>, how Verify and Check count good markers, and
 <a class="reference internal" href="#incomplete-40">incomplete 40</a>, a Check that needs no good marker.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-188">undefined 188 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-193-a-variable-frame-stream-s-frame-too-long-for-its-containers">
+<span id="undefined-193"></span><h3>Undefined 193: A variable frame stream's frame too long for its containers</h3>
+<p>A variable frame stream finds its frames between flags, and gives each
+to its <tt class="docutils literal">ContainerRef</tt>'s container, or to the containers of its
+<tt class="docutils literal">ServiceRef</tt>, or to the stream a <tt class="docutils literal">StreamRef</tt> feeds. It gives no
+size of its own, so that the most a frame can hold is the size of the
+largest container it holds. Nothing says what is done with a frame
+between flags longer than that, as where a flag between two frames is
+corrupted and the two are joined: whether the input is refused, the
+frame left out, or its first bits, as many as that container has,
+decoded. Yamcs 5.14.2 reads no <tt class="docutils literal">StreamSet</tt>, so offers no reading of
+it.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.5, &quot;StreamSet&quot;, p. 10,
+only names the kinds of stream.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">VariableFrameStreamType</tt> (line 3111), whose
+annotation (line 3113) says only that its frames vary in length and
+are found by the flag; <tt class="docutils literal">FrameStreamType</tt> (line 2974), whose
+<tt class="docutils literal">ContainerRef</tt> (line 2982) is each frame's container and whose
+<tt class="docutils literal">StreamRef</tt> (line 2989) names the stream its frames feed.</li>
+<li>XTCE 1.2 specification: not addressed; 6.1.2.5, &quot;StreamSet&quot;, p. 10.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">VariableFrameStreamType</tt> (line 2968,
+its annotation line 2970) and <tt class="docutils literal">FrameStreamType</tt> (line 2831, its
+<tt class="docutils literal">ContainerRef</tt> line 2839).</li>
+<li>XTCE 1.1 specification: 7.1.2.5, &quot;StreamSet&quot;, p. 12, only names the
+kinds of stream.</li>
+<li>XTCE 1.1 schema: the same, <tt class="docutils literal">VariableFrameStreamType</tt> (line 1739,
+its annotation line 1741) and <tt class="docutils literal">FrameStreamType</tt> (line 1664, its
+<tt class="docutils literal">ContainerRef</tt> line 1672).</li>
+<li>660.1-G-2: not addressed; 4.3.6, &quot;StreamSet&quot;, p. 4-156, gives no
+frames.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Related: <a class="reference internal" href="#undefined-29">undefined 29</a>, what a stream's flag is and how bits are
+inserted to keep it out of the frames, and <a class="reference internal" href="#undefined-188">undefined 188</a>, which
+frames a fixed frame stream gives.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-193">undefined 193 in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-30-transforms-on-data-that-isn-t-whole-bytes">
 <span id="undefined-30"></span><h3>Undefined 30: Transforms on data that isn't whole bytes</h3>

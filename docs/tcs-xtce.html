@@ -3117,6 +3117,16 @@ container's <tt class="docutils literal">SizeInBits</tt> covers it (<a class="re
 in the packet is right, or choose <tt class="docutils literal"><span class="pre">binary-span:exact-bits</span></tt> or
 <tt class="docutils literal"><span class="pre">whole-bytes</span></tt></td>
 </tr>
+<tr><td><tt class="docutils literal">FrameTooLong</tt></td>
+<td>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">frame-too-long:reject</span></tt>, the bytes pushed
+to a variable frame stream complete a frame between flags longer
+than the largest container the stream holds, as where a corrupted
+flag joins two frames (<a class="reference external" href="xtce-issues.html#undefined-193">undefined 193</a>;
+<tt class="docutils literal">XTCE_PK_FRAME_TOO_LONG</tt>, 42, in C, with the most bits a frame
+may have in <tt class="docutils literal">bits</tt>). The stream stops; the error names the
+stream. To fix it, see that the stream's flags arrive intact, or
+choose <tt class="docutils literal"><span class="pre">frame-too-long:truncate</span></tt>, the default</td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -6978,9 +6988,12 @@ flag's whole pattern (see <a class="reference internal" href="#reading-undefined
 <tt class="docutils literal">flagSizeInBits</tt> ones (or zeros), with a bit of the other kind on
 either side, as HDLC's are with six ones: the bit of the other kind
 stuffed after <tt class="docutils literal">flagSizeInBits - 1</tt> in a row in a frame is removed,
-and more in a row abort the frame, as does a frame larger than the
-container's largest packet; frames are found again from the next
-flag. A variable stream has no sync states, so its
+and more in a row abort the frame; frames are found again from the
+next flag. A frame larger than the container's largest packet, as
+where a corrupted flag joins two frames, is cut to that packet's size
+and its first bits decoded, by default, or refused at run time with
+<tt class="docutils literal">FrameTooLong</tt> under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">frame-too-long:reject</span></tt> (see
+<a class="reference internal" href="#reading-undefined-193">reading-undefined-193</a>). A variable stream has no sync states, so its
 <tt class="docutils literal">SyncStrategy</tt>'s other settings don't apply, and an <tt class="docutils literal">AutoInvert</tt>
 in it is refused under <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">variable-stream-auto-invert:reject</span></tt>, its only resolution (see
@@ -9456,6 +9469,28 @@ to tell it from them, which no reading gives, so <tt class="docutils literal"><s
 alike in the generated Rust, C and Python and in the run-time codec:
 the <tt class="docutils literal">FrameSpec</tt> of Rust, <tt class="docutils literal">xtce_pk_frame_spec</tt> of C and
 <tt class="docutils literal">FrameSync</tt> of Python carry them as <tt class="docutils literal">frames_given</tt>.</p>
+</li>
+</ol>
+<ol class="arabic simple" start="193">
+<li><p id="reading-undefined-193"><strong>A variable frame stream's frame too long for its containers</strong>
+(<a class="reference external" href="xtce-issues.html#undefined-193">undefined 193</a>). A frame between flags longer than the largest
+container the stream holds is cut to its first bits, as many as
+that container has, which are decoded, and the rest left out
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">frame-too-long:truncate</span></tt>), by default by the
+user's decision (2026-12-31), an exception to tcs-xtce's rule that
+the most restrictive reading is the default. Such a frame comes of
+a fault on the link, as where a corrupted flag joins two frames.
+Under <tt class="docutils literal"><span class="pre">frame-too-long:reject</span></tt> the stream input that completes it
+is refused at run time: the push fails with <tt class="docutils literal">FrameTooLong</tt>, naming
+the stream and the most bits a frame may have, and the rest of the
+bytes pushed are not taken. A frame exactly as long as the largest
+container is given whole under either. tcs-xtce 0 left such a frame out without a word,
+which no reading does, as a frame lost in silence can't be told
+from one never sent; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
+<tt class="docutils literal">reject</tt>. The readings are applied alike in the generated Rust, C
+and Python and in the run-time codec: the <tt class="docutils literal">FlagSpec</tt> of Rust,
+<tt class="docutils literal">xtce_pk_flag_spec</tt> of C and <tt class="docutils literal">FlagSync</tt> of Python carry them as
+<tt class="docutils literal">too_long</tt>.</p>
 </li>
 </ol>
 <ol class="arabic" start="30">
@@ -17876,6 +17911,18 @@ is built, the value the program gives that argument; decoding such a command fai
 <a class="reference internal" href="#reading-contradictory-79">reading-contradictory-79</a>). Telemetry's conditions and criteria
 are read as under <tt class="docutils literal">reject</tt>. Source: the Green Book's example in
 5.8.4 (p. 5-29), whose condition compares a value that comes later.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">frame-too-long</span></tt></td>
+<td><tt class="docutils literal">truncate</tt></td>
+<td>A variable frame stream's frame longer than the largest container
+it holds is cut to that container's size, and its first bits are
+decoded (<a class="reference external" href="xtce-issues.html#undefined-193">undefined 193</a>). The default by the user's decision,
+2026-12-31. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Pushing a variable frame stream input that completes such a frame
+fails with <tt class="docutils literal">FrameTooLong</tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">frames-given</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

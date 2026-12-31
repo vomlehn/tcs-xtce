@@ -6,7 +6,7 @@ use core::ffi::{c_int, c_uint, c_void};
 use safer_ffi::prelude::*;
 use tcsxtce::flat::stream::{
     kept_bit, pattern_at, pcm_of, FlagState, Flags, FrameState, Frames,
-    FramesGiven, Invert, Line, SyncError, SyncStatus, SEARCH,
+    FramesGiven, Invert, Line, LongFrames, SyncError, SyncStatus, SEARCH,
 };
 use tcsxtce::packet::{FlagSpec, FrameSpec};
 
@@ -757,6 +757,14 @@ pub struct xtce_pk_flag_spec {
     /// Whether an NRZ-M or NRZ-S stream's starting level is 1
     /// (`--resolve-open start-level-value:one`), not 0 (`zero`).
     pub start_one: bool,
+    /// What is done with a frame of more than `max_bits`, as
+    /// `--resolve-open frame-too-long` reads it: `XTCE_PK_LONG_REJECT`
+    /// or `XTCE_PK_LONG_TRUNCATE`; any other code is read as
+    /// `XTCE_PK_LONG_REJECT`.
+    pub too_long: c_int,
+    /// The stream's qualified name, a string constant, which an error of
+    /// its synchronizer names; or NULL.
+    pub stream: Name,
 }
 
 /// Finds the frames of a VariableFrameStream; see
@@ -783,12 +791,22 @@ pub struct xtce_pk_flag_sync<'a> {
 
 impl xtce_pk_flag_sync<'_> {
     /// Runs a function of the Rust synchronizer on this one, keeping the
-    /// state it leaves.
+    /// state it leaves, and gives C its status, recording its error,
+    /// which names the stream as the spec does.
     ///
     /// # Arguments
     ///
-    /// * `op` - What to do with the Rust synchronizer.
-    fn with(&mut self, op: impl FnOnce(&mut Flags<'_>)) {
+    /// * `err` - Where an error is recorded, or NULL.
+    /// * `op`  - What to do with the Rust synchronizer.
+    ///
+    /// # Returns
+    ///
+    /// `XTCE_PK_OK`, or the code of the error `op` gives.
+    fn with(
+        &mut self,
+        err: Option<&mut xtce_pk_error>,
+        op: impl FnOnce(&mut Flags<'_>) -> Result<(), SyncError>,
+    ) -> c_int {
         let sp = self.spec;
         let spec = FlagSpec {
             flag_bits: sp.flag_bits,
@@ -799,6 +817,7 @@ impl xtce_pk_flag_sync<'_> {
             invert_bits: sp.invert_bits,
             invert_start: sp.invert_start,
             start_one: sp.start_one,
+            too_long: LongFrames::of(sp.too_long).unwrap_or(LongFrames::Reject),
         };
         let mut st = FlagState {
             line: self.line.into(),
@@ -806,7 +825,7 @@ impl xtce_pk_flag_sync<'_> {
             run: self.run,
             hunting: self.hunting,
         };
-        op(&mut Flags {
+        let got = op(&mut Flags {
             spec: &spec,
             st: &mut st,
             bits: &mut self.bits,
@@ -816,6 +835,10 @@ impl xtce_pk_flag_sync<'_> {
         self.len = st.len;
         self.run = st.run;
         self.hunting = st.hunting;
+        match got {
+            Ok(()) => XTCE_PK_OK,
+            Err(e) => record_sync(err, e, sp.stream, None),
+        }
     }
 }
 
@@ -856,8 +879,9 @@ pub fn xtce_pk_flag_sync_init<'a>(
 }
 
 /// Takes one data bit of a VariableFrameStream: drops stuffed bits, ends
-/// a frame at a flag and aborts one that is too long or has more than
-/// `flag_bits` in a row.
+/// a frame at a flag, aborts one that has more than `flag_bits` in a row,
+/// and cuts or refuses one longer than `max_bits`, as the spec's
+/// `too_long` says.
 ///
 /// # Arguments
 ///
@@ -865,14 +889,23 @@ pub fn xtce_pk_flag_sync_init<'a>(
 /// * `b`   - The bit, 0 or 1.
 /// * `f`   - Given each frame found.
 /// * `ctx` - What to pass `f`.
+/// * `err` - Where an error is recorded, or NULL.
+///
+/// # Returns
+///
+/// `XTCE_PK_OK`, or `XTCE_PK_FRAME_TOO_LONG` when the bit ends a frame
+/// of more than `max_bits` and the spec's `too_long` is
+/// `XTCE_PK_LONG_REJECT`; the synchronizer goes on from the flag after
+/// the frame.
 #[ffi_export]
 pub fn xtce_pk_flag_bit<'a>(
     s: &'a mut xtce_pk_flag_sync<'a>,
     b: u8,
     f: xtce_pk_frame_fn,
     ctx: *mut c_void,
-) {
-    s.with(|r| r.bit(b, &mut frames_to(f, ctx)));
+    err: Option<&mut xtce_pk_error>,
+) -> c_int {
+    s.with(err, |r| r.bit(b, &mut frames_to(f, ctx)))
 }
 
 /// Takes the next bytes of a VariableFrameStream, and gives `f` each
@@ -884,12 +917,21 @@ pub fn xtce_pk_flag_bit<'a>(
 /// * `data` - The bytes.
 /// * `f`    - Given each frame found.
 /// * `ctx`  - What to pass `f`.
+/// * `err`  - Where an error is recorded, or NULL.
+///
+/// # Returns
+///
+/// `XTCE_PK_OK`, or `XTCE_PK_FRAME_TOO_LONG` when the bytes complete a
+/// frame of more than `max_bits` and the spec's `too_long` is
+/// `XTCE_PK_LONG_REJECT`, which stops it: the bits after the one that
+/// ended the frame are not taken.
 #[ffi_export]
 pub fn xtce_pk_flag_sync_push<'a>(
     s: &'a mut xtce_pk_flag_sync<'a>,
     data: c_slice::Ref<'_, u8>,
     f: xtce_pk_frame_fn,
     ctx: *mut c_void,
-) {
-    s.with(|r| r.push(data.as_slice(), &mut frames_to(f, ctx)));
+    err: Option<&mut xtce_pk_error>,
+) -> c_int {
+    s.with(err, |r| r.push(data.as_slice(), &mut frames_to(f, ctx)))
 }

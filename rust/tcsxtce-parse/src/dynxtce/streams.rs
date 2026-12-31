@@ -8,8 +8,8 @@ use std::fmt;
 use std::sync::Arc;
 
 use crate::packet::{
-    BitInvert, FlagSpec, FlagSync, FrameSpec, FrameSync, FramesGiven, Pcm,
-    SyncError, SyncStatus,
+    BitInvert, FlagSpec, FlagSync, FrameSpec, FrameSync, FramesGiven,
+    LongFrames, Pcm, SyncError, SyncStatus,
 };
 
 use crate::dynxtce::funcs::{
@@ -23,7 +23,9 @@ use crate::setting::Spelling;
 /// pushed to, or of one its input comes from, gave no answer, or one
 /// that is neither 0 nor 1; or, under `--resolve-open
 /// frames-given:reject`, the bytes complete a frame of one of them whose
-/// pattern was found outside Lock; or such a CustomStream's
+/// pattern was found outside Lock; or, under `--resolve-open
+/// frame-too-long:reject`, a variable frame stream's frame longer than
+/// the largest container it holds; or such a CustomStream's
 /// DecodingAlgorithm reported that it can't decode the bytes it was
 /// given.  [`Deframer::describe`] gives its message, which names the
 /// stream and the algorithm, or the state the frame was found in.
@@ -44,7 +46,8 @@ pub enum StreamFault {
     /// Its synchronizer stopped: its InvertAlgorithm gave no answer, or
     /// one that is neither 0 nor 1, or, under `--resolve-open
     /// frames-given:reject`, the bytes complete a frame found outside
-    /// Lock.
+    /// Lock, or, under `--resolve-open frame-too-long:reject`, a frame
+    /// longer than the largest container the stream holds.
     Sync(SyncError),
     /// Its DecodingAlgorithm, a CustomStream's, returned false: it can't
     /// decode the bytes it was given.
@@ -57,8 +60,8 @@ impl StreamFault {
     ///
     /// # Returns
     ///
-    /// `InvertFailed`, `InvertAnswer`, `FrameOutsideLock` or
-    /// `DecodeFailed`.
+    /// `InvertFailed`, `InvertAnswer`, `FrameOutsideLock`,
+    /// `FrameTooLong` or `DecodeFailed`.
     pub fn kind(&self) -> &'static str {
         match self {
             Self::Sync(e) => e.kind(),
@@ -172,8 +175,7 @@ impl<const B: usize, const Y: usize> Push for FlagSync<B, Y> {
         data: &[u8],
         f: &mut dyn FnMut(&[u8]),
     ) -> Result<(), SyncError> {
-        FlagSync::push(self, data, f);
-        Ok(())
+        FlagSync::push(self, data, f)
     }
 
     fn push_inverting(
@@ -182,8 +184,7 @@ impl<const B: usize, const Y: usize> Push for FlagSync<B, Y> {
         _invert: &dyn Fn(u8) -> Option<u8>,
         f: &mut dyn FnMut(&[u8]),
     ) -> Result<(), SyncError> {
-        FlagSync::push(self, data, f);
-        Ok(())
+        FlagSync::push(self, data, f)
     }
 
     fn status(&self) -> Option<SyncStatus> {
@@ -306,7 +307,9 @@ impl Deframer<'_> {
     /// one its input comes from, gives no answer, or one that is neither
     /// 0 nor 1, when, under `--resolve-open frames-given:reject`, the
     /// bytes complete a frame of one of them whose pattern was found
-    /// outside Lock, or when such a CustomStream's DecodingAlgorithm
+    /// outside Lock, when, under `--resolve-open frame-too-long:reject`,
+    /// they complete a frame of one of them longer than the largest
+    /// container it holds, or when such a CustomStream's DecodingAlgorithm
     /// returns false. It stops the stream where it was: the rest of the
     /// bytes are not taken, and the frames they would complete are not
     /// given.
@@ -685,6 +688,8 @@ fn synchronizer<'m>(
             invert_bits: st.invert_bits,
             invert_start: st.invert_start,
             start_one: st.start_one,
+            too_long: LongFrames::named(&st.frame_too_long)
+                .unwrap_or(LongFrames::Reject),
         };
         macro_rules! make {
             ($b:expr, $y:expr) => {

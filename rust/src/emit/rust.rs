@@ -36,15 +36,15 @@ use super::common::{
     frames_given, has_inputs, header_lines, hex_items, hook_doc, ident,
     ignores_trailing, inputs, inputs_type, int_bytes, int_enc, int_encoding,
     int_role, int_width, invert_gives, inverter_inputs, invertible,
-    items_hooks, late_requires, lit_f64, lit_int, lit_truth, lsb_bytes, mark,
-    mask_hex, math_op, math_value, member_sources, monitor_summary, notes,
-    num_lit, num_str, ordering, outward, past_type, patched_at, pattern_name,
-    pick_words, post_place, py_opt, raw_call, raw_what, raws_field, raws_read,
-    record_raws, refusal, refuses_excluded, refuses_overflow, region,
-    region_skip, resolved, rounding, scaled_time, seek_call, single,
-    site_alarm_summary, site_level_summary, site_state, size_args, skipped_by,
-    starts_full, str_cap, stream_algorithm, stream_doc, stream_fn,
-    stream_inputs, stream_inputs_type, string_spec, terms_hooks, tf,
+    items_hooks, late_requires, lit_f64, lit_int, lit_truth, long_frames,
+    lsb_bytes, mark, mask_hex, math_op, math_value, member_sources,
+    monitor_summary, notes, num_lit, num_str, ordering, outward, past_type,
+    patched_at, pattern_name, pick_words, post_place, py_opt, raw_call,
+    raw_what, raws_field, raws_read, record_raws, refusal, refuses_excluded,
+    refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
+    seek_call, single, site_alarm_summary, site_level_summary, site_state,
+    size_args, skipped_by, starts_full, str_cap, stream_algorithm, stream_doc,
+    stream_fn, stream_inputs, stream_inputs_type, string_spec, terms_hooks, tf,
     unscaled_time, used_checked_name, validity_inputs, validity_of,
     wire_region, withholds, Doc, FormatValue, IntRole, IntWidth, Lang, Place,
     RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
@@ -4086,6 +4086,13 @@ impl<'m> RustEmitter<'m> {
                     ("invert_bits", tf(st.invert_bits).into()),
                     ("invert_start", tf(st.invert_start).into()),
                     ("start_one", tf(st.start_one).into()),
+                    (
+                        "too_long",
+                        format!(
+                            "pk::LongFrames::{}",
+                            long_frames(&st.frame_too_long).0
+                        ),
+                    ),
                 ]
             };
             for (name, v) in fields {
@@ -4229,7 +4236,11 @@ impl<'m> RustEmitter<'m> {
                      `FrameOutsideLock`, naming the stream and the state, \
                      when under `--resolve-open frames-given:reject` the \
                      bytes complete a frame of one of them whose pattern \
-                     was found outside Lock; `DecodeFailed`, naming the \
+                     was found outside Lock; `FrameTooLong`, naming the \
+                     stream, when under `--resolve-open \
+                     frame-too-long:reject` they complete a frame of one of \
+                     them longer than the largest container it holds; \
+                     `DecodeFailed`, naming the \
                      stream and its DecodingAlgorithm, when the \
                      DecodingAlgorithm of such a CustomStream returns \
                      false. Any of these stops it: the rest of the bytes \
@@ -4299,9 +4310,6 @@ impl<'m> RustEmitter<'m> {
                 2,
             );
             self.line("failed", 2);
-        } else if feeder.is_none() && !st.fixed {
-            self.line("self.sync.push(data, f);", 2);
-            self.line("Ok(())", 2);
         } else if feeder.is_none() && !inv_in {
             self.line(&format!("self.sync.push(data, f){at}"), 2);
         } else if feeder.is_none() {
@@ -4311,11 +4319,8 @@ impl<'m> RustEmitter<'m> {
             // which it takes nothing more of what its feeder gives.
             self.line("let sync = &mut self.sync;", 2);
             self.line("let mut failed = Ok(());", 2);
-            let take = if st.fixed {
-                format!("if failed.is_ok() {{ failed = sync.{one}{at}; }}")
-            } else {
-                format!("sync.{one};")
-            };
+            let take =
+                format!("if failed.is_ok() {{ failed = sync.{one}{at}; }}");
             self.line(
                 &format!("self.feeder.push(data, |x| {{ {take} }})?;"),
                 2,

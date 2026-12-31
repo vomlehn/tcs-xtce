@@ -33,17 +33,17 @@ use super::common::{
     field_comment, field_range, fixed_array, flt, format_fields, frames_given,
     header_lines, hook_doc, ident, ignores_trailing, inputs, int_role,
     invert_gives, invertible, items_hooks, late_requires, le, lit_f64,
-    lit_repr, lit_truth, lsb_bytes, mark, mask_hex, member_sources,
-    monitor_summary, notes, num_str, outward, patched_at, pattern_name,
-    pick_words, post_place, py_opt, raw_call, raw_what, raws_field, raws_read,
-    record_raws, refuses_excluded, refuses_overflow, region, region_skip,
-    resolved, rounding, scaled_time, seek_call, site_alarm_summary,
-    site_level_summary, site_state, size_args, skipped_by, starts_full,
-    stream_doc, stream_fn, stream_inputs, string_spec, terms_hooks,
-    unscaled_time, used_checked_name, validity_inputs, validity_of, withholds,
-    Doc, FormatValue, IntRole, Lang, Place, RawCall, RawEnc, RecordRaw, Ref,
-    Refusal, RegionSyntax, Rounding, ALARMS_FAIL_PY, CRITERIA_FAIL,
-    MONITOR_FAILS_PY, MONITOR_PARAMS, MONITOR_SITE_RETURNS,
+    lit_repr, lit_truth, long_frames, lsb_bytes, mark, mask_hex,
+    member_sources, monitor_summary, notes, num_str, outward, patched_at,
+    pattern_name, pick_words, post_place, py_opt, raw_call, raw_what,
+    raws_field, raws_read, record_raws, refuses_excluded, refuses_overflow,
+    region, region_skip, resolved, rounding, scaled_time, seek_call,
+    site_alarm_summary, site_level_summary, site_state, size_args, skipped_by,
+    starts_full, stream_doc, stream_fn, stream_inputs, string_spec,
+    terms_hooks, unscaled_time, used_checked_name, validity_inputs,
+    validity_of, withholds, Doc, FormatValue, IntRole, Lang, Place, RawCall,
+    RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_FAIL_PY,
+    CRITERIA_FAIL, MONITOR_FAILS_PY, MONITOR_PARAMS, MONITOR_SITE_RETURNS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -789,6 +789,11 @@ fn stream_push_raises(st: &Stream, feeder: bool) -> String {
     } else if !st.inverter.is_empty() {
         "``InvertFailed`` or ``InvertAnswer`` when its InvertAlgorithm \
          returns None or answers neither 0 nor 1; "
+            .into()
+    } else if !st.fixed {
+        "``FrameTooLong`` when, under ``--resolve-open \
+         frame-too-long:reject``, the bytes complete a frame longer than \
+         the largest container it holds; "
             .into()
     } else {
         String::new()
@@ -2739,7 +2744,8 @@ impl<'m> PythonEmitter<'m> {
         } else {
             self.line(
                 &format!(
-                    "super().__init__({}, {}, {}, {}, {}, {}, {}, {})",
+                    "super().__init__({}, {}, {}, {}, {}, {}, {}, {}, {}, \
+                     {})",
                     st.flag_bits,
                     pb(st.flag_ones),
                     st.max_bits,
@@ -2747,7 +2753,9 @@ impl<'m> PythonEmitter<'m> {
                     pb(st.inverted),
                     pb(st.invert_bits),
                     pb(st.invert_start),
-                    pb(st.start_one)
+                    pb(st.start_one),
+                    pstr(long_frames(&st.frame_too_long).2),
+                    pstr(&st.key)
                 ),
                 2,
             );

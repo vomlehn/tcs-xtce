@@ -36,6 +36,12 @@
 //! frame found outside Lock, and `locked-only` and `from-locking-frame`,
 //! the same way.
 //!
+//! Then `frame-too-long` (undefined 193), what a variable frame stream
+//! does with a frame longer than the largest container it holds: its
+//! `truncate`, the default, which decodes the frame's first bits, and
+//! `reject`, which refuses at run time the input completing it, in the
+//! run-time codec and in the generated Rust, C and Python.
+//!
 //! Last, two of a stream's settings that are not open: a sync mask, whose
 //! 0 bits are ignored, and a Bi-phase stream's `frameLengthInBits`, which
 //! counts data bits, each tried the same way.
@@ -1761,4 +1767,187 @@ fn the_generated_python_needs_a_verify_pattern_after_searchs() {
         return;
     };
     assert_eq!(got, [want]);
+}
+
+/// Gives the readings of [`SYNC`] with frame-too-long's `reject`, which
+/// SYNC leaves at its default, `truncate`.
+///
+/// # Returns
+///
+/// The `--resolve-open` value, never freed, as the test options need.
+fn too_long_reject() -> &'static str {
+    leak(format!("{SYNC},frame-too-long:reject"))
+}
+
+/// Gives a document with one variable frame stream, Inv, of HDLC frames
+/// of the 16-bit container Frame, the largest it holds.
+///
+/// # Returns
+///
+/// The document.
+fn too_long_doc() -> String {
+    doc_with(
+        r#"
+      <VariableFrameStream name="Inv">
+        <ContainerRef containerRef="Frame"/>
+        <SyncStrategy><Flag/></SyncStrategy>
+      </VariableFrameStream>"#,
+    )
+}
+
+/// Gives the bytes of a variable frame stream: a flag, `first`'s bits,
+/// a flag, the frame A5 22, a flag, and ones to the end of the byte.
+/// None of the frames' bits holds five ones in a row, so that no bit is
+/// stuffed.
+///
+/// # Arguments
+///
+/// * `first` - The first frame's bits, each 0 or 1.
+///
+/// # Returns
+///
+/// The bytes.
+fn flagged(first: &[u8]) -> Vec<u8> {
+    let flag = [0u8, 1, 1, 1, 1, 1, 1, 0];
+    let mut bits: Vec<u8> = flag.to_vec();
+    bits.extend_from_slice(first);
+    bits.extend(flag);
+    bits.extend(bits_of(&[0xa5, 0x22]));
+    bits.extend(flag);
+    while bits.len() % 8 != 0 {
+        bits.push(1);
+    }
+    pack(&bits)
+}
+
+/// The streams of bytes the frame-too-long tests push: a first frame of
+/// A5 11, exactly the 16 bits of the largest container; of A5 11 and
+/// one bit more, a 0; and of A5 11 A5 11 A5, past the bits the
+/// synchronizer keeps. Each is followed by the frame A5 22.
+///
+/// # Returns
+///
+/// The three streams of bytes, in that order.
+fn too_long_case() -> Vec<Vec<u8>> {
+    let exact = bits_of(&[0xa5, 0x11]);
+    let mut over = exact.clone();
+    over.push(0);
+    let far = bits_of(&[0xa5, 0x11, 0xa5, 0x11, 0xa5]);
+    vec![flagged(&exact), flagged(&over), flagged(&far)]
+}
+
+#[test]
+fn frame_too_long_truncate_is_the_default_and_decodes_the_first_bits() {
+    // SYNC gives frame-too-long no reading: its default, truncate.
+    let m = compile_with(&[&too_long_doc()], &Options::current(SYNC));
+    assert_eq!(m.streams[0].get(&m.recs).frame_too_long, "truncate");
+    let code = rust::emit(&m, "inv.xtce", false);
+    assert!(code.contains("too_long: pk::LongFrames::Truncate,"));
+    // Each first frame gives A5 11, cut where it is longer.
+    let want = vec!["a511a522".to_string(); 3];
+    let data = too_long_case();
+    assert_eq!(runtime_frames(&too_long_doc(), SYNC, &data, None), want);
+    if let Some(got) = c_frames(&too_long_doc(), SYNC, &data, None) {
+        assert_eq!(got, want);
+    }
+    if let Some(got) = python_frames(&too_long_doc(), SYNC, &data, None) {
+        assert_eq!(got, want);
+    }
+}
+
+#[test]
+fn frame_too_long_reject_takes_a_frame_of_the_most_bits() {
+    let flags = too_long_reject();
+    let data = &too_long_case()[..1];
+    let want = ["a511a522"];
+    assert_eq!(runtime_frames(&too_long_doc(), flags, data, None), want);
+    if let Some(got) = c_frames(&too_long_doc(), flags, data, None) {
+        assert_eq!(got, want);
+    }
+    if let Some(got) = python_frames(&too_long_doc(), flags, data, None) {
+        assert_eq!(got, want);
+    }
+}
+
+#[test]
+fn frame_too_long_reject_refuses_a_frame_one_bit_too_long_or_more() {
+    let flags = too_long_reject();
+    // The document is taken: the refusal is the stream's, at run time.
+    let m = compile_with(&[&too_long_doc()], &Options::current(flags));
+    assert_eq!(m.streams[0].get(&m.recs).frame_too_long, "reject");
+    let code = rust::emit(&m, "inv.xtce", false);
+    assert!(code.contains("too_long: pk::LongFrames::Reject,"));
+    let r = Resolutions::parse(flags.split(',')).unwrap();
+    let text = too_long_doc();
+    let m =
+        dynxtce::Mission::read_from_with([("inv.xtce", text.as_bytes())], &r)
+            .unwrap();
+    let m = Arc::new(m);
+    for d in &too_long_case()[1..] {
+        let mut s = m.stream("/Inv/Inv").unwrap();
+        let mut given = 0;
+        let e = s.push(d, |_| given += 1).unwrap_err();
+        // The frame after it, in the bytes after the refused one, isn't
+        // taken.
+        assert_eq!(given, 0);
+        let got = s.describe(&e, Spelling::CommandLine);
+        assert!(got.contains("stream /Inv/Inv"), "{got}");
+        assert!(got.contains("more than 16 bits"), "{got}");
+        assert!(got.contains("frame-too-long:reject"), "{got}");
+        assert!(got.contains("frame-too-long:truncate"), "{got}");
+        assert!(got.contains("(undefined 193)"), "{got}");
+    }
+    // tcs-xtce 0 dropped such a frame, which no reading does.
+    check_pin("frame-too-long", "reject");
+}
+
+#[test]
+fn the_generated_c_refuses_a_frame_too_long() {
+    let flags = too_long_reject();
+    let m = compile_with(&[&too_long_doc()], &Options::current(flags));
+    let code = c::emit(&m, "inv.xtce", Some("sat_")).unwrap();
+    let bytes: Vec<String> = too_long_case()[1]
+        .iter()
+        .map(|b| format!("{b:#04x}"))
+        .collect();
+    let main = format!(
+        "static void none(void* ctx, const uint8_t* f, size_t n) {{\n\
+         \t(void)ctx;\n\t(void)f;\n\t(void)n;\n\
+         \tprintf(\"a frame\\n\");\n}}\n\n\
+         int main(void) {{\n\
+         \tstatic const uint8_t d[] = {{{}}};\n\
+         \tsat_InvStream s;\n\
+         \txtce_pk_error e;\n\
+         \tsat_InvStream_init(&s);\n\
+         \tint r = sat_InvStream_push(&s, d, sizeof d, none, NULL, &e);\n\
+         \tprintf(\"%d %d %s %zu\\n\", r == XTCE_PK_FRAME_TOO_LONG, \
+         e.code == r, e.field, e.bits);\n\
+         \treturn 0;\n}}\n",
+        bytes.join(", ")
+    );
+    let Some(got) = run_c(&code, &main) else {
+        return;
+    };
+    assert_eq!(got.trim(), "1 1 /Inv/Inv 16");
+}
+
+#[test]
+fn the_generated_python_refuses_a_frame_too_long() {
+    let flags = too_long_reject();
+    let m = compile_with(&[&too_long_doc()], &Options::current(flags));
+    let code = python::emit(&m, "inv.xtce").unwrap();
+    let script = format!(
+        "import sat\n\
+         from tcsxtce.packet import PacketError\n\
+         s = sat.InvStream()\n\
+         try:\n\
+         \x20   s.push(bytes({:?}))\n\
+         except PacketError as e:\n\
+         \x20   print(e.kind, *e.what)\n",
+        too_long_case()[1]
+    );
+    let Some(got) = support::run_python(&code, &script) else {
+        return;
+    };
+    assert_eq!(got.trim(), "FrameTooLong /Inv/Inv  16 0");
 }
