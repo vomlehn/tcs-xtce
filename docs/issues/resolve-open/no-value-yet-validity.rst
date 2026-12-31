@@ -7,7 +7,8 @@
     ``alarm-reevaluation:same-packet``. So is the ``ValidityCondition``
     of a parameter no container holds, whose value is one set or its
     ``initialValue``, that reads a parameter with no ``initialValue``
-    or an earlier value of one.
+    or an earlier value of one; a parameter that an
+    ``IndirectParameterRefEntry`` can name is one a container holds.
 * -
   - ``not-evaluated``
   - While the table has no value of the parameter, the value's

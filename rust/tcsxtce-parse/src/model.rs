@@ -175,7 +175,8 @@ pub struct Position {
     /// The line, from 1.
     pub line: usize,
     /// The column, from 1, counted in characters, as
-    /// [`crate::xml::Lines::at`] counts them.
+    /// [`crate::xml::Lines::at`] counts them; 0 where only the line is
+    /// known, as for some places refused by OMG's schema.
     pub column: usize,
 }
 
@@ -193,10 +194,14 @@ pub struct Location {
 }
 
 impl std::fmt::Display for Location {
-    /// Writes the place as messages give it: `NAME: LINE:COLUMN`, or
-    /// `NAME` alone with no line and column.
+    /// Writes the place as messages give it: `NAME: LINE:COLUMN`,
+    /// `NAME: LINE` where only the line is known, or `NAME` alone with no
+    /// line and column.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.position {
+            Some(p) if p.column == 0 => {
+                write!(f, "{}: {}", self.name, p.line)
+            }
             Some(p) => write!(f, "{}: {}:{}", self.name, p.line, p.column),
             None => write!(f, "{}", self.name),
         }
@@ -6859,6 +6864,16 @@ pub struct Stream {
     pub verify: i64,
     /// The frames it takes to lock again after a missed pattern.
     pub check: i64,
+    /// With a `check` of 0, whether Check goes back to Lock at the time of
+    /// the miss that took the stream there, under `--resolve-open
+    /// check-zero:relock-at-once` (incomplete 40); false under
+    /// `search-at-once`, where it goes on to Search then, and for any
+    /// other `check`.
+    pub check_relock: bool,
+    /// Which frames are given, the reading of `--resolve-open
+    /// frames-given` (undefined 188): `reject`, `locked-only` or
+    /// `from-locking-frame`; empty where the stream has no sync states.
+    pub frames_given: String,
     /// The bits searched in vain after which the bits are inverted, 0
     /// for never, under `--resolve-open auto-invert-count:bits-searched`.
     pub invert_after: i64,
@@ -6960,6 +6975,8 @@ value_record!(
         aperture,
         verify,
         check,
+        check_relock,
+        frames_given,
         invert_after,
         invert_fails,
         invert_revert,

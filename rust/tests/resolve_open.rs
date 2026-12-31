@@ -506,7 +506,8 @@ fn space_packet_parser_with_its_departures() {
 #[test]
 fn spp_layout_needs_most_significant_bit_first() {
     // space_packet_parser ignores bitOrder, which XTCE defines, so its
-    // layout isn't offered for least significant bit first values.
+    // layout isn't offered for least significant bit first values, which
+    // partial-bit-order alone lays out (Q-175-A), refusing them by default.
     let doc = container(
         r#"<IntegerParameterType name="U12" signed="false">
             <IntegerDataEncoding sizeInBits="12"
@@ -517,7 +518,13 @@ fn spp_layout_needs_most_significant_bit_first() {
         "",
     );
     let got = refused(&doc, "partial-byte-order:padded-bytes-reversed");
-    assert!(got.contains("which ignores bitOrder"), "{got}");
+    assert!(got.contains("partial-bit-order"), "{got}");
+    assert!(
+        got.contains(
+            "partial-byte-order:padded-bytes-reversed doesn't read it"
+        ),
+        "{got}"
+    );
 }
 
 #[test]

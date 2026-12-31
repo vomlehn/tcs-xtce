@@ -78,7 +78,8 @@ issue is -- ``document`` (its place in the order given, from 0), ``name``,
 ``line`` and ``column`` (from 1, counted in characters), each ``None``
 where it isn't known -- and ``issues``, a list of every ``Issue``, each
 with those attributes and its ``message``, without where.  ``str()`` of
-either gives it as ``NAME: LINE:COLUMN: MESSAGE``.
+either gives it as ``NAME: LINE:COLUMN: MESSAGE``, or
+``NAME: LINE: MESSAGE`` where only the line is known.
 
     try:
         Mission([text], names=["sat.xtce"])
@@ -169,7 +170,12 @@ such error once all are judged, its attribute ``levels`` holding what
 they would have returned.  An exception a function raises is raised from
 the call of the codec that called it, and a stream (``Deframer.push``) or
 an alarm monitor (``Mission.monitor_alarms``) that call was updating is
-left as it was before the call.
+left as it was before the call.  A function supplied replaces the one
+before it for every scratch and store of the mission:
+``Mission.alarms``, ``Mission.monitor_alarms``, ``Mission.validity``,
+``Mission.derived`` and ``Mission.set_alarms`` call the function in force
+when they are called, even for a packet unpacked, or values set, before
+it was supplied.
 
 ``Mission.verifiers(node)``, ``Mission.significance(node)``,
 ``Mission.default_significance(node)``,

@@ -323,7 +323,8 @@ fn py_issue(i: &xd::Issue) -> Issue {
         document: at.map(|l| l.document),
         name: at.map(|l| l.name.as_str().to_string()),
         line: pos.map(|p| p.line),
-        column: pos.map(|p| p.column),
+        // A column of 0 is a line alone: no column, None to Python.
+        column: pos.and_then(|p| (p.column > 0).then_some(p.column)),
         message: render(&i.message, Spelling::Python),
         settings: i.settings().map(py_setting).collect(),
         text: i.render(Spelling::Python),
@@ -1393,7 +1394,7 @@ impl SyncStatus {
     }
 
     /// Gives, in Verify or Check, the good patterns in a row found so
-    /// far, the one that started Verify counting.
+    /// far in that state, not counting the one Search found.
     ///
     /// # Returns
     ///
@@ -1504,11 +1505,15 @@ impl Deframer {
     /// What a supplied function raised; `PacketError`, naming the
     /// stream and its InvertAlgorithm, when the InvertAlgorithm of the
     /// stream, or of one its input comes from, returns None or answers
-    /// neither 0 nor 1; or `PacketError` `DecodeFailed`, naming the
-    /// stream and its DecodingAlgorithm, when the DecodingAlgorithm of
-    /// such a CustomStream returns None, saying it can't decode the bytes
-    /// it was given. Each leaves the stream as it was before the call:
-    /// none of the bytes are taken, and they may be pushed again.
+    /// neither 0 nor 1; `PacketError` `FrameOutsideLock`, naming the
+    /// stream and the state, when under `--resolve-open
+    /// frames-given:reject` the bytes complete a frame of one of them
+    /// whose pattern was found outside Lock; or `PacketError`
+    /// `DecodeFailed`, naming the stream and its DecodingAlgorithm, when
+    /// the DecodingAlgorithm of such a CustomStream returns None, saying
+    /// it can't decode the bytes it was given. Each leaves the stream as
+    /// it was before the call: none of the bytes are taken, and they may
+    /// be pushed again.
     fn push<'py>(
         &mut self,
         py: Python<'py>,
@@ -3154,7 +3159,11 @@ impl Mission {
     /// Supplies the function for one of the mission's algorithms. It is
     /// called with Python values, as `tcsxtce_parse.dynxtce` describes; an
     /// exception it raises is raised from the call of the codec that
-    /// called it.
+    /// called it. It replaces any function supplied before, for every
+    /// scratch and store of the mission: `alarms`, `monitor_alarms`,
+    /// `validity`, `derived` and `set_alarms` call the function in force
+    /// when they are called, even for a packet unpacked, or values set,
+    /// before it was supplied.
     ///
     /// # Arguments
     ///

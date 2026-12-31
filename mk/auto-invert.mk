@@ -10,6 +10,7 @@
 AI       := tests/mission/auto-invert.xtce
 AI_RES   := sync-check:consecutive,auto-invert-count:failed-verify
 AI_RES   := $(AI_RES),auto-invert-lock-loss:revert
+AI_RES   := $(AI_RES),frames-given:from-locking-frame
 AI_GEN   := rust/tests/mission/auto_invert.rs
 
 GROUP_GEN += $(AI_GEN)

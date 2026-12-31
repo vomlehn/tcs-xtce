@@ -33,22 +33,22 @@ use super::common::{
     bound_check, bytes_inputs, check_fields, check_fixed, check_unused,
     checks_hooks, checks_range, checksum_mask, copy_struct, doc_header, empty,
     eng_bounds, field_comment, field_range, fixed_array, flt, format_fields,
-    has_inputs, header_lines, hex_items, hook_doc, ident, ignores_trailing,
-    inputs, inputs_type, int_bytes, int_enc, int_encoding, int_role, int_width,
-    invert_gives, inverter_inputs, invertible, items_hooks, late_requires,
-    lit_f64, lit_int, lit_truth, lsb_bytes, mark, mask_hex, math_op,
-    math_value, member_sources, monitor_summary, notes, num_lit, num_str,
-    ordering, outward, past_type, patched_at, pattern_name, pick_words,
-    post_place, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
-    refusal, refuses_excluded, refuses_overflow, region, region_skip, resolved,
-    rounding, scaled_time, seek_call, single, site_alarm_summary,
-    site_level_summary, site_state, size_args, skipped_by, starts_full,
-    str_cap, stream_algorithm, stream_doc, stream_fn, stream_inputs,
-    stream_inputs_type, string_spec, terms_hooks, tf, unscaled_time,
-    used_checked_name, validity_inputs, validity_of, wire_region, withholds,
-    Doc, FormatValue, IntRole, IntWidth, Lang, Place, RawCall, RawEnc,
-    RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_FAIL,
-    CRITERIA_FAIL, MONITOR_FAILS, MONITOR_PARAMS,
+    frames_given, has_inputs, header_lines, hex_items, hook_doc, ident,
+    ignores_trailing, inputs, inputs_type, int_bytes, int_enc, int_encoding,
+    int_role, int_width, invert_gives, inverter_inputs, invertible,
+    items_hooks, late_requires, lit_f64, lit_int, lit_truth, lsb_bytes, mark,
+    mask_hex, math_op, math_value, member_sources, monitor_summary, notes,
+    num_lit, num_str, ordering, outward, past_type, patched_at, pattern_name,
+    pick_words, post_place, py_opt, raw_call, raw_what, raws_field, raws_read,
+    record_raws, refusal, refuses_excluded, refuses_overflow, region,
+    region_skip, resolved, rounding, scaled_time, seek_call, single,
+    site_alarm_summary, site_level_summary, site_state, size_args, skipped_by,
+    starts_full, str_cap, stream_algorithm, stream_doc, stream_fn,
+    stream_inputs, stream_inputs_type, string_spec, terms_hooks, tf,
+    unscaled_time, used_checked_name, validity_inputs, validity_of,
+    wire_region, withholds, Doc, FormatValue, IntRole, IntWidth, Lang, Place,
+    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
+    ALARMS_FAIL, CRITERIA_FAIL, MONITOR_FAILS, MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -4031,6 +4031,14 @@ impl<'m> RustEmitter<'m> {
                     ("aperture", st.aperture.to_string()),
                     ("verify", st.verify.to_string()),
                     ("check", st.check.to_string()),
+                    ("check_relock", tf(st.check_relock).into()),
+                    (
+                        "frames_given",
+                        format!(
+                            "pk::FramesGiven::{}",
+                            frames_given(&st.frames_given).0
+                        ),
+                    ),
                     ("invert_after", st.invert_after.to_string()),
                     ("invert_fails", st.invert_fails.to_string()),
                     ("invert_revert", tf(st.invert_revert).into()),
@@ -4191,10 +4199,14 @@ impl<'m> RustEmitter<'m> {
                      its InvertAlgorithm, when the InvertAlgorithm of this \
                      stream, or of one its input comes from, gives no \
                      answer, or one that is neither 0 nor 1; \
-                     `DecodeFailed`, naming the stream and its \
-                     DecodingAlgorithm, when the DecodingAlgorithm of such \
-                     a CustomStream returns false. Either stops it: the \
-                     rest of the bytes are not taken.",
+                     `FrameOutsideLock`, naming the stream and the state, \
+                     when under `--resolve-open frames-given:reject` the \
+                     bytes complete a frame of one of them whose pattern \
+                     was found outside Lock; `DecodeFailed`, naming the \
+                     stream and its DecodingAlgorithm, when the \
+                     DecodingAlgorithm of such a CustomStream returns \
+                     false. Any of these stops it: the rest of the bytes \
+                     are not taken.",
                 ),
                 ..Doc::default()
             },

@@ -1015,6 +1015,12 @@ a name: one or more characters, none of them '.', '[', ']', ':', '/',
 a space or a tab, as the XTCE 1.3 schema requires there (its pattern
 [^.\[\]:/ \t]+); correct the value
 </pre>
+<p>libxml2 gives a place the schema refuses as a line alone, and the
+column is found from the element or attribute libxml2 names there.
+Where that element can't be found, as in a document with a DOCTYPE,
+which tcs-xtce's own reader doesn't take, the place is given as its line
+alone, <tt class="docutils literal">mission.xtce:27: ...</tt>, with no column rather than a guessed
+one.</p>
 <p>So a document is either valid against the schema, or not read at all:
 what tcs-xtce says of a document's meaning is said only of one the
 schema allows. There is one exception, which is asked for: a
@@ -1412,7 +1418,8 @@ names readers alone <tt class="docutils literal">document 1</tt> and so on.
 <tt class="docutils literal">Cycle</tt> -- holds a <tt class="docutils literal">Reason</tt>, whose <tt class="docutils literal">issues()</tt> (also
 <tt class="docutils literal"><span class="pre">Error::issues()</span></tt>) lists each <tt class="docutils literal">Issue</tt>: its <tt class="docutils literal">location</tt>, an
 <tt class="docutils literal">Option&lt;Location&gt;</tt> of <tt class="docutils literal">document</tt>, <tt class="docutils literal">name</tt> and <tt class="docutils literal">position</tt>, an
-<tt class="docutils literal">Option&lt;Position&gt;</tt> of <tt class="docutils literal">line</tt> and <tt class="docutils literal">column</tt>, and its
+<tt class="docutils literal">Option&lt;Position&gt;</tt> of <tt class="docutils literal">line</tt> and <tt class="docutils literal">column</tt> (0 where only the
+line is known), and its
 <tt class="docutils literal">message</tt>, without where. <tt class="docutils literal"><span class="pre">Reason::heading()</span></tt> gives the heading of
 a list, such as <tt class="docutils literal">issues in the XTCE documents:</tt>, and <tt class="docutils literal">None</tt> for
 one issue alone.</dd>
@@ -1421,7 +1428,8 @@ one issue alone.</dd>
 number it) and <tt class="docutils literal">text</tt>, which <tt class="docutils literal">XTCE_DYN_DOC(name, p, n)</tt> makes.
 The <tt class="docutils literal">xtce_dyn_result</tt> of a mission that couldn't be read holds the
 first issue's <tt class="docutils literal">document</tt> (<tt class="docutils literal">SIZE_MAX</tt> for none), <tt class="docutils literal">line</tt> and
-<tt class="docutils literal">column</tt> (0 for none), and the number of <tt class="docutils literal">issues</tt>; the read
+<tt class="docutils literal">column</tt> (0 for none, or where only the line is known), and the
+number of <tt class="docutils literal">issues</tt>; the read
 functions' last argument, an <tt class="docutils literal">xtce_dyn_read_error **</tt>, if not NULL,
 is given every issue, which <tt class="docutils literal">xtce_dyn_read_error_issue</tt> (an
 <tt class="docutils literal">xtce_dyn_issue</tt> of the three numbers), <tt class="docutils literal">xtce_dyn_read_error_name</tt>,
@@ -3086,6 +3094,15 @@ or level it was given in <tt class="docutils literal">bits</tt> and its answer i
 stream stops, naming the stream and the algorithm. To fix it, have
 the function answer 0 or 1</td>
 </tr>
+<tr><td><tt class="docutils literal">FrameOutsideLock</tt></td>
+<td>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">frames-given:reject</span></tt>, the bytes pushed to a
+fixed frame stream complete a frame whose sync pattern was found in
+Search, Verify or Check, not in Lock (<a class="reference external" href="xtce-issues.html#undefined-188">undefined 188</a>;
+<tt class="docutils literal">XTCE_PK_FRAME_OUTSIDE_LOCK</tt>, 40, in C, with the bit of the
+stream the frame starts at in <tt class="docutils literal">bits</tt>). The stream stops; the
+error names the stream and the state (in <tt class="docutils literal">detail</tt> in C). To fix
+it, choose <tt class="docutils literal"><span class="pre">frames-given:locked-only</span></tt> or <tt class="docutils literal"><span class="pre">from-locking-frame</span></tt></td>
+</tr>
 </tbody>
 </table>
 </div>
@@ -4637,9 +4654,11 @@ two readings lay a value out alike: a 12-bit value holding <tt class="docutils l
 <span class="pre">partial-byte-order:padded-bytes-reversed</span></tt> reads a
 <tt class="docutils literal">leastSignificantByteFirst</tt> one as space_packet_parser does, and
 <tt class="docutils literal"><span class="pre">partial-byte-order:lsb-first-fill</span></tt> lays one out as C bit fields are on a
-little-endian machine, if its <tt class="docutils literal">bitOrder</tt> is absent or
-<tt class="docutils literal">leastSignificantBitFirst</tt>: a 12-bit value holding <tt class="docutils literal">0xABC</tt> is <tt class="docutils literal">BC 0A</tt>
-(see <a class="reference internal" href="#reading-undefined-3">reading-undefined-3</a>). <tt class="docutils literal"><span class="pre">partial-byte-order:octet-groups</span></tt> splits
+little-endian machine, if its <tt class="docutils literal">bitOrder</tt> is absent: a 12-bit value
+holding <tt class="docutils literal">0xABC</tt> is <tt class="docutils literal">BC 0A</tt> (see <a class="reference internal" href="#reading-undefined-3">reading-undefined-3</a>). A
+<tt class="docutils literal">leastSignificantBitFirst</tt> value is <tt class="docutils literal"><span class="pre">partial-bit-order</span></tt>'s alone,
+whatever its byte order: no reading of <tt class="docutils literal"><span class="pre">partial-byte-order</span></tt> reaches
+it. <tt class="docutils literal"><span class="pre">partial-byte-order:octet-groups</span></tt> splits
 a <tt class="docutils literal">mostSignificantBitFirst</tt> one into groups of 8 bits from its start,
 as <tt class="docutils literal"><span class="pre">partial-bit-order:octet-groups</span></tt> does, each sent most significant
 bit first, the least significant group first: the 12-bit <tt class="docutils literal">0xABC</tt> is
@@ -6405,7 +6424,9 @@ data (a checksum field is read as received, as for alarms);</li>
 <li>under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-reevaluation:reject</span></tt>, the default,
 one that reads a parameter that comes in a packet without the
 value it judges, as an alarm that does is refused
-(<a class="reference internal" href="#reading-incomplete-17">reading-incomplete-17</a>);</li>
+(<a class="reference internal" href="#reading-incomplete-17">reading-incomplete-17</a>); this refuses too, with or without
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>, the condition of a parameter that no packet
+holds where it reads one that a packet holds;</li>
 <li>one on a parameter that the packet only fixes, by the
 <tt class="docutils literal">RestrictionCriteria</tt> of a container it derives from;</li>
 <li>one on a parameter inside an aggregate or array of the packet, such
@@ -6818,17 +6839,30 @@ as invalid; see <a class="reference internal" href="#reading-undefined-29">readi
 <tt class="docutils literal">maxBitErrorsInSyncPattern</tt> bits wrong. The pattern may have any
 length. It works as the schema
 says: in Search it looks for the pattern at every bit; in Verify it
-needs <tt class="docutils literal">verifyToLockGoodFrames</tt> frames in a row whose patterns are
-one frame apart, give or take <tt class="docutils literal">syncApertureInBits</tt> (the nearest
-first, and always after the frame before), and then locks;
-in Lock it gives each frame whose pattern it found, and a missed
+needs <tt class="docutils literal">verifyToLockGoodFrames</tt> frames in a row after the one Search
+found whose patterns are one frame apart, give or take
+<tt class="docutils literal">syncApertureInBits</tt> (the nearest first, and always after the frame
+before), and then locks, or with a <tt class="docutils literal">verifyToLockGoodFrames</tt> of 0
+locks on the pattern Search found;
+in Lock a missed
 pattern sends it to Check, where <tt class="docutils literal">checkToLockGoodFrames</tt> good
 patterns in a row lock it again (the missed frame isn't given) and a
 missed one sends it back to Search. That is read so only under
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sync-check:consecutive</span></tt>, which also counts the
-pattern Search found toward Verify's frames, and sends a miss in
-Verify back to Search, for a <tt class="docutils literal">checkToLockGoodFrames</tt> above 1 or a
-<tt class="docutils literal">verifyToLockGoodFrames</tt> above 0 (see <a class="reference internal" href="#reading-ambiguous-10">reading-ambiguous-10</a>).
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sync-check:consecutive</span></tt> for a
+<tt class="docutils literal">checkToLockGoodFrames</tt> above 1; every reading counts only Verify's
+own patterns, after the one Search found, and sends a miss in Verify
+back to Search (see <a class="reference internal" href="#reading-ambiguous-10">reading-ambiguous-10</a>). A <tt class="docutils literal">checkToLockGoodFrames</tt>
+of 0 is refused unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-zero</span></tt> sends Check back
+to Lock, or on to Search, at the time of the miss (see
+<a class="reference internal" href="#reading-incomplete-40">reading-incomplete-40</a>).
+Which frames it gives XTCE doesn't say, only that those in Lock are
+good: by default the input that would complete a frame whose pattern
+was found outside Lock is refused at run time with
+<tt class="docutils literal">FrameOutsideLock</tt>, and <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">frames-given</span></tt> gives only
+the frames found in Lock (<tt class="docutils literal"><span class="pre">locked-only</span></tt>), or those and the frame
+whose pattern took the stream into Lock (<tt class="docutils literal"><span class="pre">from-locking-frame</span></tt>), each
+once the place of the pattern after it has come (see
+<a class="reference internal" href="#reading-undefined-188">reading-undefined-188</a>).
 With <tt class="docutils literal">AutoInvert</tt>, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">auto-invert-count:bits-searched</span></tt> searching <tt class="docutils literal">badFramesToAutoInvert</tt>
 frames' worth of bits in vain inverts the bits, and under
@@ -7906,12 +7940,18 @@ significant bit first one, a string's size tag included, in either
 byte order: <tt class="docutils literal"><span class="pre">whole-value</span></tt> as one string of bits, least significant
 first, and <tt class="docutils literal"><span class="pre">octet-groups</span></tt> as groups of 8 from the field's start, the last
 shorter, each least significant bit first, ordered as <tt class="docutils literal">byteOrder</tt>
-says (see Bit order under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).
+says (see Bit order under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). Such a value is
+<tt class="docutils literal"><span class="pre">partial-bit-order</span></tt>'s alone: no reading of <tt class="docutils literal"><span class="pre">partial-byte-order</span></tt>
+reaches it, whatever its byte order, as theirs are layouts of a most
+significant bit first value; under <tt class="docutils literal"><span class="pre">partial-bit-order:reject</span></tt> it is
+refused whatever <tt class="docutils literal"><span class="pre">partial-byte-order</span></tt> says (the user's decision of
+2026-12-27).
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">partial-byte-order:padded-bytes-reversed</span></tt> reads a most
 significant bit first, little-endian one as space_packet_parser does, of up
 to 128 bits; a least significant bit first one only with
-<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">bit-order:spp</span></tt> too, as space_packet_parser
-ignores <tt class="docutils literal">bitOrder</tt>. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">partial-byte-order:octet-groups</span></tt>
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">bit-order:spp</span></tt> too, which ignores
+<tt class="docutils literal">bitOrder</tt> as space_packet_parser does, so that <tt class="docutils literal"><span class="pre">partial-bit-order</span></tt>
+doesn't take it. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">partial-byte-order:octet-groups</span></tt>
 reads a most significant bit first, little-endian one as
 <tt class="docutils literal"><span class="pre">partial-bit-order:octet-groups</span></tt> reads a least significant bit first
 one, mirrored: groups of 8 bits from the field's start, the last
@@ -7935,14 +7975,11 @@ tcs-xtce takes elsewhere (<a class="reference internal" href="#reading-ambiguous
 gives the order bits are sent in, and it sits uneasily with
 <tt class="docutils literal">bitOrder</tt>'s default, <tt class="docutils literal">mostSignificantBitFirst</tt>. So it reads only a
 value whose <tt class="docutils literal">bitOrder</tt> is absent, taken as agreeing with it rather than
-as the schema's default, or <tt class="docutils literal">leastSignificantBitFirst</tt>; one with an
-explicit <tt class="docutils literal">mostSignificantBitFirst</tt> is refused as unsupported, as that
+as the schema's default; one with an explicit
+<tt class="docutils literal">mostSignificantBitFirst</tt> is refused as unsupported, as that
 contradicts it, unless <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">bit-order</span></tt>, which
-ignores <tt class="docutils literal">bitOrder</tt>, is given too. A <tt class="docutils literal">leastSignificantBitFirst</tt> one is read by
-<tt class="docutils literal"><span class="pre">partial-bit-order</span></tt> too, which lays it out otherwise (its least
-significant bit is sent first, at the most significant end of its octet),
-so under <tt class="docutils literal"><span class="pre">lsb-first-fill</span></tt> it is refused as unsupported unless
-<tt class="docutils literal"><span class="pre">partial-bit-order</span></tt> is <tt class="docutils literal">reject</tt>, naming both. Values of up to 64
+ignores <tt class="docutils literal">bitOrder</tt>, is given too, and a <tt class="docutils literal">leastSignificantBitFirst</tt>
+one is <tt class="docutils literal"><span class="pre">partial-bit-order</span></tt>'s, as above. Values of up to 64
 bits, as for the departure; a longer one is refused as unsupported.
 Such values may share octets with each other, as C bit fields do, but
 not with anything else: another field, padding or a fixed value is
@@ -9311,6 +9348,35 @@ or not, pass the bytes on unchanged and are read. tcs-xtce 0 ignored
 them, which no reading gives, so <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> refuse them too. Decode the line code and any
 inversion in the <tt class="docutils literal">DecodingAlgorithm</tt>.</p>
+</li>
+<li><p id="reading-undefined-188"><strong>Which frames a fixed frame stream gives</strong> (<a class="reference external" href="xtce-issues.html#undefined-188">undefined 188</a>). By
+default tcs-xtce refuses, at run time, the stream input that would
+complete a frame whose sync marker was found in Search, Verify or
+Check rather than in Lock (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">frames-given:reject</span></tt>):
+the push fails with <tt class="docutils literal">FrameOutsideLock</tt>, naming the stream, the
+state and where the frame starts, and the stream takes nothing more.
+Under <tt class="docutils literal"><span class="pre">frames-given:locked-only</span></tt> the stream gives only the frames
+whose markers are found in Lock; under <tt class="docutils literal"><span class="pre">from-locking-frame</span></tt> it
+gives those and also each frame whose marker takes it into Lock from
+Verify or Check. Either way a frame whose marker is missed isn't
+given, and a stream a <tt class="docutils literal">StreamRef</tt> feeds is given only the frames
+given. The marker Search finds doesn't count toward
+<tt class="docutils literal">verifyToLockGoodFrames</tt>: Verify needs that many good markers of
+its own after it, so where that is 1 the second marker found takes
+the stream into Lock, and its frame is the one
+<tt class="docutils literal"><span class="pre">from-locking-frame</span></tt> adds, the first frame not being given under
+any reading; where it is 0 the stream goes into Lock on the first
+marker found, whose frame is found in Lock and given under every
+reading (<a class="reference internal" href="#reading-ambiguous-10">reading-ambiguous-10</a>). A reading that gives every frame found, those found
+outside Lock marked as not good, isn't offered yet: a frame's mark
+has no place in the runtimes' interfaces. tcs-xtce 0 gave the frames
+<tt class="docutils literal"><span class="pre">from-locking-frame</span></tt> gives and also the frame before each one whose
+marker took the stream into Lock from Verify or Check, with nothing
+to tell it from them, which no reading gives, so <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> refuse such an input too. The readings are applied
+alike in the generated Rust, C and Python and in the run-time codec:
+the <tt class="docutils literal">FrameSpec</tt> of Rust, <tt class="docutils literal">xtce_pk_frame_spec</tt> of C and
+<tt class="docutils literal">FrameSync</tt> of Python carry them as <tt class="docutils literal">frames_given</tt>.</p>
 </li>
 </ol>
 <ol class="arabic" start="30">
@@ -11667,7 +11733,11 @@ whatever the table holds (<a class="reference internal" href="#reading-incomplet
 value is one set or its <tt class="docutils literal">initialValue</tt>, which a processor may
 judge at its start, as the user ruled on 2026-12-25, where it
 reads a parameter with no <tt class="docutils literal">initialValue</tt>, or an earlier value of
-one. The other six have the readings the issue
+one. A container holds each parameter that an
+<tt class="docutils literal">IndirectParameterRefEntry</tt> of it can name: by an enumeration's
+labels or a boolean's strings, by aliases in its
+<tt class="docutils literal">aliasNameSpace</tt>, or by the names an integer or a string can
+hold, as the entry is compiled. The other six have the readings the issue
 offers: <tt class="docutils literal">reject</tt>, refusing what can read a parameter without an
 <tt class="docutils literal">initialValue</tt> before it has come; <tt class="docutils literal"><span class="pre">not-evaluated</span></tt>, the
 algorithm or condition not evaluated until a value exists;
@@ -12289,6 +12359,23 @@ defines, and so <tt class="docutils literal"><span class="pre">crc-parameter-bit
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> refuse them too.</p>
 </li>
 </ol>
+<ol class="arabic simple" start="40">
+<li><p id="reading-incomplete-40"><strong>A</strong> <tt class="docutils literal">checkToLockGoodFrames</tt> <strong>of 0</strong> (<a class="reference external" href="xtce-issues.html#incomplete-40">incomplete 40</a>). By
+default tcs-xtce refuses, as unsupported, a fixed frame stream whose
+<tt class="docutils literal">SyncStrategy</tt> gives <tt class="docutils literal"><span class="pre">checkToLockGoodFrames=&quot;0&quot;</span></tt>
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-zero:reject</span></tt>). Under
+<tt class="docutils literal"><span class="pre">check-zero:relock-at-once</span></tt> a missed marker takes a locked stream
+to Check, which goes back to Lock at once, at the time of the miss,
+so that the lock is never lost; under <tt class="docutils literal"><span class="pre">search-at-once</span></tt> Check goes
+on to Search at once, which looks again from the bit after the last
+marker found. The missed marker's frame isn't given under either.
+tcs-xtce 0 read 0 as 1, which no reading gives, so <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> refuse it too. The readings are applied alike in
+the generated Rust, C and Python and in the run-time codec: the
+<tt class="docutils literal">FrameSpec</tt> of Rust, <tt class="docutils literal">xtce_pk_frame_spec</tt> of C and <tt class="docutils literal">FrameSync</tt>
+of Python carry them as <tt class="docutils literal">check_relock</tt>.</p>
+</li>
+</ol>
 <ol class="arabic" start="7">
 <li><p id="reading-incomplete-7"><strong>Encoding a container whose</strong> <tt class="docutils literal">RestrictionCriteria</tt> <strong>fixes
 values</strong> (<a class="reference external" href="xtce-issues.html#incomplete-7">incomplete 7</a>). Only the run-time codec meets the point.
@@ -12483,6 +12570,10 @@ or <tt class="docutils literal">ContextMatch</tt>, or a <tt class="docutils lite
 a parameter that some packet holds without the value judged, naming
 both (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-reevaluation:reject</span></tt>); with
 <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> the packet leaves the alarm or condition out.
+The <tt class="docutils literal">ValidityCondition</tt> of a parameter that no packet holds, whose
+value is one set or its <tt class="docutils literal">initialValue</tt>, is refused too where it
+reads a parameter that a packet holds, as every packet holding that
+parameter holds it without the value judged.
 Where every packet holding the parameter read holds the value
 judged too, every reading gives the same result, and the alarm or
 condition is evaluated as usual. The readings differ where the
@@ -13007,9 +13098,13 @@ are <a class="reference external" href="xtce-issues.html#incomplete-36">incomple
 specified number of successive good sync markers are found&quot; (XTCE 1.3
 schema, line 3076), <tt class="docutils literal">verifyToLockGoodFrames</tt>, 4 by default, but
 doesn't say whether the marker Search found is one of them, or what a
-missed marker in Verify does. The readings differ wherever Verify
-needs a good frame: wherever <tt class="docutils literal">verifyToLockGoodFrames</tt> is above 0.
-With 0, every reading locks on the marker Search found.</p>
+missed marker in Verify does. Every reading tcs-xtce offers counts
+only the good markers Verify finds after the one Search found (the
+user, 2026-12-30, Q-frames-1), so that a <tt class="docutils literal">verifyToLockGoodFrames</tt>
+of 1 locks on the second marker and one of 0 on the first, and sends
+a miss in Verify back to Search (2026-12-22, Q254), so that the
+readings differ only in Check. tcs-xtce 0 counted the marker Search
+found as the first of Verify's, so locked one frame sooner.</p>
 <p>The schema's <tt class="docutils literal">SyncStrategyType</tt> has Check go back to Lock &quot;if the
 next sync marker is where it's expected within a specified number of
 frames&quot; (XTCE 1.3 schema, line 3076): one good marker within
@@ -13019,14 +13114,12 @@ is 1, its default. Under <tt class="docutils literal"><span class="pre">--resolv
 tcs-xtce 0's reading, tcs-xtce's own, which follows the attribute's
 name, Check needs <tt class="docutils literal">checkToLockGoodFrames</tt> good markers in a row, and
 a miss sends it back to Search. Verify, too, needs good markers in a
-row, the marker Search found being the first of them, so that a
-<tt class="docutils literal">verifyToLockGoodFrames</tt> of 1 locks on it; and a miss in Verify
-sends it back to Search, which looks again from the bit after that
-marker. One good marker within the frames isn't offered yet.</p>
+row after the one Search found; and a miss in Verify sends it back to
+Search, which looks again from the bit after that marker. One good marker within the frames isn't offered yet.</p>
 <p>By default tcs-xtce refuses as unsupported a fixed frame stream's
-<tt class="docutils literal">SyncStrategy</tt> with a <tt class="docutils literal">checkToLockGoodFrames</tt> above 1, or a
-<tt class="docutils literal">verifyToLockGoodFrames</tt> above 0, given or by default
-(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sync-check:reject</span></tt>); the reading of tcs-xtce 0 is
+<tt class="docutils literal">SyncStrategy</tt> with a <tt class="docutils literal">checkToLockGoodFrames</tt> above 1, where the
+readings differ (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sync-check:reject</span></tt>; the user,
+2026-12-23, Q282); the reading of tcs-xtce 0 is
 <tt class="docutils literal"><span class="pre">sync-check:consecutive</span></tt>, which <tt class="docutils literal"><span class="pre">sync-check:tcsxtce-0</span></tt> and
 <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
 </li>
@@ -15385,7 +15478,8 @@ only resolution for now.</td>
 <td>An alarm whose <tt class="docutils literal">AlarmConditions</tt> or <tt class="docutils literal">ContextMatch</tt> reads
 another parameter that comes in a packet without the alarm's own,
 or a <tt class="docutils literal">ValidityCondition</tt> that reads one coming in a packet without
-its parameter, is refused as unsupported, as XTCE doesn't say
+its parameter, a parameter no packet holds included, is refused as
+unsupported, as XTCE doesn't say
 whether such an alarm or condition is evaluated again when that
 parameter is updated (<a class="reference external" href="xtce-issues.html#incomplete-17">incomplete 17</a>).</td>
 </tr>
@@ -16400,6 +16494,24 @@ unsupported, as the schema gives it no default (<a class="reference external" hr
 <td><tt class="docutils literal"><span class="pre">window-origin</span></tt></td>
 <td>Checking starts at the window's origin, the time
 <tt class="docutils literal">timeWindowIsRelativeTo</tt> names: the start is reported as <tt class="docutils literal">PT0S</tt>.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">check-zero</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A fixed frame stream whose <tt class="docutils literal">SyncStrategy</tt> gives a
+<tt class="docutils literal">checkToLockGoodFrames</tt> of 0 is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#incomplete-40">incomplete 40</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">relock-at-once</span></tt></td>
+<td>Check goes back to Lock at the time of the miss that took the
+stream there, so that the lock is never lost. Source: the schema's
+annotation, whose Check goes back to Lock or on to Search.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">search-at-once</span></tt></td>
+<td>Check goes on to Search at the time of the miss that took the
+stream there. Source: the schema's annotation, as for
+<tt class="docutils literal"><span class="pre">relock-at-once</span></tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">checksum-fletcher</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -17471,6 +17583,25 @@ is built, the value the program gives that argument; decoding such a command fai
 are read as under <tt class="docutils literal">reject</tt>. Source: the Green Book's example in
 5.8.4 (p. 5-29), whose condition compares a value that comes later.</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">frames-given</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Pushing a fixed frame stream input that completes a frame whose sync
+marker was found outside Lock fails with <tt class="docutils literal">FrameOutsideLock</tt>
+(<a class="reference external" href="xtce-issues.html#undefined-188">undefined 188</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">locked-only</span></tt></td>
+<td>The stream gives only the frames whose markers are found in Lock.
+Source: the schema's annotation, under which frames in Lock are
+good.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">from-locking-frame</span></tt></td>
+<td>The stream gives the frames whose markers are found in Lock and
+each frame whose marker takes it into Lock. Source: the schema's
+annotation, as for <tt class="docutils literal"><span class="pre">locked-only</span></tt>, the locking frame being the
+first found good.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">hook-input-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An input of a checksum's or transform's algorithm that the packet
@@ -18128,7 +18259,8 @@ a parameter its packet doesn't hold under
 <tt class="docutils literal"><span class="pre">alarm-reevaluation:same-packet</span></tt>. So is the <tt class="docutils literal">ValidityCondition</tt>
 of a parameter no container holds, whose value is one set or its
 <tt class="docutils literal">initialValue</tt>, that reads a parameter with no <tt class="docutils literal">initialValue</tt>
-or an earlier value of one.</td>
+or an earlier value of one; a parameter that an
+<tt class="docutils literal">IndirectParameterRefEntry</tt> can name is one a container holds.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">not-evaluated</span></tt></td>
@@ -18490,7 +18622,8 @@ holding <tt class="docutils literal">0 0001 0010 0011</tt> is <tt class="docutil
 bits than the field; encoding fails with <tt class="docutils literal">OutOfRange</tt> for a value
 no bits read as. Values of up to 128 bits. space_packet_parser
 ignores <tt class="docutils literal">bitOrder</tt>, which XTCE defines, so a
-<tt class="docutils literal">leastSignificantBitFirst</tt> one is refused unless
+<tt class="docutils literal">leastSignificantBitFirst</tt> one is left to <tt class="docutils literal"><span class="pre">partial-bit-order</span></tt>,
+as every reading of this issue leaves it, unless
 <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">bit-order:spp</span></tt> is given too.</td>
 </tr>
 <tr><td>&nbsp;</td>
@@ -18498,11 +18631,10 @@ ignores <tt class="docutils literal">bitOrder</tt>, which XTCE defines, so a
 <td>It is laid out as C bit fields are on a little-endian machine: each
 octet's bits numbered from its least significant end, the value's
 bits filling them from its least significant bit up, so a 12-bit
-field holding <tt class="docutils literal">0xABC</tt> is <tt class="docutils literal">BC 0A</tt>. Its <tt class="docutils literal">bitOrder</tt> must be absent
-or <tt class="docutils literal">leastSignificantBitFirst</tt>; an explicit
-<tt class="docutils literal">mostSignificantBitFirst</tt> is refused, and so is a
-<tt class="docutils literal">leastSignificantBitFirst</tt> one unless <tt class="docutils literal"><span class="pre">partial-bit-order</span></tt> is
-<tt class="docutils literal">reject</tt>, as it lays one out otherwise. Such values share octets
+field holding <tt class="docutils literal">0xABC</tt> is <tt class="docutils literal">BC 0A</tt>. Its <tt class="docutils literal">bitOrder</tt> must be
+absent; an explicit <tt class="docutils literal">mostSignificantBitFirst</tt> is refused, and a
+<tt class="docutils literal">leastSignificantBitFirst</tt> one is left to <tt class="docutils literal"><span class="pre">partial-bit-order</span></tt>, as
+every reading of this issue leaves it. Such values share octets
 only with each other (see <a class="reference internal" href="#reading-undefined-3">reading-undefined-3</a>). Values of up to
 64 bits.</td>
 </tr>
@@ -19464,16 +19596,17 @@ indices; where another value gives its size, as many as
 <tr><td><tt class="docutils literal"><span class="pre">sync-check</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A fixed frame stream's <tt class="docutils literal">SyncStrategy</tt> with a
-<tt class="docutils literal">checkToLockGoodFrames</tt> above 1, or a <tt class="docutils literal">verifyToLockGoodFrames</tt>
-above 0 (4 by default), is refused as unsupported
-(<a class="reference external" href="xtce-issues.html#ambiguous-10">ambiguous 10</a>).</td>
+<tt class="docutils literal">checkToLockGoodFrames</tt> above 1 is refused as unsupported
+(<a class="reference external" href="xtce-issues.html#ambiguous-10">ambiguous 10</a>); <tt class="docutils literal">verifyToLockGoodFrames</tt> is refused by no
+reading, as every reading counts Verify alike.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">consecutive</tt></td>
 <td>Verify and Check lock after <tt class="docutils literal">verifyToLockGoodFrames</tt> and
-<tt class="docutils literal">checkToLockGoodFrames</tt> good markers in a row, the marker Search
-found counting toward Verify's; a miss in either goes back to
-Search. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
+<tt class="docutils literal">checkToLockGoodFrames</tt> good markers in a row, Verify's counted
+after the marker Search found; a miss in either goes back to
+Search. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it,
+though tcs-xtce 0 counted Search's marker toward Verify's.
 Source: tcs-xtce's own, after the attributes' names.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">sync-pattern-length</span></tt></td>

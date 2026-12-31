@@ -1073,23 +1073,35 @@ fn space_packet_parsers_layout_takes_more_than_64_bits() {
 }
 
 #[test]
-fn space_packet_parsers_layout_needs_its_bit_order() {
-    // space_packet_parser ignores bitOrder: a least significant bit first
-    // value is read its way only with its departure chosen too.
+fn space_packet_parsers_layout_skips_least_significant_bit_first() {
+    // space_packet_parser ignores bitOrder, so its layout is no reading of
+    // a least significant bit first value, which partial-bit-order alone
+    // lays out (Q-175-A): refused under its reject, saying
+    // padded-bytes-reversed doesn't read it, and laid out by its other
+    // readings as without padded-bytes-reversed.
     let text = le70("leastSignificantBitFirst");
-    for resolve in [
-        "partial-byte-order:padded-bytes-reversed",
+    let got = resolved(&text, "partial-byte-order:padded-bytes-reversed")
+        .unwrap_err();
+    assert!(got.contains("partial-bit-order"), "{got}");
+    assert!(
+        got.contains(
+            "partial-byte-order:padded-bytes-reversed doesn't read it"
+        ),
+        "{got}"
+    );
+    let both = runtime(
+        &text,
         concat!(
             "partial-byte-order:padded-bytes-reversed,",
             "partial-bit-order:octet-groups"
         ),
-    ] {
-        let got = resolved(&text, resolve).unwrap_err();
-        assert!(
-            got.contains("--match-implementation bit-order:spp"),
-            "{got}"
-        );
-    }
+    );
+    let alone = runtime(&text, "partial-bit-order:octet-groups");
+    let v: i128 = 0x3f_0807_0605_0403_0201;
+    assert_eq!(
+        encoded(&both, Datum::Int(v)),
+        encoded(&alone, Datum::Int(v))
+    );
 }
 
 /// A mission whose parameter X is an unsigned integer, least significant
@@ -1126,13 +1138,11 @@ fn lsb_first_fill_lays_out_c_bit_fields() {
     // Each octet's bits numbered from its least significant end, the
     // value's filling them from its least significant bit up: 0xABC is
     // BC, then A in the low half of the next octet. No bitOrder is taken
-    // as agreeing, and so is leastSignificantBitFirst.
-    for attr in ["", LSB_ATTR] {
-        let m =
-            runtime(&le_sized(12, attr), "partial-byte-order:lsb-first-fill");
-        assert_eq!(encoded(&m, Datum::Int(0xabc)), Ok(vec![0xbc, 0x0a]));
-        assert_eq!(decoded(&m, &[0xbc, 0x0a]), Ok("Int(2748)".into()));
-    }
+    // as agreeing. (A leastSignificantBitFirst one is partial-bit-order's:
+    // see partial_bit_order_alone_lays_out_least_significant_bit_first.)
+    let m = runtime(&le_sized(12, ""), "partial-byte-order:lsb-first-fill");
+    assert_eq!(encoded(&m, Datum::Int(0xabc)), Ok(vec![0xbc, 0x0a]));
+    assert_eq!(decoded(&m, &[0xbc, 0x0a]), Ok("Int(2748)".into()));
 }
 
 /// A mission whose packet P holds H, a byte, then X and Y, 12-bit
@@ -1207,30 +1217,51 @@ fn lsb_first_fill_refuses_most_significant_bit_first() {
 }
 
 #[test]
-fn lsb_first_fill_and_partial_bit_order_conflict() {
-    // partial-bit-order reads a leastSignificantBitFirst value too, and
-    // lays it out otherwise, so giving both is refused for one; a value
-    // with no bitOrder is lsb-first-fill's alone.
+fn partial_bit_order_alone_lays_out_least_significant_bit_first() {
+    // A little-endian value of 12 bits, leastSignificantBitFirst, is laid
+    // out by partial-bit-order alone, which every reading of
+    // partial-byte-order leaves to it (the user's decision of 2026-12-27,
+    // Q-175-A): under its reject it is refused, whatever
+    // partial-byte-order says, and its other readings lay it out as they
+    // do with partial-byte-order left at reject.
     let text = le_sized(12, LSB_ATTR);
-    for other in ["whole-value", "octet-groups"] {
-        let flags: &'static str = match other {
-            "whole-value" => concat!(
-                "partial-byte-order:lsb-first-fill,",
-                "partial-bit-order:whole-value"
+    for (byte, flags) in [
+        (
+            "partial-byte-order:reject",
+            "partial-byte-order:reject,partial-bit-order:reject",
+        ),
+        (
+            "partial-byte-order:padded-bytes-reversed",
+            concat!(
+                "partial-byte-order:padded-bytes-reversed,",
+                "partial-bit-order:reject"
             ),
-            _ => concat!(
-                "partial-byte-order:lsb-first-fill,",
-                "partial-bit-order:octet-groups"
-            ),
-        };
+        ),
+        (
+            "partial-byte-order:lsb-first-fill",
+            "partial-byte-order:lsb-first-fill,partial-bit-order:reject",
+        ),
+        (
+            "partial-byte-order:octet-groups",
+            "partial-byte-order:octet-groups,partial-bit-order:reject",
+        ),
+    ] {
         let got = resolved(&text, flags).unwrap_err();
-        assert!(got.contains(&format!("partial-bit-order:{other}")), "{got}");
-        assert!(got.contains("lay out differently"), "{got}");
-        // The layouts do differ: partial-bit-order's isn't BC 0A.
-        let m = runtime(&text, flags.split(',').nth(1).unwrap());
-        assert_ne!(encoded(&m, Datum::Int(0xabc)), Ok(vec![0xbc, 0x0a]));
-        let m = runtime(&le_sized(12, ""), flags);
-        assert_eq!(encoded(&m, Datum::Int(0xabc)), Ok(vec![0xbc, 0x0a]));
+        assert!(got.contains("partial-bit-order"), "{byte}: {got}");
+        assert!(got.contains("(undefined 3)"), "{byte}: {got}");
+        if byte != "partial-byte-order:reject" {
+            assert!(got.contains(&format!("{byte} doesn't read it")), "{got}");
+        }
+        for bit in ["whole-value", "octet-groups"] {
+            let flags = format!("{byte},partial-bit-order:{bit}");
+            let both = runtime(&text, &flags);
+            let alone = runtime(&text, &format!("partial-bit-order:{bit}"));
+            let got = encoded(&both, Datum::Int(0xabc));
+            assert_eq!(got, encoded(&alone, Datum::Int(0xabc)), "{flags}");
+            // Its least significant bit first, at the most significant end
+            // of the first octet, not lsb-first-fill's BC 0A.
+            assert_eq!(got, Ok(vec![0x3d, 0x50]), "{flags}");
+        }
     }
 }
 
@@ -1314,6 +1345,63 @@ fn partial_binary_data_follows_binary_partial() {
     let sent = [0xab, 0xc0];
     assert_eq!(decoded(&m, &sent), Ok("Binary([10, 188])".into()));
     assert_eq!(encoded(&m, Datum::Binary(&[0x0a, 0xbc])), Ok(sent.to_vec()));
+}
+
+/// A mission whose packet P holds N, an 8-bit unsigned integer, then X,
+/// binary data whose size in bits N gives, with encoding attributes.
+///
+/// # Arguments
+///
+/// * `attrs` - The BinaryDataEncoding's attributes, as written.
+///
+/// # Returns
+///
+/// The document.
+fn sized_by_n(attrs: &str) -> String {
+    xtce::mission(
+        &format!(
+            r#"<ParameterTypeSet>
+             <IntegerParameterType name="U8" signed="false">
+               <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+             <BinaryParameterType name="B"><BinaryDataEncoding{attrs}>
+               <SizeInBits><DynamicValue>
+                 <ParameterInstanceRef parameterRef="N"/>
+               </DynamicValue></SizeInBits>
+             </BinaryDataEncoding></BinaryParameterType></ParameterTypeSet>
+           <ParameterSet>
+             <Parameter name="N" parameterTypeRef="U8"/>
+             <Parameter name="X" parameterTypeRef="B"/></ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="N"/>
+             <ParameterRefEntry parameterRef="X"/>
+           </EntryList></SequenceContainer></ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+#[test]
+fn run_time_binary_size_not_whole_bytes_refuses_the_packet() {
+    // The user's decision of 2026-12-27 (Q-175-F): binary-partial and
+    // partial-bit-order-binary apply as the packet is read where another
+    // value gives the size. Under binary-partial:reject, and for 12 bits
+    // least significant bit first under every reading, the packet is
+    // refused as input; whole bytes are read.
+    let m = runtime(&sized_by_n(""), "binary-partial:reject");
+    assert_eq!(
+        decoded(&m, &[16, 0xab, 0xcd]),
+        Ok("Binary([171, 205])".into())
+    );
+    assert_eq!(decoded(&m, &[12, 0xab, 0xc0]), Err("BadSize"));
+    assert_eq!(decoded(&m, &[4, 0xa0]), Err("BadSize"));
+    let lsb = sized_by_n(
+        r#" byteOrder="leastSignificantByteFirst"
+            bitOrder="leastSignificantBitFirst""#,
+    );
+    for flags in ["binary-partial:reject", "binary-partial:right-aligned"] {
+        let m = runtime(&lsb, flags);
+        assert_eq!(decoded(&m, &[12, 0xab, 0xc0]), Err("BadSize"), "{flags}");
+    }
 }
 
 #[test]

@@ -3272,57 +3272,27 @@ impl<'a> Compiler<'a> {
                 ),
             );
         }
-        let aliases = alias.map(|s| self.aliases(s));
-        let labels: Vec<String> = match vt.kind.as_str() {
-            "enum" => vt.labels.iter().map(|l| l.label.clone()).collect(),
-            "bool" => vec![vt.one_string.clone(), vt.zero_string.clone()],
-            _ => Vec::new(),
-        };
-        let choices: Vec<(Vec<String>, Key)> = if !labels.is_empty() {
-            let mut out: Vec<(Vec<String>, Key)> = Vec::new();
-            for label in &labels {
-                // A label listed twice, as several Enumerations may give
-                // it, chooses one parameter.
-                if out.iter().any(|(t, _)| t[0] == *label) {
-                    continue;
-                }
-                // A label that names no parameter could never select one:
-                // an issue, as the Element Description (4.3.4.8.8) has the
-                // value be a parameter's name or alias.
-                let found = match &aliases {
-                    Some(a) => {
-                        a.iter().find(|x| x.0 == *label).map(|x| x.1.clone())
-                    }
-                    None => self.resolve_param(label, path).ok(),
-                };
-                let Some(key) = found else {
-                    return invalid(format!(
-                        "{where_}: {} {} of {pkey} names no parameter",
-                        if vt.kind == "bool" { "string" } else { "label" },
-                        repr(label)
-                    ));
-                };
-                out.push((vec![label.clone()], key));
-            }
-            out
-        } else if aliases.is_some() && (vt.kind == "int" || vt.kind == "string")
-        {
-            aliases
-                .as_ref()
-                .unwrap()
-                .iter()
-                .filter(|(a, _)| vt.kind == "string" || is_int_text(a))
-                .map(|(a, k)| (vec![a.clone()], k.clone()))
-                .collect()
-        } else if vt.kind == "int" || vt.kind == "string" {
-            self.named_by(&vt, path)
-        } else {
+        let Some(named) = self.nameable(alias, &vt, path) else {
             return unsupported(format!(
                 "{where_}: an IndirectParameterRefEntry chosen by {} value \
                  {pkey}",
                 vt.kind
             ));
         };
+        let mut choices: Vec<(Vec<String>, Key)> = Vec::new();
+        for (texts, found) in named {
+            // A label that names no parameter could never select one: an
+            // issue, as the Element Description (4.3.4.8.8) has the value
+            // be a parameter's name or alias.
+            let Some(key) = found else {
+                return invalid(format!(
+                    "{where_}: {} {} of {pkey} names no parameter",
+                    if vt.kind == "bool" { "string" } else { "label" },
+                    repr(&texts[0])
+                ));
+            };
+            choices.push((texts, key));
+        }
         let mut out: Vec<Item> = Vec::new();
         let group = self.next_id();
         // Only one choice is there, so each sees only the values before
@@ -3386,7 +3356,7 @@ impl<'a> Compiler<'a> {
             let lc = match tried {
                 Ok(lc) => lc,
                 Err(Error::Unsupported(xmsg)) => {
-                    if vt.kind == "enum" || aliases.is_some() {
+                    if vt.kind == "enum" || alias.is_some() {
                         return Err(Error::Unsupported(xmsg));
                     }
                     // Any parameter in the mission can be named: one that
@@ -3433,7 +3403,7 @@ impl<'a> Compiler<'a> {
             matches!(c.items.first(), Some(Item::Value(_)))
         });
         if !any_value && !sourced_out {
-            if vt.kind == "int" && aliases.is_none() {
+            if vt.kind == "int" && alias.is_none() {
                 // Every value would name no parameter, which fails: the
                 // packet could never be read or written.
                 return invalid(format!(
@@ -3487,6 +3457,75 @@ impl<'a> Compiler<'a> {
             }),
         );
         Ok(out)
+    }
+
+    /// Lists what the value of an IndirectParameterRefEntry's
+    /// ParameterInstance can name, as [`Self::indirect`] compiles the
+    /// entry: an enumeration's labels, or a boolean's strings, each the
+    /// name of a parameter, or its alias in the entry's aliasNameSpace;
+    /// an integer's or a string's values that are aliases in the
+    /// aliasNameSpace, or, without one, names of parameters (see
+    /// [`Self::named_by`]). The Element Description (4.3.4.8.8) has the
+    /// value be a parameter's name or alias.
+    ///
+    /// # Arguments
+    ///
+    /// * `alias` - The entry's aliasNameSpace, if it has one.
+    /// * `vt`    - The type of the value.
+    /// * `path`  - The key of the SpaceSystem the entry is in.
+    ///
+    /// # Returns
+    ///
+    /// Each choice, in order: the values that name it, and the key of
+    /// the parameter named, or `None` for a label or string that names
+    /// none, each label once; `None` where the value is of a kind that
+    /// names no parameter so.
+    #[allow(clippy::type_complexity)] // a list of choices, or none
+    pub(crate) fn nameable(
+        &self,
+        alias: Option<&str>,
+        vt: &VType,
+        path: &Key,
+    ) -> Option<Vec<(Vec<String>, Option<Key>)>> {
+        let aliases = alias.map(|s| self.aliases(s));
+        let labels: Vec<String> = match vt.kind.as_str() {
+            "enum" => vt.labels.iter().map(|l| l.label.clone()).collect(),
+            "bool" => vec![vt.one_string.clone(), vt.zero_string.clone()],
+            _ => Vec::new(),
+        };
+        if !labels.is_empty() {
+            let mut out: Vec<(Vec<String>, Option<Key>)> = Vec::new();
+            for label in labels {
+                // A label listed twice, as several Enumerations may give
+                // it, chooses one parameter.
+                if out.iter().any(|(t, _)| t[0] == label) {
+                    continue;
+                }
+                let found = match &aliases {
+                    Some(a) => {
+                        a.iter().find(|x| x.0 == label).map(|x| x.1.clone())
+                    }
+                    None => self.resolve_param(&label, path).ok(),
+                };
+                out.push((vec![label], found));
+            }
+            return Some(out);
+        }
+        if vt.kind != "int" && vt.kind != "string" {
+            return None;
+        }
+        Some(match aliases {
+            Some(a) => a
+                .into_iter()
+                .filter(|(a, _)| vt.kind == "string" || is_int_text(a))
+                .map(|(a, k)| (vec![a], Some(k)))
+                .collect(),
+            None => self
+                .named_by(vt, path)
+                .into_iter()
+                .map(|(t, k)| (t, Some(k)))
+                .collect(),
+        })
     }
 
     /// Finds the parameters that a string or integer value can name: by
