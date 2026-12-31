@@ -10,10 +10,13 @@
 # the MathAlgorithm Plus reads as withheld, validity-effect:withhold, for
 # rust/tests/hook_failures.rs and cpp/tests/hook_failures_test.c; the
 # withholding C has the prefix hfw_, so that one program includes both.
+# The alarm context's ContextAlarm has no DefaultAlarm, so it is generated
+# with context-none-active:normal, tcs-xtce 0's reading (incomplete 42).
 HF       := tests/mission/hook-failures.xtce
 HF_BASE  := --resolve-open custom-alarm-level:hook-level \
             --resolve-open algorithm-names:share \
-            --resolve-open trigger-update:every-sample
+            --resolve-open trigger-update:every-sample \
+            --resolve-open context-none-active:normal
 HF_GEN   := rust/tests/mission/hook_failures.rs \
             rust/tests/mission/hook_failures_withhold.rs \
             cpp/tests/mission/hook_failures.h \

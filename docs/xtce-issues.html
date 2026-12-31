@@ -1581,6 +1581,11 @@ clear it</td>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-41">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#incomplete-42">42</a></td>
+<td>Context alarms, no <tt class="docutils literal">DefaultAlarm</tt>, and no context in effect</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-42">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -9513,6 +9518,64 @@ says only that the percentage change between samples is calculated.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-22">incomplete 22 in the manual</a>.</p>
+</div>
+<div class="section" id="incomplete-42-context-alarms-no-defaultalarm-and-no-context-in-effect">
+<span id="incomplete-42"></span><h3>Incomplete 42: Context alarms, no <tt class="docutils literal">DefaultAlarm</tt>, and no context in effect</h3>
+<p>A parameter type's alarm may have a <tt class="docutils literal">ContextAlarmList</tt> and no
+<tt class="docutils literal">DefaultAlarm</tt>, as both are optional. Where none of its contexts'
+<tt class="docutils literal">ContextMatch</tt> holds, the schema and the Green Book say only that the
+<tt class="docutils literal">DefaultAlarm</tt> then applies; with none, they say nothing of the value's
+alarm level. Two readings are reasonable: the value is in limits, its
+level normal, as no definition finds anything wrong; or it has no level
+at all, as no definition judges it, so that it neither raises an alarm
+nor counts towards clearing one. They differ wherever a sample meets no
+context, and, for a value monitored over its samples, in whether such a
+sample counts towards a definition's <tt class="docutils literal">minConformance</tt>.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">IntegerParameterType</tt>'s <tt class="docutils literal">DefaultAlarm</tt> (line
+1002) and <tt class="docutils literal">ContextAlarmList</tt> (line 1007), both <tt class="docutils literal"><span class="pre">minOccurs=&quot;0&quot;</span></tt>,
+whose annotation (line 1009) has the <tt class="docutils literal">DefaultAlarm</tt>'s definitions
+&quot;remain in effect&quot; where no context is; the same of
+<tt class="docutils literal">FloatParameterType</tt> (lines 981, 986 and 988),
+<tt class="docutils literal">StringParameterType</tt> (lines 1226, 1231 and 1233) and
+<tt class="docutils literal">RelativeTimeParameterType</tt> (lines 1247, 1252 and 1254). The
+annotations of <tt class="docutils literal">BinaryParameterType</tt>'s (line 913),
+<tt class="docutils literal">BooleanParameterType</tt>'s (line 934) and
+<tt class="docutils literal">EnumeratedParameterType</tt>'s (line 955) <tt class="docutils literal">ContextAlarmList</tt> say
+when a context applies and nothing of when none does.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">IntegerParameterType</tt> (lines 965, 970
+and 972), <tt class="docutils literal">FloatParameterType</tt> (lines 944, 949 and 951),
+<tt class="docutils literal">StringParameterType</tt> (lines 1189, 1194 and 1196) and
+<tt class="docutils literal">RelativeTimeParameterType</tt> (lines 1210, 1215 and 1217); the
+annotations of <tt class="docutils literal">BooleanParameterType</tt>'s (line 897) and
+<tt class="docutils literal">EnumeratedParameterType</tt>'s (line 918) <tt class="docutils literal">ContextAlarmList</tt> as in
+1.3.</li>
+<li>XTCE 1.1 specification: not addressed; Annex A reprints the schema.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">IntegerParameterType</tt>'s <tt class="docutils literal">DefaultAlarm</tt> (line
+767) and <tt class="docutils literal">ContextAlarmList</tt> (line 768), both optional, without an
+annotation; the other types' the same.</li>
+<li>660.1-G-2: 4.3.2.3.2, &quot;DefaultAlarm and ContextAlarmList&quot;, p. 4-46,
+has contexts take precedence over the <tt class="docutils literal">DefaultAlarm</tt>; 4.3.2.3.4,
+&quot;ContextAlarmList&quot;, p. 4-53, has the default &quot;considered next&quot; when
+no context is active. Neither says what applies where there is no
+default.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Other implementations: Yamcs 5.14.2 gives such a value no monitoring
+result (<tt class="docutils literal">ParameterAlarmChecker</tt>, which looks for a default only when
+no context matched and checks ranges only where it found a definition),
+and its alarm server then takes a value without a monitoring result as
+in limits (<tt class="docutils literal">AlarmServer.isOkNoAlarm</tt>), so it counts towards clearing
+an alarm already raised.</p>
+<p>Related: <a class="reference internal" href="#undefined-94">undefined 94</a>, the same question for context calibrators with
+no <tt class="docutils literal">DefaultCalibrator</tt>; <a class="reference internal" href="#contradictory-82">contradictory 82</a>, which of several
+contexts gives the level.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-42">incomplete 42 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">context-none-active</span></tt>, with the resolutions <tt class="docutils literal">reject</tt>, the default,
+<tt class="docutils literal">normal</tt> and <tt class="docutils literal"><span class="pre">no-level</span></tt>.</p>
 </div>
 <div class="section" id="incomplete-29-the-order-of-a-change-alarm-s-ranges-of-the-inside-form">
 <span id="incomplete-29"></span><h3>Incomplete 29: The order of a change alarm's ranges of the inside form</h3>

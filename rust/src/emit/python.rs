@@ -18,8 +18,8 @@ use tcsxtce_parse::packet::{PercentZero, SpanUse};
 use tcsxtce_parse::pyfmt;
 
 use super::alarm_plan::{
-    context_steps, raises, site_plan, tracks_arm, ContextMode, Raise, Step,
-    Walk,
+    context_steps, raises, site_plan, tracks_arm, unmatched_no_level,
+    ContextMode, Raise, Step, Walk,
 };
 use super::codec_plan::{
     element_is, guarded, may_be_missing, walk_read, walk_write, Alternative,
@@ -4683,23 +4683,37 @@ impl<'m> PythonEmitter<'m> {
             ("s", "Its state, read and updated."),
             MONITOR_PARAMS[1],
         ];
+        let unmatched = unmatched_no_level(cx.m, &a.alarm);
+        // Why the level may be None.
+        let mut none = Vec::new();
+        if live && a.alarm.waits() {
+            none.push(
+                "its change ranges have too few samples before this one to \
+                 judge it (--resolve-open change-too-few:no-level) or it \
+                 falls between the samples they judge \
+                 (change-unjudged:no-level)",
+            );
+        }
+        if unmatched {
+            none.push(
+                "none of its contexts hold (--resolve-open \
+                 context-none-active:no-level)",
+            );
+        }
+        if !raws.0.is_empty() {
+            none.push("the packet's raw values weren't kept");
+        }
+        let returns = if none.is_empty() {
+            "The level.".to_string()
+        } else {
+            format!("The level, or None when {}.", none.join(", or when "))
+        };
         self.doc(
             2,
             Doc {
                 summary: &summary,
                 params: if live { &params } else { &params[..1] },
-                returns: Some(if live && a.alarm.waits() {
-                    "The level, or None when its change ranges have too few \
-                     samples before this one to judge it (--resolve-open \
-                     change-too-few:no-level) or it falls between the \
-                     samples they judge (change-unjudged:no-level), or the \
-                     packet's raw values weren't kept."
-                } else if raws.0.is_empty() {
-                    "The level."
-                } else {
-                    "The level, or None when the packet's raw values weren't \
-                     kept."
-                }),
+                returns: Some(&returns),
                 ..Doc::default()
             },
         );
@@ -4712,7 +4726,7 @@ impl<'m> PythonEmitter<'m> {
         if live && al.changes() {
             self.line("zero = False", 2);
         }
-        if live && al.waits() {
+        if (live && al.waits()) || unmatched {
             self.line("wait = False", 2);
         }
         if live && al.carries() {
@@ -4720,7 +4734,7 @@ impl<'m> PythonEmitter<'m> {
         }
         let mut depth = 2;
         let mode = ContextMode::of(cx.m);
-        for step in context_steps(al, mode, live) {
+        for step in context_steps(al, mode, live, unmatched) {
             let cond = |t: &[Term]| {
                 let t: Vec<String> =
                     t.iter().map(|c| cx.term(c, place)).collect();
@@ -4811,6 +4825,10 @@ impl<'m> PythonEmitter<'m> {
                         );
                     }
                 }
+                Step::Unmatched => {
+                    self.line("# No context holds: no level.", depth);
+                    self.line("wait = True", depth);
+                }
             }
         }
         if live {
@@ -4829,7 +4847,7 @@ impl<'m> PythonEmitter<'m> {
                     3,
                 );
             }
-            if al.waits() {
+            if al.waits() || unmatched {
                 // Recorded, but not counted.
                 self.line("if wait:", 2);
                 self.line("return None", 3);
@@ -4848,6 +4866,10 @@ impl<'m> PythonEmitter<'m> {
                 self.line("return pk.AlarmLevel(s.update(lv, mv, mc))", 2);
             }
         } else {
+            if unmatched {
+                self.line("if wait:", 2);
+                self.line("return None", 3);
+            }
             self.line("return pk.AlarmLevel(lv)", 2);
         }
         self.blank();

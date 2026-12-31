@@ -5874,7 +5874,9 @@ Alarms
    ``ContextAlarm`` elements whose ``ContextMatch`` holds pick a
    definition, as ``--resolve-open context-alarms`` reads them (the
    first, by default refused where the readings differ; see
-   `contradictory 82`_), else the ``DefaultAlarm`` applies; the level a
+   `contradictory 82`_), else the ``DefaultAlarm`` applies (with none,
+   ``--resolve-open context-none-active`` says whether the value is
+   normal or has no level; see `incomplete 42`_); the level a
    definition gives is the most severe of
    what the definition says (a definition with ranges of more than one
    kind, or with ranges, labels or patterns and also ``AlarmConditions``

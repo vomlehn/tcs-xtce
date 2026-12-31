@@ -551,6 +551,15 @@ fail; each says how to get the old behaviour back where there is a way.
   `stage-without-verifier:assumed`, or `all:tcsxtce-0`, for the old
   behaviour. A `ParameterToSet` on a meta-command with no verifiers at
   all is read as before.
+- An alarm with context alarms and no `DefaultAlarm`, which 0.8.1 gave
+  the level normal where none of its contexts held, is refused by
+  default under the new `--resolve-open context-none-active`
+  (incomplete 42), unless its contexts always match. Give
+  `context-none-active:normal`, or `all:tcsxtce-0`, for the old
+  behaviour, or `context-none-active:no-level` to give such a value no
+  level, its sample recorded but not counted, as Yamcs gives it no
+  monitoring result; the run-time codec and the generated Rust, C and
+  Python read all three.
 - A little-endian value of more than a byte that isn't whole bytes, with
   `bitOrder` `leastSignificantBitFirst`, is laid out by `--resolve-open
   partial-bit-order` alone, whatever `partial-byte-order` says (undefined

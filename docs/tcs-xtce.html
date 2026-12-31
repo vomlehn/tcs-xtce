@@ -6128,7 +6128,9 @@ to a member or element whose candidates differ in their layout.</p>
 <tt class="docutils literal">ContextAlarm</tt> elements whose <tt class="docutils literal">ContextMatch</tt> holds pick a
 definition, as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-alarms</span></tt> reads them (the
 first, by default refused where the readings differ; see
-<a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>), else the <tt class="docutils literal">DefaultAlarm</tt> applies; the level a
+<a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>), else the <tt class="docutils literal">DefaultAlarm</tt> applies (with none,
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-none-active</span></tt> says whether the value is
+normal or has no level; see <a class="reference external" href="xtce-issues.html#incomplete-42">incomplete 42</a>); the level a
 definition gives is the most severe of
 what the definition says (a definition with ranges of more than one
 kind, or with ranges, labels or patterns and also <tt class="docutils literal">AlarmConditions</tt>
@@ -12822,6 +12824,39 @@ Python runtimes take the readings as flags of the change rule:
 without them, the rule reads <tt class="docutils literal">error</tt> and <tt class="docutils literal">absolute</tt>.</p>
 </li>
 </ol>
+<ol class="arabic" start="42">
+<li><p id="reading-incomplete-42"><strong>Context alarms, no DefaultAlarm, and no context in effect</strong>
+(<a class="reference external" href="xtce-issues.html#incomplete-42">incomplete 42</a>). By default tcs-xtce refuses as unsupported an
+alarm with a <tt class="docutils literal">ContextAlarmList</tt> and no <tt class="docutils literal">DefaultAlarm</tt>
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-none-active:reject</span></tt>), unless its contexts
+always match: as far as tcs-xtce can tell, where one context compares
+a value that is never absent with a constant by <tt class="docutils literal">==</tt> and another
+compares it with the same constant by <tt class="docutils literal">!=</tt>, as for <a class="reference external" href="xtce-issues.html#undefined-94">undefined 94</a>.
+Contexts that cover every value in some other way, such as by ranges,
+are refused all the same. Under <tt class="docutils literal"><span class="pre">alarm-disabled:reached</span></tt> a disabled
+context that the search reaches stands in for the default
+(<a class="reference internal" href="#reading-ambiguous-14">reading-ambiguous-14</a>), so the point doesn't arise there.</p>
+<p>Under <tt class="docutils literal"><span class="pre">context-none-active:normal</span></tt>, tcs-xtce 0's reading, a value
+none of whose contexts hold has the level normal, as if a definition
+had found nothing wrong: a monitored value's sample counts as one in
+limits, towards clearing an alarm raised before, with a
+<tt class="docutils literal">minConformance</tt> of 1. <tt class="docutils literal"><span class="pre">context-none-active:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too.</p>
+<p>Under <tt class="docutils literal"><span class="pre">context-none-active:no-level</span></tt> such a value has no level:
+<tt class="docutils literal">alarms()</tt> gives it none (in C <tt class="docutils literal">XTCE_PK_ABSENT</tt>), and the monitor
+records the sample, for change ranges to look back on, but doesn't
+count it, so it neither raises nor clears an alarm, and the run of
+samples towards a <tt class="docutils literal">minViolations</tt> or <tt class="docutils literal">minConformance</tt> waits for the
+next sample that a context judges. A context whose criteria hold,
+disabled or not, is a context in effect, whatever level it gives,
+under every reading of <a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>. Yamcs 5.14.2 gives such a
+value no monitoring result too, but its alarm server takes the value
+as in limits, counting it towards clearing an alarm already raised,
+which <tt class="docutils literal"><span class="pre">no-level</span></tt> doesn't.</p>
+<p>The run-time codec, and the generated Rust, C and Python, read all
+three alike.</p>
+</li>
+</ol>
 <ol class="arabic simple" start="29">
 <li><p id="reading-incomplete-29"><strong>The order of a change alarm's ranges of the inside form</strong>
 (<a class="reference external" href="xtce-issues.html#incomplete-29">incomplete 29</a>). By default tcs-xtce refuses, as unsupported, a
@@ -17098,6 +17133,25 @@ as for a type with no calibrator. It was the default before 1.0;
 <td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
 <td>Where no context matches, decoding and encoding refuse the value
 with <tt class="docutils literal">Calibration</tt>. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">context-none-active</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>An alarm with context alarms and no <tt class="docutils literal">DefaultAlarm</tt> is refused as
+unsupported, unless its contexts always match: one compares a value
+that is never absent with a constant by <tt class="docutils literal">==</tt>, another with the same
+constant by <tt class="docutils literal">!=</tt> (<a class="reference external" href="xtce-issues.html#incomplete-42">incomplete 42</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">normal</tt></td>
+<td>Where no context's criteria hold, the value has the level normal,
+and a monitored sample counts as one in limits. It was the default
+before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">no-level</span></tt></td>
+<td>Where no context's criteria hold, the value has no level, and a
+monitored sample is recorded but not counted. Source: Yamcs 5.14.2's
+<tt class="docutils literal">ParameterAlarmChecker</tt>, which gives no monitoring result.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">context-run</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

@@ -127,6 +127,31 @@ pub enum Step<'m> {
     /// Gives no alarm, for a disabled definition: sets `mv` and `mc` to
     /// 1. `lv` is 0 wherever the plan puts this, so it is left alone.
     Off,
+    /// Gives the value no level, as none of the contexts of an alarm with
+    /// no default hold, under `--resolve-open context-none-active:no-level`
+    /// (incomplete 42): sets `wait`, so that the sample is recorded but
+    /// not counted.
+    Unmatched,
+}
+
+/// Says whether an alarm gives a value no level where none of its
+/// contexts' criteria hold, as `--resolve-open context-none-active:no-level`
+/// reads an alarm with contexts and no DefaultAlarm (incomplete 42): the
+/// code that gives its level then has `wait`, which [`Step::Unmatched`]
+/// sets.
+///
+/// # Arguments
+///
+/// * `m`  - The compiled mission.
+/// * `al` - The alarm.
+///
+/// # Returns
+///
+/// Whether it does.
+pub fn unmatched_no_level(m: &Mission, al: &Alarm) -> bool {
+    !al.contexts.is_empty()
+        && al.default.is_none()
+        && resolved(m, "context-none-active:no-level")
 }
 
 /// Says whether a definition sets `mv` and `mc` when monitoring.
@@ -190,13 +215,18 @@ pub fn tracks_arm(al: &Alarm, mode: ContextMode, live: bool) -> bool {
 /// monitored, a context whose criteria hold and that holds the alarm,
 /// waiting for its minConformance samples in limits, ends the search with
 /// its own level and persistence, and `arm` says which definition gave
-/// the level.
+/// the level. Under `unmatched`, an alarm with no default whose contexts'
+/// criteria all fail ends with [`Step::Unmatched`]: under `MostSevere` and
+/// the fall-through modes, `hit` says whether any held, a disabled
+/// context's included.
 ///
 /// # Arguments
 ///
-/// * `al`   - The alarm.
-/// * `mode` - How its contexts are evaluated.
-/// * `live` - Whether it is monitored, so that `mv` and `mc` matter.
+/// * `al`        - The alarm.
+/// * `mode`      - How its contexts are evaluated.
+/// * `live`      - Whether it is monitored, so that `mv` and `mc` matter.
+/// * `unmatched` - Whether no context holding gives no level, as
+///                 [`unmatched_no_level`] says.
 ///
 /// # Returns
 ///
@@ -209,6 +239,7 @@ pub fn context_steps(
     al: &Alarm,
     mode: ContextMode,
     live: bool,
+    unmatched: bool,
 ) -> Vec<Step<'_>> {
     let ctxs: Vec<(&[Term], &AlarmDef)> = al
         .contexts
@@ -236,6 +267,9 @@ pub fn context_steps(
             if let Some(d) = &al.default {
                 out.push(Step::Else);
                 out.push(def(d));
+            } else if unmatched {
+                out.push(Step::Else);
+                out.push(Step::Unmatched);
             }
             out.push(Step::End);
         }
@@ -254,15 +288,20 @@ pub fn context_steps(
             }
             if !off.is_empty() {
                 if on.is_empty() && al.default.is_none() {
+                    if unmatched {
+                        out.push(Step::Else);
+                        out.push(Step::Unmatched);
+                    }
                     out.push(Step::End);
                     return out;
                 }
                 out.push(Step::Else);
             }
-            // hit is read by a monitored alarm's KeepMoreSevere, and by
-            // the default; an alarm with neither has none, for C not to
-            // warn of a variable set and never read.
-            let hit = live || al.default.is_some();
+            // hit is read by a monitored alarm's KeepMoreSevere, by the
+            // default, and by Unmatched, the disabled contexts having
+            // failed to reach here; an alarm with none of them has none,
+            // for C not to warn of a variable set and never read.
+            let hit = live || al.default.is_some() || unmatched;
             if hit {
                 out.push(Step::DeclareHit);
             }
@@ -279,6 +318,10 @@ pub fn context_steps(
             if let Some(d) = &al.default {
                 out.push(Step::IfNoHit);
                 out.push(def(d));
+                out.push(Step::End);
+            } else if unmatched {
+                out.push(Step::IfNoHit);
+                out.push(Step::Unmatched);
                 out.push(Step::End);
             }
             if !off.is_empty() {
@@ -307,6 +350,12 @@ pub fn context_steps(
             if held {
                 out.push(Step::DeclareArm { stop: stops });
             }
+            // An alarm with no default reaches only contexts here, each
+            // setting hit where its criteria hold.
+            let unmatched = unmatched && al.default.is_none();
+            if unmatched {
+                out.push(Step::DeclareHit);
+            }
             let mut arms = arms.iter().copied().enumerate().peekable();
             // The blocks a disabled definition opens, each closed at the
             // end: what follows it runs, in its else, only when it didn't
@@ -318,6 +367,9 @@ pub fn context_steps(
                 } else {
                     Step::IfNoLevel(terms)
                 });
+                if unmatched {
+                    out.push(Step::Hit);
+                }
                 if ad.disabled {
                     out.push(Step::Off);
                     if arms.peek().is_some() {
@@ -339,6 +391,11 @@ pub fn context_steps(
                 out.push(Step::End);
             }
             out.extend(std::iter::repeat_n(Step::End, open));
+            if unmatched {
+                out.push(Step::IfNoHit);
+                out.push(Step::Unmatched);
+                out.push(Step::End);
+            }
         }
     }
     out

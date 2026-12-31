@@ -2646,6 +2646,10 @@ impl<'a> Compiler<'a> {
         if self.resolve.is("context-alarms", "reject") {
             self.reject_context_alarms(&contexts, default.is_some(), where_)?;
         }
+        if default.is_none() && self.resolve.is("context-none-active", "reject")
+        {
+            self.reject_unmatched(&contexts, where_)?;
+        }
         Ok(Alarm {
             path: a.path.clone(),
             default,
@@ -2654,6 +2658,47 @@ impl<'a> Compiler<'a> {
             key: String::new(),
             command: a.command,
         })
+    }
+
+    /// Refuses, under `--resolve-open context-none-active:reject`, an
+    /// alarm with no DefaultAlarm whose contexts' criteria may all fail to
+    /// hold, where XTCE doesn't say whether the value then has the level
+    /// normal or no level (incomplete 42). The contexts are known always
+    /// to match only as `always_matches` finds them; an alarm with no
+    /// contexts left has no definition at all, and is let through.
+    ///
+    /// # Arguments
+    ///
+    /// * `contexts` - The alarm's contexts, bound.
+    /// * `where_`   - Names the alarm, for messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming the flag, for an alarm the readings differ on.
+    fn reject_unmatched(
+        &self,
+        contexts: &[(AlarmContext, AlarmDef)],
+        where_: &str,
+    ) -> Result<()> {
+        let terms: Vec<&[Term]> = contexts
+            .iter()
+            .filter_map(|(c, _)| match c {
+                AlarmContext::Bound(t) => Some(t.as_slice()),
+                AlarmContext::Unbound(_) => None,
+            })
+            .collect();
+        if contexts.is_empty() || self.always_matches(&terms) {
+            return Ok(());
+        }
+        crate::resolve::rejected(
+            "context-none-active",
+            where_,
+            "it has context alarms and no DefaultAlarm, and none of the \
+             contexts' criteria may hold: XTCE doesn't say whether the \
+             value then has the level normal or no level at all \
+             (incomplete 42); give a DefaultAlarm, or contexts that compare \
+             one value with a constant by == and by !=",
+        )
     }
 
     /// Refuses, under `--resolve-open context-alarms:reject`, an alarm

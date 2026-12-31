@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An alarm with a context alarm and no DefaultAlarm, read where the
+     context doesn't hold (incomplete 42). The Makefile
+     (mk/context-none-active.mk) generates its Rust with
+     context-none-active:normal and with context-none-active:no-level;
+     rust/tests/context_none_active.rs tests the Rust, and
+     rust/tests/resolve_open.rs the refusal, the run-time codec and the
+     generated C and Python.
+
+     Container P holds M, an 8-bit mode, and X, an 8-bit value. X's alarm
+     has one context, M = 1, which warns for X from 10 to 20 and clears
+     only after 2 samples in a row out of that range, and no default. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
+    name="ContextNone">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="Mode" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="Value" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <ContextAlarmList>
+          <ContextAlarm minConformance="2">
+            <StaticAlarmRanges rangeForm="inside">
+              <WarningRange minInclusive="10" maxInclusive="20"/>
+            </StaticAlarmRanges>
+            <ContextMatch>
+              <Comparison parameterRef="M" value="1"/>
+            </ContextMatch>
+          </ContextAlarm>
+        </ContextAlarmList>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="M" parameterTypeRef="Mode"/>
+      <Parameter name="X" parameterTypeRef="Value"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="P">
+        <EntryList>
+          <ParameterRefEntry parameterRef="M"/>
+          <ParameterRefEntry parameterRef="X"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

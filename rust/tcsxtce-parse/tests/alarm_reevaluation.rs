@@ -71,7 +71,8 @@ const CONTEXT: &str = r#"<ContextAlarmList><ContextAlarm>
     </ContextAlarm></ContextAlarmList>"#;
 
 /// This version's defaults, with the readings of the other issues the
-/// context alarm meets (contradictory 33, ambiguous 13), and more.
+/// context alarm meets (contradictory 33, ambiguous 13, and incomplete 42,
+/// as it has no DefaultAlarm), and more.
 ///
 /// # Arguments
 ///
@@ -81,7 +82,7 @@ const CONTEXT: &str = r#"<ContextAlarmList><ContextAlarm>
 ///
 /// The options.
 fn current(flags: &str) -> Options {
-    let mut all = "range-form:outside".to_string();
+    let mut all = "range-form:outside,context-none-active:normal".to_string();
     // An empty item is refused, so "" adds none.
     if !flags.is_empty() {
         all = format!("{all},{flags}");
@@ -338,6 +339,7 @@ fn same_packet_judges_a_context_with_its_own_packets_values_alone() {
         let flags = [
             "alarm-reevaluation:same-packet",
             "range-form:outside",
+            "context-none-active:normal",
             reading,
         ];
         timeline(&text, &flags, &MODE_CHANGES)
@@ -345,6 +347,8 @@ fn same_packet_judges_a_context_with_its_own_packets_values_alone() {
             .map(|s| s.0)
             .collect()
     };
+    // V's alarm has no DefaultAlarm: where its context doesn't hold, its
+    // level is normal (context-none-active:normal, incomplete 42).
     // Value holds no M, so V's samples there read M as having no value,
     // whatever the table holds: no-value-yet-context decides.
     assert_eq!(
@@ -363,6 +367,7 @@ fn same_packet_judges_a_context_with_its_own_packets_values_alone() {
     let flags = [
         "alarm-reevaluation:own-update",
         "range-form:outside",
+        "context-none-active:normal",
         "no-value-yet-context:false",
     ];
     let got: Vec<_> = timeline(&text, &flags, &MODE_CHANGES)

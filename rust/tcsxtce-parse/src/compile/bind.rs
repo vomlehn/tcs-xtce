@@ -1538,28 +1538,26 @@ impl Compiler<'_> {
         }))
     }
 
-    /// Says whether some context calibrator's criteria always hold,
-    /// so that a value never lacks a calibrator where the document gives
-    /// no default (undefined 94): known where one case is a single
-    /// comparison of a value with a constant by `==` and another the same
-    /// comparison by `!=`, of a value that is never absent. Other
+    /// Says whether one of several contexts' criteria always holds, so
+    /// that a value never lacks a definition where the document gives no
+    /// default: a context calibrator (undefined 94) or a context alarm
+    /// (incomplete 42). Known where one context's criteria are a single
+    /// comparison of a value with a constant by `==` and another's the
+    /// same comparison by `!=`, of a value that is never absent. Other
     /// criteria may all fail, as far as tcs-xtce can tell.
     ///
     /// # Arguments
     ///
-    /// * `cases` - The cases, bound.
+    /// * `cases` - The criteria of each context, bound.
     ///
     /// # Returns
     ///
     /// Whether they are known to cover every value.
-    fn always_matches(&self, cases: &[CalCase]) -> bool {
-        let single = |case: &CalCase| -> Option<&Criterion> {
-            match case {
-                CalCase::Bound(terms, _) => match terms.as_slice() {
-                    [Term::Criterion(c)] => Some(c.get(&self.recs)),
-                    _ => None,
-                },
-                CalCase::Unbound(..) => None,
+    pub(super) fn always_matches(&self, cases: &[&[Term]]) -> bool {
+        let single = |terms: &&[Term]| -> Option<&Criterion> {
+            match terms {
+                [Term::Criterion(c)] => Some(c.get(&self.recs)),
+                _ => None,
             }
         };
         let comps: Vec<&Criterion> = cases
@@ -1714,9 +1712,16 @@ impl Compiler<'_> {
                     )),
                     None => None,
                 };
+                let bound: Vec<&[Term]> = cases
+                    .iter()
+                    .filter_map(|c| match c {
+                        CalCase::Bound(t, _) => Some(t.as_slice()),
+                        CalCase::Unbound(..) => None,
+                    })
+                    .collect();
                 if c.no_default
                     && self.resolve.is("context-no-match", "reject")
-                    && !self.always_matches(&cases)
+                    && !self.always_matches(&bound)
                 {
                     return crate::resolve::rejected(
                         "context-no-match",

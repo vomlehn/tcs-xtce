@@ -849,6 +849,15 @@ completed, but doesn’t say when. Give
 <code>all:tcsxtce-0</code>, for the old behaviour. A
 <code>ParameterToSet</code> on a meta-command with no verifiers at all
 is read as before.</li>
+<li>An alarm with context alarms and no <code>DefaultAlarm</code>, which
+0.8.1 gave the level normal where none of its contexts held, is refused
+by default under the new <code>--resolve-open context-none-active</code>
+(incomplete 42), unless its contexts always match. Give
+<code>context-none-active:normal</code>, or <code>all:tcsxtce-0</code>,
+for the old behaviour, or <code>context-none-active:no-level</code> to
+give such a value no level, its sample recorded but not counted, as
+Yamcs gives it no monitoring result; the run-time codec and the
+generated Rust, C and Python read all three.</li>
 <li>A little-endian value of more than a byte that isn’t whole bytes,
 with <code>bitOrder</code> <code>leastSignificantBitFirst</code>, is
 laid out by <code>--resolve-open partial-bit-order</code> alone,
