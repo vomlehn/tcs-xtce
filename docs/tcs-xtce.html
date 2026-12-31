@@ -2452,7 +2452,9 @@ array as that member, for the array's count; <tt class="docutils literal"><span 
 argument of the command is refused, naming the option.</p>
 <p>When the referenced value counts an array or gives the size of a binary
 value, encoding computes it from that data's length, and it is not a
-field of the generated struct. Criteria, locations and lookups may read
+field of the generated struct; for binary data whose size need not be
+whole bytes, which its bytes don't tell, it stays a field (see Strings
+and binary). Criteria, locations and lookups may read
 it too: encoding computes it first, and they read the computed value. In the demo,
 <tt class="docutils literal">SampleCount</tt>, <tt class="docutils literal">PayloadSize</tt>, <tt class="docutils literal">TargetCount</tt>, <tt class="docutils literal">LogCount</tt>,
 <tt class="docutils literal">BatchCount</tt>, <tt class="docutils literal">WordCount</tt> and <tt class="docutils literal">Fill</tt>'s <tt class="docutils literal">Last</tt> are computed this
@@ -2473,8 +2475,8 @@ that may be absent, or when it is an aggregate member such as
 size or count from the field and fails with <tt class="docutils literal">BadSize</tt> if the data
 doesn't match: set both. When decoding, a size or count that is
 negative, not whole, not a whole number of bytes (for sizes in bits of
-strings and binary), or above the field's bound fails with
-<tt class="docutils literal">BadSize</tt>.</p>
+strings, and of binary data under <tt class="docutils literal"><span class="pre">binary-partial:reject</span></tt>), or above
+the field's bound fails with <tt class="docutils literal">BadSize</tt>.</p>
 <p>The bound is the largest value the referenced field's <tt class="docutils literal">ValidRange</tt>
 allows, or, without one, its encoding, or the largest of a
 <tt class="docutils literal">DiscreteLookupList</tt>'s values. It is limited to what fits in the
@@ -3103,6 +3105,17 @@ Search, Verify or Check, not in Lock (<a class="reference external" href="xtce-i
 stream the frame starts at in <tt class="docutils literal">bits</tt>). The stream stops; the
 error names the stream and the state (in <tt class="docutils literal">detail</tt> in C). To fix
 it, choose <tt class="docutils literal"><span class="pre">frames-given:locked-only</span></tt> or <tt class="docutils literal"><span class="pre">from-locking-frame</span></tt></td>
+</tr>
+<tr><td><tt class="docutils literal">BinarySpan</tt></td>
+<td>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">binary-span:reject</span></tt>, binary data whose
+size another value gives in bits isn't whole bytes in this packet,
+and the <tt class="docutils literal"><span class="pre">binary-span</span></tt> readings lay the packet out differently:
+an entry with bits follows the data, the packet's last entry is
+placed from its end, the data is in transformed data, or a
+container's <tt class="docutils literal">SizeInBits</tt> covers it (<a class="reference internal" href="#reading-incomplete-6">reading-incomplete-6</a>;
+<tt class="docutils literal">XTCE_PK_BINARY_SPAN</tt>, 41, in C). To fix it, see that the size
+in the packet is right, or choose <tt class="docutils literal"><span class="pre">binary-span:exact-bits</span></tt> or
+<tt class="docutils literal"><span class="pre">whole-bytes</span></tt></td>
 </tr>
 </tbody>
 </table>
@@ -4184,11 +4197,32 @@ that is read as one value (<tt class="docutils literal"><span class="pre">bit-or
 most 128 bits, and so is one laid out least significant byte first
 (<tt class="docutils literal"><span class="pre">size-tag-byte-order:as-declared</span></tt>), which must also be whole bytes
 when it is most significant bit first, as XTCE gives no layout for
-such an integer either (<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>). Binary data of a fixed size may be any number of bits
-(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">binary-partial:right-aligned</span></tt>); a size another
-value gives is in whole bytes. A string held as binary data must be
-whole bytes: one that isn't is refused as unsupported, as its text
-would start with part of a byte.</dd>
+such an integer either (<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>). Binary data may be any number
+of bits under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">binary-partial:right-aligned</span></tt>
+(<a class="reference internal" href="#reading-undefined-5">reading-undefined-5</a>), whether its size is fixed or another value
+gives it as the packet is read; under the default,
+<tt class="docutils literal"><span class="pre">binary-partial:reject</span></tt>, a fixed size that isn't whole bytes is
+refused as unsupported, and a size another value gives that isn't
+fails with <tt class="docutils literal">BadSize</tt>. How many bits such data occupies, and so where
+the next entry starts, is <tt class="docutils literal"><span class="pre">binary-span</span></tt> (<a class="reference internal" href="#reading-incomplete-6">reading-incomplete-6</a>):
+for a size another value gives, it is decided as each packet is read,
+and <tt class="docutils literal"><span class="pre">binary-span:reject</span></tt> refuses the packet with <tt class="docutils literal">BinarySpan</tt>.
+Where such a size need not be whole bytes, the bytes holding the data
+don't tell how many bits it has, so the value that gives the size is
+a field the application sets when encoding, even where it only sizes
+the data (see Generated packet types); where it is always
+a multiple of 8 bits -- a <tt class="docutils literal">LinearAdjustment</tt> whose <tt class="docutils literal">slope</tt> and
+<tt class="docutils literal">intercept</tt> are multiples of 8, as the demo's <tt class="docutils literal">PayloadSize</tt> has,
+or one that makes every value of a <tt class="docutils literal">DiscreteLookupList</tt> a multiple
+of 8 -- encoding works it out from the data's length as before. This
+holds under <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> too: tcs-xtce 0 refused a size given as
+the packet is read that wasn't whole bytes, a feature it hadn't built
+rather than a reading, so the pin gives tcs-xtce 0's readings,
+<tt class="docutils literal"><span class="pre">right-aligned</span></tt> and <tt class="docutils literal"><span class="pre">exact-bits</span></tt>, here as well. A string held as
+binary data must be whole bytes: one that isn't is refused as
+unsupported, as its text would start with part of a byte, and one
+whose size another value gives fails with <tt class="docutils literal">BadSize</tt> where that size
+isn't.</dd>
 <dt>Initial values</dt>
 <dd><p class="first">Fitting an <tt class="docutils literal">initialValue</tt> to a size or count another value gives
 (<a class="reference internal" href="#reading-incomplete-1">reading-incomplete-1</a>, <a class="reference internal" href="#reading-undefined-62">reading-undefined-62</a>,
@@ -11832,6 +11866,24 @@ Data that ends its packet, with nothing measuring it, is taken, as the
 packet is sent in the same whole bytes either way. The reading of
 tcs-xtce 0 is <tt class="docutils literal"><span class="pre">binary-span:exact-bits</span></tt>, which
 <tt class="docutils literal"><span class="pre">binary-span:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<p>Where another value gives the size (a <tt class="docutils literal">DynamicValue</tt> or a
+<tt class="docutils literal">DiscreteLookupList</tt>) and <tt class="docutils literal"><span class="pre">binary-partial:right-aligned</span></tt> lets it
+be other than whole bytes, the same readings apply as each packet is
+read, decoding and encoding alike, since only the packet says whether
+the size is whole bytes (the user's decision of 2026-12-30). Under
+<tt class="docutils literal">reject</tt> the packet, not the document, is refused, with
+<tt class="docutils literal">BinarySpan</tt>, where its size isn't whole bytes and the readings
+differ in that packet: where an entry with bits follows the data,
+the packet's last entry is placed from its end, the data is in
+transformed data, or a container's <tt class="docutils literal">SizeInBits</tt> covers it. An entry
+that the packet leaves out, or that has no bits, doesn't count. A
+packet whose size is whole bytes, or whose data ends it, is taken.
+Under <tt class="docutils literal"><span class="pre">whole-bytes</span></tt> the bits after the data in its last byte are
+bits no entry occupies, which <tt class="docutils literal"><span class="pre">unused-bits</span></tt> governs. So with an
+8-bit <tt class="docutils literal">N</tt> of 4 giving the size of binary data <tt class="docutils literal">A</tt>, then a 4-bit
+<tt class="docutils literal">3</tt>, the packet is <tt class="docutils literal">04 A3</tt> under <tt class="docutils literal"><span class="pre">exact-bits</span></tt> and <tt class="docutils literal">04 A0 30</tt>
+under <tt class="docutils literal"><span class="pre">whole-bytes</span></tt>, and <tt class="docutils literal">reject</tt> refuses it, while taking the
+same packet with <tt class="docutils literal">N</tt> 8.</p>
 </li>
 </ol>
 </div>

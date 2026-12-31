@@ -285,12 +285,19 @@ pub enum PacketError {
         state: &'static str,
         start: usize,
     },
+    /// Binary data whose size another value gives in bits, and which
+    /// isn't whole bytes in this packet, is followed by `field`, measured
+    /// by `field`'s container, or followed within its own value, which
+    /// `--resolve-open binary-span:reject` refuses as the readings of
+    /// incomplete 6 lay the packet out differently: `field` names what
+    /// follows it, or the data itself.
+    BinarySpan { field: &'static str },
 }
 
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 40] = [
+    pub const KINDS: [&'static str; 41] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -331,6 +338,7 @@ impl PacketError {
         "ChecksumFailed",
         "DecodeFailed",
         "FrameOutsideLock",
+        "BinarySpan",
     ];
 
     /// Gives the error's name, identical in the Rust, C++ and Python
@@ -381,6 +389,7 @@ impl PacketError {
             Self::ChecksumFailed { .. } => "ChecksumFailed",
             Self::DecodeFailed { .. } => "DecodeFailed",
             Self::FrameOutsideLock { .. } => "FrameOutsideLock",
+            Self::BinarySpan { .. } => "BinarySpan",
         }
     }
 
@@ -514,6 +523,7 @@ impl PacketError {
                 state: second,
                 start: 0,
             },
+            "BinarySpan" => Self::BinarySpan { field },
             _ => return None,
         })
     }
@@ -591,7 +601,8 @@ impl PacketError {
             | Self::NoSpace { field: n }
             | Self::PercentOfZero { field: n }
             | Self::PartWord { field: n, .. }
-            | Self::ShortArray { field: n, .. } => (n, ""),
+            | Self::ShortArray { field: n, .. }
+            | Self::BinarySpan { field: n } => (n, ""),
         }
     }
 
@@ -973,6 +984,19 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
              frames out, or \u{1}--resolve-open \
              frames-given:from-locking-frame to give also the frame whose \
              pattern takes the stream into Lock"
+        ),
+        "BinarySpan" => write!(
+            f,
+            "at {n}, binary data whose size another value gives in bits \
+             isn't whole bytes in this packet, and more of the packet \
+             follows it or measures it; XTCE doesn't say whether such data \
+             occupies only its bits or the whole bytes that hold them, \
+             which place what follows differently, and \u{2}--resolve-open \
+             binary-span:reject refuses such a packet (incomplete 6): see \
+             that the size in the packet is right, or give \u{1}--resolve-open \
+             binary-span:exact-bits to take only its bits, or \
+             \u{1}--resolve-open binary-span:whole-bytes to take the whole \
+             bytes"
         ),
         _ => return None,
     })
@@ -1556,7 +1580,38 @@ pub struct BitReader<'a> {
     gaps: [usize; 2 * MAX_GAPS],
     /// How many pairs of `gaps` are used.
     ngaps: usize,
+    /// The bit after the first binary data read under
+    /// [`SPAN_REJECT`] whose size isn't whole bytes, or [`NO_SPAN`]:
+    /// reading anything from there on refuses the packet.
+    open_span: usize,
+    /// Whether the reader has moved to a place found from the packet's
+    /// end, after which binary data read under [`SPAN_REJECT`] whose size
+    /// isn't whole bytes refuses the packet.
+    from_end: bool,
 }
+
+/// How binary data whose size another value gives in bits, and which
+/// isn't whole bytes in a packet, occupies the packet (incomplete 6,
+/// `--resolve-open binary-span`): only its bits, the next entry following
+/// at once (`binary-span:exact-bits`). The reader's and writer's
+/// `binary_span` take it.
+pub const SPAN_EXACT: u8 = 0;
+/// As [`SPAN_EXACT`]: the whole bytes that hold it, its own bits and then
+/// the rest of its last byte, which are bits no entry occupies
+/// (`binary-span:whole-bytes`).
+pub const SPAN_WHOLE: u8 = 1;
+/// As [`SPAN_EXACT`]: only its bits, but the packet is refused with
+/// [`PacketError::BinarySpan`] if anything is read or written after
+/// them, if its container's size covers it, or if it is placed from the
+/// packet's end, where the two readings differ (`binary-span:reject`).
+pub const SPAN_REJECT: u8 = 2;
+/// As [`SPAN_REJECT`], for data that more of its own value follows, or
+/// that is transformed, where the readings always differ: such data
+/// refuses the packet at once.
+pub const SPAN_REJECT_NOW: u8 = 3;
+/// The `open_span` of a reader or writer that has read or written no
+/// binary data under [`SPAN_REJECT`] that isn't whole bytes.
+pub const NO_SPAN: usize = usize::MAX;
 
 /// The most gaps that wait to be checked, which a [`BitReader`] keeps
 /// without allocating: a gap skipped over when as many wait is checked at
@@ -1567,7 +1622,7 @@ pub const MAX_GAPS: usize = 8;
 /// the packet's bytes: what [`BitReader::state`] gives and
 /// [`BitReader::resume`] takes, so that a reader whose bytes are kept
 /// elsewhere, such as Python's or C's, can be made again for each call.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReaderState {
     /// The position, in bits from the packet's start.
     pub pos: usize,
@@ -1586,6 +1641,23 @@ pub struct ReaderState {
     pub gaps: [usize; 2 * MAX_GAPS],
     /// How many pairs of `gaps` are used.
     pub ngaps: usize,
+    /// The bit after the first binary data read under [`SPAN_REJECT`]
+    /// whose size isn't whole bytes, or [`NO_SPAN`].
+    pub open_span: usize,
+    /// Whether the reader has moved to a place found from the packet's
+    /// end.
+    pub from_end: bool,
+}
+
+impl Default for ReaderState {
+    /// Gives the state of a new reader, as [`BitReader::new`] makes one.
+    ///
+    /// # Returns
+    ///
+    /// The state: at bit 0, nothing read.
+    fn default() -> Self {
+        BitReader::new(&[]).state()
+    }
 }
 
 impl<'a> BitReader<'a> {
@@ -1610,6 +1682,8 @@ impl<'a> BitReader<'a> {
             mark: state.mark,
             gaps: state.gaps,
             ngaps: state.ngaps.min(MAX_GAPS),
+            open_span: state.open_span,
+            from_end: state.from_end,
         }
     }
 
@@ -1628,6 +1702,8 @@ impl<'a> BitReader<'a> {
             mark: self.mark,
             gaps: self.gaps,
             ngaps: self.ngaps,
+            open_span: self.open_span,
+            from_end: self.from_end,
         }
     }
 
@@ -1660,6 +1736,8 @@ impl<'a> BitReader<'a> {
             mark: 0,
             gaps: [0; 2 * MAX_GAPS],
             ngaps: 0,
+            open_span: NO_SPAN,
+            from_end: false,
         }
     }
 
@@ -1980,6 +2058,7 @@ impl<'a> BitReader<'a> {
     /// `BadPosition` if the position is before the packet start or the
     /// current position.
     pub fn seek_end(&mut self, back: usize, field: &'static str) -> Result<()> {
+        self.from_end = true;
         match (self.data.len() * 8).checked_sub(back) {
             Some(p) if p >= self.pos => self.move_to(p, field),
             _ => Err(PacketError::BadPosition { field }),
@@ -2004,6 +2083,7 @@ impl<'a> BitReader<'a> {
         back: usize,
         field: &'static str,
     ) -> Result<()> {
+        self.from_end = true;
         match (self.data.len() * 8).checked_sub(back) {
             Some(p) => self.move_to(p, field),
             None => Err(PacketError::BadPosition { field }),
@@ -2024,7 +2104,8 @@ impl<'a> BitReader<'a> {
         self.seek(self.pos, offset, field)
     }
 
-    /// Checks that the packet has enough bits left after the position.
+    /// Checks that the packet has enough bits left after the position,
+    /// and that they may be read.
     ///
     /// # Arguments
     ///
@@ -2033,8 +2114,14 @@ impl<'a> BitReader<'a> {
     ///
     /// # Errors
     ///
-    /// `Truncated` if the packet ends first.
+    /// `Truncated` if the packet ends first; `BinarySpan` if any bits are
+    /// read past the end of binary data read under
+    /// [`SPAN_REJECT`] that isn't whole bytes (see
+    /// [`BitReader::binary_span`]).
     pub fn need(&mut self, bits: usize, field: &'static str) -> Result<()> {
+        if self.pos.saturating_add(bits) > self.open_span {
+            return Err(PacketError::BinarySpan { field });
+        }
         // Even no bits are past the end once the position is, as the C
         // runtime has it.
         if self.pos > self.data.len() * 8
@@ -2451,13 +2538,68 @@ impl<'a> BitReader<'a> {
     ///
     /// # Errors
     ///
-    /// `BadSize` if the reader is already past `end`, and as
+    /// `BinarySpan` if binary data read under [`SPAN_REJECT`] that isn't
+    /// whole bytes came before, which the container's size measures;
+    /// `BadSize` if the reader is already past `end`; and as
     /// [`BitReader::pad`] says.
     pub fn pad_to(&mut self, end: usize, field: &'static str) -> Result<()> {
+        // The container's size covers binary data whose span the readings
+        // of incomplete 6 measure differently.
+        if self.open_span != NO_SPAN {
+            return Err(PacketError::BinarySpan { field });
+        }
         if self.pos > end {
             return Err(PacketError::BadSize { field });
         }
         self.pad(end - self.pos, field)
+    }
+
+    /// Lays out binary data whose size another value gives in bits, just
+    /// read, as `--resolve-open binary-span` says (incomplete 6), where
+    /// that size isn't whole bytes: under [`SPAN_EXACT`] the next entry
+    /// follows at once; under [`SPAN_WHOLE`] the rest of its last byte is
+    /// skipped as bits no entry occupies; under [`SPAN_REJECT`] reading
+    /// anything after it, a container's size that covers it, or a place
+    /// from the packet's end refuses the packet; under
+    /// [`SPAN_REJECT_NOW`] the packet is refused at once.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The data's size in bits.
+    /// * `mode`  - How it is laid out: [`SPAN_EXACT`], [`SPAN_WHOLE`],
+    ///             [`SPAN_REJECT`] or [`SPAN_REJECT_NOW`].
+    /// * `field` - The field's name, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `BadSize` if the data is least significant bit first and more than
+    /// a byte but not whole bytes, which XTCE gives no layout for
+    /// (undefined 3, `partial-bit-order-binary`); `BinarySpan` as above;
+    /// as [`BitReader::pad`]'s.
+    pub fn binary_span(
+        &mut self,
+        bits: usize,
+        mode: u8,
+        field: &'static str,
+    ) -> Result<()> {
+        let part = bits % 8;
+        if part == 0 {
+            return Ok(());
+        }
+        if self.lsb && bits > 8 {
+            return Err(PacketError::BadSize { field });
+        }
+        match mode {
+            SPAN_WHOLE => self.pad(8 - part, field),
+            SPAN_REJECT if !self.from_end => {
+                self.open_span = self.open_span.min(self.pos);
+                Ok(())
+            }
+            SPAN_REJECT | SPAN_REJECT_NOW => {
+                Err(PacketError::BinarySpan { field })
+            }
+            _ => Ok(()),
+        }
     }
 
     /// Gives the next whole bytes without reading them.  They must start

@@ -974,11 +974,28 @@ pub(crate) fn bounded(
                 ..e.clone()
             })
         }
+        Encoding::Binary(e)
+            if e.dyn_bits && !super::layout::whole_bytes(&b) =>
+        {
+            // The bytes that hold the most bits the size gives.
+            let bits = dyn_units(&b.in_bits(), rng, cap);
+            b.max = (bits + 7).div_euclid(8).min(cap.div_euclid(8));
+            Encoding::Binary(BinaryEnc {
+                bits: b.max * 8,
+                dyn_: Some(b),
+                ..e.clone()
+            })
+        }
+        // A size always whole bytes is used so, as under
+        // binary-partial:reject, and the encoder may work it out from the
+        // data's bytes (the user's decision Q-bs-1, 2026-12-31).
         Encoding::Binary(e) => {
             b.max = units.min(cap.div_euclid(8));
             Encoding::Binary(BinaryEnc {
                 bits: b.max * 8,
                 dyn_: Some(b),
+                dyn_bits: false,
+                dyn_span: 0,
                 ..e.clone()
             })
         }
@@ -2716,6 +2733,13 @@ impl Compiler<'_> {
                     }
                     Encoding::String(_) | Encoding::Binary(_) => {}
                     _ => return unconverted("string", enc_name, &where_),
+                }
+                if let Encoding::Binary(b) = &mut vt.enc {
+                    // A size another value gives is used in whole bytes,
+                    // as a string is read only from whole bytes; one that
+                    // isn't fails with BadSize.
+                    b.dyn_bits = false;
+                    b.dyn_span = 0;
                 }
                 vt.kind = "string".into();
                 vt.chars = chars;
@@ -5175,6 +5199,18 @@ impl Compiler<'_> {
             IntValue::Dyn(mut d) => {
                 d.unit = 8;
                 let mut b = BinaryEnc::new(MAX_FIELD_BITS);
+                // Under binary-partial:reject a size that isn't whole
+                // bytes fails with BadSize, as that reading refuses such
+                // data when the packet is read (the user's decision
+                // Q-175-F, 2026-12-27). Otherwise the data is read by its
+                // bits, held right-aligned as binary-partial:right-aligned
+                // says (undefined 5), and laid out as binary-span says
+                // (incomplete 6; the user's decision Q-175-F2,
+                // 2026-12-30).
+                if !self.resolve.is("binary-partial", "reject") {
+                    b.dyn_bits = true;
+                    b.dyn_span = i64::from(self.span_mode());
+                }
                 b.dyn_ = Some(*d);
                 Ok(b)
             }
@@ -5224,6 +5260,23 @@ impl Compiler<'_> {
                 }
                 Ok(b)
             }
+        }
+    }
+
+    /// Gives how binary data whose size another value gives in bits is
+    /// laid out where that size isn't whole bytes, as `--resolve-open
+    /// binary-span` says (incomplete 6).
+    ///
+    /// # Returns
+    ///
+    /// The runtime's `SPAN_EXACT`, `SPAN_WHOLE` or `SPAN_REJECT`.
+    fn span_mode(&self) -> u8 {
+        if self.resolve.is("binary-span", "whole-bytes") {
+            tcsxtce::packet::SPAN_WHOLE
+        } else if self.resolve.is("binary-span", "reject") {
+            tcsxtce::packet::SPAN_REJECT
+        } else {
+            tcsxtce::packet::SPAN_EXACT
         }
     }
 

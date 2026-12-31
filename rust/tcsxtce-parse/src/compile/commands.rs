@@ -5085,6 +5085,7 @@ fn fixed_sized(got: &[Item], recs: &Records) -> EndSized {
                 count: f.count.clone(),
                 each: f.bits,
                 gap: f.gap.clone(),
+                whole: false,
             }));
         }
     }

@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Binary data whose size in bits another value gives at run time,
+     which need not be whole bytes, under each of the binary-span
+     readings (incomplete 6), as the user decided on 2026-12-30 (Q-175-F2)
+     that it applies when the packet is read. The data is held
+     right-aligned (binary-partial:right-aligned, undefined 5). The
+     Makefile generates its Rust under exact-bits, whole-bytes and reject;
+     rust/tests/binary_span.rs tests that Rust, generates its C and
+     Python and reads it into the run-time codec itself.
+
+     Every packet starts with N, an unsigned byte that gives the size.
+     Follows holds X, N bits, then Z, 4 bits; Ends holds X only; Looked
+     holds W, whose size a DiscreteLookupList on N gives (4 bits where N
+     is 1, 12 where it is 2, 8 otherwise), then Z; Pair holds X then Y,
+     both N bits. N only sizes the data, which need not be whole bytes,
+     so it is a value the application sets rather than one worked out
+     from the data's length. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Span">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <IntegerParameterType name="U4" signed="false">
+        <IntegerDataEncoding sizeInBits="4"/>
+      </IntegerParameterType>
+      <BinaryParameterType name="ByN">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ParameterInstanceRef parameterRef="N"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
+      <BinaryParameterType name="LookedUp">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DiscreteLookupList defaultValue="8">
+              <DiscreteLookup value="4">
+                <Comparison parameterRef="N" value="1"/>
+              </DiscreteLookup>
+              <DiscreteLookup value="12">
+                <Comparison parameterRef="N" value="2"/>
+              </DiscreteLookup>
+            </DiscreteLookupList>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="N" parameterTypeRef="U8"/>
+      <Parameter name="W" parameterTypeRef="LookedUp"/>
+      <Parameter name="X" parameterTypeRef="ByN"/>
+      <Parameter name="Y" parameterTypeRef="ByN"/>
+      <Parameter name="Z" parameterTypeRef="U4"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="Follows">
+        <EntryList>
+          <ParameterRefEntry parameterRef="N"/>
+          <ParameterRefEntry parameterRef="X"/>
+          <ParameterRefEntry parameterRef="Z"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Ends">
+        <EntryList>
+          <ParameterRefEntry parameterRef="N"/>
+          <ParameterRefEntry parameterRef="X"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Looked">
+        <EntryList>
+          <ParameterRefEntry parameterRef="N"/>
+          <ParameterRefEntry parameterRef="W"/>
+          <ParameterRefEntry parameterRef="Z"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Pair">
+        <EntryList>
+          <ParameterRefEntry parameterRef="N"/>
+          <ParameterRefEntry parameterRef="X"/>
+          <ParameterRefEntry parameterRef="Y"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

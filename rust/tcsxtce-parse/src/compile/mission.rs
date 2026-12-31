@@ -654,10 +654,17 @@ fn derived_sizes(
                     // does the count of copies that encoding writes one
                     // value into (repeat-encode:same-value), whose length
                     // is 1.
+                    // So does a size in bits that need not be whole bytes,
+                    // which the bytes holding the data don't tell (the
+                    // user's decision Q-bs-1, 2026-12-31).
                     let top = Arc::ptr_eq(&t, &vt)
                         && (t.kind == "array" || t.kind == "binary")
                         && !matches!(t.enc, Encoding::Xform(_))
-                        && !matches!(&t.enc, Encoding::Array(a) if a.same);
+                        && !matches!(&t.enc, Encoding::Array(a) if a.same)
+                        && !matches!(
+                            &t.enc,
+                            Encoding::Binary(b) if b.dyn_bits
+                        );
                     let consumer =
                         (top && !lc.get(recs).optional && !holds(&fixed, lc))
                             .then_some(*lc);
@@ -1309,6 +1316,9 @@ impl<'a> Compiler<'a> {
             self.msg_node(&key)?;
         }
         self.check_unused_abstract();
+        // Binary data sized in bits that more of its value follows is
+        // refused at once under binary-span:reject (incomplete 6).
+        self.mark_binary_spans();
         // A node whose base failed fails too. Errors list the root causes
         // only; skipping names every node left out, root causes first.
         // The containers others derive from, messages among them: a

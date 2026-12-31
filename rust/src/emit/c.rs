@@ -3495,6 +3495,10 @@ impl<'m> CEmitter<'m> {
                 self.line("{", depth);
                 let d = depth + 1;
                 match &e.dyn_ {
+                    // In bits, where it need not be whole bytes.
+                    Some(dy) if e.dyn_bits => {
+                        self.size_dyn(&dy.in_bits(), "r->err", f, r, d, "n")
+                    }
                     Some(dy) => self.size_dyn(dy, "r->err", f, r, d, "n"),
                     None => {
                         // The rest of the packet
@@ -3518,6 +3522,25 @@ impl<'m> CEmitter<'m> {
                         ),
                         d,
                     );
+                } else if e.dyn_bits {
+                    // A size in bits, laid out as binary-span says where
+                    // it isn't whole bytes (incomplete 6).
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_read_binary(r, n, {f}, \
+                             {dst}.data));"
+                        ),
+                        d,
+                    );
+                    self.line(
+                        &format!(
+                            "XTCE_PK_TRY(xtce_pk_read_binary_span(r, n, {}, \
+                             {f}));",
+                            span_name(e.dyn_span)
+                        ),
+                        d,
+                    );
+                    self.line(&format!("{dst}.len = (n + 7) / 8;"), d);
                 } else {
                     self.line(
                         &format!(
@@ -4678,6 +4701,36 @@ impl<'m> CEmitter<'m> {
                 if e.dyn_.is_some() {
                     self.line("}", outer);
                 }
+                return;
+            }
+            Encoding::Binary(e) if e.dyn_bits => {
+                // A size in bits, held right-aligned in the bytes that
+                // hold its bits, laid out as binary-span says where it
+                // isn't whole bytes (incomplete 6).
+                let (data, len) = bin();
+                self.line("{", depth);
+                let dy = e.dyn_.as_ref().expect("a binary size").in_bits();
+                self.size_dyn(&dy, "w->err", f, r, depth + 1, "n");
+                self.line(
+                    &format!("if ({len} != (n + 7) / 8) {bad}"),
+                    depth + 1,
+                );
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_write_binary(w, {data}, {len}, \
+                         n, {f}));"
+                    ),
+                    depth + 1,
+                );
+                self.line(
+                    &format!(
+                        "XTCE_PK_TRY(xtce_pk_write_binary_span(w, n, {}, \
+                         {f}));",
+                        span_name(e.dyn_span)
+                    ),
+                    depth + 1,
+                );
+                self.line("}", depth);
                 return;
             }
             Encoding::Binary(e) if e.dyn_.is_some() => {
@@ -5926,10 +5979,15 @@ impl<'m> CEmitter<'m> {
                 self.size_dyn(d, err, f, r, depth, &n);
                 cast(n)
             }
-            Amount::Span(count, each, gap) => {
+            Amount::Span(count, each, gap, whole) => {
                 let c = self.amount(count, err, f, r, depth, false, k);
                 let g = self.amount(gap, err, f, r, depth, false, k);
-                cast(format!("xtce_pk_span_bits({c}, {each}, {g})"))
+                let bits = format!("xtce_pk_span_bits({c}, {each}, {g})");
+                cast(if *whole {
+                    super::expr::up_to_byte(&bits)
+                } else {
+                    bits
+                })
             }
             Amount::Less(x, n) => {
                 let x = self.amount(x, err, f, r, depth, signed, k);
@@ -12166,5 +12224,25 @@ mod wrapped_tests {
         assert_eq!(wrapped("(a == \"(\") && (b)"), "((a == \"(\") && (b))");
         assert_eq!(wrapped("(a == ')')"), "(a == ')')");
         assert_eq!(wrapped("f(x)"), "(f(x))");
+    }
+}
+
+/// Gives the C name of how binary data whose size another value gives in
+/// bits is laid out where that size isn't whole bytes (incomplete 6).
+///
+/// # Arguments
+///
+/// * `mode` - The runtime's `SPAN_` value.
+///
+/// # Returns
+///
+/// The name of its `XTCE_PK_SPAN_` macro.
+fn span_name(mode: i64) -> &'static str {
+    use tcsxtce::packet::{SPAN_REJECT, SPAN_REJECT_NOW, SPAN_WHOLE};
+    match u8::try_from(mode) {
+        Ok(SPAN_WHOLE) => "XTCE_PK_SPAN_WHOLE",
+        Ok(SPAN_REJECT) => "XTCE_PK_SPAN_REJECT",
+        Ok(SPAN_REJECT_NOW) => "XTCE_PK_SPAN_REJECT_NOW",
+        _ => "XTCE_PK_SPAN_EXACT",
     }
 }

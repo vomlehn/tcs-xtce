@@ -216,16 +216,26 @@ pub(crate) fn span_of(vt: &VType) -> Option<Span> {
             count: e.count.clone(),
             each,
             gap: e.gap.clone(),
+            whole: false,
         }),
+        // A size in bits, rounded up to whole bytes under
+        // binary-span:whole-bytes (incomplete 6).
         Encoding::Binary(e) => e.dyn_.as_ref().map(|d| Span {
-            count: Count::Dyn(Box::new(d.clone())),
-            each: 8,
+            count: Count::Dyn(Box::new(if e.dyn_bits {
+                d.in_bits()
+            } else {
+                d.clone()
+            })),
+            each: if e.dyn_bits { 1 } else { 8 },
             gap: Count::Int(0),
+            whole: e.dyn_bits
+                && e.dyn_span == i64::from(tcsxtce::packet::SPAN_WHOLE),
         }),
         Encoding::String(e) => e.dyn_.as_ref().map(|d| Span {
             count: Count::Dyn(Box::new(d.clone())),
             each: 8,
             gap: Count::Int(0),
+            whole: false,
         }),
         _ => None,
     }
@@ -863,6 +873,11 @@ fn fills(e: &Encoding) -> bool {
 /// Whether it does.
 fn padded(vt: &VType) -> bool {
     match &vt.enc {
+        // Data sized in bits at run time is padded where its size isn't
+        // whole bytes.
+        Encoding::Binary(e) if e.dyn_bits => {
+            e.dyn_span == i64::from(tcsxtce::packet::SPAN_WHOLE)
+        }
         Encoding::Binary(e) => e.pad > 0,
         Encoding::Array(e) => padded(&e.elem),
         Encoding::Aggregate(e) => e.members.iter().any(|m| padded(&m.vtype)),
@@ -1824,14 +1839,24 @@ fn walk_aligned(
 ///
 /// # Returns
 ///
-/// Whether it is: a LinearAdjustment whose slope and intercept are whole
-/// bytes, and no lookup table.
-fn whole_bytes(d: &DynSize) -> bool {
-    let bytes = |x: f64| x.fract() == 0.0 && (x as i64) % 8 == 0;
-    d.table.is_none()
-        && d.lookup.is_none()
-        && bytes(d.slope)
-        && bytes(d.intercept)
+/// Whether it is: a LinearAdjustment whose slope and intercept are both
+/// multiples of 8, or one that makes every value of its bound
+/// DiscreteLookupList, the default too, a multiple of 8. One that
+/// subtracts another value, or whose DiscreteLookupList isn't bound yet,
+/// is taken to be able to give any number of bits.
+pub(crate) fn whole_bytes(d: &DynSize) -> bool {
+    let bytes = |y: f64| y.fract() == 0.0 && y % 8.0 == 0.0;
+    if d.minus.is_some() || d.table.is_some() || !bytes(d.intercept) {
+        return false;
+    }
+    match &d.lookup {
+        Some(pairs) => pairs
+            .iter()
+            .map(|p| p.1)
+            .chain([d.default])
+            .all(|x| bytes(d.slope * x as f64 + d.intercept)),
+        None => bytes(d.slope),
+    }
 }
 
 /// Checks a value that may hold transformed data, for `check_aligned`.
@@ -1933,6 +1958,13 @@ fn advance(
                 return refuse();
             }
             Ok(Some(0))
+        }
+        // Data sized in bits at run time ends where its size says, unless
+        // binary-span:whole-bytes rounds it up to whole bytes.
+        Encoding::Binary(e) if e.dyn_bits => {
+            mix.field(pos, None, lsb_of(&vt.enc), fills(&vt.enc), name);
+            let whole = e.dyn_span == i64::from(tcsxtce::packet::SPAN_WHOLE);
+            Ok(if whole { pos } else { None })
         }
         e => {
             let bits = match fixed_bits(vt) {
@@ -2317,4 +2349,123 @@ pub(crate) fn check_rest_last(
         ))
     }
     walk(items, None, where_, recs).map(|_| ())
+}
+
+/// Gives a type whose binary data, sized by another value in bits, is
+/// refused at once when that size isn't whole bytes, where more of the
+/// value follows such data, as `binary-span:reject` asks (incomplete 6):
+/// the readings then always lay the value out differently, wherever it
+/// is in its packet. Data that ends the value is refused only where more
+/// of the packet follows it, which the runtime's reader and writer find.
+///
+/// # Arguments
+///
+/// * `vt`   - The type.
+/// * `last` - Whether nothing of the value follows `vt`'s bits.
+///
+/// # Returns
+///
+/// The type so marked, or `None` if nothing in it changes.
+fn span_marked(vt: &VType, last: bool) -> Option<std::sync::Arc<VType>> {
+    use std::sync::Arc;
+    let enc = match &vt.enc {
+        Encoding::Binary(e)
+            if e.dyn_bits
+                && !last
+                && e.dyn_span == i64::from(tcsxtce::packet::SPAN_REJECT) =>
+        {
+            let mut e = e.clone();
+            e.dyn_span = i64::from(tcsxtce::packet::SPAN_REJECT_NOW);
+            Encoding::Binary(e)
+        }
+        Encoding::Array(e) => {
+            let one = last && matches!(e.count, Count::Int(1));
+            let elem = span_marked(&e.elem, one)?;
+            let mut e = e.clone();
+            e.elem = elem;
+            Encoding::Array(e)
+        }
+        // A copy of a repeated container is laid out by its entries,
+        // whose values are marked with them.
+        Encoding::Aggregate(e) if e.body.is_none() => {
+            let n = e.members.len();
+            let mut changed = false;
+            let mut e = e.clone();
+            for (i, m) in e.members.iter_mut().enumerate() {
+                if let Some(t) = span_marked(&m.vtype, last && i + 1 == n) {
+                    m.vtype = t;
+                    changed = true;
+                }
+            }
+            if !changed {
+                return None;
+            }
+            Encoding::Aggregate(e)
+        }
+        _ => return None,
+    };
+    Some(Arc::new(VType { enc, ..vt.clone() }))
+}
+
+impl super::Compiler<'_> {
+    /// Marks the binary data whose size another value gives in bits that
+    /// `binary-span:reject` refuses at once when that size isn't whole
+    /// bytes (incomplete 6): where more of its own value follows it, and
+    /// in transformed data, whose size the transform measures (see
+    /// [`span_marked`]). The rest is refused by the runtime's reader and
+    /// writer only where more of the packet follows it, its container's
+    /// size covers it, or it is placed from the packet's end, which
+    /// mirrors [`binary_span_differs`] for a fixed size when the packet is
+    /// read (the user's decision Q-175-F2, 2026-12-30).
+    pub(crate) fn mark_binary_spans(&mut self) {
+        if !self.resolve.is("binary-span", "reject")
+            || self.resolve.is("binary-partial", "reject")
+        {
+            return;
+        }
+        for n in self.order.clone() {
+            let nb = n.get(&self.recs);
+            let mut items = nb.items.clone();
+            items.extend(nb.own_items.iter().cloned());
+            self.mark_span_items(&items, false);
+        }
+    }
+
+    /// Marks the values of items as [`Compiler::mark_binary_spans`]
+    /// says.
+    ///
+    /// # Arguments
+    ///
+    /// * `items`    - The items.
+    /// * `followed` - Whether more of a value they are in follows them,
+    ///                or they are transformed.
+    fn mark_span_items(&mut self, items: &[Item], followed: bool) {
+        for it in items {
+            match it {
+                Item::Value(v) => {
+                    let l = v.local;
+                    let Some(vt) = l.get(&self.recs).vtype.clone() else {
+                        continue;
+                    };
+                    // A list of copies: each copy's entries, followed by
+                    // the next copy's unless there is only one.
+                    if let Some((e, _, body)) = copy_parts(&vt) {
+                        let one = matches!(e.count, Count::Int(1));
+                        let body = body.items.clone();
+                        self.mark_span_items(&body, followed || !one);
+                        continue;
+                    }
+                    if let Some(t) = span_marked(&vt, !followed) {
+                        l.get_mut(&mut self.recs).vtype = Some(t);
+                    }
+                }
+                Item::Cond(c) => self.mark_span_items(&c.items, followed),
+                Item::Transform(t) => {
+                    let inner = t.get(&self.recs).items.clone();
+                    self.mark_span_items(&inner, true);
+                }
+                _ => {}
+            }
+        }
+    }
 }

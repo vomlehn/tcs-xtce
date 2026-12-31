@@ -164,6 +164,11 @@ pub const XTCE_PK_DECODE_FAILED: c_int = 39;
 /// stream, `detail` the state the pattern was found in (Search, Verify or
 /// Check), and `bits` the bit of the stream the frame starts at.
 pub const XTCE_PK_FRAME_OUTSIDE_LOCK: c_int = 40;
+/// Binary data whose size another value gives in bits isn't whole bytes
+/// in the packet, and more of the packet follows it or measures it, which
+/// `--resolve-open binary-span:reject` refuses (incomplete 6): `field`
+/// names what follows it, or the data itself.
+pub const XTCE_PK_BINARY_SPAN: c_int = 41;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out
 /// and reads it.
@@ -416,6 +421,7 @@ pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
         PacketError::FrameOutsideLock { stream, state, .. } => {
             (XTCE_PK_FRAME_OUTSIDE_LOCK, stream, Some(state))
         }
+        PacketError::BinarySpan { field } => (XTCE_PK_BINARY_SPAN, field, None),
         // PacketError is non_exhaustive, for crates that may be built
         // with a later tcsxtce, but this bridge is built only with the
         // tcsxtce of its own workspace, whose every kind of error is
@@ -558,6 +564,7 @@ pub fn xtce_pk_error_kind(code: c_int) -> char_p::Ref<'static> {
         XTCE_PK_CHECKSUM_FAILED => c!("ChecksumFailed"),
         XTCE_PK_DECODE_FAILED => c!("DecodeFailed"),
         XTCE_PK_FRAME_OUTSIDE_LOCK => c!("FrameOutsideLock"),
+        XTCE_PK_BINARY_SPAN => c!("BinarySpan"),
         _ => c!("Unknown"),
     }
 }
@@ -674,6 +681,7 @@ fn rust_error(e: &xtce_pk_error) -> Option<PacketError> {
             state: e.detail.map_or("", |d| d.to_str()),
             start: e.bits,
         },
+        XTCE_PK_BINARY_SPAN => PacketError::BinarySpan { field },
         _ => return None,
     })
 }
@@ -894,6 +902,7 @@ mod tests {
             "ChecksumFailed",
             "DecodeFailed",
             "FrameOutsideLock",
+            "BinarySpan",
         ];
         assert_eq!(PacketError::KINDS, MAPPED);
     }

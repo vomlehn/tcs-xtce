@@ -845,6 +845,19 @@ parameter a packet holds is; it was read.</li>
 ValidityCondition of a parameter in no packet in a document with an
 IndirectParameterRefEntry too, the entry holding only the parameters its
 value can name; it refused nothing there.</li>
+<li>Under <code>--resolve-open binary-partial:right-aligned</code>
+(which <code>all:tcsxtce-0</code> gives), binary data whose size another
+value gives may be any number of bits, where it failed with
+<code>BadSize</code> unless whole bytes; <code>binary-span</code>
+(incomplete 6) applies to it as each packet is read, and its default,
+<code>reject</code>, refuses a packet whose size isn’t whole bytes where
+the readings lay it out differently, with the new error
+<code>BinarySpan</code> (<code>XTCE_PK_BINARY_SPAN</code>, 41, in C).
+Where such a size need not be whole bytes, the value giving it is a
+field the application sets when encoding, in generated code and the
+run-time codec alike, rather than one worked out from the data’s length;
+a size always a multiple of 8 bits is worked out as before. Give
+<code>binary-partial:reject</code> for the old behaviour.</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>

@@ -551,6 +551,18 @@ fail; each says how to get the old behaviour back where there is a way.
   ValidityCondition of a parameter in no packet in a document with an
   IndirectParameterRefEntry too, the entry holding only the parameters
   its value can name; it refused nothing there.
+- Under `--resolve-open binary-partial:right-aligned` (which
+  `all:tcsxtce-0` gives), binary data whose size another value gives may
+  be any number of bits, where it failed with `BadSize` unless whole
+  bytes; `binary-span` (incomplete 6) applies to it as each packet is
+  read, and its default, `reject`, refuses a packet whose size isn't
+  whole bytes where the readings lay it out differently, with the new
+  error `BinarySpan` (`XTCE_PK_BINARY_SPAN`, 41, in C). Where such a
+  size need not be whole bytes, the value giving it is a field the
+  application sets when encoding, in generated code and the run-time
+  codec alike, rather than one worked out from the data's length; a
+  size always a multiple of 8 bits is worked out as before. Give
+  `binary-partial:reject` for the old behaviour.
 
 ### Added
 

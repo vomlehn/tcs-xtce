@@ -16,8 +16,22 @@ use crate::{bytes_of, packet_error, raise, Kept, OrRaise, F};
 /// bytes, the position, the furthest bit read, whether strings and binary
 /// data are least significant bit first, whether unused bits are checked,
 /// the bits a read past the end wanted, where the reads since the last
-/// move began, and the gaps waiting to be checked as flat pairs.
-type Saved = (usize, usize, usize, bool, bool, usize, usize, Vec<usize>);
+/// move began, the gaps waiting to be checked as flat pairs, the bit after
+/// binary data that refuses what is read past it (`NO_SPAN` for none),
+/// and whether the reader has moved to a place found from the packet's
+/// end.
+type Saved = (
+    usize,
+    usize,
+    usize,
+    bool,
+    bool,
+    usize,
+    usize,
+    Vec<usize>,
+    usize,
+    bool,
+);
 
 /// The order in which a field's groups of 8 bits combine, as generated
 /// code gives it: `"be"`, `"le"` or each byte's significance.
@@ -319,9 +333,11 @@ impl Reader {
     /// The packet's length in bytes, the position, the furthest bit read,
     /// whether strings and binary data are least significant bit first,
     /// whether unused bits are checked, the bits a read that ran past
-    /// the end wanted, where the reads since the last move began, and the
+    /// the end wanted, where the reads since the last move began, the
     /// gaps waiting to be checked, as pairs of their first bit and the bit
-    /// after their last.
+    /// after their last, the bit after binary data that refuses what is
+    /// read past it, and whether the reader has moved to a place found
+    /// from the packet's end.
     fn save(&self) -> Saved {
         let st = self.st;
         let gaps = st.gaps[..2 * st.ngaps.min(pk::MAX_GAPS)].to_vec();
@@ -334,6 +350,8 @@ impl Reader {
             st.wanted,
             st.mark,
             gaps,
+            st.open_span,
+            st.from_end,
         )
     }
 
@@ -348,7 +366,18 @@ impl Reader {
     /// `ValueError` if the length is more than the packet's bytes, or the
     /// gaps aren't pairs of at most `MAX_GAPS`.
     fn restore(&mut self, saved: Saved) -> PyResult<()> {
-        let (len, pos, end, lsb, check_unused, wanted, mark, kept) = saved;
+        let (
+            len,
+            pos,
+            end,
+            lsb,
+            check_unused,
+            wanted,
+            mark,
+            kept,
+            open_span,
+            from_end,
+        ) = saved;
         if kept.len() % 2 != 0 || kept.len() > 2 * pk::MAX_GAPS {
             return Err(PyValueError::new_err(format!(
                 "BitReader.restore: {} gap bounds, where pairs of at most {} \
@@ -376,6 +405,8 @@ impl Reader {
             mark,
             gaps,
             ngaps: kept.len() / 2,
+            open_span,
+            from_end,
         };
         Ok(())
     }
@@ -840,6 +871,31 @@ impl Reader {
         self.with(|r| r.pad(bits, F)).or_raise(field)
     }
 
+    /// Lays out binary data whose size another value gives in bits, just
+    /// read with `binary`, as `--resolve-open binary-span` says
+    /// (incomplete 6) where that size isn't whole bytes.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The data's size in bits.
+    /// * `mode`  - How it is laid out: `SPAN_EXACT`, `SPAN_WHOLE`,
+    ///             `SPAN_REJECT` or `SPAN_REJECT_NOW`.
+    /// * `field` - The data's field, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` `BinarySpan` where `binary-span:reject` refuses the
+    /// packet, `BadSize` for data least significant bit first of more
+    /// than a byte that isn't whole bytes, and as `pad`'s.
+    fn binary_span(
+        &mut self,
+        bits: usize,
+        mode: u8,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        self.with(|r| r.binary_span(bits, mode, F)).or_raise(field)
+    }
+
     /// Skips padding up to a position, as a container whose size varies
     /// ends.
     ///
@@ -1169,6 +1225,12 @@ pub(crate) struct Writer {
     pos: usize,
     /// Whether strings and binary data are least significant bit first.
     lsb: bool,
+    /// The bit after binary data that refuses what is written past it, as
+    /// the runtime's writer keeps it.
+    open_span: usize,
+    /// Whether the writer has moved to a place found from the packet's
+    /// end.
+    from_end: bool,
 }
 
 impl Writer {
@@ -1195,8 +1257,10 @@ impl Writer {
         let buf = self.buf.bind(py);
         let mut b = buf.try_borrow_mut()?;
         let mut w = BitWriter::resume(&mut b.b, self.pos, self.lsb);
+        (w.open_span, w.from_end) = (self.open_span, self.from_end);
         let out = f(&mut w);
         self.pos = w.position();
+        (self.open_span, self.from_end) = (w.open_span, w.from_end);
         Ok(out)
     }
 
@@ -1242,6 +1306,8 @@ impl Writer {
             owner: owner.clone().unbind(),
             pos: 0,
             lsb: false,
+            open_span: pk::NO_SPAN,
+            from_end: false,
         })
     }
 }
@@ -1680,6 +1746,33 @@ impl Writer {
     /// `RuntimeError` if the buffer is in use elsewhere.
     fn zeros(&mut self, py: Python<'_>, bits: usize) -> PyResult<()> {
         self.put(py, |w| w.zeros(bits))
+    }
+
+    /// Lays out binary data whose size another value gives in bits, just
+    /// written with `binary`, as `--resolve-open binary-span` says
+    /// (incomplete 6) where that size isn't whole bytes, as the reader's
+    /// `binary_span` reads it: under `SPAN_WHOLE` the rest of its last
+    /// byte is written as zeros.
+    ///
+    /// # Arguments
+    ///
+    /// * `bits`  - The data's size in bits.
+    /// * `mode`  - How it is laid out: `SPAN_EXACT`, `SPAN_WHOLE`,
+    ///             `SPAN_REJECT` or `SPAN_REJECT_NOW`.
+    /// * `field` - The data's field, for errors.
+    ///
+    /// # Errors
+    ///
+    /// `PacketError` as the reader's `binary_span` gives it, or
+    /// `NoSpace`.
+    fn binary_span(
+        &mut self,
+        bits: usize,
+        mode: u8,
+        field: &Bound<'_, PyAny>,
+    ) -> PyResult<()> {
+        self.with(field.py(), |w| w.binary_span(bits, mode, F))?
+            .or_raise(field)
     }
 
     /// Gives the end of the packet written so far, in bits.

@@ -2034,14 +2034,21 @@ impl<'m> Cx<'m> {
                 y
             }
             Encoding::Binary(e) => {
-                // A value that isn't whole bytes is read by its bits.
-                let way = if e.partial() { "binary" } else { "bytes" };
+                // A value that isn't whole bytes, or whose size another
+                // value gives in bits, is read by its bits.
+                let way = if e.partial() || e.dyn_bits {
+                    "binary"
+                } else {
+                    "bytes"
+                };
                 let read = if alloc {
                     way.to_string()
                 } else {
                     format!("fixed_{way}::<{}>", e.bytes())
                 };
                 let n = match &e.dyn_ {
+                    // In bits, where it need not be whole bytes.
+                    Some(d) if e.dyn_bits => self.size(&d.in_bits(), r, f),
                     Some(d) => self.size(d, r, f),
                     None if e.rest => {
                         // The rest of the packet
@@ -2057,8 +2064,15 @@ impl<'m> Cx<'m> {
                 };
                 let b = format!("r.{read}({n}, {f})?");
                 // The rest of its last byte, under binary-span:whole-bytes
-                // (incomplete 6): unused bits.
-                let b = if e.pad > 0 && !e.variable() {
+                // (incomplete 6): unused bits; for a size in bits, as
+                // binary-span lays it out where it isn't whole bytes.
+                let b = if e.dyn_bits {
+                    format!(
+                        "{{ let n = {n}; let b = r.{read}(n, {f})?; \
+                         r.binary_span(n, {}, {f})?; b }}",
+                        e.dyn_span
+                    )
+                } else if e.pad > 0 && !e.variable() {
                     format!("{{ let b = {b}; r.pad({}, {f})?; b }}", e.pad)
                 } else {
                     b
@@ -2829,6 +2843,19 @@ impl<'m> Cx<'m> {
                     ),
                     None => s,
                 }
+            }
+            Encoding::Binary(e) if e.dyn_bits => {
+                // A size in bits, held right-aligned in the bytes that
+                // hold its bits, laid out as binary-span says where it
+                // isn't whole bytes (incomplete 6).
+                let d = e.dyn_.as_ref().expect("a size in bits").in_bits();
+                let n = self.size(&d, r, f);
+                format!(
+                    "{{ let n = {n}; if {x}.len() != n.div_ceil(8) {{ {bad} }} \
+                         pk::write_binary_bits(w, {data}, n, {f})?; \
+                         w.binary_span(n, {}, {f})?; }}",
+                    e.dyn_span
+                )
             }
             Encoding::Binary(e) if e.dyn_.is_some() => {
                 let d = e.dyn_.as_ref().expect("checked");

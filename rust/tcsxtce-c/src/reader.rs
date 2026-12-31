@@ -5,7 +5,9 @@ use core::ffi::{c_int, c_void};
 
 use safer_ffi::prelude::*;
 use tcsxtce::flat;
-use tcsxtce::packet::{BitReader, ByteOrder, ReaderState, Result, MAX_GAPS};
+use tcsxtce::packet::{
+    BitReader, ByteOrder, ReaderState, Result, MAX_GAPS, NO_SPAN,
+};
 
 use crate::checksum::{self, xtce_pk_checksum_spec};
 use crate::error::{give, xtce_pk_error, Name, FIELD};
@@ -40,6 +42,13 @@ pub struct xtce_pk_reader<'a> {
     pub gaps: [usize; 2 * MAX_GAPS],
     /// How many pairs of `gaps` are used.
     pub ngaps: usize,
+    /// The bit after the first binary data read under `XTCE_PK_SPAN_REJECT`
+    /// whose size isn't whole bytes, or `SIZE_MAX`: reading past it fails
+    /// with `XTCE_PK_BINARY_SPAN`.
+    pub open_span: usize,
+    /// Whether the reader has moved to a place found from the packet's
+    /// end.
+    pub from_end: bool,
 }
 
 /// A FromBinaryTransformAlgorithm that makes bytes: puts what it makes of
@@ -117,6 +126,8 @@ impl<'a> xtce_pk_reader<'a> {
                 mark: self.mark,
                 gaps: self.gaps,
                 ngaps: self.ngaps,
+                open_span: self.open_span,
+                from_end: self.from_end,
             },
         );
         let got = op(&mut r);
@@ -126,6 +137,8 @@ impl<'a> xtce_pk_reader<'a> {
         self.mark = state.mark;
         self.gaps = state.gaps;
         self.ngaps = state.ngaps;
+        self.open_span = state.open_span;
+        self.from_end = state.from_end;
         self.data = r.data().into();
         got.map_err(|e| crate::error::record(self.err.as_deref_mut(), &e, f))
     }
@@ -200,6 +213,8 @@ pub fn xtce_pk_reader_init<'a>(
         mark: 0,
         gaps: [0; 2 * MAX_GAPS],
         ngaps: 0,
+        open_span: NO_SPAN,
+        from_end: false,
     }
 }
 
@@ -722,6 +737,38 @@ pub fn xtce_pk_read_pad<'a>(
     f: Name,
 ) -> c_int {
     r.run(f, |b| b.pad(bits, FIELD))
+}
+
+/// Lays out binary data whose size another value gives in bits, just
+/// read with `xtce_pk_read_binary`, as `--resolve-open binary-span` says
+/// (incomplete 6) where that size isn't whole bytes: under
+/// `XTCE_PK_SPAN_EXACT` the next entry follows at once; under
+/// `XTCE_PK_SPAN_WHOLE` the rest of its last byte is skipped as bits no
+/// entry occupies; under `XTCE_PK_SPAN_REJECT` reading past it, a
+/// container's size that covers it, or a place from the packet's end
+/// fails with `XTCE_PK_BINARY_SPAN`; under `XTCE_PK_SPAN_REJECT_NOW` it
+/// fails at once.
+///
+/// # Arguments
+///
+/// * `r`    - The reader.
+/// * `bits` - The data's size in bits.
+/// * `mode` - How it is laid out: one of the `XTCE_PK_SPAN_` values.
+/// * `f`    - The data's field, for the error.
+///
+/// # Returns
+///
+/// 0, `XTCE_PK_BINARY_SPAN`, `XTCE_PK_BAD_SIZE` for data least
+/// significant bit first of more than a byte that isn't whole bytes,
+/// `XTCE_PK_TRUNCATED` or `XTCE_PK_UNUSED`.
+#[ffi_export]
+pub fn xtce_pk_read_binary_span<'a>(
+    r: &'a mut xtce_pk_reader<'a>,
+    bits: usize,
+    mode: u8,
+    f: Name,
+) -> c_int {
+    r.run(f, |b| b.binary_span(bits, mode, FIELD))
 }
 
 /// Skips padding up to a position, as a container whose size varies ends.

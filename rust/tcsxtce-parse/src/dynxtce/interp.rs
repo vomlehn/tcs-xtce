@@ -1563,6 +1563,60 @@ fn size_of(
     vals: &dyn Look,
     inner: Inner<'_>,
 ) -> pk::Result<usize> {
+    size_in(d, d.unit, d.max, vals, inner)
+}
+
+/// Gives the size in bits of binary data that is read and written by its
+/// bits, as [`DynSize::in_bits`] does, without copying the DynSize.
+///
+/// # Arguments
+///
+/// * `d`     - The DynSize, in whole bytes.
+/// * `vals`  - The values of the packet so far.
+/// * `inner` - The members of the aggregate the value is in, which a member's
+///             size may come from.
+///
+/// # Returns
+///
+/// The size in bits.
+///
+/// # Errors
+///
+/// As [`size_of`]'s.
+fn bits_of(
+    d: &DynSize,
+    vals: &dyn Look,
+    inner: Inner<'_>,
+) -> pk::Result<usize> {
+    size_in(d, 1, d.max.saturating_mul(8), vals, inner)
+}
+
+/// Gives the size or count a DynSize gives, in units and up to a most
+/// that may be other than its own.
+///
+/// # Arguments
+///
+/// * `d`     - The DynSize.
+/// * `unit`  - 8 for a size in bits used in whole bytes, otherwise 1.
+/// * `max`   - The most it may give, in those units.
+/// * `vals`  - The values of the packet so far.
+/// * `inner` - The members of the aggregate the value is in, which a member's
+///             size may come from.
+///
+/// # Returns
+///
+/// As [`size_of`].
+///
+/// # Errors
+///
+/// As [`size_of`]'s.
+fn size_in(
+    d: &DynSize,
+    unit: i64,
+    max: i64,
+    vals: &dyn Look,
+    inner: Inner<'_>,
+) -> pk::Result<usize> {
     let x = source(d, vals, inner)?;
     let (x, slope, intercept) = match &d.minus {
         // The EndingIndex's adjusted value less the StartingIndex's.
@@ -1576,14 +1630,8 @@ fn size_of(
         }
         None => (x, d.slope, d.intercept),
     };
-    let n = pk::dynamic_size(
-        x,
-        slope,
-        intercept,
-        d.unit as u32,
-        d.max as usize,
-        F,
-    )?;
+    let n =
+        pk::dynamic_size(x, slope, intercept, unit as u32, max as usize, F)?;
     let mut n = if d.positive { pk::positive(n, F)? } else { n };
     // The sizes of the other dimensions that other values give.
     for t in &d.times {
@@ -1672,7 +1720,14 @@ pub(crate) fn outer_count(c: &Count, vals: &dyn Look) -> Option<usize> {
 fn span(sp: &crate::model::Span, vals: &dyn Look) -> pk::Result<usize> {
     let count = count_of(&sp.count, vals, OUTER)? as usize;
     let gap = count_of(&sp.gap, vals, OUTER)? as usize;
-    Ok(pk::span_bits(count, sp.each as usize, gap))
+    let bits = pk::span_bits(count, sp.each as usize, gap);
+    // Binary data that occupies the rest of its last byte too
+    // (binary-span:whole-bytes, incomplete 6).
+    Ok(if sp.whole {
+        bits.next_multiple_of(8)
+    } else {
+        bits
+    })
 }
 
 /// Gives the offset of a Seek: its bits, less those it backs up and
@@ -2154,6 +2209,8 @@ fn read_plain(
         }
         Encoding::Binary(e) => {
             let n = match &e.dyn_ {
+                // In bits, where it need not be whole bytes.
+                Some(d) if e.dyn_bits => bits_of(d, vals, inner)?,
                 Some(d) => size_of(d, vals, inner)?,
                 None if e.rest => r.rest_bytes((e.bits / 8) as usize, F)?,
                 None => (e.bits / 8) as usize,
@@ -2184,6 +2241,11 @@ fn read_plain(
                     if e.pad > 0 {
                         r.pad(e.pad as usize, F)?;
                     }
+                } else if e.dyn_bits {
+                    // A size in bits, laid out as binary-span says where
+                    // it isn't whole bytes (incomplete 6).
+                    r.binary_reuse(n, b, F)?;
+                    r.binary_span(n, e.dyn_span as u8, F)?;
                 } else {
                     r.bytes_reuse(n, b, F)?;
                 }
@@ -8337,6 +8399,17 @@ fn write_plain(
                 _ => unreachable!("bytes or a string"),
             };
             match &e.dyn_ {
+                Some(d) if e.dyn_bits => {
+                    // A size in bits, held right-aligned in the bytes that
+                    // hold its bits, and laid out as binary-span says
+                    // where it isn't whole bytes (incomplete 6).
+                    let n = bits_of(d, vals, inner)?;
+                    if data.len() != n.div_ceil(8) {
+                        return Err(bad);
+                    }
+                    pk::write_binary_bits(w, data, n, F)?;
+                    w.binary_span(n, e.dyn_span as u8, F)
+                }
                 Some(d) => {
                     if data.len() != size_of(d, vals, inner)? {
                         return Err(bad);

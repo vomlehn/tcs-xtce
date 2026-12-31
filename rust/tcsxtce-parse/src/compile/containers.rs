@@ -6415,6 +6415,15 @@ fn sized_by_fixed(
     d: &DynSize,
     value: &Lit,
 ) -> std::result::Result<VType, String> {
+    // Binary data whose size need not be whole bytes is sized in bits.
+    let bits;
+    let d = match &vt.enc {
+        Encoding::Binary(e) if e.dyn_bits => {
+            bits = d.in_bits();
+            &bits
+        }
+        _ => d,
+    };
     let x = match value {
         Lit::Int(i) => {
             num_traits::ToPrimitive::to_f64(i).unwrap_or(f64::INFINITY)
@@ -6448,6 +6457,20 @@ fn sized_by_fixed(
             fixed_bits: Some(n * 8),
             max_bits: n * 8,
             dyn_: None,
+            ..e.clone()
+        }),
+        // A size in bits: of a fixed size that may not be whole bytes,
+        // padded to them as binary-span:whole-bytes says (incomplete 6).
+        Encoding::Binary(e) if e.dyn_bits => Encoding::Binary(BinaryEnc {
+            bits: n,
+            dyn_: None,
+            pad: if e.dyn_span == i64::from(tcsxtce::packet::SPAN_WHOLE) {
+                (8 - n % 8) % 8
+            } else {
+                0
+            },
+            dyn_bits: false,
+            dyn_span: 0,
             ..e.clone()
         }),
         Encoding::Binary(e) => Encoding::Binary(BinaryEnc {

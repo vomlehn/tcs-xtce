@@ -317,8 +317,14 @@ fn a_binary_initial_value_is_fitted_only_to_whole_bytes() {
         .replace(&dynamic_with("N", "8", "0"), &dynamic_with("N", "1", "0"));
     let text =
         sized(&bits, r#" initialValue="4""#, r#" initialValue="AB""#, true);
-    let got = refusal(&text, BIN);
+    let reject = "initial-binary-size:current,binary-partial:reject";
+    let got = refusal(&text, reject);
     assert!(got.contains("isn't a whole number of bytes"), "{got}");
+    // Under binary-partial:right-aligned (undefined 5) the 4 bits are
+    // held right-aligned in a byte: AB's last 4 bits, B (the user's
+    // decision Q-175-F2, 2026-12-30).
+    let right = "initial-binary-size:current,binary-partial:right-aligned";
+    assert_eq!(d_initial(&text, right), Some(Lit::Bytes(vec![0x0b])));
     let text = sized(
         &bits,
         r#" initialValue="8""#,
