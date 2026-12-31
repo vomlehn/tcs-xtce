@@ -55,7 +55,8 @@ use std::io::{self, Read, Write};
 pub enum PacketError {
     /// The packet ends before `field` does.
     Truncated { field: &'static str },
-    /// A field position falls before the start of the packet.
+    /// A field position falls before the start of the packet, or before
+    /// the end of the fields before it.
     BadPosition { field: &'static str },
     /// No container or meta-command in the inheritance tree matches.
     NoMatch { container: &'static str },
@@ -709,7 +710,15 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
     let f = &mut Rendering { out: f, spelling };
     Some(match kind {
         "Truncated" => write!(f, "packet too short for {n}"),
-        "BadPosition" => write!(f, "{n} is placed before the packet start"),
+        // The one kind covers both: a place before the packet's start,
+        // and one before the end of the entries before it, which a
+        // location that goes back, or values, can give.
+        "BadPosition" => write!(
+            f,
+            "{n} is placed before the start of the packet, or before the \
+             end of the entries before it, over bits already read or \
+             written: check the values and the location that place it"
+        ),
         "NoMatch" => write!(f, "no container derived from {n} matches"),
         "Ambiguous" => write!(
             f,

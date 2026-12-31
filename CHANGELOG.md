@@ -1122,6 +1122,17 @@ branch since are left out.
   it before the end of the entry before it, decoding and encoding fail
   with `BadPosition`. One that can name a parameter whose size isn't fixed
   is still refused.
+- `--resolve-open overlap:reject`, the default, refused a document with
+  an entry located from the next entry whose start a value gives, through
+  the distance or the entry's size, for the place of the entry after it,
+  which can't lie over it. Undefined 8 doesn't cover such a start: one
+  before the end of the entry before it fails with `BadPosition` under
+  every reading of `overlap`, and the document is no longer refused for
+  it.
+- The message of a `BadPosition` error said a field was placed before the
+  packet's start, also where it was placed before the end of the fields
+  before it, as an entry a location or values put back over them is; it
+  now names both.
 - In `tcsxtce_parse.dynxtce`, when a custom alarm's Python function raised
   an exception during `Mission.monitor_alarms`, the level 0 stood in for
   its answer for the rest of the call, and the monitor kept every value's
