@@ -1378,3 +1378,145 @@ fn copies_a_value_counts_go_back_from_the_next_entry() {
         assert!(format!("{e:?}").contains("BadPosition"), "{overlap}: {e:?}");
     }
 }
+
+/// Gives a ParameterRefEntry there only when another parameter is 1,
+/// located from its container's start or, with no bits, following on from
+/// the entry before it.
+///
+/// # Arguments
+///
+/// * `name` - The parameter.
+/// * `bits` - Its bits from its container's start, or `None`.
+/// * `on`   - The parameter its IncludeCondition compares with 1.
+///
+/// # Returns
+///
+/// The entry's XML.
+fn if_one(name: &str, bits: Option<i64>, on: &str) -> String {
+    let at = bits.map_or(String::new(), |b| {
+        r#"<LocationInContainerInBits referenceLocation="containerStart">"#
+            .to_string()
+            + &format!("<FixedValue>{b}</FixedValue>")
+            + "</LocationInContainerInBits>"
+    });
+    format!(r#"<ParameterRefEntry parameterRef="{name}">{at}"#)
+        + &format!(r#"<IncludeCondition><Comparison parameterRef="{on}""#)
+        + r#" value="1"/></IncludeCondition></ParameterRefEntry>"#
+}
+
+/// P's entries for a nextEntry location whose next entry has an
+/// IncludeCondition: N, then A, located 8 bits before the next entry,
+/// then B, there when N is 1 and placed at bit 32, then D, at bit 48.
+/// With N 1, A ends 8 bits before B, at bit 24; with N 0, B isn't there,
+/// and A ends 8 bits before D, at bit 40.
+///
+/// # Returns
+///
+/// The entries' XML.
+fn absent_next() -> String {
+    N.to_string()
+        + &located("A", "nextEntry", 8)
+        + &if_one("B", Some(32), "N")
+        + &located("D", "containerStart", 48)
+}
+
+/// The packet absent_next's P holds with N 1: A 0x11 at bit 16, B 0x22,
+/// D 0x44.
+const ABSENT_HELD: [u8; 7] = [1, 0, 0x11, 0, 0x22, 0, 0x44];
+
+/// Encodes P from values set by name.
+///
+/// # Arguments
+///
+/// * `m`      - The mission.
+/// * `values` - Each parameter's name and value.
+///
+/// # Returns
+///
+/// The packet.
+///
+/// # Errors
+///
+/// The encoding error.
+fn pack_values(m: &Mission, values: &[(&str, i64)]) -> Result<Vec<u8>, String> {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut store = m.store();
+    for (name, v) in values {
+        let x = m.parameter(m.top(), &format!("/Sat/{name}")).unwrap();
+        store.set(x, Datum::Int(i128::from(*v))).unwrap();
+    }
+    let mut out = Buffer::with_capacity(16);
+    m.pack(p, &store, &mut out)
+        .map(|b| b.to_vec())
+        .map_err(|e| format!("{e:?}: {}", m.describe(&e)))
+}
+
+#[test]
+fn a_next_entry_location_counts_from_the_next_entry_there() {
+    // An entry left out is "as if the entry does not exist" (xtce-1.3.xsd
+    // line 689). tcs-xtce 0.8.1 counted A from where B would be when N
+    // was 0, decoding A as 0.
+    let m = read(&doc(&absent_next()), "").unwrap();
+    // N 1: A ends 8 bits before B, at bit 24.
+    let (got, packed) = round_trip(&m, &ABSENT_HELD, "A").unwrap();
+    assert_eq!(got.as_deref(), Some("Int(17)"));
+    assert_eq!(packed, ABSENT_HELD);
+    // N 0: A ends 8 bits before D, at bit 40.
+    let left_out = [0, 0, 0, 0, 0x11, 0, 0x44];
+    let (got, packed) = round_trip(&m, &left_out, "A").unwrap();
+    assert_eq!(got.as_deref(), Some("Int(17)"));
+    assert_eq!(packed, left_out);
+    let (got, _) = round_trip(&m, &left_out, "B").unwrap();
+    assert_eq!(got, None);
+    let packed =
+        pack_values(&m, &[("N", 0), ("A", 0x11), ("D", 0x44)]).unwrap();
+    assert_eq!(packed, left_out);
+}
+
+#[test]
+fn a_conditional_entry_from_a_conditional_next_entry_is_not_yet_placed() {
+    let text = N.to_string()
+        + &located_if_n("A", 8)
+        + &if_one("B", Some(32), "N")
+        + &located("D", "containerStart", 48);
+    let why = read(&doc(&text), "").unwrap_err();
+    assert!(why.contains("which has one too"), "{why}");
+    assert!(why.contains("doesn't yet place"), "{why}");
+}
+
+#[test]
+fn entries_in_a_row_before_a_conditional_next_entry_are_not_yet_placed() {
+    let text = N.to_string()
+        + &located("A", "nextEntry", 8)
+        + &located("B", "nextEntry", 8)
+        + &if_one("D", Some(32), "N")
+        + &located("Text", "containerStart", 64);
+    let why = read(&doc(&text), "").unwrap_err();
+    assert!(
+        why.contains("entries in a row located from the next entry"),
+        "{why}"
+    );
+}
+
+#[test]
+fn a_conditional_next_entry_with_no_fixed_place_is_not_yet_counted_from() {
+    let text = N.to_string()
+        + &located("A", "nextEntry", 8)
+        + &if_one("B", None, "N")
+        + &located("D", "containerStart", 48);
+    let why = read(&doc(&text), "").unwrap_err();
+    assert!(why.contains("isn't placed a fixed number of bits"), "{why}");
+}
+
+#[test]
+fn a_condition_reading_the_located_entry_is_not_yet_placed() {
+    let text = N.to_string()
+        + &located("A", "nextEntry", 8)
+        + &if_one("B", Some(32), "A")
+        + &located("D", "containerStart", 48);
+    let why = read(&doc(&text), "").unwrap_err();
+    assert!(
+        why.contains("reads a value of the entry located from it"),
+        "{why}"
+    );
+}

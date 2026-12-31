@@ -1369,6 +1369,14 @@ more than its size is refused under it.</p></li>
 branch since are left out.</p>
 <ul>
 <li>An entry located from the next entry
+(<code>referenceLocation="nextEntry"</code>) whose next entry has an
+IncludeCondition was placed, when a packet left that entry out, from the
+place it would have had. It now counts from the next entry the packet
+holds, as the XTCE schema’s annotation of IncludeCondition says a
+left-out entry is “as if the entry does not exist”. The layouts this
+doesn’t yet place are refused as unsupported and listed in the manual’s
+Limitations.</li>
+<li>An entry located from the next entry
 (<code>referenceLocation="nextEntry"</code>) whose next entry has no
 fixed address of its own, following on from the entries before it with
 no location or a <code>previousEntry</code> one, was placed with the
