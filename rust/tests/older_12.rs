@@ -597,7 +597,11 @@ fn a_1_2_picoseconds_change_rate_reads_as_1_3() {
     same(
         &time(NS12, "picoSeconds"),
         &time(NS13, "picoseconds"),
-        &["--dump-model", "--resolve-open", "change-too-few:normal"],
+        &[
+            "--dump-model",
+            "--resolve-open",
+            "change-too-few:normal,change-sign:signed",
+        ],
     );
 }
 
@@ -925,7 +929,7 @@ fn set_derivation(ns: &str, operand: &str) -> String {
    <IntegerParameterType name="U8" signed="false">
     <IntegerDataEncoding sizeInBits="8"/>
    </IntegerParameterType>
-   <FloatParameterType name="R">
+   <FloatParameterType name="R" sizeInBits="64">
     <FloatDataEncoding sizeInBits="64"/>
    </FloatParameterType>
   </ParameterTypeSet>
