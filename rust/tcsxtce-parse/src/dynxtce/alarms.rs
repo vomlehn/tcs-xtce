@@ -781,7 +781,11 @@ fn alarm_def(
 /// hold and that holds the alarm raised, waiting for its own
 /// minConformance samples in limits, ends the search with its own level,
 /// as [`pk::AlarmStateIn::holds`] says, and the monitor is told which
-/// definition gave the level.
+/// definition gave the level. An alarm with contexts and no default
+/// gives a value no level where none of its contexts' criteria hold,
+/// under `--resolve-open context-none-active:no-level` (incomplete 42),
+/// and the level normal otherwise; the monitored state's minViolations,
+/// minConformance and definition are then left as they were.
 ///
 /// # Arguments
 ///
@@ -793,7 +797,7 @@ fn alarm_def(
 ///
 /// # Returns
 ///
-/// The level, 0 for none.
+/// The level, 0 for normal, or `None` for no level.
 ///
 /// # Errors
 ///
@@ -805,7 +809,7 @@ fn level_of(
     vt: &VType,
     vals: &dyn Look,
     mut live: Option<&mut Live<'_>>,
-) -> pk::Result<u8> {
+) -> pk::Result<Option<u8>> {
     let rules = vals.rules();
     // The first error of a context's criteria, which are evaluated only
     // as far as the search goes, as they were before they could fail: one
@@ -827,6 +831,17 @@ fn level_of(
         .map(|(k, (_, d))| (k as u32, d))
         .peekable();
     let none_active = active.peek().is_none();
+    if none_active
+        && rules.unmatched_no_level
+        && a.default.is_none()
+        && !a.contexts.is_empty()
+    {
+        // Every context's criteria were evaluated to find none held.
+        return match failed {
+            Some(e) => Err(e),
+            None => Ok(None),
+        };
+    }
     // The level one definition gives, and the minViolations and
     // minConformance it sets.
     let one = |d: &AlarmDef,
@@ -894,7 +909,7 @@ fn level_of(
         (l.mv, l.mc) = persist;
         l.arm = arm;
     }
-    Ok(lv)
+    Ok(Some(lv))
 }
 
 /// Gives a value's alarm level, counting earlier samples when the
@@ -916,8 +931,9 @@ fn level_of(
 /// no-value-yet-context:not-evaluated`, or when a change range had too
 /// few samples before this one to judge it, under `--resolve-open
 /// change-too-few:no-level`, or this one falls between those it judges,
-/// under `change-unjudged:no-level`: the sample is recorded, but not
-/// counted.
+/// under `change-unjudged:no-level`, or when none of the contexts of an
+/// alarm with no default hold, under `context-none-active:no-level`: the
+/// sample is recorded, but not counted.
 /// Under `change-unjudged:carry-previous`, such a sample is recorded,
 /// not counted, and has the level last reported.
 ///
@@ -959,7 +975,7 @@ fn value_level(
     });
     let lv = level_of(a, x, vt, vals, live.as_mut())?;
     let Some(l) = live else {
-        return Ok(Some(AlarmLevel::from_index(lv)));
+        return Ok(lv.map(AlarmLevel::from_index));
     };
     let history =
         any_def(a, |d| d.change.as_ref().is_some_and(|c| c.samples > 0));
@@ -972,9 +988,12 @@ fn value_level(
         // Recorded, but not counted.
         return Err(pk::PacketError::PercentOfZero { field: "field" });
     }
-    if l.wait {
+    // No level, from a change range that can't judge the sample
+    // (l.wait), or from no context holding under
+    // context-none-active:no-level: recorded, but not counted.
+    let (Some(lv), false) = (lv, l.wait) else {
         return Ok(None);
-    }
+    };
     if l.carry {
         // Recorded, not counted, keeping the level last reported.
         return Ok(Some(AlarmLevel::from_index(l.s.level())));

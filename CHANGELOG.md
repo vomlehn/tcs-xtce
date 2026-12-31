@@ -487,6 +487,15 @@ fail; each says how to get the old behaviour back where there is a way.
   `all:tcsxtce-0`, for the old behaviour. Entries that take more than a
   fixed size in every packet are refused as before, now as unsupported
   rather than invalid, the message naming `size-overrun:entries-win`.
+- An alarm with context alarms and no `DefaultAlarm`, which 0.8.1 gave
+  the level normal where none of its contexts held, is refused by
+  default under the new `--resolve-open context-none-active`
+  (incomplete 42), unless its contexts always match. Give
+  `context-none-active:normal`, or `all:tcsxtce-0`, for the old
+  behaviour, or `context-none-active:no-level` to give such a value no
+  level, its sample recorded but not counted, as Yamcs gives it no
+  monitoring result; the run-time codec and the generated Rust, C and
+  Python read all three.
 
 ### Added
 

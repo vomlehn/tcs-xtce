@@ -520,8 +520,19 @@ fn a_1_2_empty_context_alarm_is_the_default_under_default_alarm() {
 
 #[test]
 fn a_1_2_empty_context_alarm_without_a_default_reads_by_default() {
+    // empty-context-alarm doesn't arise without a default; the alarm's
+    // one context and no default meet context-none-active (incomplete
+    // 42), which is given a reading so that the document is read.
     let text = alarmed("", "", "");
-    same(&doc(NS12, &text), &doc(NS13, &text), &["--dump-model"]);
+    same(
+        &doc(NS12, &text),
+        &doc(NS13, &text),
+        &[
+            "--dump-model",
+            "--resolve-open",
+            "context-none-active:normal",
+        ],
+    );
 }
 
 #[test]

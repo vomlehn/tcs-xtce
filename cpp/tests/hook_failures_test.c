@@ -44,10 +44,11 @@
 #define NO_SUM 0xFC
 
 /* The readings the run-time codec reads the mission with, as the
- * Makefile generates the C. */
+ * Makefile generates the C; the alarm context has no DefaultAlarm, so
+ * context-none-active takes tcs-xtce 0's reading (incomplete 42). */
 #define BASE                                                                \
 	"custom-alarm-level:hook-level,algorithm-names:share,"              \
-	"trigger-update:every-sample"
+	"trigger-update:every-sample,context-none-active:normal"
 
 static int failures = 0;
 

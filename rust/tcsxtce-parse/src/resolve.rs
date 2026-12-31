@@ -986,6 +986,17 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "raw", "runtime-error"],
         &["raw"],
     ),
+    // An alarm with context alarms and no DefaultAlarm, where none of the
+    // contexts' criteria hold (incomplete 42): refused unless the
+    // contexts always match; the level normal, as tcs-xtce 0 gave it; or
+    // no level, the sample neither counted nor raising nor clearing an
+    // alarm, as Yamcs 5.14.2's ParameterAlarmChecker gives no monitoring
+    // result.
+    was(
+        "context-none-active",
+        &["reject", "normal", "no-level"],
+        &["normal"],
+    ),
     // A context's run of alarm samples while another context applies
     // (undefined 89), which arises only under a count of each context's
     // samples apart, alarm-context-count:count-per-context, not built
@@ -4016,6 +4027,7 @@ mod tests {
         ("constraint-sense", "send-when-true"),
         ("context-alarms", "first-active"),
         ("context-no-match", "raw"),
+        ("context-none-active", "normal"),
         ("crc-direction", "cancel"),
         ("crc-init", "direct-register"),
         ("custom-alarm-level", "hook-level"),

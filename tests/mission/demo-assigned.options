@@ -63,3 +63,4 @@
 --resolve-open checksum-sum:octets
 --resolve-open custom-alarm-level:hook-level
 --resolve-open data-reflect:reflect-bits
+--resolve-open context-none-active:normal

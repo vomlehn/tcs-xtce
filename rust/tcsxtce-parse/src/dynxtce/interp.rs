@@ -1863,6 +1863,11 @@ pub struct Rules {
     /// minConformance samples in limits, judges the sample itself, as
     /// `context-held-alarm:alarm-state` asks (incomplete 34).
     pub held_contexts: bool,
+    /// Whether an alarm with contexts and no DefaultAlarm gives a sample
+    /// no level where none of its contexts' criteria hold, as
+    /// `context-none-active:no-level` asks (incomplete 42), the sample
+    /// recorded but not counted, rather than the level normal.
+    pub unmatched_no_level: bool,
     /// Whether a finite value too large for an IEEE 754 encoding is
     /// encoded as an infinity, as `float-overflow:ieee-overflow` asks,
     /// rather than refused as out of range (undefined 98).
@@ -1903,6 +1908,7 @@ impl Rules {
             most_severe_contexts: r.is("context-alarms", "most-severe"),
             fall_through_contexts: r.is("context-alarms", "fall-through"),
             held_contexts: r.is("context-held-alarm", "alarm-state"),
+            unmatched_no_level: r.is("context-none-active", "no-level"),
             ieee_overflow: r.is("float-overflow", "ieee-overflow"),
             float_result: r.is("undefined-arithmetic", "float-result"),
             // A store's setting, not the mission's: packing copies it.

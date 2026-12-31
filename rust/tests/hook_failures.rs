@@ -46,9 +46,11 @@ const LEVEL_SIX: u8 = 0xFD;
 /// The first byte for which Sum can't compute the checksum.
 const NO_SUM: u8 = 0xFC;
 
-/// The readings both layers share.
+/// The readings both layers share; the alarm context has no DefaultAlarm,
+/// so context-none-active is given tcs-xtce 0's reading (incomplete 42),
+/// as mk/hook-failures.mk gives it.
 const BASE: &str = "custom-alarm-level:hook-level,algorithm-names:share,\
-                    trigger-update:every-sample";
+                    trigger-update:every-sample,context-none-active:normal";
 
 /// Present: whether Q is there.
 ///

@@ -445,12 +445,18 @@ fn an_alarm_context_reads_the_tables_value() {
           </ContextMatch></ContextAlarm></ContextAlarmList>
         </IntegerParameterType>"#;
     let text = doc(at, PLAIN_C, A_ONLY, "");
-    let m = read(&text, &["alarm-reevaluation:own-update"]);
-    let cvt = table(&m);
-    // No context holds and there is no default alarm: no alarm.
-    assert_eq!(level(&m, &cvt, &[7]), Some(AlarmLevel::Normal));
-    set_z(&m, &cvt, 1);
-    assert_eq!(level(&m, &cvt, &[7]), Some(AlarmLevel::Watch));
+    // No context holds and there is no default alarm: the level normal,
+    // or none, as context-none-active reads it (incomplete 42).
+    for (reading, none) in
+        [("normal", Some(AlarmLevel::Normal)), ("no-level", None)]
+    {
+        let flag = format!("context-none-active:{reading}");
+        let m = read(&text, &["alarm-reevaluation:own-update", &flag]);
+        let cvt = table(&m);
+        assert_eq!(level(&m, &cvt, &[7]), none, "{reading}");
+        set_z(&m, &cvt, 1);
+        assert_eq!(level(&m, &cvt, &[7]), Some(AlarmLevel::Watch));
+    }
 }
 
 #[test]
@@ -1201,7 +1207,16 @@ fn no_value_yet_context_readings() {
         ("true", Some(AlarmLevel::Watch)),
     ] {
         let flag = format!("no-value-yet-context:{reading}");
-        let m = read(&text, &["alarm-reevaluation:own-update", &flag]);
+        // Where the context doesn't hold, there being no DefaultAlarm, the
+        // level is normal (incomplete 42).
+        let m = read(
+            &text,
+            &[
+                "alarm-reevaluation:own-update",
+                "context-none-active:normal",
+                &flag,
+            ],
+        );
         let cvt = table(&m);
         assert_eq!(level(&m, &cvt, &[7]), want, "{reading}");
         // Once N has a value, the context is judged.

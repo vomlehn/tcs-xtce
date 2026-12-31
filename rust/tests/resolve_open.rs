@@ -7277,6 +7277,210 @@ fn a_disabled_context_whose_match_holds_gives_no_alarm() {
     assert!(why.contains("(contradictory 82)"), "{why}");
 }
 
+/// The ways of reading an alarm's contexts (contradictory 82) that
+/// [`context_none_active`]'s tests read each case with, with a reading of
+/// incomplete 42 added by [`none_flags`].
+const CONTEXT_MODES: [&str; 4] = [
+    "context-alarms:first-active",
+    "context-alarms:most-severe",
+    "context-alarms:fall-through",
+    "context-alarms:fall-through,context-held-alarm:alarm-state",
+];
+
+/// The `--resolve-open` values of a way of reading an alarm's contexts,
+/// with a reading of context-none-active and alarm-disabled:chosen, so
+/// that a disabled context applies only where its criteria hold.
+///
+/// # Arguments
+///
+/// * `mode`    - One of [`CONTEXT_MODES`].
+/// * `reading` - The reading of context-none-active.
+///
+/// # Returns
+///
+/// The value.
+fn none_flags(mode: &str, reading: &str) -> &'static str {
+    Box::leak(
+        format!("{mode},alarm-disabled:chosen,context-none-active:{reading}")
+            .into(),
+    )
+}
+
+/// Checks the level of X in each of a run of packets of a
+/// [`context_doc`] mission, each judged alone and monitored over the run,
+/// with the run-time codec, the generated Python and the generated C,
+/// run.
+///
+/// # Arguments
+///
+/// * `doc`     - The mission.
+/// * `flags`   - The resolutions.
+/// * `packets` - Each packet's M and X.
+/// * `alone`   - Each level judged alone: a name such as `NORMAL`, or
+///               `NONE` for no level.
+/// * `live`    - Each level as a monitor gives it.
+///
+/// # Panics
+///
+/// If any of them gives another level.
+fn assert_none_levels(
+    doc: &str,
+    flags: &'static str,
+    packets: &[[u8; 2]],
+    alone: &[&str],
+    live: &[&str],
+) {
+    let debug = |w: &[&str]| -> Vec<String> {
+        w.iter()
+            .map(|s| match *s {
+                "NONE" => "None".to_string(),
+                s => {
+                    let (a, b) = s.split_at(1);
+                    format!("Some({a}{})", b.to_lowercase())
+                }
+            })
+            .collect()
+    };
+    let m = runtime(doc, flags);
+    assert_eq!(context_levels(&m, packets, false), debug(alone), "{flags}");
+    assert_eq!(context_levels(&m, packets, true), debug(live), "{flags}");
+    let list: Vec<String> =
+        packets.iter().map(|[m, x]| format!("({m}, {x})")).collect();
+    let script = format!(
+        "def name(level):\n    return 'NONE' if level is None else \
+         level.name\nmon = sat.AlarmMonitor()\nfor t, (m, x) in \
+         enumerate(({},)):\n    p = sat.P.decode(bytes([m, x]))\n    \
+         (_, a), = p.alarms()\n    (_, b), = p.monitor(mon, float(t))\n    \
+         print(name(a), name(b))\n",
+        list.join(", ")
+    );
+    let want: Vec<String> = alone
+        .iter()
+        .zip(live)
+        .map(|(a, b)| format!("{a} {b}"))
+        .collect();
+    if let Some(got) = in_python(doc, flags, &script) {
+        assert_eq!(got, want, "{flags}");
+    }
+    let g = generated(doc, flags);
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    let rows: Vec<String> = packets
+        .iter()
+        .map(|[m, x]| format!("{{{m}, {x}}}"))
+        .collect();
+    let main = format!(
+        r#"static const char* name(int level) {{
+	static const char* const names[] = {{
+		"NORMAL", "WATCH", "WARNING", "DISTRESS", "CRITICAL", "SEVERE"
+	}};
+	return level < 0 ? "NONE" : names[level];
+}}
+
+int main(void) {{
+	static const sat_P ps[] = {{{}}};
+	sat_AlarmMonitor m;
+	sat_AlarmMonitor_init(&m);
+	for (size_t i = 0; i < sizeof ps / sizeof ps[0]; i++) {{
+		xtce_pk_alarm a[sat_P_ALARMS];
+		xtce_pk_alarm b[sat_P_ALARMS];
+		xtce_pk_error err;
+		size_t n = 0;
+		if (sat_P_alarms(&ps[i], a, &n, &err) != 0 || n != 1)
+			return 1;
+		n = 0;
+		if (sat_P_monitor(&ps[i], &m, (double)i, b, &n, &err) != 0
+				|| n != 1)
+			return 1;
+		printf("%s %s\n", name(a[0].level), name(b[0].level));
+	}}
+	return 0;
+}}
+"#,
+        rows.join(", ")
+    );
+    if let Some(out) = run_c(&cs, &main) {
+        let got: Vec<&str> = out.lines().collect();
+        assert_eq!(got, want, "{flags}");
+    }
+}
+
+#[test]
+fn context_none_active_reject_refuses_where_the_readings_differ() {
+    // Incomplete 42: a context alarm and no DefaultAlarm, where the
+    // context's criteria may fail, is refused by default, and taken by
+    // tcsxtce-0, which gave the level normal.
+    let one =
+        context_alarm("==", r#"minConformance="2""#, "WarningRange", 10, 20);
+    let doc = context_doc(&one, "");
+    let why = refused(&doc, "context-none-active:reject");
+    assert!(why.contains("(incomplete 42)"), "{why}");
+    assert!(why.contains("no DefaultAlarm"), "{why}");
+    let msg = "one of its other resolutions, normal, no-level";
+    assert!(why.contains(msg), "{why}");
+    assert_default_rejects(&doc, "context-none-active");
+    // Contexts that compare M with 1 by == and by != always match, so
+    // the readings agree; ranges that cover every value aren't found.
+    let not = one.clone() + &context_alarm("!=", "", "CriticalRange", 15, 30);
+    generated(&context_doc(&not, ""), "context-none-active:reject");
+    let ranges = context_alarm("&lt;", "", "WarningRange", 10, 20)
+        + &context_alarm("&gt;=", "", "CriticalRange", 15, 30);
+    let why = refused(&context_doc(&ranges, ""), "context-none-active:reject");
+    assert!(why.contains("(incomplete 42)"), "{why}");
+    // A DefaultAlarm applies where no context does, and under
+    // alarm-disabled:reached a disabled context stands for one.
+    generated(&context_doc(&one, WARN_0_5), "context-none-active:reject");
+    let off = context_alarm("==", r#"disabled="true""#, "WarningRange", 9, 9);
+    generated(
+        &context_doc(&off, ""),
+        "alarm-disabled:reached,context-none-active:reject",
+    );
+}
+
+#[test]
+fn context_none_active_readings() {
+    // Incomplete 42, under every reading of contradictory 82, in the
+    // run-time codec and the generated Python and C: a warning in the
+    // context, M == 1, whose minConformance is 2; a sample no context
+    // judges, M == 0; and two samples in the context's limits. Under
+    // normal the sample no context judges is normal, and clears the
+    // warning at once; under no-level it has no level and isn't
+    // counted, so the context's two samples in its limits clear it.
+    let one =
+        context_alarm("==", r#"minConformance="2""#, "WarningRange", 10, 20);
+    let doc = context_doc(&one, "");
+    let packets = [[1, 12], [0, 3], [1, 3], [1, 3]];
+    for mode in CONTEXT_MODES {
+        assert_none_levels(
+            &doc,
+            none_flags(mode, "normal"),
+            &packets,
+            &["WARNING", "NORMAL", "NORMAL", "NORMAL"],
+            &["WARNING", "NORMAL", "NORMAL", "NORMAL"],
+        );
+        assert_none_levels(
+            &doc,
+            none_flags(mode, "no-level"),
+            &packets,
+            &["WARNING", "NONE", "NORMAL", "NORMAL"],
+            &["WARNING", "NONE", "WARNING", "NORMAL"],
+        );
+    }
+    // A context whose criteria hold is in effect whatever it gives:
+    // under no-level, a disabled one, M == 1, gives no alarm, the level
+    // normal, and one that raises nothing, M == 2, normal too; only
+    // M == 0 meets no context.
+    let off = context_alarm("==", r#"disabled="true""#, "WarningRange", 9, 9)
+        + &context_alarm("==", "", "WarningRange", 10, 20)
+            .replace(r#"value="1""#, r#"value="2""#);
+    let doc = context_doc(&off, "");
+    let packets = [[1, 12], [2, 12], [2, 3], [0, 12]];
+    let want = ["NORMAL", "WARNING", "NORMAL", "NONE"];
+    for mode in CONTEXT_MODES {
+        let flags = none_flags(mode, "no-level");
+        assert_none_levels(&doc, flags, &packets, &want, &want);
+    }
+}
+
 #[test]
 fn under_most_severe_a_disabled_context_whose_match_holds_wins() {
     // A critical when M >= 1 and X is 0 to 30, and M == 1 disabled: in
