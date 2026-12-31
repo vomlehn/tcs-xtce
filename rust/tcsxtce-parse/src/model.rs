@@ -175,7 +175,8 @@ pub struct Position {
     /// The line, from 1.
     pub line: usize,
     /// The column, from 1, counted in characters, as
-    /// [`crate::xml::Lines::at`] counts them.
+    /// [`crate::xml::Lines::at`] counts them; 0 where only the line is
+    /// known, as for some places refused by OMG's schema.
     pub column: usize,
 }
 
@@ -193,10 +194,14 @@ pub struct Location {
 }
 
 impl std::fmt::Display for Location {
-    /// Writes the place as messages give it: `NAME: LINE:COLUMN`, or
-    /// `NAME` alone with no line and column.
+    /// Writes the place as messages give it: `NAME: LINE:COLUMN`,
+    /// `NAME: LINE` where only the line is known, or `NAME` alone with no
+    /// line and column.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.position {
+            Some(p) if p.column == 0 => {
+                write!(f, "{}: {}", self.name, p.line)
+            }
             Some(p) => write!(f, "{}: {}:{}", self.name, p.line, p.column),
             None => write!(f, "{}", self.name),
         }
@@ -4498,11 +4503,19 @@ pub struct Seek {
     /// the end of its container or from the entry after it, or the size
     /// of a container or a gap that it goes back over.
     pub dists: Vec<DynSize>,
+    /// Whether it places an entry located from the next entry back from
+    /// where the next entry's place puts that entry, by the entry's size
+    /// and a distance that can't be negative, where values give the size
+    /// or the distance: the entry then ends no further on than the next
+    /// place from the same Mark, the next entry's, which so can't lie
+    /// over it. Checking for overlap uses it; decoding and encoding
+    /// don't.
+    pub before_next: bool,
 }
 value_record!(
     Seek,
     "Seek",
-    [from_start, offset, back, ahead, spans, dists]
+    [from_start, offset, back, ahead, spans, dists, before_next]
 );
 
 impl Seek {
@@ -4524,6 +4537,7 @@ impl Seek {
             ahead: false,
             spans: Vec::new(),
             dists: Vec::new(),
+            before_next: false,
         }
     }
 
@@ -4685,8 +4699,29 @@ pub struct NextSeek {
     /// first ends there; `None` where the entry's end, that of its last
     /// copy, does.
     pub first_copy: Option<FirstCopy>,
+    /// The entries after it with an IncludeCondition that it counts from
+    /// only when they are there, nearest first, until one without an
+    /// IncludeCondition is compiled; empty for none.
+    pub skipped: Vec<Skipped>,
 }
 value_record!(NextSeek, "NextSeek", [offset]);
+
+/// While compiling: an entry with an IncludeCondition, placed at a fixed
+/// address, that an entry located from the next entry counts from when it
+/// is there: one left out is "as if the entry does not exist" (the XTCE
+/// schema's annotation of SequenceEntryType's IncludeCondition,
+/// xtce-1.3.xsd line 689).
+#[derive(Debug, Clone)]
+pub struct Skipped {
+    /// Its IncludeCondition's criteria, bound.
+    pub criteria: Vec<Term>,
+    /// The Mark it is placed from.
+    pub mark: i64,
+    /// Its bits from the Mark.
+    pub offset: i64,
+    /// Its name, for messages.
+    pub name: String,
+}
 
 /// Remember the current position as the start of an included container.
 #[derive(Debug, Clone)]
@@ -6787,6 +6822,16 @@ pub struct Stream {
     pub verify: i64,
     /// The frames it takes to lock again after a missed pattern.
     pub check: i64,
+    /// With a `check` of 0, whether Check goes back to Lock at the time of
+    /// the miss that took the stream there, under `--resolve-open
+    /// check-zero:relock-at-once` (incomplete 40); false under
+    /// `search-at-once`, where it goes on to Search then, and for any
+    /// other `check`.
+    pub check_relock: bool,
+    /// Which frames are given, the reading of `--resolve-open
+    /// frames-given` (undefined 188): `reject`, `locked-only` or
+    /// `from-locking-frame`; empty where the stream has no sync states.
+    pub frames_given: String,
     /// The bits searched in vain after which the bits are inverted, 0
     /// for never, under `--resolve-open auto-invert-count:bits-searched`.
     pub invert_after: i64,
@@ -6888,6 +6933,8 @@ value_record!(
         aperture,
         verify,
         check,
+        check_relock,
+        frames_given,
         invert_after,
         invert_fails,
         invert_revert,

@@ -4,8 +4,8 @@
     command's ``ParameterToSet``, the program's sets or its
     ``initialValue``, and that has a ``ValidityCondition``, is refused
     as unsupported (`undefined 192`_), with or without
-    ``--skip-unsupported``. Nothing is refused where a container has an
-    ``IndirectParameterRefEntry``, which may name any parameter.
+    ``--skip-unsupported``. A parameter that an
+    ``IndirectParameterRefEntry`` can name is one a container holds.
 * -
   - ``on-set``
   - The condition is judged at each set of the value. Source: the

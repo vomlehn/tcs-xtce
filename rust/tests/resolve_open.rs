@@ -506,7 +506,8 @@ fn space_packet_parser_with_its_departures() {
 #[test]
 fn spp_layout_needs_most_significant_bit_first() {
     // space_packet_parser ignores bitOrder, which XTCE defines, so its
-    // layout isn't offered for least significant bit first values.
+    // layout isn't offered for least significant bit first values, which
+    // partial-bit-order alone lays out (Q-175-A), refusing them by default.
     let doc = container(
         r#"<IntegerParameterType name="U12" signed="false">
             <IntegerDataEncoding sizeInBits="12"
@@ -517,7 +518,13 @@ fn spp_layout_needs_most_significant_bit_first() {
         "",
     );
     let got = refused(&doc, "partial-byte-order:padded-bytes-reversed");
-    assert!(got.contains("which ignores bitOrder"), "{got}");
+    assert!(got.contains("partial-bit-order"), "{got}");
+    assert!(
+        got.contains(
+            "partial-byte-order:padded-bytes-reversed doesn't read it"
+        ),
+        "{got}"
+    );
 }
 
 #[test]
@@ -2243,7 +2250,9 @@ fn overlap() {
     }
     let m = runtime(&doc, "overlap:runtime-error");
     let e = unpacked(&m, "/Sat/P", &[0x12, 0x34], &[], debug).unwrap_err();
-    assert!(e.contains("before the packet start"), "{e}");
+    // B is placed before A's end, not before the packet's start, which
+    // was all the message said.
+    assert!(e.contains("before the end of the entries before it"), "{e}");
 }
 
 /// A container P of X, of C, an 8-bit signed type based on I, a 16-bit

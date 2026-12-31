@@ -2,9 +2,10 @@
 //! `auto-invert-lock-loss` (ambiguous 114), what an AutoInvert's
 //! `badFramesToAutoInvert` counts and whether losing the lock undoes the
 //! inversion, on `tests/mission/auto-invert.xtce`, read with
-//! `sync-check:consecutive`: their `reject`, which refuses the stream;
-//! `bits-searched` and `failed-verify`; and `keep` and `revert`. Each is
-//! tried in the run-time codec and in the generated Rust, C and Python.
+//! `sync-check:consecutive` and `frames-given:from-locking-frame`: their
+//! `reject`, which refuses the stream; `bits-searched` and
+//! `failed-verify`; and `keep` and `revert`. Each is tried in the run-time
+//! codec and in the generated Rust, C and Python.
 //! The Makefile generates the Rust, with `failed-verify` and `revert`; the
 //! C and Python are generated here.
 
@@ -26,8 +27,9 @@ use tcsxtce_parse::model::Error;
 use tcsxtce_parse::setting::Spelling;
 use xtce::{compile_with, try_compile_with, Options};
 
-/// The sync-check reading the mission is read with.
-const SYNC: &str = "sync-check:consecutive";
+/// The sync-check reading the mission is read with, and frames-given's
+/// `from-locking-frame`, as the tests count states, not frames.
+const SYNC: &str = "sync-check:consecutive,frames-given:from-locking-frame";
 
 /// Three frames' worth of bits, and more, with no pattern: searching
 /// them in vain inverts the stream under `bits-searched` alone.

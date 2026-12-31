@@ -5577,7 +5577,14 @@ impl Mission {
     }
 
     /// Supplies the function for one of the mission's algorithms, which
-    /// decoding and encoding the packets that use it call.
+    /// decoding and encoding the packets that use it call. It replaces
+    /// any function supplied before, for every scratch and store of the
+    /// mission, those made or filled before it too: [`Mission::alarms`],
+    /// [`Mission::monitor_alarms`], [`Mission::validity`],
+    /// [`Mission::judge`], [`Mission::derived`] and
+    /// [`Mission::set_alarms`] call the function in force when they are
+    /// called, even for a packet unpacked, or values set, before it was
+    /// supplied.
     ///
     /// # Arguments
     ///

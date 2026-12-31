@@ -101,7 +101,13 @@ these differences:
   adapter that calls the closure installed for that one call;
   ``Mission::algorithms`` lists them, and a packet that needs one not
   set fails with ``NoAlgorithm``. They are set after the mission is read, not before
-  it resolves.
+  it resolves. A function set replaces the one before it for every
+  scratch and store: ``Mission::alarms``, ``monitor_alarms``,
+  ``validity``, ``judge``, ``derived`` and ``set_alarms`` call the
+  function in force when they are called, even for a packet unpacked,
+  or values set, before it was set, though a scratch or store takes a
+  copy of the functions each time it decodes or encodes, so that doing
+  so allocates nothing.
 - ``Mission::alarms`` gives the alarm level of each value with an alarm
   of the packet last unpacked into a scratch -- a field, or a member or
   element in it -- as the generated code's ``alarms()`` does, one entry
@@ -300,12 +306,15 @@ these differences:
   ``set_algorithm`` like any other function. ``Deframer::push`` gives
   each frame, whose container ``Mission::stream_container`` names, and
   returns a ``StreamError`` when an InvertAlgorithm, of the stream or of
-  one feeding it, gives no answer or one that is neither 0 nor 1, or a
+  one feeding it, gives no answer or one that is neither 0 nor 1, when,
+  under ``--resolve-open frames-given:reject``, the bytes complete a
+  frame whose pattern was found outside Lock, or when a
   DecodingAlgorithm can't decode its bytes: a ``StreamFault``, the
-  runtime's ``InvertError`` or ``Decode``, and how many streams back it
+  runtime's ``SyncError`` or ``Decode``, and how many streams back it
   arose, which
   ``Deframer::describe`` and ``write_error`` turn into the message
-  naming the stream and the algorithm. The push stops there, taking
+  naming the stream and the algorithm, or the state the frame was found
+  in. The push stops there, taking
   none of the rest of its bytes. ``OwnedDeframer::push_or_restore``
   copies the stream first and puts the copy back when the push fails,
   or when the front end says something it called failed, as the Python

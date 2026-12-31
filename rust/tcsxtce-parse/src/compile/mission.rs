@@ -11,8 +11,8 @@ use std::sync::Arc;
 use crate::generated as x;
 
 use super::criteria::{
-    computed, inputs_of, set_inputs, CondOf, CritRef, InputRef, NoValueCtx,
-    XRef,
+    computed, inputs_of, match_refs, set_inputs, CondOf, CritRef, InputRef,
+    NoValueCtx, XRef,
 };
 use super::layout::{max_bits, tree};
 use super::types::triggered_items;
@@ -1511,6 +1511,7 @@ impl<'a> Compiler<'a> {
             })
             .collect();
         self.refuse_unheld_validity()?;
+        self.reject_unheld_reevaluation()?;
         for n in &concrete {
             self.fit_initials(n)?;
             // A value its alarms and ValidityConditions read from the
@@ -2757,21 +2758,56 @@ impl<'a> Compiler<'a> {
             for l in t.locals(&self.recs) {
                 let other = l.get(&self.recs).key.clone();
                 if self.apart(&other, &mine) {
-                    return crate::resolve::rejected_offering(
-                        "alarm-reevaluation",
+                    return reevaluation_refused(
                         where_,
-                        &format!(
-                            "they read {}, which comes in a packet without \
-                             {}, and XTCE doesn't say whether such {of} \
-                             is evaluated again only when its own parameter \
-                             is updated or also when one it reads is \
-                             (incomplete 17)",
-                            l.get(&self.recs).name,
-                            own.get(&self.recs).name
-                        ),
-                        &crate::resolve::implemented_others(
-                            "alarm-reevaluation",
-                        ),
+                        &l.get(&self.recs).name,
+                        &own.get(&self.recs).name,
+                        of,
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Refuses, under `--resolve-open alarm-reevaluation:reject`
+    /// (incomplete 17), the ValidityCondition of a parameter that no
+    /// telemetry packet holds where it reads another parameter that a
+    /// packet holds. [`Self::reject_reevaluation`] judges the conditions
+    /// of the parameters packets hold, as each packet is bound, and so
+    /// never meets these. Such a parameter's value is one set, or its
+    /// initialValue (Q480), and whether its condition is judged again
+    /// when a packet brings the parameter it reads is the same question.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming the flag and the parameter read.
+    pub(crate) fn reject_unheld_reevaluation(&self) -> Result<()> {
+        if !self.resolve.is("alarm-reevaluation", "reject") {
+            return Ok(());
+        }
+        for key in self.params.keys() {
+            let mine = qname(key);
+            if self.packet_values.iter().any(|p| p.contains(&mine)) {
+                continue;
+            }
+            let Some((ppath, mc)) = self.validity_condition(&mine) else {
+                continue;
+            };
+            let own = self.params.get(key).map(|(_, p)| p.name.as_str());
+            let own = own.unwrap_or(&mine);
+            for r in match_refs(mc) {
+                // A reference that names nothing is refused where the
+                // document's references are checked.
+                let Ok((rkey, _)) = self.param_ref(&r.name, &ppath) else {
+                    continue;
+                };
+                if self.apart(&qname(&rkey), &mine) {
+                    return reevaluation_refused(
+                        &format!("validity condition of {own}"),
+                        &r.name,
+                        own,
+                        "a ValidityCondition",
                     );
                 }
             }
@@ -4788,4 +4824,43 @@ fn today() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| (d.as_secs() / 86_400) as i64)
+}
+
+/// Refuses an alarm or ValidityCondition under `--resolve-open
+/// alarm-reevaluation:reject` (incomplete 17), as reading a parameter
+/// that comes in a packet without the one it judges.
+///
+/// # Arguments
+///
+/// * `where_` - Names the criteria, for messages.
+/// * `read`   - The parameter they read.
+/// * `judged` - The parameter they judge.
+/// * `of`     - What the criteria are of, `an alarm` or
+///              `a ValidityCondition`.
+///
+/// # Returns
+///
+/// Never.
+///
+/// # Errors
+///
+/// Unsupported, naming the flag, both parameters and the readings that
+/// relax it.
+fn reevaluation_refused(
+    where_: &str,
+    read: &str,
+    judged: &str,
+    of: &str,
+) -> Result<()> {
+    crate::resolve::rejected_offering(
+        "alarm-reevaluation",
+        where_,
+        &format!(
+            "they read {read}, which comes in a packet without {judged}, \
+             and XTCE doesn't say whether such {of} is evaluated again \
+             only when its own parameter is updated or also when one it \
+             reads is (incomplete 17)"
+        ),
+        &crate::resolve::implemented_others("alarm-reevaluation"),
+    )
 }

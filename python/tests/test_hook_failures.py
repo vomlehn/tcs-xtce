@@ -13,6 +13,10 @@ and Sum can't compute the checksum when the packet's first byte is 0xFC.
 Otherwise Present and Valid hold, Context holds for 1, and Level gives 2,
 a warning. WValid, which says whether container R's array W is valid, is
 given Valid's function, of R's first byte, K.
+
+The run-time tests also check that a function supplied after a packet is
+unpacked is the one called when that packet's alarms, validity and
+outputs are asked for.
 """
 
 import unittest
@@ -337,6 +341,22 @@ class RunTimeTests(unittest.TestCase):
     def test_every_value_is_judged_when_each_function_answers(self):
         self.assertEqual(self.m.alarms(self.unpacked(1)),
                          [("A", "warning"), ("L", "warning"), ("U", "normal")])
+
+    def test_a_function_set_after_unpacking_is_the_one_called(self):
+        # Before, a scratch kept the functions it took when it unpacked.
+        scratch = self.unpacked(1)
+        self.assertEqual(self.m.validity(scratch), [("V", True), ("A", True)])
+        self.m.set_algorithm("Level", lambda c: 3)
+        self.m.set_algorithm("Valid", lambda c: False)
+        self.assertEqual(self.m.alarms(scratch),
+                         [("A", None), ("L", "distress"), ("U", "normal")])
+        self.assertEqual(self.m.validity(scratch), [("V", False), ("A", False)])
+        m = mission("validity-effect:withhold", "withheld-input:absent")
+        scratch = m.scratch()
+        m.unpack(m.container(m.top, "/Sat/P"), packet(1), scratch)
+        self.assertEqual(m.derived(scratch), [("D", 4.0)])
+        m.set_algorithm("Valid", lambda c: False)
+        self.assertEqual(m.derived(scratch), [("D", None)])
 
     def test_a_criterion_that_fails_stops_unpacking_and_packing(self):
         with self.assertRaisesRegex(dynxtce.PacketError, "Present"):

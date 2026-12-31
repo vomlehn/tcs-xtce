@@ -25,8 +25,8 @@ use crate::model::{
     invalid, unsupported, Alt, ArrayEnc, CalCase, Calibrator, ContextCal,
     CopyField, Count, Criterion, Direct, DynSize, Encoding, EndSeek, Expr,
     FirstCopy, InputSetDef, InputSetElem, IntEnc, Item, Key, Lit, Local,
-    LookupList, MathOp, NextSeek, Order, PathStep, Result, Seek, Span, Term,
-    VType, ValueRef,
+    LookupList, MathOp, NextSeek, Order, PathStep, Result, Seek, Skipped, Span,
+    Term, VType, ValueRef,
 };
 use crate::pyfmt::repr;
 
@@ -416,6 +416,7 @@ impl Compiler<'_> {
             _ => Ok(vec![Item::NextSeek(NextSeek {
                 offset: off,
                 first_copy: None,
+                skipped: Vec::new(),
             })]),
         }
     }
@@ -2510,10 +2511,29 @@ impl Compiler<'_> {
         Ok((vt, initial))
     }
 
+    /// Gives the readings that place entries located from the next entry.
+    ///
+    /// # Returns
+    ///
+    /// The readings of `overlap` and `next-self-sized` that
+    /// [`Compiler::next_seek`] takes.
+    pub(crate) fn next_rules(&self) -> NextRules {
+        NextRules {
+            ahead: self.resolve.is("overlap", "runtime-error"),
+            after: self.resolve.is("next-self-sized", "after-previous"),
+        }
+    }
+
     /// Places the entries with nextEntry locations before an entry, now
     /// that the entry is compiled: each ends its location's distance
     /// before the start of the entry after it. A chain of them is placed
-    /// back from the first entry after it that is placed otherwise.
+    /// back from the first entry after it that is placed otherwise. Where
+    /// the entry has an IncludeCondition, the entry located from it waits
+    /// for the next entry without one, and counts from the nearest of
+    /// them that the packet holds: an entry left out is "as if the entry
+    /// does not exist" (the XTCE schema's annotation of SequenceEntryType's
+    /// IncludeCondition, xtce-1.2.xsd line 652 and xtce-1.3.xsd line 689;
+    /// the user's ruling, 2026-12-30, that this settles it).
     ///
     /// # Arguments
     ///
@@ -2521,12 +2541,9 @@ impl Compiler<'_> {
     ///              are replaced, removed or left for an entry after.
     /// * `out`    - The entry's items, its place first; adjusted.
     /// * `where_` - What they belong to, for error messages.
-    /// * `ahead`  - Whether a place before the current one fails, as with
-    ///              `--resolve-open overlap:runtime-error`.
-    /// * `after`  - Whether an entry whose size only decoding it tells is
-    ///              read after the entry before it, as with
-    ///              `--resolve-open next-self-sized:after-previous`.
-    /// * `cond`   - Whether the entry has an IncludeCondition.
+    /// * `rules`  - The readings that place them.
+    /// * `cond`   - The entry's IncludeCondition's criteria, if it has
+    ///              one.
     /// * `recs`   - The records of the model.
     ///
     /// # Errors
@@ -2534,17 +2551,16 @@ impl Compiler<'_> {
     /// Invalid, if the entry after one located from it has no fixed
     /// address of its own (660.1-G-2 5.3.2.2.5); Unsupported, if an
     /// entry's size depends on IncludeConditions or transformed data and
-    /// only decoding it tells its size, the entry after it is located
-    /// from the end of a packet whose size varies and has an
-    /// IncludeCondition, or it is an IndirectParameterRefEntry located
-    /// from its container's end.
+    /// only decoding it tells its size, it is an IndirectParameterRefEntry
+    /// located from its container's end, or, as `skip_absent` and
+    /// `place_after_skipped` say, where it counts from an entry with an
+    /// IncludeCondition in a way tcs-xtce doesn't yet place.
     pub(crate) fn next_seek(
         items: &mut Vec<Item>,
         out: &mut Vec<Item>,
         where_: &str,
-        ahead: bool,
-        after: bool,
-        cond: bool,
+        rules: NextRules,
+        cond: Option<&[Term]>,
         recs: &Records,
     ) -> Result<()> {
         let is_next = |i: &Item| matches!(i, Item::NextSeek(_));
@@ -2553,18 +2569,40 @@ impl Compiler<'_> {
                 // The entry before it has an IncludeCondition and is
                 // located from this one: placed inside its condition.
                 return Self::place_conditional(
-                    items, out, where_, ahead, after, cond, recs,
+                    items, out, where_, rules, cond, recs,
                 );
             }
         }
+        let Some(last) = items.iter().rposition(is_next) else {
+            return Ok(());
+        };
+        let skipping = matches!(&items[last],
+            Item::NextSeek(ns) if !ns.skipped.is_empty());
         if out.first().is_some_and(is_next) {
+            if skipping {
+                return unsupported(format!(
+                    "{where_}: an entry located from the next entry, after \
+                     which the next entry without an IncludeCondition is \
+                     located from the next entry too: tcs-xtce doesn't yet \
+                     place an entry that counts from an entry with an \
+                     IncludeCondition unless the next entry without one is \
+                     at a fixed address (see Limitations)"
+                ));
+            }
             // Located from the entry after it too: placed with it.
             return Ok(());
+        }
+        if let Some(c) = cond {
+            return Self::skip_absent(items, last, out, c, where_, recs);
+        }
+        if skipping {
+            return Self::place_after_skipped(
+                items, last, out, where_, rules, recs,
+            );
         }
         // The entries placed so far after the one being placed, before
         // `out`.
         let mut tail: Vec<Item> = Vec::new();
-        let mut cond = cond;
         while let Some(at) = items.iter().rposition(is_next) {
             let next = if tail.is_empty() {
                 &mut *out
@@ -2572,9 +2610,15 @@ impl Compiler<'_> {
                 &mut tail
             };
             Self::place_before(
-                items, at, next, where_, ahead, after, cond, false, recs,
+                items,
+                at,
+                next,
+                where_,
+                rules.ahead,
+                rules.after,
+                false,
+                recs,
             )?;
-            cond = false;
             if !items.iter().any(is_next) {
                 break;
             }
@@ -2583,6 +2627,184 @@ impl Compiler<'_> {
             tail = t;
         }
         items.append(&mut tail);
+        Ok(())
+    }
+
+    /// Keeps the entry located from the next entry, the NextSeek at `at`,
+    /// waiting for the next entry without an IncludeCondition, noting the
+    /// one with one, `out`, that it counts from when that is there.
+    ///
+    /// # Arguments
+    ///
+    /// * `items`    - The items so far, the NextSeek at `at`.
+    /// * `at`       - Where the NextSeek is.
+    /// * `out`      - The items of the entry with an IncludeCondition,
+    ///                its place first.
+    /// * `criteria` - Its IncludeCondition's criteria.
+    /// * `where_`   - What they belong to, for error messages.
+    /// * `recs`     - The records of the model.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, not yet placed by tcs-xtce (see the manual's
+    /// Limitations): if more than one entry in a row is located from the
+    /// next entry, if the entry isn't placed a fixed number of bits from
+    /// its container's start, or if its criteria read a value of the
+    /// entry located from it, which is placed before they can be tested.
+    fn skip_absent(
+        items: &mut [Item],
+        at: usize,
+        out: &[Item],
+        criteria: &[Term],
+        where_: &str,
+        recs: &Records,
+    ) -> Result<()> {
+        let nexts = items
+            .iter()
+            .filter(|i| matches!(i, Item::NextSeek(_)))
+            .count();
+        let name = entry_name(out, recs);
+        if nexts > 1 {
+            return unsupported(format!(
+                "{where_}: entries in a row located from the next entry, \
+                 before {name}, which has an IncludeCondition: tcs-xtce \
+                 doesn't yet place more than one entry from the next entry \
+                 where the next entry may be left out (see Limitations)"
+            ));
+        }
+        let Some((mark, offset)) = fixed_place(out) else {
+            return unsupported(format!(
+                "{where_}: an entry located from the next entry, {name}, \
+                 which has an IncludeCondition and isn't placed a fixed \
+                 number of bits from its container's start: where an \
+                 entry may be left out, tcs-xtce doesn't yet count from it \
+                 unless it is placed so (see Limitations)"
+            ));
+        };
+        if reads_any(criteria, &items[at..], recs) {
+            return unsupported(format!(
+                "{where_}: the IncludeCondition of {name} reads a value of \
+                 the entry located from it, which is placed by whether \
+                 {name} is there, before that value is read: tcs-xtce \
+                 doesn't yet place such an entry (see Limitations)"
+            ));
+        }
+        let Item::NextSeek(ns) = &mut items[at] else {
+            unreachable!("a NextSeek");
+        };
+        ns.skipped.push(Skipped {
+            criteria: criteria.to_vec(),
+            mark,
+            offset,
+            name,
+        });
+        Ok(())
+    }
+
+    /// Places the entry located from the next entry, the NextSeek at `at`,
+    /// counting from the next entry the packet holds: before
+    /// the next entry without an IncludeCondition, `next`, and back from
+    /// the nearest entry between them with one that is there: a
+    /// DiscreteLookupList of their criteria, nearest first, gives the
+    /// bits back from `next` to that entry, or none.
+    ///
+    /// # Arguments
+    ///
+    /// * `items`  - The items so far: the NextSeek at `at`, its entry's
+    ///              items, then the Conds of the entries it skipped.
+    /// * `at`     - Where the NextSeek is.
+    /// * `next`   - The next entry's items, its place first.
+    /// * `where_` - What they belong to, for error messages.
+    /// * `rules`  - The readings that place them.
+    /// * `recs`   - The records of the model.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, not yet placed by tcs-xtce (see the manual's
+    /// Limitations): if `next` isn't placed a fixed number of bits from
+    /// the same Mark as the entries skipped, at or after them, or if the
+    /// entry's size only decoding it tells; otherwise as `place_before`.
+    fn place_after_skipped(
+        items: &mut Vec<Item>,
+        at: usize,
+        next: &mut Vec<Item>,
+        where_: &str,
+        rules: NextRules,
+        recs: &Records,
+    ) -> Result<()> {
+        let Item::NextSeek(ns) = &mut items[at] else {
+            unreachable!("a NextSeek");
+        };
+        let skipped = std::mem::take(&mut ns.skipped);
+        let name = entry_name(next, recs);
+        let limit = |why: &str| {
+            unsupported(format!(
+                "{where_}: an entry located from the next entry, which \
+                 counts from {name} where {} left out, {why} (see \
+                 Limitations)",
+                skipped
+                    .iter()
+                    .map(|s| s.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" and ")
+                    + if skipped.len() > 1 { " are" } else { " is" }
+            ))
+        };
+        let Some((mark, offset)) = fixed_place(next) else {
+            return limit(
+                "which tcs-xtce doesn't yet place unless that entry is \
+                 placed a fixed number of bits from its container's start",
+            );
+        };
+        let mut lookup = Vec::new();
+        for s in &skipped {
+            if s.mark != mark || s.offset > offset {
+                return limit(&format!(
+                    "which tcs-xtce doesn't yet place unless {} is placed \
+                     before it, from the same container's start",
+                    s.name
+                ));
+            }
+            lookup.push((s.criteria.clone(), offset - s.offset));
+        }
+        // The Conds of the entries skipped, the last of `items`.
+        let n = skipped.len();
+        if items.len() < at + 1 + n
+            || !items[items.len() - n..]
+                .iter()
+                .all(|i| matches!(i, Item::Cond(_)))
+        {
+            return limit("which tcs-xtce can't find them to place it by");
+        }
+        let mut conds = items.split_off(items.len() - n);
+        Self::place_before(
+            items,
+            at,
+            next,
+            where_,
+            rules.ahead,
+            rules.after,
+            false,
+            recs,
+        )?;
+        let Item::Seek(s) = &mut items[at] else {
+            return limit(
+                "as its size only decoding it tells, which tcs-xtce doesn't \
+                 yet place so",
+            );
+        };
+        let max = lookup.iter().map(|l| l.1).max().unwrap_or(0);
+        s.dists.push(DynSize {
+            name: "the entries with an IncludeCondition after it".into(),
+            lookup: Some(lookup),
+            default: 0,
+            max,
+            ..DynSize::default()
+        });
+        // Where it is depends on the packet: it may not start before the
+        // entry before it ends.
+        s.ahead = true;
+        items.append(&mut conds);
         Ok(())
     }
 
@@ -2600,24 +2822,24 @@ impl Compiler<'_> {
     ///              first in it; the NextSeek is replaced or removed.
     /// * `out`    - The entry after it's items, its place first; adjusted.
     /// * `where_` - What they belong to, for error messages.
-    /// * `ahead`  - Whether a place before the current one fails.
-    /// * `after`  - Whether `--resolve-open next-self-sized:after-previous`
-    ///              is given.
-    /// * `cond`   - Whether the entry after it has an IncludeCondition.
+    /// * `rules`  - The readings that place them.
+    /// * `cond`   - The entry after it's IncludeCondition's criteria, if
+    ///              it has one.
     /// * `recs`   - The records of the model.
     ///
     /// # Errors
     ///
     /// Unsupported, if the entry after it is located from the next entry
     /// too, or an entry before it is located from it: where each is then
-    /// depends on the condition; otherwise as `place_before`.
+    /// depends on the condition; if the entry after it has an
+    /// IncludeCondition too, which tcs-xtce doesn't yet place (see the
+    /// manual's Limitations); otherwise as `place_before`.
     fn place_conditional(
         items: &mut [Item],
         out: &mut Vec<Item>,
         where_: &str,
-        ahead: bool,
-        after: bool,
-        cond: bool,
+        rules: NextRules,
+        cond: Option<&[Term]>,
         recs: &Records,
     ) -> Result<()> {
         let is_next = |i: &Item| matches!(i, Item::NextSeek(_));
@@ -2633,14 +2855,23 @@ impl Compiler<'_> {
         let Item::Cond(c) = last else {
             unreachable!("a Cond");
         };
+        if cond.is_some() {
+            return unsupported(format!(
+                "{where_}: an entry with an IncludeCondition, {}, located \
+                 from the next entry, {}, which has one too: tcs-xtce \
+                 doesn't yet place an entry with an IncludeCondition from \
+                 one that may be left out (see Limitations)",
+                entry_name(&c.items, recs),
+                entry_name(out, recs)
+            ));
+        }
         Self::place_before(
             &mut c.items,
             0,
             out,
             where_,
-            ahead,
-            after,
-            cond,
+            rules.ahead,
+            rules.after,
             true,
             recs,
         )
@@ -2668,7 +2899,6 @@ impl Compiler<'_> {
     /// * `ahead`  - Whether a place before the current one fails.
     /// * `after`  - Whether `--resolve-open next-self-sized:after-previous`
     ///              is given.
-    /// * `cond`   - Whether the entry after it has an IncludeCondition.
     /// * `own`    - Whether the entry has an IncludeCondition, and `items`
     ///              are its condition's: a gap it leaves before the entry
     ///              after it then goes after its own items, so that the
@@ -2680,11 +2910,9 @@ impl Compiler<'_> {
     /// Invalid, if the entry after it has no fixed address of its own;
     /// Unsupported, if the entry's size depends on IncludeConditions or
     /// transformed data, only decoding it tells its size and `after`
-    /// isn't given, the entry after it is located from the end of a
-    /// packet whose size varies and has an IncludeCondition, it is
-    /// located from the end of its container and the entry before it has
-    /// an IncludeCondition, or it is an IndirectParameterRefEntry located
-    /// from its container's end.
+    /// isn't given, it is located from the end of its container and the
+    /// entry before it has an IncludeCondition, or it is an
+    /// IndirectParameterRefEntry located from its container's end.
     #[allow(clippy::too_many_arguments)] // a step of next_seek's
     fn place_before(
         items: &mut Vec<Item>,
@@ -2693,7 +2921,6 @@ impl Compiler<'_> {
         where_: &str,
         ahead: bool,
         after: bool,
-        cond: bool,
         own: bool,
         recs: &Records,
     ) -> Result<()> {
@@ -2758,14 +2985,6 @@ impl Compiler<'_> {
             ));
         }
         let tail = matches!(next.first(), Some(Item::TailSeek(_)));
-        if tail && cond {
-            return unsupported(format!(
-                "{where_}: an entry located from the next entry, which is \
-                 located from the end of a packet whose size varies and has \
-                 an IncludeCondition, so that where the entry ends when the \
-                 next is absent isn't known"
-            ));
-        }
         if tail && own {
             return unsupported(format!(
                 "{where_}: an entry with an IncludeCondition, located from \
@@ -2828,6 +3047,9 @@ impl Compiler<'_> {
             }
         };
         let varies = !spans.is_empty() || !dists.is_empty() || k_dyn.is_some();
+        // A distance a value gives is never negative: one that would be
+        // fails with BadSize.
+        let not_back = k_dyn.is_some() || k_bits >= 0;
         items[at] = match &mut next[0] {
             Item::Seek(s) => {
                 let mut back = (**s).clone();
@@ -2839,6 +3061,11 @@ impl Compiler<'_> {
                 back.dists.extend(dists);
                 back.dists.extend(k_dyn);
                 back.ahead = s.ahead || varies;
+                // Where values place it, the entry after it, which
+                // starts no earlier than this one ends, needn't be
+                // checked for overlap against it (the user's decision
+                // Q-200-1, 2026-12-30).
+                back.before_next = varies && not_back;
                 Item::Seek(Box::new(back))
             }
             Item::TailSeek(t) => {
@@ -2857,8 +3084,12 @@ impl Compiler<'_> {
             _ => unreachable!("a place"),
         };
         if tail {
-            // The entry after it follows it, the distance on.
-            next.splice(0..1, gap(ahead));
+            // The entry after it follows it, the distance on. A distance
+            // a value gives never goes back, as one that would fails with
+            // BadSize: overlap doesn't cover it (the user's decision
+            // Q-200-1, 2026-12-30), and checking that it goes ahead
+            // changes nothing at run time.
+            next.splice(0..1, gap(ahead || matches!(k, Count::Dyn(_))));
         }
         Ok(())
     }
@@ -2893,6 +3124,87 @@ impl Compiler<'_> {
             ));
         }
         Ok(())
+    }
+}
+
+/// The readings that place entries located from the next entry.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct NextRules {
+    /// Whether a place before the current one fails, as with
+    /// `--resolve-open overlap:runtime-error`.
+    pub ahead: bool,
+    /// Whether an entry whose size only decoding it tells is read after
+    /// the entry before it, as with `--resolve-open
+    /// next-self-sized:after-previous`.
+    pub after: bool,
+}
+
+/// Names an entry by the qualified name of the first value among its
+/// items, for messages.
+///
+/// # Arguments
+///
+/// * `items` - The entry's items.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// The value's parameter or argument, or `the entry` if it has none.
+fn entry_name(items: &[Item], recs: &Records) -> String {
+    crate::model::walk(items, true, recs)
+        .iter()
+        .find_map(|i| match i {
+            Item::Value(v) => Some(v.local.get(recs).key.clone()),
+            _ => None,
+        })
+        .unwrap_or_else(|| "the entry".into())
+}
+
+/// Says whether criteria read a value that items hold.
+///
+/// # Arguments
+///
+/// * `terms` - The criteria.
+/// * `items` - The items.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// True if a term reads one of the items' values or segments.
+fn reads_any(terms: &[Term], items: &[Item], recs: &Records) -> bool {
+    let held: Vec<Shared<Local>> = crate::model::walk(items, true, recs)
+        .iter()
+        .filter_map(|i| match i {
+            Item::Value(v) => Some(v.local),
+            Item::Segment(g) => Some(g.get(recs).local),
+            _ => None,
+        })
+        .collect();
+    terms
+        .iter()
+        .flat_map(|t| t.locals(recs))
+        .any(|l| held.iter().any(|h| h.same(&l)))
+}
+
+/// Gives where an entry is placed, if a fixed number of bits from a
+/// Mark.
+///
+/// # Arguments
+///
+/// * `items` - The entry's items, its place first.
+///
+/// # Returns
+///
+/// The Mark and the bits, or `None`.
+fn fixed_place(items: &[Item]) -> Option<(i64, i64)> {
+    match items.first() {
+        Some(Item::Seek(s)) if s.back == 0 && !s.varies() => {
+            match (s.from_start, &s.offset) {
+                (Some(m), Count::Int(o)) => Some((m, *o)),
+                _ => None,
+            }
+        }
+        _ => None,
     }
 }
 

@@ -577,6 +577,13 @@ document writes them. For example::
    a space or a tab, as the XTCE 1.3 schema requires there (its pattern
    [^.\[\]:/ \t]+); correct the value
 
+libxml2 gives a place the schema refuses as a line alone, and the
+column is found from the element or attribute libxml2 names there.
+Where that element can't be found, as in a document with a DOCTYPE,
+which tcs-xtce's own reader doesn't take, the place is given as its line
+alone, ``mission.xtce:27: ...``, with no column rather than a guessed
+one.
+
 So a document is either valid against the schema, or not read at all:
 what tcs-xtce says of a document's meaning is said only of one the
 schema allows. There is one exception, which is asked for: a
@@ -1007,7 +1014,8 @@ Rust
    ``Cycle`` -- holds a ``Reason``, whose ``issues()`` (also
    ``Error::issues()``) lists each ``Issue``: its ``location``, an
    ``Option<Location>`` of ``document``, ``name`` and ``position``, an
-   ``Option<Position>`` of ``line`` and ``column``, and its
+   ``Option<Position>`` of ``line`` and ``column`` (0 where only the
+   line is known), and its
    ``message``, without where. ``Reason::heading()`` gives the heading of
    a list, such as ``issues in the XTCE documents:``, and ``None`` for
    one issue alone.
@@ -1016,7 +1024,8 @@ C
    number it) and ``text``, which ``XTCE_DYN_DOC(name, p, n)`` makes.
    The ``xtce_dyn_result`` of a mission that couldn't be read holds the
    first issue's ``document`` (``SIZE_MAX`` for none), ``line`` and
-   ``column`` (0 for none), and the number of ``issues``; the read
+   ``column`` (0 for none, or where only the line is known), and the
+   number of ``issues``; the read
    functions' last argument, an ``xtce_dyn_read_error **``, if not NULL,
    is given every issue, which ``xtce_dyn_read_error_issue`` (an
    ``xtce_dyn_issue`` of the three numbers), ``xtce_dyn_read_error_name``,
@@ -2465,7 +2474,8 @@ formats the message.
    * - ``Truncated``
      - The packet ends before a field does
    * - ``BadPosition``
-     - A location offset places a field before the start of the packet
+     - A location places a field before the start of the packet, or before
+       the end of the fields before it
    * - ``NoMatch``
      - No concrete container or command in the tree matches
    * - ``Mismatch``
@@ -2654,6 +2664,14 @@ formats the message.
        or level it was given in ``bits`` and its answer in ``word``). The
        stream stops, naming the stream and the algorithm. To fix it, have
        the function answer 0 or 1
+   * - ``FrameOutsideLock``
+     - Under ``--resolve-open frames-given:reject``, the bytes pushed to a
+       fixed frame stream complete a frame whose sync pattern was found in
+       Search, Verify or Check, not in Lock (`undefined 188`_;
+       ``XTCE_PK_FRAME_OUTSIDE_LOCK``, 40, in C, with the bit of the
+       stream the frame starts at in ``bits``). The stream stops; the
+       error names the stream and the state (in ``detail`` in C). To fix
+       it, choose ``frames-given:locked-only`` or ``from-locking-frame``
 
 
 Canonical text
@@ -3936,16 +3954,26 @@ Locations from the next entry
    parameter whose size isn't fixed (when each has a fixed size, it is
    placed by the size of the one it holds; a string selector, which may
    name any parameter of the mission, makes every parameter one it can
-   name); one before an entry with an ``IncludeCondition`` located from
-   the end of a packet whose size varies (where it ends when that entry
-   is absent isn't known); and one before an
-   ``IndirectParameterRefEntry`` located from its container's end, which
-   places each parameter it may name in another place. Of entries with
-   an ``IncludeCondition`` located from the next entry, it refuses one
-   before an entry located from its container's end (it places only one
-   entry, with those located from it, from that end), and one in a chain
-   of entries located from the next entry (where the others are would
-   depend on whether it is there). XTCE sets no such limit.
+   name); and one before an ``IndirectParameterRefEntry`` located from its
+   container's end, which places each parameter it may name in another
+   place. Of entries with an ``IncludeCondition`` located from the next
+   entry, it refuses one before an entry located from its container's
+   end (it places only one entry, with those located from it, from that
+   end), and one in a chain of entries located from the next entry
+   (where the others are would depend on whether it is there). Where the
+   next entry has an ``IncludeCondition``, so that the entry counts from
+   the next entry the packet holds, tcs-xtce doesn't yet place it unless
+   all of these hold, and refuses it as unsupported otherwise:
+
+   - each entry it may count from is placed a fixed number of bits from
+     its container's start, those with an ``IncludeCondition`` before
+     the first without one;
+   - it is the only entry in a row located from the next entry;
+   - it has no ``IncludeCondition`` of its own;
+   - the conditions of the entries it may count from read no value of
+     it.
+
+   XTCE sets no such limit.
 
 Segments put together
    tcs-xtce refuses as unsupported the segments of a container that make
@@ -4318,9 +4346,11 @@ Bit and byte order
    partial-byte-order:padded-bytes-reversed`` reads a
    ``leastSignificantByteFirst`` one as space_packet_parser does, and
    ``partial-byte-order:lsb-first-fill`` lays one out as C bit fields are on a
-   little-endian machine, if its ``bitOrder`` is absent or
-   ``leastSignificantBitFirst``: a 12-bit value holding ``0xABC`` is ``BC 0A``
-   (see `reading-undefined-3`_). ``partial-byte-order:octet-groups`` splits
+   little-endian machine, if its ``bitOrder`` is absent: a 12-bit value
+   holding ``0xABC`` is ``BC 0A`` (see `reading-undefined-3`_). A
+   ``leastSignificantBitFirst`` value is ``partial-bit-order``'s alone,
+   whatever its byte order: no reading of ``partial-byte-order`` reaches
+   it. ``partial-byte-order:octet-groups`` splits
    a ``mostSignificantBitFirst`` one into groups of 8 bits from its start,
    as ``partial-bit-order:octet-groups`` does, each sent most significant
    bit first, the least significant group first: the 12-bit ``0xABC`` is
@@ -5221,8 +5251,12 @@ Locations
    values decoded before it give. When that entry is located from its
    container's start or end, this one goes back from there by the
    distance and its size: a fixed one, or one that values decoded before
-   it give (failing with ``BadPosition`` if that is before the previous
-   entry's end). Before an entry located from the end of a packet whose
+   it give. Where values give the distance or the size, a start before
+   the previous entry's end fails with ``BadPosition`` under every
+   reading of ``--resolve-open overlap``, which doesn't cover such a
+   start (`undefined 8`_; the user's decision, 2026-12-30), and the
+   document isn't refused for it, nor for the place of the entry after
+   it, which starts no earlier than this one ends. Before an entry located from the end of a packet whose
    size varies, encoding writes it after the entry before it, then the
    distance's bits as zeros. Several entries in a row located from the
    next entry go back, one after another, from the first entry after them
@@ -5230,7 +5264,16 @@ Locations
    this way when its condition holds; when it doesn't, the entry isn't
    there (the XTCE 1.3 schema's ``IncludeCondition``, line 687), nor is
    its distance: the entry after it is placed as though it weren't in
-   the list. The next entry must have a fixed address: one placed from
+   the list. Where the next entry has an ``IncludeCondition`` instead,
+   and the packet leaves it out, the location counts from the next entry
+   the packet holds: the schema's annotation of ``IncludeCondition``
+   says that then "it is as if the entry does not exist" (XTCE 1.2
+   schema, line 652; XTCE 1.3 schema, line 689). Where the packet holds
+   none of the entries after it with an ``IncludeCondition``, it counts
+   from the first after them without one. tcs-xtce 0.8.1 and earlier
+   counted from where the left-out entry would have been; the
+   Limitations say which such layouts tcs-xtce doesn't yet place. The
+   next entry must have a fixed address: one placed from
    its container's start or end, or, through a chain of entries located
    from the next entry, the first after them placed so. One that follows
    on from the entry before it, with no location or a ``previousEntry``
@@ -6120,7 +6163,9 @@ Validity conditions
    * under ``--resolve-open alarm-reevaluation:reject``, the default,
      one that reads a parameter that comes in a packet without the
      value it judges, as an alarm that does is refused
-     (`reading-incomplete-17`_);
+     (`reading-incomplete-17`_); this refuses too, with or without
+     ``--skip-unsupported``, the condition of a parameter that no packet
+     holds where it reads one that a packet holds;
    * one on a parameter that the packet only fixes, by the
      ``RestrictionCriteria`` of a container it derives from;
    * one on a parameter inside an aggregate or array of the packet, such
@@ -6545,17 +6590,30 @@ Streams
    ``maxBitErrorsInSyncPattern`` bits wrong. The pattern may have any
    length. It works as the schema
    says: in Search it looks for the pattern at every bit; in Verify it
-   needs ``verifyToLockGoodFrames`` frames in a row whose patterns are
-   one frame apart, give or take ``syncApertureInBits`` (the nearest
-   first, and always after the frame before), and then locks;
-   in Lock it gives each frame whose pattern it found, and a missed
+   needs ``verifyToLockGoodFrames`` frames in a row after the one Search
+   found whose patterns are one frame apart, give or take
+   ``syncApertureInBits`` (the nearest first, and always after the frame
+   before), and then locks, or with a ``verifyToLockGoodFrames`` of 0
+   locks on the pattern Search found;
+   in Lock a missed
    pattern sends it to Check, where ``checkToLockGoodFrames`` good
    patterns in a row lock it again (the missed frame isn't given) and a
    missed one sends it back to Search. That is read so only under
-   ``--resolve-open sync-check:consecutive``, which also counts the
-   pattern Search found toward Verify's frames, and sends a miss in
-   Verify back to Search, for a ``checkToLockGoodFrames`` above 1 or a
-   ``verifyToLockGoodFrames`` above 0 (see `reading-ambiguous-10`_).
+   ``--resolve-open sync-check:consecutive`` for a
+   ``checkToLockGoodFrames`` above 1; every reading counts only Verify's
+   own patterns, after the one Search found, and sends a miss in Verify
+   back to Search (see `reading-ambiguous-10`_). A ``checkToLockGoodFrames``
+   of 0 is refused unless ``--resolve-open check-zero`` sends Check back
+   to Lock, or on to Search, at the time of the miss (see
+   `reading-incomplete-40`_).
+   Which frames it gives XTCE doesn't say, only that those in Lock are
+   good: by default the input that would complete a frame whose pattern
+   was found outside Lock is refused at run time with
+   ``FrameOutsideLock``, and ``--resolve-open frames-given`` gives only
+   the frames found in Lock (``locked-only``), or those and the frame
+   whose pattern took the stream into Lock (``from-locking-frame``), each
+   once the place of the pattern after it has come (see
+   `reading-undefined-188`_).
    With ``AutoInvert``, under ``--resolve-open
    auto-invert-count:bits-searched`` searching ``badFramesToAutoInvert``
    frames' worth of bits in vain inverts the bits, and under
