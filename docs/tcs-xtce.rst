@@ -4336,9 +4336,11 @@ Bit and byte order
    partial-byte-order:padded-bytes-reversed`` reads a
    ``leastSignificantByteFirst`` one as space_packet_parser does, and
    ``partial-byte-order:lsb-first-fill`` lays one out as C bit fields are on a
-   little-endian machine, if its ``bitOrder`` is absent or
-   ``leastSignificantBitFirst``: a 12-bit value holding ``0xABC`` is ``BC 0A``
-   (see `reading-undefined-3`_). ``partial-byte-order:octet-groups`` splits
+   little-endian machine, if its ``bitOrder`` is absent: a 12-bit value
+   holding ``0xABC`` is ``BC 0A`` (see `reading-undefined-3`_). A
+   ``leastSignificantBitFirst`` value is ``partial-bit-order``'s alone,
+   whatever its byte order: no reading of ``partial-byte-order`` reaches
+   it. ``partial-byte-order:octet-groups`` splits
    a ``mostSignificantBitFirst`` one into groups of 8 bits from its start,
    as ``partial-bit-order:octet-groups`` does, each sent most significant
    bit first, the least significant group first: the 12-bit ``0xABC`` is
