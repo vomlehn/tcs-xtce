@@ -4259,7 +4259,7 @@ two checks whose bits hold each other's fields are refused, as no
 order computes each over the data as it is sent. XTCE sets no such
 limits.</dd>
 <dt>Locations from the next entry</dt>
-<dd>An entry located from the next entry goes back from that entry's
+<dd><p class="first">An entry located from the next entry goes back from that entry's
 place when it is located from its container's start or end; tcs-xtce
 refuses as unsupported an entry whose size IncludeConditions or
 transformed data vary (it can't work it out before reading it),
@@ -4267,16 +4267,27 @@ among them an <tt class="docutils literal">IndirectParameterRefEntry</tt> that c
 parameter whose size isn't fixed (when each has a fixed size, it is
 placed by the size of the one it holds; a string selector, which may
 name any parameter of the mission, makes every parameter one it can
-name); one before an entry with an <tt class="docutils literal">IncludeCondition</tt> located from
-the end of a packet whose size varies (where it ends when that entry
-is absent isn't known); and one before an
-<tt class="docutils literal">IndirectParameterRefEntry</tt> located from its container's end, which
-places each parameter it may name in another place. Of entries with
-an <tt class="docutils literal">IncludeCondition</tt> located from the next entry, it refuses one
-before an entry located from its container's end (it places only one
-entry, with those located from it, from that end), and one in a chain
-of entries located from the next entry (where the others are would
-depend on whether it is there). XTCE sets no such limit.</dd>
+name); and one before an <tt class="docutils literal">IndirectParameterRefEntry</tt> located from its
+container's end, which places each parameter it may name in another
+place. Of entries with an <tt class="docutils literal">IncludeCondition</tt> located from the next
+entry, it refuses one before an entry located from its container's
+end (it places only one entry, with those located from it, from that
+end), and one in a chain of entries located from the next entry
+(where the others are would depend on whether it is there). Where the
+next entry has an <tt class="docutils literal">IncludeCondition</tt>, so that the entry counts from
+the next entry the packet holds, tcs-xtce doesn't yet place it unless
+all of these hold, and refuses it as unsupported otherwise:</p>
+<ul class="simple">
+<li>each entry it may count from is placed a fixed number of bits from
+its container's start, those with an <tt class="docutils literal">IncludeCondition</tt> before
+the first without one;</li>
+<li>it is the only entry in a row located from the next entry;</li>
+<li>it has no <tt class="docutils literal">IncludeCondition</tt> of its own;</li>
+<li>the conditions of the entries it may count from read no value of
+it.</li>
+</ul>
+<p class="last">XTCE sets no such limit.</p>
+</dd>
 <dt>Segments put together</dt>
 <dd>tcs-xtce refuses as unsupported the segments of a container that make
 up all of it but whose <tt class="docutils literal">IncludeCondition</tt> isn't the same for all of
@@ -5504,7 +5515,16 @@ located otherwise. An entry with an <tt class="docutils literal">IncludeConditio
 this way when its condition holds; when it doesn't, the entry isn't
 there (the XTCE 1.3 schema's <tt class="docutils literal">IncludeCondition</tt>, line 687), nor is
 its distance: the entry after it is placed as though it weren't in
-the list. The next entry must have a fixed address: one placed from
+the list. Where the next entry has an <tt class="docutils literal">IncludeCondition</tt> instead,
+and the packet leaves it out, the location counts from the next entry
+the packet holds: the schema's annotation of <tt class="docutils literal">IncludeCondition</tt>
+says that then &quot;it is as if the entry does not exist&quot; (XTCE 1.2
+schema, line 652; XTCE 1.3 schema, line 689). Where the packet holds
+none of the entries after it with an <tt class="docutils literal">IncludeCondition</tt>, it counts
+from the first after them without one. tcs-xtce 0.8.1 and earlier
+counted from where the left-out entry would have been; the
+Limitations say which such layouts tcs-xtce doesn't yet place. The
+next entry must have a fixed address: one placed from
 its container's start or end, or, through a chain of entries located
 from the next entry, the first after them placed so. One that follows
 on from the entry before it, with no location or a <tt class="docutils literal">previousEntry</tt>

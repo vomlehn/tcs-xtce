@@ -3859,15 +3859,13 @@ impl<'a> Compiler<'a> {
                 self.placed_constant(pref, path, where_, &entry, &out)?;
             }
             self.tc_conditional = outer;
-            let refuse = self.resolve.is("overlap", "runtime-error");
-            let after = self.resolve.is("next-self-sized", "after-previous");
+            let rules = self.next_rules();
             Self::next_seek(
                 &mut items,
                 &mut out,
                 where_,
-                refuse,
-                after,
-                cond.is_some(),
+                rules,
+                cond.as_deref(),
                 &self.recs,
             )?;
             match cond {
