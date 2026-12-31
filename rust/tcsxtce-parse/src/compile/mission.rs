@@ -2794,8 +2794,12 @@ impl<'a> Compiler<'a> {
     /// every reading of `validity-without-packet` (undefined 192): being
     /// judged again concerns a sample of the judged parameter arriving in
     /// its packet, and such a parameter never comes in one (the user,
-    /// 2026-12-27, Q-174-A, and 2026-12-31, Q-vwp-3). Only the parameters
-    /// packets hold are bound here, so none of those is met.
+    /// 2026-12-27, Q-174-A, and 2026-12-31, Q-vwp-3). Nor is it reached
+    /// for criteria reading an algorithm's output that no container
+    /// holds: no packet updates it, and the criteria are judged once for
+    /// each packet of their own parameter, where `derivation-order`
+    /// (undefined 185) says (the user, 2026-12-31, Q-do-1). Only the
+    /// parameters packets hold are bound here, so none of those is met.
     ///
     /// # Arguments
     ///

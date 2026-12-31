@@ -49,6 +49,13 @@
     ``DefaultAlarm`` defines one, is refused as unsupported by default
     (``--resolve-open empty-context-alarm:reject``; see `Reading XTCE
     1.2`_), as XTCE 1.2 doesn't say what it gives when its context
-    matches. ``empty-context-alarm:no-alarm`` gives no alarm there, as
-    XTCE 1.3 says; ``empty-context-alarm:default-alarm`` gives what the
-    ``DefaultAlarm`` gives. Under either, later contexts aren't consulted.
+    matches. ``empty-context-alarm:no-alarm`` reads it as XTCE 1.3 does
+    a ``ContextAlarm`` that defines no alarm (the user, 2026-12-31,
+    Q-eca-1): where its context matches it raises no level, so under
+    ``first-active`` the value is in no alarm and nothing after it is
+    consulted, under ``most-severe`` the ``DefaultAlarm`` isn't consulted
+    and any other matching context's level stands, and under
+    ``fall-through`` the later matching contexts and then the
+    ``DefaultAlarm`` are tried. ``empty-context-alarm:default-alarm``
+    gives it the ``DefaultAlarm``'s conditions, and it is then evaluated
+    as any other context.

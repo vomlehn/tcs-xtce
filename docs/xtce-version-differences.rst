@@ -490,12 +490,18 @@ Open points (category iii), 1.2-1.3
     - reject: refuse a 1.2 context alarm that matches and defines no alarm (the
       default)
 
-    - no-alarm: the context matched, so the level is normal
+    - no-alarm: the context matched and raises no level, as a 1.3 context
+      alarm with no alarm definition does
 
     - default-alarm: fall back to the default alarm
 
     Decided: a new open point, empty-context-alarm, with the three readings
-    above, reject the default (the user, 2026-12-17).
+    above, reject the default (the user, 2026-12-17). Under no-alarm the
+    context behaves as an empty 1.3 one does under each reading of
+    context-alarms (the user, 2026-12-31, Q-eca-1): the level is normal
+    under first-active, and under most-severe unless another matching
+    context raises one; under fall-through the later matching contexts and
+    then the DefaultAlarm are tried.
 
     Related issue: `contradictory 82 <xtce-issues.html#contradictory-82>`__.
 
@@ -517,12 +523,18 @@ Open points (category iii), 1.2-1.3
     - reject: refuse a 1.2 context alarm that matches and defines no alarm (the
       default)
 
-    - no-alarm: the context matched, so the level is normal
+    - no-alarm: the context matched and raises no level, as a 1.3 context
+      alarm with no alarm definition does
 
     - default-alarm: fall back to the default alarm
 
     Decided: a new open point, empty-context-alarm, with the three readings
-    above, reject the default (the user, 2026-12-17).
+    above, reject the default (the user, 2026-12-17). Under no-alarm the
+    context behaves as an empty 1.3 one does under each reading of
+    context-alarms (the user, 2026-12-31, Q-eca-1): the level is normal
+    under first-active, and under most-severe unless another matching
+    context raises one; under fall-through the later matching contexts and
+    then the DefaultAlarm are tried.
 
     Related issue: `contradictory 82 <xtce-issues.html#contradictory-82>`__.
 
@@ -544,12 +556,18 @@ Open points (category iii), 1.2-1.3
     - reject: refuse a 1.2 context alarm that matches and defines no alarm (the
       default)
 
-    - no-alarm: the context matched, so the level is normal
+    - no-alarm: the context matched and raises no level, as a 1.3 context
+      alarm with no alarm definition does
 
     - default-alarm: fall back to the default alarm
 
     Decided: a new open point, empty-context-alarm, with the three readings
-    above, reject the default (the user, 2026-12-17).
+    above, reject the default (the user, 2026-12-17). Under no-alarm the
+    context behaves as an empty 1.3 one does under each reading of
+    context-alarms (the user, 2026-12-31, Q-eca-1): the level is normal
+    under first-active, and under most-severe unless another matching
+    context raises one; under fall-through the later matching contexts and
+    then the DefaultAlarm are tried.
 
     Related issue: `contradictory 82 <xtce-issues.html#contradictory-82>`__.
 

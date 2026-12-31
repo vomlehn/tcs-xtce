@@ -638,6 +638,20 @@ fail; each says how to get the old behaviour back where there is a way.
   reads (undefined 129 and 192, in [the issues document][issues]). An
   `IndirectParameterRefEntry` holds only the parameters its value can
   name, for this point and for `alarm-reevaluation`.
+- `--resolve-open alarm-reevaluation` (incomplete 17) is never reached
+  for an alarm or ValidityCondition that reads an algorithm's output no
+  container holds: no packet updates that output, so the alarm or
+  condition is judged once for each packet of its own parameter, where
+  `derivation-order` (undefined 185) says (the user's decision,
+  2026-12-31). tcs-xtce already behaved so; its documents now say so,
+  and a test pins it.
+- The documents of `--resolve-open empty-context-alarm:no-alarm` now say
+  what it does under each reading of `context-alarms` (contradictory
+  82): it reads an XTCE 1.2 `ContextAlarm` that defines no alarm as an
+  empty 1.3 one, so that under `fall-through` the later matching
+  contexts and the `DefaultAlarm` are tried, where they said later
+  contexts weren't consulted (the user's decision, 2026-12-31). Its
+  behaviour is unchanged, and a test pins it under each reading.
 - In Rust, `tcsxtce_parse::resolve::DEPARTURES` is a slice,
   `&[Departure]`, rather than an array of 19, so that adding a departure
   changes no count. Code that named its type as an array names it as a

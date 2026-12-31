@@ -7,7 +7,11 @@
     whether such an alarm or condition is evaluated again when that
     parameter is updated (`incomplete 17`_). The ``ValidityCondition``
     of a parameter no container holds never reaches the point, whatever
-    it reads, as that parameter never comes in a packet.
+    it reads, as that parameter never comes in a packet. Nor does an
+    alarm or ``ValidityCondition`` that reads an algorithm's output no
+    container holds, as that output comes in no packet: it is judged
+    once for each packet of its own parameter, at the point
+    ``derivation-order`` gives (the user, 2026-12-31, Q-do-1).
 * -
   - ``own-update``
   - The alarm is evaluated when its own parameter is updated, with the

@@ -15,7 +15,13 @@
     ``validity-without-packet`` (`reading-undefined-192`_): being
     evaluated again concerns a sample of the judged parameter arriving
     in its packet, and such a parameter never comes in one (the user,
-    2026-12-27, Q-174-A, kept on 2026-12-31, Q-vwp-3).
+    2026-12-27, Q-174-A, kept on 2026-12-31, Q-vwp-3). Nor is it
+    reached for an alarm or ``ValidityCondition`` that reads an
+    algorithm's output that no container holds: the output comes in no
+    packet, so no packet without the value judged updates it, and the
+    alarm or condition is judged once for each packet of its own
+    parameter, at the point ``derivation-order`` gives
+    (`reading-undefined-185`_; the user, 2026-12-31, Q-do-1).
     Where every packet holding the parameter read holds the value
     judged too, every reading gives the same result, and the alarm or
     condition is evaluated as usual. The readings differ where the

@@ -1153,6 +1153,36 @@ fn an_alarm_reading_an_algorithms_output_is_refused_naming_its_order() {
 }
 
 #[test]
+fn an_alarm_reading_an_output_no_packet_holds_does_not_reach_reevaluation() {
+    // Q-do-1 (the user, 2026-12-31): an algorithm's output that comes in
+    // no packet is never updated by a packet without A, so
+    // alarm-reevaluation isn't reached, even under its reject; the alarm
+    // meets derivation-order alone (undefined 185).
+    let other = r#"<SequenceContainer name="Other"><EntryList>
+                   <ParameterRefEntry parameterRef="Z"/></EntryList>
+                 </SequenceContainer>"#;
+    let text = doc(&alarmed(ONE), PLAIN_C, A_ONLY, "")
+        .replace(other, "")
+        .replace(
+            "</ContainerSet>",
+            r#"</ContainerSet><AlgorithmSet><MathAlgorithm name="Twice">
+             <MathOperation outputParameterRef="Z">
+               <ParameterInstanceRefOperand parameterRef="A"/>
+               <ValueOperand>2</ValueOperand><Operator>*</Operator>
+               <TriggerSet><OnParameterUpdateTrigger parameterRef="A"/>
+               </TriggerSet></MathOperation></MathAlgorithm>
+           </AlgorithmSet>"#,
+        );
+    assert!(!text.contains(r#"name="Other""#), "{text}");
+    let got = refused(
+        &text,
+        &["alarm-reevaluation:reject", "algorithm-output:double"],
+    );
+    assert!(got.contains("derivation-order:reject"), "{got}");
+    assert!(!got.contains("alarm-reevaluation"), "{got}");
+}
+
+#[test]
 fn derivation_order_readings_are_not_implemented() {
     for r in ["after-derivation", "before-derivation"] {
         let flag = format!("derivation-order:{r}");

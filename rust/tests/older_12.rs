@@ -518,6 +518,96 @@ fn a_1_2_empty_context_alarm_is_the_default_under_default_alarm() {
     );
 }
 
+/// Gives the level of `t` in each of some packets of an [`alarmed`]
+/// document with a second context after the first, a critical where `t`
+/// is above 20 when `m` is 1, read with the run-time codec, a 1.2
+/// document converted to 1.3 first as the `tcs-xtce` command does.
+///
+/// # Arguments
+///
+/// * `ns`       - The XTCE namespace.
+/// * `readings` - The readings of the open points, as `--resolve-open`
+///                takes them.
+/// * `packets`  - Each packet's `m` and `t`.
+///
+/// # Returns
+///
+/// Each level, as text.
+fn levels(ns: &str, readings: &str, packets: &[[u8; 2]]) -> Vec<String> {
+    use std::path::Path;
+    use tcsxtce_parse::dynxtce::{self, Resolutions};
+    use tcsxtce_parse::model::DocumentName;
+    use tcsxtce_parse::Document;
+    let critical = r#"<ContextAlarm>
+      <StaticAlarmRanges rangeForm="outside">
+       <CriticalRange minInclusive="0" maxInclusive="20"/>
+      </StaticAlarmRanges>
+      <ContextMatch>
+       <Comparison parameterRef="m" value="1"/>
+      </ContextMatch>
+     </ContextAlarm>
+    </ContextAlarmList>"#;
+    let text = doc(ns, &alarmed(&default_alarm(), "", ""))
+        .replace("</ContextAlarmList>", critical);
+    let r = Resolutions::parse([readings]).unwrap();
+    let file = Path::new("d.xtce");
+    let read = tcs_xtce::older::read(text.as_bytes(), file, &r, false)
+        .unwrap_or_else(|e| panic!("{readings}: {e}"));
+    let d = match read {
+        Some(o) => o.doc,
+        None => Document::read_at(text.as_bytes(), Some(file), &r).unwrap(),
+    };
+    let m = dynxtce::Mission::from_documents_with(
+        &[(DocumentName::file(file), d)],
+        &r,
+    )
+    .unwrap_or_else(|e| panic!("{readings}: {e:?}"));
+    let p = m.container(m.top(), "/Demo/Packet").unwrap();
+    let mut out = Vec::new();
+    for data in packets {
+        let mut scratch = m.scratch();
+        m.unpack(p, data, &mut scratch).unwrap();
+        m.alarms(&scratch, |_: &str, _: &[u32], l| out.push(format!("{l:?}")))
+            .unwrap();
+    }
+    out
+}
+
+#[test]
+fn a_1_2_empty_context_alarm_levels_follow_its_context_alarms_reading() {
+    // Q-eca-1 (the user, 2026-12-31): under no-alarm, a 1.2 ContextAlarm
+    // that defines no alarm gives what an empty 1.3 one gives. Its
+    // context holds where m is 1: under fall-through it raises nothing,
+    // so the next context, which gives a critical above 20, and then the
+    // DefaultAlarm, a warning above 10, are tried; under first-active it
+    // ends the search with no alarm; under most-severe it holds, so the
+    // default isn't used, and the critical, where the second context
+    // raises it, is the most severe. Where m isn't 1 the default judges.
+    // Under default-alarm the context has the default's warning, and
+    // its minConformance, which meets context-held-alarm (incomplete 34)
+    // under fall-through; a level given without a monitor doesn't
+    // depend on that point's reading.
+    let packets = [[1, 12], [1, 25], [0, 12]];
+    let (n, w, c) = ("Some(Normal)", "Some(Warning)", "Some(Critical)");
+    for (eca, mode, want) in [
+        ("no-alarm", "fall-through", [w, c, w]),
+        ("no-alarm", "first-active", [n, n, w]),
+        ("no-alarm", "most-severe", [n, c, w]),
+        ("default-alarm", "fall-through", [w, w, w]),
+        ("default-alarm", "first-active", [w, w, w]),
+        ("default-alarm", "most-severe", [w, c, w]),
+    ] {
+        let r = format!(
+            "empty-context-alarm:{eca},context-alarms:{mode},\
+             alarm-context-count:one-count,context-held-alarm:sample"
+        );
+        assert_eq!(levels(NS12, &r, &packets), want, "{r}");
+        if eca == "no-alarm" {
+            assert_eq!(levels(NS13, &r, &packets), want, "1.3 {r}");
+        }
+    }
+}
+
 #[test]
 fn a_1_2_empty_context_alarm_without_a_default_reads_by_default() {
     // empty-context-alarm doesn't arise without a default; the alarm's
