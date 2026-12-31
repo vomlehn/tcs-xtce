@@ -7668,8 +7668,10 @@ read documents written for other implementations.
    in docs/issues/resolve-open/<name>.rst: the readings below and the
    table of open issues include lists that issue_includes.py makes
    from those files, so that branches that each add an issue never
-   conflict over the same lines.  issue_includes.py's head says what
-   each file holds.
+   conflict over the same lines.  issue_includes.py makes the link
+   target of each issue too, such as `undefined 41`_'s, which
+   issue-links.rst after the readings holds.  issue_includes.py's head
+   says what each file holds.
 
 Undefined
 ---------
@@ -7693,6 +7695,8 @@ Contradictory
 -------------
 
 .. include:: issues/contradictory-readings.rst
+
+.. include:: issues/issue-links.rst
 
 Resolving open issues: --resolve-open
 -------------------------------------

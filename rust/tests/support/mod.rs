@@ -34,7 +34,9 @@ pub fn demo() -> String {
 }
 
 /// Gives the `--resolve-open` readings the demo mission is read with, from
-/// `tests/mission/demo-resolve-open.txt`, which the Makefile reads too.
+/// the files of `tests/mission/demo-resolve-open/`, one an issue, which
+/// the Makefile reads too: every `*.txt` file there, in the order of
+/// their names, lines starting with `#` and empty lines left out.
 ///
 /// # Returns
 ///
@@ -42,14 +44,25 @@ pub fn demo() -> String {
 ///
 /// # Panics
 ///
-/// If the file can't be read.
+/// If the directory or a file in it can't be read.
 pub fn demo_readings() -> String {
-    let path = top().join("tests/mission/demo-resolve-open.txt");
-    let text = std::fs::read_to_string(path).expect("the demo's readings");
-    text.lines()
-        .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
-        .collect::<Vec<_>>()
-        .join(",")
+    let dir = top().join("tests/mission/demo-resolve-open");
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
+        .expect("the demo's readings")
+        .map(|e| e.expect("the demo's readings").path())
+        .filter(|p| p.extension().is_some_and(|x| x == "txt"))
+        .collect();
+    files.sort();
+    let mut out = Vec::new();
+    for f in files {
+        let text = std::fs::read_to_string(f).expect("a demo reading");
+        out.extend(
+            text.lines()
+                .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+                .map(str::to_owned),
+        );
+    }
+    out.join(",")
 }
 
 /// Generates the demo mission's code in a language, with the readings it

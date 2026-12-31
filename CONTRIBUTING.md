@@ -186,11 +186,28 @@ reading in `reading.rst` and, if its section or reading doesn't belong
 after the others under its area's heading, `place.txt`. A new
 `--resolve-open` name's rows are `docs/issues/resolve-open/<name>.rst`.
 `docs/issue_includes.py` (its head says what each file holds) makes the
-lists the two documents include from these files, which `make` in `docs`
-runs, so a branch that adds an issue adds files and edits no line the
-branches of other issues edit. Copy the files of a neighbouring issue to
-start. (The committed HTML pages of the two documents are still made from
-all of them, so each branch's pages differ: remake them after a merge.)
+lists the two documents include from these files, the link target of
+each issue that `docs/tcs-xtce.rst` links to (such as `` `undefined
+41`_ ``) among them, which `make` in `docs` runs, so a branch that adds
+an issue adds files and edits no line the branches of other issues edit.
+Copy the files of a neighbouring issue to start. (The committed HTML
+pages of the two documents are still made from all of them, so each
+branch's pages differ: remake them after a merge, with `make refresh`.)
+
+**Add a reading the demo mission needs in a file of its own.** The
+`--resolve-open` readings the demo mission, `tests/mission/demo.xtce`,
+is read with are one file per issue in `tests/mission/demo-resolve-open/`,
+`<issue>.txt` holding the line `<issue>:<reading>`; its README says
+more, and `make demo-readings-check` (part of `make test`) checks each
+file. A branch that makes the demo reach a new issue adds a file there.
+
+**Run `make refresh` after merging main.** It brings everything
+generated up to date: the bindings and the code generated from the test
+missions, the Python extension modules, `libtcsxtce`, which the Rust tests
+that run generated C link, and the committed HTML pages. `make test`
+makes what it needs itself, but a test run on its own, such as `cargo
+test` in `rust/`, reads what was generated before the merge until then.
+The merge queue runs it too.
 
 **Add a line to the change log.** A pull request that changes what
 tcs-xtce does, or a public API in any language, adds its line under

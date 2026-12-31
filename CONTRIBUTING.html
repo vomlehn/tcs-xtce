@@ -443,12 +443,31 @@ doesn’t belong after the others under its area’s heading,
 <code>place.txt</code>. A new <code>--resolve-open</code> name’s rows
 are <code>docs/issues/resolve-open/&lt;name&gt;.rst</code>.
 <code>docs/issue_includes.py</code> (its head says what each file holds)
-makes the lists the two documents include from these files, which
-<code>make</code> in <code>docs</code> runs, so a branch that adds an
-issue adds files and edits no line the branches of other issues edit.
-Copy the files of a neighbouring issue to start. (The committed HTML
-pages of the two documents are still made from all of them, so each
-branch’s pages differ: remake them after a merge.)</p>
+makes the lists the two documents include from these files, the link
+target of each issue that <code>docs/tcs-xtce.rst</code> links to (such
+as <code>`undefined 41`_</code>) among them, which <code>make</code> in
+<code>docs</code> runs, so a branch that adds an issue adds files and
+edits no line the branches of other issues edit. Copy the files of a
+neighbouring issue to start. (The committed HTML pages of the two
+documents are still made from all of them, so each branch’s pages
+differ: remake them after a merge, with <code>make refresh</code>.)</p>
+<p><strong>Add a reading the demo mission needs in a file of its
+own.</strong> The <code>--resolve-open</code> readings the demo mission,
+<code>tests/mission/demo.xtce</code>, is read with are one file per
+issue in <code>tests/mission/demo-resolve-open/</code>,
+<code>&lt;issue&gt;.txt</code> holding the line
+<code>&lt;issue&gt;:&lt;reading&gt;</code>; its README says more, and
+<code>make demo-readings-check</code> (part of <code>make test</code>)
+checks each file. A branch that makes the demo reach a new issue adds a
+file there.</p>
+<p><strong>Run <code>make refresh</code> after merging main.</strong> It
+brings everything generated up to date: the bindings and the code
+generated from the test missions, the Python extension modules,
+<code>libtcsxtce</code>, which the Rust tests that run generated C link,
+and the committed HTML pages. <code>make test</code> makes what it needs
+itself, but a test run on its own, such as <code>cargo test</code> in
+<code>rust/</code>, reads what was generated before the merge until
+then. The merge queue runs it too.</p>
 <p><strong>Add a line to the change log.</strong> A pull request that
 changes what tcs-xtce does, or a public API in any language, adds its
 line under <code>## [Unreleased]</code> in <code>CHANGELOG.md</code>, in

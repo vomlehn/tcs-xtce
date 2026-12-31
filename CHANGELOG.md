@@ -589,6 +589,16 @@ fail; each says how to get the old behaviour back where there is a way.
 
 ### Added
 
+- `make refresh` brings everything generated up to date after merging
+  main or switching branches: the bindings and the test missions' code,
+  the Python extension modules, `libtcsxtce` and the HTML pages, which a
+  test run on its own (`cargo test`) doesn't make first. The link target
+  of each XTCE issue is now made from `docs/issues/` with the rest of the
+  issue lists, and the demo mission's `--resolve-open` readings are one
+  file per issue in `tests/mission/demo-resolve-open/`, so branches that
+  each add an issue or a reading no longer edit the same lines.
+  ([#374](https://github.com/vomlehn/tcs-xtce/pull/374))
+
 - The current value table (CVT) of the run-time codec, the first part
   of `docs/cvt-design.rst`: `Mission::cvt` makes a `Cvt`, an entry for
   every slot holding its value, raw value, state (`Unset`, `Initial`,

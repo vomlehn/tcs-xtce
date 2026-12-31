@@ -1396,7 +1396,7 @@ fn time_text_and_bytes() {
 /// 0's readings, `check-field:raw-bits`, which its checksum fields not
 /// of whole bytes, Par and SendCheck, need, and `invert-target:levels`,
 /// which its inverted Beacon needs, as
-/// `tests/mission/demo-resolve-open.txt` gives them.
+/// `tests/mission/demo-resolve-open/` gives them.
 ///
 /// # Returns
 ///

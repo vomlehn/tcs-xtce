@@ -13,6 +13,7 @@
 #include <cctype>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <optional>
@@ -69,20 +70,34 @@ std::string slurp(const std::string& path) {
 	return s.str();
 }
 
-/** Reads the --resolve-open readings a mission is read with, one a line
- * in a file, as the Makefile reads them: lines starting with # and empty
- * lines left out, the rest joined with commas.
+/** Reads the --resolve-open readings a mission is read with, as the
+ * Makefile reads them: from a file of one reading a line, or from every
+ * *.txt file of a directory, in the order of their names (the demo's,
+ * one file an issue); lines starting with # and empty lines left out,
+ * the rest joined with commas.
  *
  * @param dir   The directory of the demo mission's files.
- * @param name  The file there, such as demo-resolve-open.txt.
+ * @param name  The file or directory there, such as demo-resolve-open.
  * @return      The readings. */
 std::string readings_of(const std::string& dir, const std::string& name) {
-	std::istringstream in(slurp(dir + "/" + name));
+	std::filesystem::path path = std::filesystem::path(dir) / name;
+	std::vector<std::filesystem::path> files;
+	if (std::filesystem::is_directory(path)) {
+		for (const auto& e : std::filesystem::directory_iterator(path))
+			if (e.path().extension() == ".txt")
+				files.push_back(e.path());
+		std::sort(files.begin(), files.end());
+	} else {
+		files.push_back(path);
+	}
 	std::string line, out;
-	while (std::getline(in, line)) {
-		if (line.empty() || line[0] == '#') continue;
-		if (!out.empty()) out += ',';
-		out += line;
+	for (const auto& f : files) {
+		std::istringstream in(slurp(f.string()));
+		while (std::getline(in, line)) {
+			if (line.empty() || line[0] == '#') continue;
+			if (!out.empty()) out += ',';
+			out += line;
+		}
 	}
 	return out;
 }
@@ -1790,7 +1805,7 @@ int main(int argc, char** argv) {
 	}
 	std::string dir = argv[1];
 	std::string doc = slurp(dir + "/demo.xtce");
-	std::string readings = readings_of(dir, "demo-resolve-open.txt");
+	std::string readings = readings_of(dir, "demo-resolve-open");
 	int calls = 0;
 	std::optional<tcsxtce::Deframer> dl;
 	{
