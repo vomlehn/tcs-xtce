@@ -443,7 +443,12 @@ fn the_generated_python_lays_out_bits_a_fixed_value_sizes() {
 ///
 /// # Returns
 ///
-/// The mission, or the error reading it gave, as text.
+/// The mission.
+///
+/// # Errors
+///
+/// The error reading the document gave, as text, where the codec refuses
+/// it.
 fn read(doc: &str, reading: &str) -> Result<dynxtce::Mission, String> {
     let readings = format!("{OTHERS},binary-span:{reading}");
     let r = Resolutions::parse([readings.as_str()]).unwrap();
