@@ -5231,21 +5231,24 @@ mod tests {
         assert!(d.get_error().contains("sideways"), "{}", d.get_error());
         assert!(app.borrow().readings_dialog.is_some());
         assert!(app.borrow().readings.resolve_open.is_empty());
+        // The readings housekeeping.xtce needs, as its Makefile gives
+        // them.
         d.set_resolve_open(
             "calibrated-rounding:half-up\nboolean-value:boolean\n\
-             unlisted-enum:runtime-error\n"
+             unlisted-enum:runtime-error\nfloat-type-size:encoding-size\n"
                 .into(),
         );
         d.invoke_done(true);
         assert!(app.borrow().readings_dialog.is_none());
-        assert!(w.get_status().contains("3 readings"), "{}", w.get_status());
+        assert!(w.get_status().contains("4 readings"), "{}", w.get_status());
         let kept = settings::load(Some(&dir.path().join("settings")));
         assert_eq!(
             kept.readings.resolve_open,
             [
                 "calibrated-rounding:half-up",
                 "boolean-value:boolean",
-                "unlisted-enum:runtime-error"
+                "unlisted-enum:runtime-error",
+                "float-type-size:encoding-size"
             ]
         );
         w.invoke_show_layout();

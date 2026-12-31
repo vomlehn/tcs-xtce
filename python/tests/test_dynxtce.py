@@ -743,11 +743,14 @@ class DynamicTest(unittest.TestCase):
                 X's value.
             """
             # Encoding X rounds the inverse to an integer (undefined 14),
-            # and a square is computed by libm's pow (undefined 22).
+            # a square is computed by libm's pow (undefined 22), and T,
+            # which leaves sizeInBits to its default, holds what its
+            # calibrator gives (ambiguous 25).
             m = Mission([text],
                         resolve_open=["polynomial-terms:" + reading,
                                       "calibrated-rounding:half-up",
-                                      "calibration-precision:libm"])
+                                      "calibration-precision:libm",
+                                      "float-type-size:encoding-size"])
             scratch, store = m.scratch(), m.store()
             m.unpack(m.container(m.top, "/Sat/P"), bytes([2]), scratch)
             store.commit(scratch)

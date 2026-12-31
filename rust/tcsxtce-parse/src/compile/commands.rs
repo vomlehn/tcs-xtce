@@ -1448,8 +1448,10 @@ pub(super) fn a_kind(kind: &str) -> String {
 impl<'a> Compiler<'a> {
     /// Refuses what tcs-xtce doesn't support in a CommandContainer: its
     /// own ancillary data, as [`super::refuse_own_ancillary`] does an
-    /// element's; and handles its checks that name no field for their
-    /// value, as [`Compiler::check_locations`] does.
+    /// element's, and a rate whose bounds are out of order, as
+    /// [`super::refuse_rate_bounds`] does; and handles its checks that
+    /// name no field for their value, as [`Compiler::check_locations`]
+    /// does.
     ///
     /// # Arguments
     ///
@@ -1458,8 +1460,8 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// As [`super::refuse_own_ancillary`] and
-    /// [`Compiler::check_locations`].
+    /// As [`super::refuse_own_ancillary`], [`super::refuse_rate_bounds`]
+    /// and [`Compiler::check_locations`].
     fn cc_unsupported(
         &mut self,
         cc: &x::CommandContainerType,
@@ -1468,6 +1470,11 @@ impl<'a> Compiler<'a> {
         let what = format!("{where_}: command container {}", cc.name);
         super::refuse_own_ancillary(
             &|w| cc.write_xml(w, "CommandContainer"),
+            &what,
+        )?;
+        super::refuse_rate_bounds(
+            cc.default_rate_in_stream.as_ref(),
+            cc.rate_in_stream_set.as_ref(),
             &what,
         )?;
         self.check_locations(cc.binary_encoding.as_ref(), &what)

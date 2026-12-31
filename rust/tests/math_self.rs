@@ -35,7 +35,8 @@ fn doc(raw: &str) -> String {
         <ParameterTypeSet>
           <IntegerParameterType name="U8" signed="false">
             <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
-          <FloatParameterType name="F"><IntegerDataEncoding sizeInBits="8">
+          <FloatParameterType name="F" sizeInBits="64">
+            <IntegerDataEncoding sizeInBits="8">
             <DefaultCalibrator><MathOperationCalibrator>{raw}
             <ValueOperand>4</ValueOperand><Operator>*</Operator>
             <ValueOperand>1</ValueOperand><Operator>+</Operator>

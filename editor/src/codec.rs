@@ -532,15 +532,17 @@ mod tests {
     #[test]
     fn asks_the_parser() {
         let d = shipped("examples/housekeeping/housekeeping.xtce");
-        // Its calibrated values are rounded, its boolean read and its
-        // calibrators inverted, as its Makefile reads them (undefined 14,
-        // ambiguous 22, undefined 13, undefined 158).
+        // Its calibrated values are rounded, its boolean read, its
+        // calibrators inverted and its float types' default size taken as
+        // a hint, as its Makefile reads them (undefined 14, ambiguous 22,
+        // undefined 13, undefined 158, ambiguous 25).
         let half_up = Readings::parse(
             [
                 "calibrated-rounding:half-up",
                 "boolean-value:boolean",
                 "unlisted-enum:runtime-error",
                 "calibrator-inverse:invert",
+                "float-type-size:encoding-size",
             ],
             [],
             [],
@@ -581,7 +583,11 @@ mod tests {
         assert!(e.contains("boolean-value:reject rejects it"), "{e}");
         // Its boolean read, the rounding is still asked for.
         let boolean = Readings::parse(
-            ["boolean-value:boolean", "unlisted-enum:runtime-error"],
+            [
+                "boolean-value:boolean",
+                "unlisted-enum:runtime-error",
+                "float-type-size:encoding-size",
+            ],
             [],
             [],
         )
@@ -594,6 +600,7 @@ mod tests {
                 "calibrated-rounding:half-up",
                 "boolean-value:boolean",
                 "unlisted-enum:runtime-error",
+                "float-type-size:encoding-size",
             ],
             [],
             [],

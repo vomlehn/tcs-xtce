@@ -1066,11 +1066,51 @@ fail; each says how to get the old behaviour back where there is a way.
   the run-time codec. A container with an entry located from its end
   (`referenceLocation="containerEnd"`) whose entries may take more than
   its size is refused under it.
+- `--resolve-open union-size` (incomplete 41, in
+  [the issues document][issues]): under
+  `dynamic-match:overlay`, a matched derived container that gives its own
+  `BinaryEncoding`/`SizeInBits`, which tcs-xtce refused as unsupported,
+  is refused by default, `reject`, the message naming the other reading.
+  Under `union-size:declared-size` each match's extent is its own size,
+  fixed or from a value, from the included container's start, and the
+  containers laid over one another end at the furthest; a match's
+  padding lies only past every match's entries, so encoding doesn't
+  refuse it with `BadOverlay` where another's fields are. In the run-time
+  codec and in generated Rust, C and Python. Test mission
+  `tests/mission/union-size.xtce`.
 
 ### Fixed
 
 Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
 branch since are left out.
+
+- A float parameter or argument type that left `sizeInBits` out was
+  read as having no size, so that `--resolve-open float-type-size`
+  (ambiguous 25) never applied to it: under `reject`, the default, a
+  64-bit encoding passed, and under `type-size` 0.1 wasn't rounded to
+  single precision. The size left out is now the schema's default, 32,
+  as though written, so such a type is refused by default where the
+  readings differ, as one of a written 32 is; give the type a
+  `sizeInBits` of 64, or `float-type-size:encoding-size`.
+- `--resolve-open change-sign` (contradictory 27) didn't reach a time's
+  `ChangePerSecondAlarmRanges`, whose change was compared signed under
+  every reading, so that `reject` didn't refuse a range not symmetric
+  about zero and `absolute` didn't compare the change's size. It now
+  reads them as it reads a `ChangeAlarmRanges`; give
+  `change-sign:signed` for the comparison 0.8.1 made.
+- Four constructs that XTCE allows and gives no meaning were accepted:
+  an `OnPeriodicRateTrigger` whose `fireRateInSeconds` is 0, negative,
+  NaN or INF; a container's `DefaultRateInStream` or `RateInStream`
+  whose `minimumValue` is above its `maximumValue`; a negative
+  `TransmissionConstraint` `timeOut` or `ParameterToSuspendAlarmsOn`
+  `suspenseTime`; and an `Interlock`'s `verificationProgressPercentage`
+  with `verificationToWaitFor="queued"`. Each is now refused as
+  unsupported, naming it, under a new `--resolve-open` issue whose only
+  resolution is `reject`, as no reasonable reading exists:
+  `periodic-rate-value` (incomplete 38), `rate-bounds-order` (incomplete
+  39), `negative-duration` (incomplete 37) and
+  `interlock-progress-queued` (contradictory 93). Fix the document, or
+  give `--skip-unsupported` to leave out what holds it.
 
 - In the run-time codec, a function supplied with `Mission::set_algorithm`
   (C `xtce_dyn_set_*`, Python `Mission.set_algorithm`) after a packet was
@@ -1103,6 +1143,15 @@ branch since are left out.
   it before the end of the entry before it, decoding and encoding fail
   with `BadPosition`. One that can name a parameter whose size isn't fixed
   is still refused.
+- Under `--resolve-open dynamic-match:first`, a container derived from an
+  included abstract one was refused when its `BinaryEncoding` gave it a
+  `SizeInBits`, although the derived container taken is included as any
+  container is, its size its own. It now occupies that size from the
+  included container's start, padded after its entries. Under
+  `dynamic-match:overlay` such a size is read as `--resolve-open
+  union-size` says (see Added). It is still refused beside one of the
+  abstract container's, as are a derived container's checks and
+  transform algorithms under either reading.
 - `--resolve-open overlap:reject`, the default, refused a document with
   an entry located from the next entry whose start a value gives, through
   the distance or the entry's size, for the place of the entry after it,

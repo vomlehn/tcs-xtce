@@ -1034,11 +1034,12 @@ pub fn refuses_overflow(mission: &Mission, e: &FloatEnc) -> bool {
 }
 
 /// Gives the expression holding a float value at single precision, as
-/// `--resolve-open float-type-size:type-size` reads a written sizeInBits
-/// of 32 (ambiguous 25): rounded to the nearest 32-bit IEEE 754 value, ties
-/// to even, through the runtime, and refused with OutOfRange if it is
-/// finite and beyond that format's range. The C runtime's functions give
-/// a status, so C writes statements instead (see `c.rs`).
+/// `--resolve-open float-type-size:type-size` reads a sizeInBits of 32,
+/// written or left to its default (ambiguous 25): rounded to the nearest
+/// 32-bit IEEE 754 value, ties to even, through the runtime, and refused
+/// with OutOfRange if it is finite and beyond that format's range. The C
+/// runtime's functions give a status, so C writes statements instead (see
+/// `c.rs`).
 ///
 /// # Arguments
 ///

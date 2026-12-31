@@ -200,6 +200,59 @@ pub(crate) fn has_inputs(set: Option<&x::InputSetType>) -> bool {
     set.is_some_and(|s| !s.items.is_empty())
 }
 
+/// Refuses a container's expected rate whose minimumValue is above its
+/// maximumValue, in its DefaultRateInStream or any RateInStream, under
+/// `--resolve-open rate-bounds-order:reject`, its only resolution
+/// (incomplete 39): every rate would be both too low and too high, so the
+/// bounds can't both be what was meant, and nothing says which is wrong.
+/// tcs-xtce reads the rates for nothing else.
+///
+/// # Arguments
+///
+/// * `default` - The container's DefaultRateInStream, if it has one.
+/// * `set`     - Its RateInStreamSet, if it has one.
+/// * `where_`  - What the container is, for error messages.
+///
+/// # Errors
+///
+/// Unsupported, naming `rate-bounds-order`, for the first such rate.
+pub(crate) fn refuse_rate_bounds(
+    default: Option<&x::RateInStreamType>,
+    set: Option<&x::RateInStreamSetType>,
+    where_: &str,
+) -> Result<()> {
+    let each = default
+        .map(|r| ("its DefaultRateInStream", r.minimum_value, r.maximum_value))
+        .into_iter()
+        .chain(
+            set.iter().flat_map(|s| s.rate_in_stream.iter()).map(|r| {
+                ("its RateInStream", r.minimum_value, r.maximum_value)
+            }),
+        );
+    for (what, lo, hi) in each {
+        let (Some(lo), Some(hi)) = (lo, hi) else {
+            continue;
+        };
+        if lo > hi {
+            let (mut low, mut high) = (String::new(), String::new());
+            tcsxtce::value::format_double(lo, &mut low);
+            tcsxtce::value::format_double(hi, &mut high);
+            return crate::resolve::rejected_only(
+                "rate-bounds-order",
+                where_,
+                &format!(
+                    "{what} has minimumValue {low} above its maximumValue \
+                     {high}, so that every rate would be both too low and \
+                     too high, and nothing in XTCE says which bound is \
+                     meant (incomplete 39); give a minimumValue no larger \
+                     than the maximumValue"
+                ),
+            );
+        }
+    }
+    Ok(())
+}
+
 /// Refuses the AncillaryData kept for tcs-xtce's own use, any whose name
 /// starts with `tcs-xtce.`, in an element or anywhere within it. Other
 /// AncillaryData is ignored, as XTCE says.

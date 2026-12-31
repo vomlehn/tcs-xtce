@@ -933,7 +933,8 @@ impl Compiler<'_> {
                      (contradictory 71)",
                 );
             }
-            let absolute = change_sign(cr, &self.resolve, where_)?;
+            let absolute =
+                change_sign(RangesRef::Change(cr), &self.resolve, where_)?;
             let percent =
                 cr.change_basis == Some(x::ChangeBasisType::PercentageChange);
             let (zero_no_alarm, zero_infinite, negative_signed) = if percent {
@@ -1010,6 +1011,8 @@ impl Compiler<'_> {
                 where_,
                 "a ChangePerSecondAlarmRanges's change per time",
             )?;
+            let absolute =
+                change_sign(RangesRef::Time(cr), &self.resolve, where_)?;
             let no_level = change_too_few(
                 &self.resolve,
                 where_,
@@ -1024,7 +1027,7 @@ impl Compiler<'_> {
                 per_second: true,
                 percent: false,
                 samples: 1,
-                absolute: false,
+                absolute,
                 no_level,
                 per_sample: false,
                 decimate: false,
@@ -1544,14 +1547,17 @@ fn percent_change_baseline(
     Ok((zero == "no-alarm", zero == "infinite", negative == "signed"))
 }
 
-/// Reads the sign of a ChangeAlarmRanges' change as `--resolve-open
+/// Reads the sign of a change alarm's change as `--resolve-open
 /// change-sign` says (contradictory 27): the schema takes "the absolute
 /// value of each range and sampled value" (XTCE 1.3 schema, line 5920), the
-/// Element Description's examples compare the signed change.
+/// Element Description's examples compare the signed change. It reads a
+/// time's ChangePerSecondAlarmRanges, a change in seconds a second, as it
+/// reads a ChangeAlarmRanges (the user, 2026-12-23, suite Q388).
 ///
 /// # Arguments
 ///
-/// * `cr`     - The ranges.
+/// * `ranges` - The ranges, a ChangeAlarmRanges or a time's
+///              ChangePerSecondAlarmRanges.
 /// * `res`    - The resolutions of what XTCE leaves open.
 /// * `where_` - What has them, for the message.
 ///
@@ -1566,21 +1572,32 @@ fn percent_change_baseline(
 /// `change-sign:absolute`, for one with a negative bound that isn't, whose
 /// absolute value can be read several ways.
 fn change_sign(
-    cr: &x::ChangeAlarmRangesType,
+    ranges: RangesRef<'_>,
     res: &Resolutions,
     where_: &str,
 ) -> Result<bool> {
-    let ranges = RangesRef::Change(cr).levels();
-    let odd = ranges.iter().flatten().find(|r| !symmetric(r));
+    // What the ranges are, and, for a time's, that the schema's word on
+    // absolute values is a ChangeAlarmRanges', which it is read as.
+    let (name, whose) = match ranges {
+        RangesRef::Time(_) => (
+            "ChangePerSecondAlarmRanges",
+            ", without saying which a time's change takes",
+        ),
+        _ => ("ChangeAlarmRanges", ""),
+    };
+    let levels = ranges.levels();
+    let odd = levels.iter().flatten().find(|r| !symmetric(r));
     match res.get("change-sign") {
         "reject" => match odd {
             Some(_) => rejected(
                 "change-sign",
                 where_,
-                "a ChangeAlarmRanges range isn't symmetric about zero, \
-                 and the schema compares the change's absolute value with \
-                 it, the Element Description's examples the signed change \
-                 (contradictory 27)",
+                &format!(
+                    "a {name} range isn't symmetric about zero, and the \
+                     schema compares a ChangeAlarmRanges' change by its \
+                     absolute value, the Element Description's examples \
+                     the signed change{whose} (contradictory 27)"
+                ),
             ),
             None => Ok(false),
         },
@@ -1598,7 +1615,7 @@ fn change_sign(
             };
             if odd.is_some_and(|r| negative(r)) {
                 return unsupported(format!(
-                    "{where_}: a ChangeAlarmRanges range has a negative bound \
+                    "{where_}: a {name} range has a negative bound \
                      and isn't symmetric about zero, and under \
                      \x02--resolve-open change-sign:absolute nothing says what \
                      the absolute value of such a range is (contradictory \

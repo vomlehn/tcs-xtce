@@ -635,7 +635,7 @@ fn calibrated_by(cal: &str, before: &[&str]) -> String {
         <ParameterTypeSet>
           <IntegerParameterType name="U8" signed="false">
             <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
-          <FloatParameterType name="T">
+          <FloatParameterType name="T" sizeInBits="64">
             <IntegerDataEncoding sizeInBits="8">{cal}</IntegerDataEncoding>
           </FloatParameterType>
         </ParameterTypeSet>

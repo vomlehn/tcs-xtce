@@ -14,7 +14,7 @@ const DOC: &str = r#"<SpaceSystem
     xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
   <TelemetryMetaData>
     <ParameterTypeSet>
-      <FloatParameterType name="XT">
+      <FloatParameterType name="XT" sizeInBits="64">
         <IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>
           <MathOperationCalibrator><ThisParameterOperand/>
             <Operator>asinh</Operator></MathOperationCalibrator>

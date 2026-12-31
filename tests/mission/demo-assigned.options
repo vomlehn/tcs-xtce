@@ -7,6 +7,7 @@
 --resolve-open bcd-size:nibbles
 --resolve-open wide-calibration:double
 --resolve-open float-size:any-listed-size
+--resolve-open float-type-size:encoding-size
 --resolve-open number-text:decimal-text
 --resolve-open partial-bit-order:octet-groups
 --resolve-open binary-partial:right-aligned
