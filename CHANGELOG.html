@@ -889,10 +889,6 @@ it is now laid out by <code>partial-bit-order</code> too. To keep the C
 bit-field layout, remove the <code>bitOrder</code>, or give
 <code>--match-implementation bit-order:yamcs</code>, which ignores every
 <code>bitOrder</code> as Yamcs does.</li>
-<li>Under <code>--resolve-open alarm-reevaluation:reject</code>, the
-default, the ValidityCondition of a parameter that no packet holds is
-refused where it reads a parameter that a packet holds, as one of a
-parameter a packet holds is; it was read.</li>
 <li><code>--resolve-open no-value-yet-validity:reject</code> checks the
 ValidityCondition of a parameter in no packet in a document with an
 IndirectParameterRefEntry too, the entry holding only the parameters its
@@ -909,12 +905,7 @@ Where such a size need not be whole bytes, the value giving it is a
 field the application sets when encoding, in generated code and the
 run-time codec alike, rather than one worked out from the data’s length;
 a size always a multiple of 8 bits is worked out as before. Give
-<code>binary-partial:reject</code> for the old behaviour. packet holds
-is; it was read. Under <code>validity-without-packet:never</code>, which
-never judges such a condition, it isn’t refused (incomplete 17 and
-undefined 192, in <a
-href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
-issues document</a>).</li>
+<code>binary-partial:reject</code> for the old behaviour.</li>
 <li><code>--resolve-open alarm-reevaluation</code> is never reached for
 the ValidityCondition of a parameter that no container holds, whatever
 it reads and under every reading of
