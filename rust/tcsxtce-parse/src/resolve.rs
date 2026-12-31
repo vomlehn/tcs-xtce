@@ -811,6 +811,15 @@ pub const ISSUES: &[Issue] = &[
     // A CheckWindow without a timeToStartChecking (undefined 144):
     // refused, or checking from the window's origin.
     issue("check-window-start", &["reject", "window-origin"]),
+    // What a fixed frame stream's Check does where checkToLockGoodFrames
+    // is 0 (incomplete 40; the user, 2026-12-22, Q189): refused; back to
+    // Lock at the time of the miss that took the stream there, so that the
+    // lock is never lost; or on to Search then. tcs-xtce 0 read 0 as 1,
+    // which no reading gives.
+    issue(
+        "check-zero",
+        &["reject", "relock-at-once", "search-at-once"],
+    ),
     // What fletcher4 to fletcher32 compute (incomplete 25): refused, or,
     // for fletcher16 and fletcher32 only, RFC 1146's algorithm, A first;
     // the sums modulo 2^k-1, B first, as tcs-xtce 0 computed them and
@@ -1223,6 +1232,17 @@ pub const ISSUES: &[Issue] = &[
     issue(
         "forward-condition",
         &["reject", "decode-then-test", "given-value"],
+    ),
+    // Which frames a fixed frame stream gives (undefined 188; the user,
+    // 2026-12-22, Q-185-2 and Q189), XTCE saying only that the frames in
+    // Lock are good: refused at run time, at the input that would complete
+    // a frame whose pattern was found outside Lock; only the frames found
+    // in Lock; or those and the frame whose pattern takes the stream into
+    // Lock. tcs-xtce 0 gave also the frame before the locking one, which
+    // no reading gives.
+    issue(
+        "frames-given",
+        &["reject", "locked-only", "from-locking-frame"],
     ),
     // An input of a checksum's, transform's, inversion's or stream's
     // algorithm, or a MathOperationCalibrator's operand, decoded after the
@@ -2066,10 +2086,12 @@ pub const ISSUES: &[Issue] = &[
     // (undefined 66): refused, or the elements at the part's indices.
     issue("subset-initial", &["reject", "indices"]),
     // How a fixed frame stream's Verify and Check states go to Lock
-    // (ambiguous 10): refused where checkToLockGoodFrames is above 1 or
-    // verifyToLockGoodFrames above 0; or, as tcs-xtce 0 read it, that
-    // many good markers in a row, Search's counting toward Verify's, a
-    // miss in Verify or Check going back to Search.
+    // (ambiguous 10): refused where checkToLockGoodFrames is above 1,
+    // the only place the readings differ (the user, 2026-12-23, Q282);
+    // or, as tcs-xtce 0 read Check, that many good markers in a row, a
+    // miss in Verify or Check going back to Search. Verify counts only
+    // its own markers, after Search's (the user, 2026-12-30,
+    // Q-frames-1), where tcs-xtce 0 counted Search's too.
     was("sync-check", &["reject", "consecutive"], &["consecutive"]),
     // A SyncPattern whose pattern holds more than patternLengthInBits,
     // such as the Element Description's 1ACFFC1D with a length of 8

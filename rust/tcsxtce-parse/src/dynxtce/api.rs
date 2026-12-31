@@ -27,7 +27,7 @@ use crate::setting::Spelling;
 use tcsxtce::flat::text::Text;
 
 use crate::dynxtce::interp::{
-    self, assign, CodecError, Look, Val, Values, Workspace,
+    self, assign, CodecError, Hooked, Look, Val, Values, Workspace,
 };
 use crate::dynxtce::{
     alarms, cvt::CvtLook, cvt::Validity, wide::WideInt, AlarmLevel, Mission,
@@ -4860,7 +4860,7 @@ impl Mission {
             let n = &self.nodes[i].node;
             alarms::validity(
                 n.get(self.plan.recs()),
-                &scratch.work.vals,
+                &self.hooked(&scratch.work.vals),
                 &mut f,
             )
             .map_err(|e| self.fault_error(e))?;
@@ -4898,7 +4898,7 @@ impl Mission {
         let Scratch { work, judged, .. } = scratch;
         alarms::validity_each(
             n.get(self.plan.recs()),
-            &work.vals,
+            &self.hooked(&work.vals),
             &mut |l, holds| {
                 let v = match holds {
                     Some(true) => Validity::Valid,
@@ -4996,7 +4996,7 @@ impl Mission {
             // algorithm may fail.
             alarms::levels(
                 n.get(self.plan.recs()),
-                &scratch.work.vals,
+                &self.hooked(&scratch.work.vals),
                 None,
                 false,
                 &mut f,
@@ -5004,6 +5004,26 @@ impl Mission {
             .map_err(|e| self.fault_error(e))?;
         }
         Ok(())
+    }
+
+    /// Gives values that a scratch or store holds, to be read with the
+    /// functions the application has supplied for the mission's
+    /// algorithms as they are at the time of the call: those given by
+    /// [`Mission::set_algorithm`] after the scratch or store last decoded
+    /// or encoded too, which it hasn't taken.
+    ///
+    /// # Arguments
+    ///
+    /// * `vals` - The values.
+    ///
+    /// # Returns
+    ///
+    /// The values, with the mission's functions.
+    fn hooked<'a>(&'a self, vals: &'a Values) -> Hooked<'a> {
+        Hooked {
+            base: vals,
+            hooks: self.plan.hooks(),
+        }
     }
 
     /// Gives the error of a value whose alarm level or validity can't be
@@ -5072,7 +5092,7 @@ impl Mission {
             let m = Some((monitor, &self.monitored, t));
             let got = alarms::levels(
                 n.get(self.plan.recs()),
-                &scratch.work.vals,
+                &self.hooked(&scratch.work.vals),
                 m,
                 false,
                 &mut f,
@@ -5127,8 +5147,14 @@ impl Mission {
         self.gather_fields(n, values, &mut ws, &[])?;
         // Without a monitor, no change range is judged; a custom
         // algorithm may fail.
-        alarms::levels(n.get(self.plan.recs()), &ws.vals, None, true, &mut f)
-            .map_err(|e| self.fault_error(e))
+        alarms::levels(
+            n.get(self.plan.recs()),
+            &self.hooked(&ws.vals),
+            None,
+            true,
+            &mut f,
+        )
+        .map_err(|e| self.fault_error(e))
     }
 
     /// Evaluates the MathAlgorithms and CustomAlgorithms the packet last
@@ -5170,7 +5196,7 @@ impl Mission {
             let n = &self.nodes[i].node;
             alarms::outputs(
                 n.get(self.plan.recs()),
-                &scratch.work.vals,
+                &self.hooked(&scratch.work.vals),
                 &scratch.outputs,
                 &mut f,
             )

@@ -36,7 +36,7 @@ use std::sync::Arc;
 
 use safer_ffi::prelude::*;
 use tcsxtce::flat::text::Text;
-use tcsxtce::packet::{Derived, InvertError, PacketError};
+use tcsxtce::packet::{Derived, PacketError, SyncError};
 use tcsxtce_c::error as pk;
 use tcsxtce_c::int128::xtce_i128;
 use tcsxtce_c::stream::xtce_pk_sync_status;
@@ -366,7 +366,7 @@ pub struct xtce_dyn_result {
     /// it isn't on one.
     pub line: usize,
     /// The column, from 1, counted in characters; 0 where the issue
-    /// isn't on a line.
+    /// isn't on a line, or where only its line is known.
     pub column: usize,
     /// For a mission that couldn't be read, the number of issues its
     /// `xtce_dyn_read_error` holds; 0 for the others.
@@ -703,6 +703,14 @@ pub const XTCE_DYN_ERROR_INVERT: i32 = 86;
 /// to, 1 for the one its input comes from, and so on); the push's `why`
 /// names the stream and the algorithm.
 pub const XTCE_DYN_ERROR_DECODE: i32 = 87;
+/// Under `--resolve-open frames-given:reject`, the bytes pushed to a
+/// stream complete a frame whose sync pattern was found outside Lock,
+/// which stopped the stream: `packet` is `XTCE_PK_FRAME_OUTSIDE_LOCK`,
+/// `at` which stream's frame (0 for the one pushed to, 1 for the one its
+/// input comes from, and so on) and `n` the bit of that stream the frame
+/// starts at; the push's `why` names the stream and the state the pattern
+/// was found in.
+pub const XTCE_DYN_ERROR_FRAME_OUTSIDE_LOCK: i32 = 88;
 
 /// The `packet` of XTCE_DYN_ERROR_COPIES: slot `at`, of a later copy, is
 /// set, but slot `n`, of an earlier copy with nothing set, isn't.
@@ -912,7 +920,7 @@ const MESSAGES: [(i32, &str); 49] = [
 const MORE_WANTS: [&str; 2] = ["a string of UTF-8", "a datum of a known kind"];
 
 /// The `packet` code of each kind of [`PacketError`].
-const PACKET_KINDS: [(i32, &str); 39] = [
+const PACKET_KINDS: [(i32, &str); 40] = [
     (pk::XTCE_PK_TRUNCATED, "Truncated"),
     (pk::XTCE_PK_BAD_POSITION, "BadPosition"),
     (pk::XTCE_PK_NO_MATCH, "NoMatch"),
@@ -951,6 +959,7 @@ const PACKET_KINDS: [(i32, &str); 39] = [
     (pk::XTCE_PK_ALARM_LEVEL, "AlarmLevel"),
     (pk::XTCE_PK_CHECKSUM_FAILED, "ChecksumFailed"),
     (pk::XTCE_PK_DECODE_FAILED, "DecodeFailed"),
+    (pk::XTCE_PK_FRAME_OUTSIDE_LOCK, "FrameOutsideLock"),
     (XTCE_DYN_PACKET_UNSET, "Unset"),
 ];
 
@@ -1759,6 +1768,16 @@ fn describe(
              was given; the push's why names the stream and the algorithm",
             r.at
         ),
+        // As for XTCE_DYN_ERROR_INVERT, the push's why names the stream.
+        XTCE_DYN_ERROR_FRAME_OUTSIDE_LOCK => write!(
+            f,
+            "the stream {} back from the one pushed to (0 for that one) \
+             found the sync pattern of the frame starting at its bit {} \
+             outside Lock, which --resolve-open frames-given:reject \
+             refuses once the frame is complete; the push's why names the \
+             stream and the state",
+            r.at, r.n
+        ),
         XTCE_DYN_ERROR_NO_FORMAT => write!(f, "{}", FormatError::NoFormat),
         XTCE_DYN_ERROR_FORMAT => {
             let reason =
@@ -1910,7 +1929,7 @@ pub struct xtce_dyn_issue {
     /// The line it is on, from 1; 0 where it isn't on one.
     pub line: usize,
     /// The column, from 1, counted in characters; 0 where it isn't on a
-    /// line.
+    /// line, or where only its line is known.
     pub column: usize,
     /// Room for what a later version adds; 0.
     pub reserved: [u64; 4],
@@ -6569,7 +6588,7 @@ impl fmt::Display for StreamMessage<'_> {
 /// * `f`       - Called with each frame.
 /// * `ctx`     - What `f` is given first.
 /// * `why`     - Where the whole message goes on failure, naming the
-///               stream and its InvertAlgorithm.
+///               stream and its InvertAlgorithm or the state.
 /// * `why_len` - Where the bytes the message takes go, or NULL.
 ///
 /// # Returns
@@ -6578,7 +6597,11 @@ impl fmt::Display for StreamMessage<'_> {
 /// when the InvertAlgorithm of the stream, or of one its input comes
 /// from, gives no answer, or one that is neither 0 nor 1, or with
 /// `XTCE_DYN_ERROR_DECODE` when the DecodingAlgorithm of such a
-/// CustomStream returns false; either stops it: the rest of the bytes
+/// CustomStream returns false, or with
+/// `XTCE_DYN_ERROR_FRAME_OUTSIDE_LOCK` when, under `--resolve-open
+/// frames-given:reject`, the bytes complete a frame of one of them whose
+/// pattern was found outside Lock; any of these stops it: the rest of
+/// the bytes
 /// are not taken.
 #[ffi_export]
 pub fn xtce_dyn_deframer_push(
@@ -6599,24 +6622,31 @@ pub fn xtce_dyn_deframer_push(
         }
         Err(e) => {
             tell(told, &StreamMessage { d, e });
-            let (given, answer) = e.why.numbers();
+            let (n, answer) = e.why.numbers();
             let (packet, error) = match e.why {
-                StreamFault::Invert(InvertError::Failed { .. }) => {
+                StreamFault::Sync(SyncError::Failed { .. }) => {
                     (pk::XTCE_PK_INVERT_FAILED, XTCE_DYN_ERROR_INVERT)
                 }
-                StreamFault::Invert(_) => {
+                StreamFault::Sync(SyncError::NotABit { .. }) => {
                     (pk::XTCE_PK_INVERT_ANSWER, XTCE_DYN_ERROR_INVERT)
                 }
-                // StreamFault::Decode: the one other kind StreamFault,
-                // non_exhaustive for later kinds, has in the tcsxtce-parse
-                // this bridge is built with.
-                _ => (pk::XTCE_PK_DECODE_FAILED, XTCE_DYN_ERROR_DECODE),
+                StreamFault::Sync(SyncError::OutsideLock { .. }) => (
+                    pk::XTCE_PK_FRAME_OUTSIDE_LOCK,
+                    XTCE_DYN_ERROR_FRAME_OUTSIDE_LOCK,
+                ),
+                StreamFault::Decode => {
+                    (pk::XTCE_PK_DECODE_FAILED, XTCE_DYN_ERROR_DECODE)
+                }
+                // SyncError and StreamFault are non_exhaustive, for crates
+                // that may be built with a later tcsxtce, but this bridge
+                // is built only with the tcsxtce and tcsxtce-parse of its
+                // own workspace, whose every kind is matched above.
+                _ => unreachable!("a stream fault this bridge doesn't know"),
             };
-
             xtce_dyn_result {
                 packet,
                 at: e.depth,
-                n: given,
+                n,
                 got_i: i64::try_from(answer).unwrap_or(i64::MAX),
                 ..fail(XTCE_DYN_STATUS_PACKET, error)
             }

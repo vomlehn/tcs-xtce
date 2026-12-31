@@ -15,6 +15,10 @@
  * byte is 0xFC.  Otherwise Present and Valid hold, Context holds for 1,
  * and Level gives 2, a warning.
  *
+ * The run-time tests also check that a function set after a packet is
+ * unpacked is the one called when that packet's alarms, validity and
+ * outputs are asked for.
+ *
  * Usage: hook_failures_test MISSIONS, the directory holding
  * hook-failures.xtce.
  */
@@ -517,12 +521,6 @@ static void must(xtce_dyn_result r, const xtce_dyn_mission* m,
 	exit(1);
 }
 
-/** Reads the mission into the run-time codec, with the functions of its
- * algorithms but Unset set.
- *
- * @param dir    The directory holding hook-failures.xtce.
- * @param flags  The readings besides BASE.
- * @return       The mission, to free with xtce_dyn_mission_free. */
 /** The levels the withholding C's _alarms gave a packet of container R,
  * whose array W has two elements. */
 typedef struct w_levels {
@@ -676,6 +674,24 @@ static void keep_level(void* ctx, const char* pattern, size_t len,
 		l->level[l->n++] = level;
 }
 
+/** Unpacks a packet in the run-time codec into a new scratch.
+ *
+ * @param m  The mission.
+ * @param c  C.
+ * @return   The scratch, to free with xtce_dyn_scratch_free. */
+static xtce_dyn_scratch* dyn_unpacked(const xtce_dyn_mission* m, uint8_t c) {
+	uint8_t b[sat_P_MAX_BYTES];
+	size_t len = packet(c, b);
+	xtce_dyn_scratch* s = NULL;
+	xtce_dyn_node p;
+	must(xtce_dyn_scratch_new(m, &s), m, "a scratch");
+	must(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL, 0,
+		     NULL),
+		m, "/Sat/P");
+	must(xtce_dyn_unpack(m, p, b, len, s, NULL), m, "unpacking");
+	return s;
+}
+
 /** Unpacks a packet in the run-time codec and gives its alarms' levels.
  *
  * @param m    The mission.
@@ -684,16 +700,8 @@ static void keep_level(void* ctx, const char* pattern, size_t len,
  * @return     What xtce_dyn_alarms returned. */
 static xtce_dyn_result dyn_levels_of(const xtce_dyn_mission* m, uint8_t c,
 	dyn_levels* out) {
-	uint8_t b[sat_P_MAX_BYTES];
-	size_t len = packet(c, b);
-	xtce_dyn_scratch* s = NULL;
-	xtce_dyn_node p;
+	xtce_dyn_scratch* s = dyn_unpacked(m, c);
 	xtce_dyn_result r;
-	must(xtce_dyn_scratch_new(m, &s), m, "a scratch");
-	must(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL, 0,
-		     NULL),
-		m, "/Sat/P");
-	must(xtce_dyn_unpack(m, p, b, len, s, NULL), m, "unpacking");
 	memset(out, 0, sizeof *out);
 	r = xtce_dyn_alarms(m, s, keep_level, out);
 	xtce_dyn_scratch_free(s);
@@ -818,6 +826,77 @@ static void dyn_validity(const char* dir) {
 	xtce_dyn_mission_free(w);
 }
 
+/** Level, replaced after unpacking: a distress whatever C is.
+ *
+ * @param ctx  Unused.
+ * @param in   Unused.
+ * @param out  Receives 3, a distress.
+ * @return     True: it always gives a level. */
+static bool dyn_distress(void* ctx, const xtce_dyn_inputs* in,
+	uint8_t* out) {
+	(void)ctx;
+	(void)in;
+	*out = XTCE_PK_DISTRESS;
+	return true;
+}
+
+/** Valid, replaced after unpacking: never holds.
+ *
+ * @param ctx  Unused.
+ * @param in   Unused.
+ * @param out  Receives false.
+ * @return     True: it can always say. */
+static bool dyn_never(void* ctx, const xtce_dyn_inputs* in, bool* out) {
+	(void)ctx;
+	(void)in;
+	*out = false;
+	return true;
+}
+
+/** Checks that a function set after a packet is unpacked is the one
+ * xtce_dyn_alarms, xtce_dyn_validity and xtce_dyn_derived call for it,
+ * not the one the scratch took when it unpacked.
+ *
+ * @param dir  The directory holding hook-failures.xtce. */
+static void dyn_set_late(const char* dir) {
+	xtce_dyn_mission* m = mission(dir, "validity-effect:no-alarm");
+	xtce_dyn_mission* w = mission(dir,
+		"validity-effect:withhold,withheld-input:absent");
+	xtce_dyn_scratch* s = dyn_unpacked(m, 1);
+	xtce_dyn_scratch* ws = dyn_unpacked(w, 1);
+	dyn_levels l;
+	must(xtce_dyn_set_alarm(m, "Level", dyn_distress, NULL, NULL, NULL,
+		     0, NULL),
+		m, "Level");
+	must(xtce_dyn_set_criterion(m, "Valid", dyn_never, NULL, NULL, NULL,
+		     0, NULL),
+		m, "Valid");
+	memset(&l, 0, sizeof l);
+	CHECK(xtce_dyn_alarms(m, s, keep_level, &l).status
+	      == XTCE_DYN_STATUS_OK);
+	CHECK(l.n == 3 && l.level[0] == -1 && l.level[1] == XTCE_PK_DISTRESS
+	      && l.level[2] == XTCE_PK_NORMAL);
+	memset(&l, 0, sizeof l);
+	CHECK(xtce_dyn_validity(m, s, keep_valid, &l).status
+	      == XTCE_DYN_STATUS_OK);
+	CHECK(l.n == 2 && l.level[0] == 0 && l.level[1] == 0);
+	memset(&l, 0, sizeof l);
+	CHECK(xtce_dyn_derived(w, ws, keep_output, &l).status
+	      == XTCE_DYN_STATUS_OK);
+	CHECK(l.n == 1 && l.level[0] == 1);
+	must(xtce_dyn_set_criterion(w, "Valid", dyn_never, NULL, NULL, NULL,
+		     0, NULL),
+		w, "Valid");
+	memset(&l, 0, sizeof l);
+	CHECK(xtce_dyn_derived(w, ws, keep_output, &l).status
+	      == XTCE_DYN_STATUS_OK);
+	CHECK(l.n == 1 && l.level[0] == 0);
+	xtce_dyn_scratch_free(s);
+	xtce_dyn_scratch_free(ws);
+	xtce_dyn_mission_free(m);
+	xtce_dyn_mission_free(w);
+}
+
 /**
  * Runs the hook-failure tests on the generated C and on the run-time
  * codec's C bridge.
@@ -844,6 +923,7 @@ int main(int argc, char** argv) {
 	dyn_alarms(argv[1]);
 	dyn_unpack(argv[1]);
 	dyn_validity(argv[1]);
+	dyn_set_late(argv[1]);
 	if (failures) {
 		fprintf(stderr, "hook_failures_test: %d checks failed\n",
 			failures);

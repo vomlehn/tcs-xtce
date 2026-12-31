@@ -47,6 +47,7 @@ string-fixed-padding:keep-padding
 fixed-value-check:ignore
 flag-pattern:hdlc
 float-type-size:encoding-size
+frames-given:from-locking-frame
 included-assignment:checked
 instance-past:from-latest
 instance-zero:last

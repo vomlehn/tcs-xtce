@@ -35,6 +35,102 @@ pub const LOCK: i32 = 2;
 /// It has missed a pattern and is checking the frames after it.
 pub const CHECK: i32 = 3;
 
+/// A frame found outside Lock refuses the input completing it:
+/// `XTCE_PK_FRAMES_REJECT`.
+pub const FRAMES_REJECT: i32 = 0;
+/// Only the frames found in Lock are given: `XTCE_PK_FRAMES_LOCKED_ONLY`.
+pub const FRAMES_LOCKED_ONLY: i32 = 1;
+/// The frames found in Lock and each that takes the stream into Lock are
+/// given: `XTCE_PK_FRAMES_FROM_LOCKING`.
+pub const FRAMES_FROM_LOCKING: i32 = 2;
+
+/// Which frames a fixed frame stream gives, as `--resolve-open
+/// frames-given` reads it (undefined 188): XTCE says only that frames in
+/// Lock are good.  A frame whose sync pattern is missed is given under
+/// none.
+#[non_exhaustive]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FramesGiven {
+    /// The input that would complete a frame whose pattern was found in
+    /// Search, Verify or Check stops the synchronizer with
+    /// [`SyncError::OutsideLock`] (`reject`): [`FRAMES_REJECT`].
+    Reject,
+    /// Only the frames whose patterns are found in Lock are given
+    /// (`locked-only`): [`FRAMES_LOCKED_ONLY`].
+    LockedOnly,
+    /// Those, and each frame whose pattern takes the stream into Lock
+    /// (`from-locking-frame`): [`FRAMES_FROM_LOCKING`].
+    FromLockingFrame,
+}
+
+impl FramesGiven {
+    /// Gives the reading a C code stands for.
+    ///
+    /// # Arguments
+    ///
+    /// * `code` - [`FRAMES_REJECT`], [`FRAMES_LOCKED_ONLY`] or
+    ///            [`FRAMES_FROM_LOCKING`].
+    ///
+    /// # Returns
+    ///
+    /// The reading, or `None` for a code that is none of them.
+    pub fn of(code: i32) -> Option<Self> {
+        match code {
+            FRAMES_REJECT => Some(Self::Reject),
+            FRAMES_LOCKED_ONLY => Some(Self::LockedOnly),
+            FRAMES_FROM_LOCKING => Some(Self::FromLockingFrame),
+            _ => None,
+        }
+    }
+
+    /// Gives the reading's C code.
+    ///
+    /// # Returns
+    ///
+    /// [`FRAMES_REJECT`], [`FRAMES_LOCKED_ONLY`] or
+    /// [`FRAMES_FROM_LOCKING`].
+    pub fn code(self) -> i32 {
+        match self {
+            Self::Reject => FRAMES_REJECT,
+            Self::LockedOnly => FRAMES_LOCKED_ONLY,
+            Self::FromLockingFrame => FRAMES_FROM_LOCKING,
+        }
+    }
+
+    /// Gives the reading a `--resolve-open frames-given` resolution
+    /// names.
+    ///
+    /// # Arguments
+    ///
+    /// * `name` - `reject`, `locked-only` or `from-locking-frame`.
+    ///
+    /// # Returns
+    ///
+    /// The reading, or `None` for a name that is none of them.
+    pub fn named(name: &str) -> Option<Self> {
+        match name {
+            "reject" => Some(Self::Reject),
+            "locked-only" => Some(Self::LockedOnly),
+            "from-locking-frame" => Some(Self::FromLockingFrame),
+            _ => None,
+        }
+    }
+
+    /// Gives the name of the `--resolve-open frames-given` resolution
+    /// that is the reading.
+    ///
+    /// # Returns
+    ///
+    /// `reject`, `locked-only` or `from-locking-frame`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Reject => "reject",
+            Self::LockedOnly => "locked-only",
+            Self::FromLockingFrame => "from-locking-frame",
+        }
+    }
+}
+
 /// The state of a FixedFrameStream's synchronizer, as XTCE's
 /// `SyncStrategyType` names them.
 #[non_exhaustive]
@@ -112,8 +208,9 @@ impl SyncState {
 pub struct SyncStatus {
     /// The state it is in.
     pub state: SyncState,
-    /// In Verify or Check, the good patterns in a row found so far, the
-    /// one that started Verify counting; 0 in Search and Lock.
+    /// In Verify or Check, the good patterns in a row found so far in
+    /// that state, not counting the one Search found; 0 in Search and
+    /// Lock.
     pub good: u32,
     /// Whether AutoInvert has inverted the stream.
     pub inverted: bool,
@@ -372,6 +469,13 @@ pub struct FrameState {
     pub cur: usize,
     /// Whether the current frame's pattern was found.
     pub cur_good: bool,
+    /// Whether the current frame is given once the place of the pattern
+    /// after it has come, as the spec's `frames_given` says.
+    pub cur_given: bool,
+    /// The state the current frame's pattern was found in, [`SEARCH`] to
+    /// [`CHECK`]; [`LOCK`] for a pattern Search found where `verify` is
+    /// 0, which locks the stream on it.
+    pub cur_from: i32,
     /// Where the last frame whose pattern was found starts.
     pub last: usize,
     /// How many patterns in a row have been found, in Verify or Check.
@@ -408,6 +512,8 @@ impl FrameState {
             first: 0,
             cur: 0,
             cur_good: false,
+            cur_given: false,
+            cur_from: SEARCH,
             last: 0,
             good: 0,
             searched: 0,
@@ -432,6 +538,22 @@ impl FrameState {
             }
             self.state = to;
         }
+    }
+
+    /// Sends the synchronizer from Check back to Search, the lock lost:
+    /// Search looks again from the bit after the last pattern found, and
+    /// AutoInvert's inversion is undone if the spec says so.
+    ///
+    /// # Arguments
+    ///
+    /// * `sp` - The stream's parameters.
+    pub fn lose_lock(&mut self, sp: &FrameSpec<'_>) {
+        self.pos = self.last + 1;
+        if sp.invert_revert {
+            self.flip = 0;
+        }
+        self.enter(SEARCH);
+        self.searched = 0;
     }
 
     /// Gives where the synchronizer stands.
@@ -464,13 +586,15 @@ impl FrameState {
 /// back into the interpreter.
 pub type Invert<'s> = &'s dyn Fn(u8) -> Option<u8>;
 
-/// Why an InvertAlgorithm's answer can't be used, which stops the
-/// synchronizer that asked: its function gave none, or gave one that is
-/// neither 0 nor 1.  It names no stream or algorithm, which the
-/// synchronizer doesn't know; [`InvertError::at`] adds them.
+/// Why a fixed frame stream's synchronizer stopped: its InvertAlgorithm's
+/// answer can't be used, as its function gave none, or gave one that is
+/// neither 0 nor 1; or the bytes would complete a frame found outside
+/// Lock, which `--resolve-open frames-given:reject` refuses.  It names no
+/// stream or algorithm, which the synchronizer doesn't know;
+/// [`SyncError::at`] adds them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
-pub enum InvertError {
+pub enum SyncError {
     /// The function reported that it can't answer for `given`.
     Failed {
         /// The bit or level it was given, 0 or 1.
@@ -484,11 +608,22 @@ pub enum InvertError {
         /// What it answered, neither 0 nor 1.
         answer: u8,
     },
+    /// The frame starting at bit `start` of the stream, whose sync
+    /// pattern was found in `state`, not in Lock, would be completed, and
+    /// [`FramesGiven::Reject`] refuses it (undefined 188).
+    OutsideLock {
+        /// The state its pattern was found in: Search, Verify or Check.
+        state: SyncState,
+        /// Where the frame starts, in bits from the stream's first.
+        start: usize,
+    },
 }
 
-impl InvertError {
+impl SyncError {
     /// Gives the error as the packet runtime's, naming the stream and its
-    /// InvertAlgorithm: `InvertFailed` or `InvertAnswer`.
+    /// InvertAlgorithm: `InvertFailed`, `InvertAnswer` or
+    /// `FrameOutsideLock`, which names the state in place of the
+    /// algorithm.
     ///
     /// # Arguments
     ///
@@ -516,20 +651,45 @@ impl InvertError {
                 given,
                 answer,
             },
+            Self::OutsideLock { state, start } => E::FrameOutsideLock {
+                stream,
+                state: state.name(),
+                start,
+            },
+        }
+    }
+
+    /// Gives the second name the message of the packet runtime's error
+    /// holds, as [`crate::packet::PacketError::names`] gives it: the
+    /// stream's InvertAlgorithm, or for `OutsideLock` the state the
+    /// frame's pattern was found in.
+    ///
+    /// # Arguments
+    ///
+    /// * `algorithm` - The name of the stream's InvertAlgorithm.
+    ///
+    /// # Returns
+    ///
+    /// The name.
+    pub fn second<'n>(&self, algorithm: &'n str) -> &'n str {
+        match self {
+            Self::OutsideLock { state, .. } => state.name(),
+            _ => algorithm,
         }
     }
 
     /// Gives the kind of the packet runtime's error that
-    /// [`InvertError::at`] makes, as [`crate::packet::PacketError::kind`]
+    /// [`SyncError::at`] makes, as [`crate::packet::PacketError::kind`]
     /// names it.
     ///
     /// # Returns
     ///
-    /// `InvertFailed` or `InvertAnswer`.
+    /// `InvertFailed`, `InvertAnswer` or `FrameOutsideLock`.
     pub fn kind(&self) -> &'static str {
         match self {
             Self::Failed { .. } => "InvertFailed",
             Self::NotABit { .. } => "InvertAnswer",
+            Self::OutsideLock { .. } => "FrameOutsideLock",
         }
     }
 
@@ -538,11 +698,13 @@ impl InvertError {
     ///
     /// # Returns
     ///
-    /// The bit or level given, and the answer, 0 for none.
+    /// The bit or level given, and the answer, 0 for none; or where the
+    /// frame refused starts, and 0.
     pub fn numbers(&self) -> (usize, usize) {
         match *self {
             Self::Failed { given } => (given.into(), 0),
             Self::NotABit { given, answer } => (given.into(), answer.into()),
+            Self::OutsideLock { start, .. } => (start, 0),
         }
     }
 }
@@ -561,12 +723,12 @@ impl InvertError {
 ///
 /// # Errors
 ///
-/// [`InvertError::Failed`] if it gives none, and
-/// [`InvertError::NotABit`] if it gives one that is neither 0 nor 1.
-pub fn invert_value(f: Invert<'_>, v: u8) -> Result<u8, InvertError> {
+/// [`SyncError::Failed`] if it gives none, and
+/// [`SyncError::NotABit`] if it gives one that is neither 0 nor 1.
+pub fn invert_value(f: Invert<'_>, v: u8) -> Result<u8, SyncError> {
     match f(v) {
-        None => Err(InvertError::Failed { given: v }),
-        Some(a) if a > 1 => Err(InvertError::NotABit {
+        None => Err(SyncError::Failed { given: v }),
+        Some(a) if a > 1 => Err(SyncError::NotABit {
             given: v,
             answer: a,
         }),
@@ -602,7 +764,7 @@ pub fn kept_bit(
     st: &FrameState,
     invert: Option<Invert<'_>>,
     i: usize,
-) -> Result<u8, InvertError> {
+) -> Result<u8, SyncError> {
     let b = bits[i - st.base];
     if st.flip == 0 {
         return Ok(b);
@@ -664,7 +826,7 @@ pub fn level_inverted_bit(
     i: usize,
     b: u8,
     f: Invert<'_>,
-) -> Result<u8, InvertError> {
+) -> Result<u8, SyncError> {
     let pcm = pcm_code(pcm_of(pcm));
     let first = i == 0 && !invert_start;
     let s = u8::from(start_one);
@@ -714,7 +876,7 @@ pub fn pattern_at(
     st: &FrameState,
     invert: Option<Invert<'_>>,
     at: usize,
-) -> Result<bool, InvertError> {
+) -> Result<bool, SyncError> {
     let n = spec.pattern_bits;
     let at = at + spec.location;
     let mut errors = 0u32;
@@ -736,17 +898,22 @@ pub fn pattern_at(
     Ok(true)
 }
 
-/// Finds the frames of a FixedFrameStream in a stream of bytes, by the
-/// state machine XTCE describes: in Search, it looks for the sync pattern
-/// at every bit; in Verify, it needs `verify` frames in a row whose
-/// patterns are where the frame length (give or take `aperture` bits)
-/// says, then it locks; in Lock, it gives each frame whose pattern it
-/// found, and a missed pattern sends it to Check, where `check` good
-/// patterns in a row lock it again and a missed one sends it back to
-/// Search.  Searching `invert_after` bits (when not 0) without finding a
-/// pattern inverts the bits, as does failing Verify `invert_fails` times
-/// (when not 0) since the stream was last locked or inverted; with
-/// `invert_revert`, losing the lock undoes the inversion.
+/// Finds the frames of a FixedFrameStream in a stream of bytes, by the state
+/// machine XTCE describes: in Search, it looks for the sync pattern at every
+/// bit; in Verify, it needs `verify` frames in a row after the one Search found
+/// whose patterns are where the frame length (give or take `aperture` bits)
+/// says, then it locks (with a `verify` of 0 it locks on the pattern Search
+/// found); it gives the frames the spec's `frames_given` says, those whose
+/// patterns it found in Lock, and the frame whose pattern took it into Lock
+/// under `from-locking-frame`, each once the place of the pattern after it has
+/// come, and under `reject` stops at a frame found outside Lock; in Lock, a
+/// missed pattern sends it to Check, where `check` good patterns in a row lock
+/// it again and a missed one sends it back to Search; a `check` of 0 goes back
+/// to Lock, or on to Search, at once, as the spec's `check_relock` says.
+/// Searching `invert_after` bits (when not 0) without finding a pattern inverts
+/// the bits, as does failing Verify `invert_fails` times (when not 0) since the
+/// stream was last locked or inverted; with `invert_revert`, losing the lock
+/// undoes the inversion.
 ///
 /// It is made for each call from the parts its owner keeps.
 pub struct Frames<'s, 'a> {
@@ -778,7 +945,7 @@ impl Frames<'_, '_> {
     /// # Errors
     ///
     /// What [`kept_bit`] gives.
-    pub fn bit(&self, i: usize) -> Result<u8, InvertError> {
+    pub fn bit(&self, i: usize) -> Result<u8, SyncError> {
         kept_bit(self.bits, self.st, self.invert, i)
     }
 
@@ -796,7 +963,7 @@ impl Frames<'_, '_> {
     /// # Errors
     ///
     /// What [`kept_bit`] gives.
-    pub fn matches(&self, at: usize) -> Result<bool, InvertError> {
+    pub fn matches(&self, at: usize) -> Result<bool, SyncError> {
         pattern_at(self.spec, self.bits, self.st, self.invert, at)
     }
 
@@ -814,7 +981,7 @@ impl Frames<'_, '_> {
         &mut self,
         at: usize,
         f: &mut impl FnMut(&[u8]),
-    ) -> Result<(), InvertError> {
+    ) -> Result<(), SyncError> {
         let (bits, st, invert) = (&*self.bits, &*self.st, self.invert);
         let n = pack(self.frame, self.spec.frame_bits, |i| {
             kept_bit(bits, st, invert, at + i)
@@ -834,11 +1001,12 @@ impl Frames<'_, '_> {
     /// # Errors
     ///
     /// What [`kept_bit`] gives, which stops it where it is, keeping
-    /// every bit it holds, so that a later call runs from there again.
-    pub fn run(
-        &mut self,
-        f: &mut impl FnMut(&[u8]),
-    ) -> Result<(), InvertError> {
+    /// every bit it holds, so that a later call runs from there again;
+    /// and [`SyncError::OutsideLock`], the same way, where the spec's
+    /// `frames_given` is [`FramesGiven::Reject`] and the bits complete a
+    /// frame whose pattern was found outside Lock, so that every later
+    /// call stops there too.
+    pub fn run(&mut self, f: &mut impl FnMut(&[u8])) -> Result<(), SyncError> {
         let sp = self.spec;
         let span = sp.location + sp.pattern_bits as usize;
         loop {
@@ -854,13 +1022,22 @@ impl Frames<'_, '_> {
                     s.last = s.pos;
                     s.cur = s.pos;
                     s.cur_good = true;
-                    s.good = 1;
+                    s.good = 0;
                     s.searched = 0;
-                    if sp.verify <= 1 {
+                    if sp.verify == 0 {
+                        // With a verify of 0 the stream locks on the
+                        // pattern, which is found in Lock (Q276); with
+                        // more, Verify needs that many good patterns of
+                        // its own after the one Search found
+                        // (Q-frames-1).
                         s.enter(LOCK);
                         s.fails = 0;
+                        s.cur_from = LOCK;
+                        s.cur_given = true;
                     } else {
                         s.enter(VERIFY);
+                        s.cur_from = SEARCH;
+                        s.cur_given = false;
                     }
                 } else {
                     let s = &mut *self.st;
@@ -878,6 +1055,19 @@ impl Frames<'_, '_> {
             if next + sp.aperture + span > end {
                 break;
             }
+            // The current frame is complete once the place of the pattern
+            // after it has come: frames-given's reject refuses it here,
+            // before anything changes, if it was found outside Lock.
+            if s.cur_good
+                && !s.cur_given
+                && sp.frames_given == FramesGiven::Reject
+            {
+                return Err(SyncError::OutsideLock {
+                    state: SyncState::of(s.cur_from)
+                        .unwrap_or(SyncState::Search),
+                    start: cur,
+                });
+            }
             let mut found = None;
             for d in 0..=sp.aperture {
                 // After the current frame's pattern, which a wide aperture
@@ -890,8 +1080,12 @@ impl Frames<'_, '_> {
                     break;
                 }
             }
+            if self.st.cur_given {
+                self.emit(cur, f)?;
+            }
             if let Some(at) = found {
-                if self.st.state != LOCK {
+                let from = self.st.state;
+                if from != LOCK {
                     let s = &mut *self.st;
                     let need = if s.state == VERIFY {
                         sp.verify
@@ -904,22 +1098,30 @@ impl Frames<'_, '_> {
                         s.fails = 0;
                     }
                 }
-                if self.st.state == LOCK && self.st.cur_good {
-                    self.emit(cur, f)?;
-                }
                 let s = &mut *self.st;
                 s.cur = at;
                 s.last = at;
                 s.cur_good = true;
+                s.cur_from = from;
+                s.cur_given = from == LOCK
+                    || (s.state == LOCK
+                        && sp.frames_given == FramesGiven::FromLockingFrame);
             } else if self.st.state == LOCK {
-                if self.st.cur_good {
-                    self.emit(cur, f)?;
-                }
                 let s = &mut *self.st;
                 s.enter(CHECK);
                 s.good = 0;
                 s.cur = next;
                 s.cur_good = false;
+                s.cur_given = false;
+                // A Check that needs no good marker ends at the miss that
+                // took the stream there, as check-zero reads it.
+                if sp.check == 0 {
+                    if sp.check_relock {
+                        s.enter(LOCK);
+                    } else {
+                        s.lose_lock(sp);
+                    }
+                }
             } else {
                 let s = &mut *self.st;
                 if s.state == VERIFY {
@@ -931,15 +1133,11 @@ impl Frames<'_, '_> {
                             s.fails = 0;
                         }
                     }
+                    s.enter(SEARCH);
+                    s.searched = 0;
                 } else {
-                    // Check failed: the lock is lost.
-                    s.pos = s.last + 1;
-                    if sp.invert_revert {
-                        s.flip = 0;
-                    }
+                    s.lose_lock(sp);
                 }
-                s.enter(SEARCH);
-                s.searched = 0;
             }
         }
         let s = &mut *self.st;
@@ -971,7 +1169,7 @@ impl Frames<'_, '_> {
         &mut self,
         data: &[u8],
         f: &mut impl FnMut(&[u8]),
-    ) -> Result<(), InvertError> {
+    ) -> Result<(), SyncError> {
         for &byte in data {
             for k in (0..8).rev() {
                 let b = self.st.line.decode((byte >> k) & 1);
@@ -1342,8 +1540,10 @@ mod tests {
             location: 0,
             max_errors: 0,
             aperture: 0,
-            verify: 2,
+            verify: 1,
             check: 1,
+            check_relock: false,
+            frames_given: FramesGiven::FromLockingFrame,
             invert_after: 0,
             invert_fails: 0,
             invert_revert: false,
@@ -1371,8 +1571,170 @@ mod tests {
             n += 2;
         })
         .expect("no InvertAlgorithm to fail");
-        assert_eq!(&got[..n], &[0xa5, 0x01, 0xa5, 0x02, 0xa5, 0x03]);
+        // The first frame, found in Search, isn't given; the second,
+        // whose pattern is the one Verify needs and locks the stream, is,
+        // under from-locking-frame.
+        assert_eq!(&got[..n], &[0xa5, 0x02, 0xa5, 0x03]);
         assert_eq!(st.state, LOCK);
+    }
+
+    /// A `verify` of 1 needs one good pattern in Verify after the one
+    /// Search found, so the second pattern locks the stream, not the
+    /// first (Q-frames-1): after the first, the stream is in Verify, and
+    /// under frames-given's `locked-only` the first frame given is the
+    /// third, the first whose pattern is found in Lock.
+    #[test]
+    fn verify_one_needs_a_pattern_after_searchs() {
+        let spec = FrameSpec {
+            frame_bits: 16,
+            pattern: &[0xa5],
+            mask: &[0xff],
+            pattern_bits: 8,
+            location: 0,
+            max_errors: 0,
+            aperture: 0,
+            verify: 1,
+            check: 1,
+            check_relock: false,
+            frames_given: FramesGiven::LockedOnly,
+            invert_after: 0,
+            invert_fails: 0,
+            invert_revert: false,
+            pcm: Pcm::Nrzl,
+            inverted: false,
+            invert_bits: false,
+            invert_start: false,
+            start_one: false,
+        };
+        let mut st =
+            FrameState::new(Line::of(spec.pcm, false, false, false, false));
+        let (mut bits, mut frame) = ([0u8; 128], [0u8; 2]);
+        let mut got = [0u8; 8];
+        let mut n = 0;
+        let mut push = |st: &mut FrameState, data: &[u8]| {
+            Frames {
+                spec: &spec,
+                st,
+                bits: &mut bits,
+                frame: &mut frame,
+                invert: None,
+            }
+            .push(data, &mut |f: &[u8]| {
+                got[n..n + 2].copy_from_slice(f);
+                n += 2;
+            })
+            .expect("no InvertAlgorithm to fail");
+        };
+        push(&mut st, &[0x00, 0xa5, 0x01]);
+        let s = st.status();
+        assert_eq!((s.state, s.good), (SyncState::Verify, 0));
+        push(&mut st, &[0xa5, 0x02, 0xa5, 0x03, 0xa5, 0x04]);
+        let s = st.status();
+        assert_eq!((s.state, s.entered), (SyncState::Lock, [0, 1, 1, 0]));
+        assert_eq!(&got[..n], &[0xa5, 0x03]);
+    }
+
+    /// Each reading of frames-given gives the frames it says, each once
+    /// the place of the pattern after it has come, or under `reject`
+    /// stops at the first frame found outside Lock (undefined 188): the
+    /// conformance suite's stream-frames-given, whose first pattern is
+    /// found in Search, second in Verify, which locks the stream, third
+    /// in Lock, fourth missed, fifth in Check, which locks it again, and
+    /// sixth in Lock.
+    #[test]
+    fn frames_given_gives_the_frames_its_reading_says() {
+        let inputs: [&[u8]; 6] = [
+            &[
+                0x1a, 0xcf, 0xfc, 0x1d, 0x00, 0x01, 0x00, 0x02, 0x1a, 0xcf,
+                0xfc, 0x1d,
+            ],
+            &[0x00, 0x03, 0x00, 0x04, 0x1a, 0xcf, 0xfc, 0x1d],
+            &[0x00, 0x05, 0x00, 0x06, 0x00, 0x00, 0x00, 0x00],
+            &[0x00, 0x07, 0x00, 0x08, 0x1a, 0xcf, 0xfc, 0x1d],
+            &[0x00, 0x09, 0x00, 0x0a, 0x1a, 0xcf, 0xfc, 0x1d],
+            &[0x00, 0x0b, 0x00, 0x0c, 0x1a, 0xcf, 0xfc, 0x1d],
+        ];
+        // Each frame given, as the input it came with and its last byte.
+        let cases: [(FramesGiven, &[(usize, u8)]); 2] = [
+            (FramesGiven::LockedOnly, &[(2, 0x06), (5, 0x0c)]),
+            (
+                FramesGiven::FromLockingFrame,
+                &[(1, 0x04), (2, 0x06), (4, 0x0a), (5, 0x0c)],
+            ),
+        ];
+        let run = |given: FramesGiven| {
+            let spec = FrameSpec {
+                frame_bits: 64,
+                pattern: &[0x1a, 0xcf, 0xfc, 0x1d],
+                mask: &[0xff; 4],
+                pattern_bits: 32,
+                location: 0,
+                max_errors: 0,
+                aperture: 0,
+                verify: 1,
+                check: 1,
+                check_relock: false,
+                frames_given: given,
+                invert_after: 0,
+                invert_fails: 0,
+                invert_revert: false,
+                pcm: Pcm::Nrzl,
+                inverted: false,
+                invert_bits: false,
+                invert_start: false,
+                start_one: false,
+            };
+            let mut st =
+                FrameState::new(Line::of(spec.pcm, false, false, false, false));
+            let (mut bits, mut frame) = ([0u8; 512], [0u8; 8]);
+            let mut got = [(0usize, 0u8); 8];
+            let mut n = 0;
+            for (i, input) in inputs.iter().enumerate() {
+                let pushed = Frames {
+                    spec: &spec,
+                    st: &mut st,
+                    bits: &mut bits,
+                    frame: &mut frame,
+                    invert: None,
+                }
+                .push(input, &mut |f: &[u8]| {
+                    got[n] = (i, f[7]);
+                    n += 1;
+                });
+                if let Err(e) = pushed {
+                    return Err((i, e));
+                }
+            }
+            Ok((got, n))
+        };
+        for (given, want) in cases {
+            let (got, n) = run(given).expect("no frame refused");
+            assert_eq!(&got[..n], want, "{given:?}");
+        }
+        // The first input completes the first frame, found in Search.
+        let e = SyncError::OutsideLock {
+            state: SyncState::Search,
+            start: 0,
+        };
+        assert_eq!(run(FramesGiven::Reject).err(), Some((0, e)));
+        let p = e.at("/S/Link", "");
+        assert_eq!(p.kind(), "FrameOutsideLock");
+        assert_eq!((p.names(), p.numbers()), (("/S/Link", "Search"), (0, 0)));
+        let text = p.to_string();
+        assert!(text.contains("frame starting at bit 0"), "{text}");
+        assert!(text.contains("in Search, not in Lock"), "{text}");
+        assert!(text.contains("frames-given:reject"), "{text}");
+        assert!(text.contains("frames-given:locked-only"), "{text}");
+        assert!(text.contains("(undefined 188)"), "{text}");
+        for given in [
+            FramesGiven::Reject,
+            FramesGiven::LockedOnly,
+            FramesGiven::FromLockingFrame,
+        ] {
+            assert_eq!(FramesGiven::of(given.code()), Some(given));
+            assert_eq!(FramesGiven::named(given.name()), Some(given));
+        }
+        assert_eq!(FramesGiven::of(3), None);
     }
 
     /// A fixed-frame synchronizer's status follows it through Verify and
@@ -1390,6 +1752,8 @@ mod tests {
             aperture: 0,
             verify: 2,
             check: 1,
+            check_relock: false,
+            frames_given: FramesGiven::FromLockingFrame,
             invert_after: 0,
             invert_fails: 0,
             invert_revert: false,
@@ -1416,13 +1780,17 @@ mod tests {
             .push(data, &mut |_: &[u8]| {})
             .expect("no InvertAlgorithm to fail");
         };
+        // Search's pattern isn't one of the two Verify needs.
         push(&mut st, &[0x00, 0xa5, 0x01]);
         let s = st.status();
         assert_eq!(
             (s.state, s.good, s.inverted),
-            (SyncState::Verify, 1, false)
+            (SyncState::Verify, 0, false)
         );
-        push(&mut st, &[0xa5, 0x02, 0xa5, 0x03, 0xa5, 0x04]);
+        push(&mut st, &[0xa5, 0x02]);
+        let s = st.status();
+        assert_eq!((s.state, s.good), (SyncState::Verify, 1));
+        push(&mut st, &[0xa5, 0x03, 0xa5, 0x04]);
         let s = st.status();
         assert_eq!((s.state, s.good), (SyncState::Lock, 0));
         assert_eq!(s.entered, [0, 1, 1, 0]);
@@ -1442,6 +1810,69 @@ mod tests {
         assert_eq!(SyncState::Check.name(), "Check");
     }
 
+    /// A `check` of 0 ends Check at the miss that took the stream there:
+    /// back in Lock under check-zero's `relock-at-once`, on the frames'
+    /// grid, or in Search under `search-at-once`, which finds a pattern
+    /// off the grid (incomplete 40).
+    #[test]
+    fn check_zero_ends_check_at_the_miss() {
+        let data = [
+            0xa5, 0x11, 0xa5, 0x22, 0x00, 0xa5, 0x33, 0x00, 0xa5, 0x44, 0xa5,
+            0x55,
+        ];
+        let cases: [(bool, &[u8], [u64; 4]); 2] = [
+            (true, &[0xa5, 0x11, 0xa5, 0x22, 0xa5, 0x44], [0, 0, 3, 2]),
+            (
+                false,
+                &[0xa5, 0x11, 0xa5, 0x22, 0xa5, 0x33, 0xa5, 0x44],
+                [2, 0, 3, 2],
+            ),
+        ];
+        for (relock, want, entered) in cases {
+            let spec = FrameSpec {
+                frame_bits: 16,
+                pattern: &[0xa5],
+                mask: &[0xff],
+                pattern_bits: 8,
+                location: 0,
+                max_errors: 0,
+                aperture: 0,
+                verify: 0,
+                check: 0,
+                check_relock: relock,
+                frames_given: FramesGiven::FromLockingFrame,
+                invert_after: 0,
+                invert_fails: 0,
+                invert_revert: false,
+                pcm: Pcm::Nrzl,
+                inverted: false,
+                invert_bits: false,
+                invert_start: false,
+                start_one: false,
+            };
+            let mut st =
+                FrameState::new(Line::of(spec.pcm, false, false, false, false));
+            let (mut bits, mut frame) = ([0u8; 128], [0u8; 2]);
+            let mut got = [0u8; 16];
+            let mut n = 0;
+            Frames {
+                spec: &spec,
+                st: &mut st,
+                bits: &mut bits,
+                frame: &mut frame,
+                invert: None,
+            }
+            .push(&data, &mut |f: &[u8]| {
+                got[n..n + 2].copy_from_slice(f);
+                n += 2;
+            })
+            .expect("no InvertAlgorithm to fail");
+            assert_eq!(&got[..n], want, "{relock}");
+            let s = st.status();
+            assert_eq!((s.state, s.entered), (SyncState::Lock, entered));
+        }
+    }
+
     /// Runs a fixed-frame synchronizer that AutoInvert has inverted, under
     /// `--resolve-open invert-target:decoded-bits` or `levels`, over bytes
     /// whose pattern only the InvertAlgorithm could find.
@@ -1458,7 +1889,7 @@ mod tests {
     fn run_inverted(
         invert_bits: bool,
         f: Invert<'_>,
-    ) -> (Result<(), InvertError>, usize) {
+    ) -> (Result<(), SyncError>, usize) {
         let spec = FrameSpec {
             frame_bits: 16,
             pattern: &[0xa5],
@@ -1467,8 +1898,11 @@ mod tests {
             location: 0,
             max_errors: 0,
             aperture: 0,
-            verify: 1,
+            // Locking on the first pattern, so that every frame is given.
+            verify: 0,
             check: 1,
+            check_relock: false,
+            frames_given: FramesGiven::FromLockingFrame,
             invert_after: 0,
             invert_fails: 0,
             invert_revert: false,
@@ -1511,7 +1945,7 @@ mod tests {
             let (got, frames) = run_inverted(invert_bits, &|_| None);
             assert_eq!(
                 (got, frames),
-                (Err(InvertError::Failed { given: 0 }), 0),
+                (Err(SyncError::Failed { given: 0 }), 0),
                 "{invert_bits}"
             );
             let (got, frames) = run_inverted(invert_bits, &|v| {
@@ -1520,7 +1954,7 @@ mod tests {
             assert_eq!(
                 (got, frames),
                 (
-                    Err(InvertError::NotABit {
+                    Err(SyncError::NotABit {
                         given: 0,
                         answer: 2
                     }),
@@ -1543,14 +1977,14 @@ mod tests {
             });
             assert_eq!(
                 got,
-                Err(InvertError::NotABit {
+                Err(SyncError::NotABit {
                     given: 1,
                     answer: 7
                 }),
                 "{pcm}"
             );
             let got = level_inverted_bit(pcm, true, false, 3, 1, &|_| None);
-            assert_eq!(got, Err(InvertError::Failed { given: 0 }), "{pcm}");
+            assert_eq!(got, Err(SyncError::Failed { given: 0 }), "{pcm}");
         }
     }
 

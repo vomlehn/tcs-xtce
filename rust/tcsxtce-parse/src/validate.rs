@@ -379,16 +379,19 @@ pub fn check(
                  \x01--resolve-open alias-refs:namespace to read it so",
             );
         }
+        // At the element or attribute the node path names; else where
+        // libxml2 says, which for a problem found in checking against a
+        // schema is a line alone (column 0): that is given as it is,
+        // with no column, rather than a column guessed at.
         let offset = at
             .as_ref()
             .map(|a| attribute(p, a).map_or(a.offset, |x| x.2))
             .or_else(|| {
-                (p.line > 0).then(|| {
-                    offset_of(text, p.line as usize, p.column.max(1) as usize)
+                (p.line > 0 && p.column > 0).then(|| {
+                    offset_of(text, p.line as usize, p.column as usize)
                 })
             });
         let e = match offset {
-            None => Error::new(message),
             Some(o) => {
                 let (line, column) = lines.at(o);
                 Error {
@@ -397,6 +400,12 @@ pub fn check(
                     column,
                 }
             }
+            None if p.line > 0 => Error {
+                message,
+                line: p.line as usize,
+                column: 0,
+            },
+            None => Error::new(message),
         };
         found.push(Found {
             error: match origins {
@@ -598,7 +607,7 @@ const PATTERN: i32 = 1839;
 /// # Returns
 ///
 /// The first, at its place, with the others listed after it, each with
-/// its line and column.
+/// its line and column, or its line alone where its column isn't known.
 fn combine(
     mut placed: Vec<Error>,
     version: Version,
@@ -621,11 +630,15 @@ fn combine(
             path.display()
         ));
         for e in rest {
-            if e.line > 0 {
+            if e.line > 0 && e.column > 0 {
                 first.message.push_str(&format!(
                     "\n  line {}, column {}: {}",
                     e.line, e.column, e.message
                 ));
+            } else if e.line > 0 {
+                first
+                    .message
+                    .push_str(&format!("\n  line {}: {}", e.line, e.message));
             } else {
                 first.message.push_str(&format!("\n  {}", e.message));
             }

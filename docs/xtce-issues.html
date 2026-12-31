@@ -1362,6 +1362,11 @@ number leads to the issue itself.</p>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-187">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-188">188</a></td>
+<td>Which frames a fixed frame stream gives</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-188">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -1560,6 +1565,11 @@ clear it</td>
 <td>A container's rate whose <tt class="docutils literal">minimumValue</tt> is above its <tt class="docutils literal">maximumValue</tt></td>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-39">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#incomplete-40">40</a></td>
+<td>A <tt class="docutils literal">checkToLockGoodFrames</tt> of 0</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-40">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -4565,6 +4575,45 @@ and <tt class="docutils literal">PCMStreamType</tt> (line 1796; <tt class="docut
 <p>Related: <a class="reference internal" href="#undefined-29">undefined 29</a>, what a stream's settings mean, among them
 what <tt class="docutils literal">inverted</tt> inverts in a frame stream.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-187">undefined 187 in the manual</a>.</p>
+</div>
+<div class="section" id="undefined-188-which-frames-a-fixed-frame-stream-gives">
+<span id="undefined-188"></span><h3>Undefined 188: Which frames a fixed frame stream gives</h3>
+<p>A fixed frame stream finds its frames by a state machine, which the
+schema describes: Search until the first sync marker is found, Verify
+until enough good markers follow it, then Lock, &quot;in the 'Lock' state
+frames are considered good&quot;, and Check after a marker missed in Lock.
+That is all it says of which frames the stream gives, to its
+<tt class="docutils literal">ContainerRef</tt>'s container or to the stream a <tt class="docutils literal">StreamRef</tt> feeds:
+not whether it gives only the frames whose markers are found in Lock,
+those and the frame whose marker takes the stream into Lock from Verify
+or Check, or every frame whose marker is found, those found outside
+Lock marked as not good. The frames found before the stream locks
+differ under each, and so, where the stream feeds another, does where
+that one finds its own markers. Yamcs 5.14.2 reads no <tt class="docutils literal">StreamSet</tt>,
+so offers no reading of it.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.5, &quot;StreamSet&quot;, p. 10,
+only names the kinds of stream.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">SyncStrategyType</tt> (line 3074), its annotation
+(line 3076), which describes the states and calls the frames in Lock
+good; <tt class="docutils literal">FrameStreamType</tt> (line 2974), whose <tt class="docutils literal">ContainerRef</tt> (line
+2982) is each frame's container and whose <tt class="docutils literal">StreamRef</tt> (line 2989)
+names the stream its frames feed.</li>
+<li>XTCE 1.2 specification: not addressed; 6.1.2.5, &quot;StreamSet&quot;, p. 10.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">SyncStrategyType</tt> (line 2931, its
+annotation line 2933).</li>
+<li>XTCE 1.1 specification: 7.1.2.5, &quot;StreamSet&quot;, p. 12, only names the
+kinds of stream.</li>
+<li>XTCE 1.1 schema: the same, <tt class="docutils literal">SyncStrategyType</tt> (line 1839, its
+annotation line 1841).</li>
+<li>660.1-G-2: not addressed; 4.3.6, &quot;StreamSet&quot;, p. 4-156, gives no
+frames.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Related: <a class="reference internal" href="#ambiguous-10">ambiguous 10</a>, how Verify and Check count good markers, and
+<a class="reference internal" href="#incomplete-40">incomplete 40</a>, a Check that needs no good marker.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-188">undefined 188 in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-30-transforms-on-data-that-isn-t-whole-bytes">
 <span id="undefined-30"></span><h3>Undefined 30: Transforms on data that isn't whole bytes</h3>
@@ -8843,6 +8892,42 @@ Element&quot;, p. 4-25.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-26">incomplete 26 in the manual</a>.</p>
+</div>
+<div class="section" id="incomplete-40-a-checktolockgoodframes-of-0">
+<span id="incomplete-40"></span><h3>Incomplete 40: A <tt class="docutils literal">checkToLockGoodFrames</tt> of 0</h3>
+<p>A fixed frame stream that misses a sync marker while it is in Lock goes
+to Check, and from Check goes back to Lock &quot;if the next sync marker is
+where it's expected within a specified number of frames&quot;, or else to
+Search. <tt class="docutils literal">checkToLockGoodFrames</tt> gives that number, and its type is a
+non-negative integer, so 0 is valid, but nothing says what Check does
+when it needs no good marker to lock again: whether it goes back to
+Lock at once, at the time of the miss that took the stream there, so
+that the lock is never lost, or on to Search at once, as no marker it
+needs can be found. Its default is 1, so the point arises only where 0
+is written. Yamcs 5.14.2 reads no <tt class="docutils literal">StreamSet</tt>, so offers no reading
+of it.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.5, &quot;StreamSet&quot;, p. 10,
+only names the kinds of stream.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">SyncStrategyType</tt> (line 3074), its annotation
+(line 3076), which describes the states, and its
+<tt class="docutils literal">checkToLockGoodFrames</tt> (line 3082), a <tt class="docutils literal">NonNegativeLongType</tt>
+with a default of 1 and no annotation.</li>
+<li>XTCE 1.2 specification: not addressed; 6.1.2.5, &quot;StreamSet&quot;, p. 10.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">SyncStrategyType</tt> (line 2931, its
+annotation line 2933, <tt class="docutils literal">checkToLockGoodFrames</tt> line 2939).</li>
+<li>XTCE 1.1 specification: 7.1.2.5, &quot;StreamSet&quot;, p. 12, only names the
+kinds of stream.</li>
+<li>XTCE 1.1 schema: the same, <tt class="docutils literal">SyncStrategyType</tt> (line 1839, its
+annotation line 1841, <tt class="docutils literal">checkToLockGoodFrames</tt> line 1857, a
+<tt class="docutils literal">nonNegativeInteger</tt>).</li>
+<li>660.1-G-2: not addressed; 4.3.6, &quot;StreamSet&quot;, p. 4-156, gives no
+<tt class="docutils literal">checkToLockGoodFrames</tt>.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Related: <a class="reference internal" href="#ambiguous-10">ambiguous 10</a>, how Verify and Check count good markers.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-40">incomplete 40 in the manual</a>.</p>
 </div>
 <div class="section" id="incomplete-39-a-container-s-rate-whose-minimumvalue-is-above-its-maximumvalue">
 <span id="incomplete-39"></span><h3>Incomplete 39: A container's rate whose <tt class="docutils literal">minimumValue</tt> is above its <tt class="docutils literal">maximumValue</tt></h3>

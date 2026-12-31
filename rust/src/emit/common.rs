@@ -172,6 +172,34 @@ fn write_canonical(v: &Lit, vt: &VType, out: &mut String) -> std::fmt::Result {
     }
 }
 
+/// Gives the reading of `--resolve-open frames-given` (undefined 188) a
+/// fixed frame stream's synchronizer takes, as each runtime names it.
+///
+/// # Arguments
+///
+/// * `given` - The model's reading: `reject`, `locked-only` or
+///             `from-locking-frame`; any other text is read as `reject`,
+///             the most restrictive.
+///
+/// # Returns
+///
+/// The Rust runtime's `FramesGiven` variant, the C runtime's
+/// `XTCE_PK_FRAMES_*` constant and the Python runtime's name, in that
+/// order.
+pub fn frames_given(given: &str) -> (&'static str, &'static str, &'static str) {
+    match given {
+        "locked-only" => {
+            ("LockedOnly", "XTCE_PK_FRAMES_LOCKED_ONLY", "locked-only")
+        }
+        "from-locking-frame" => (
+            "FromLockingFrame",
+            "XTCE_PK_FRAMES_FROM_LOCKING",
+            "from-locking-frame",
+        ),
+        _ => ("Reject", "XTCE_PK_FRAMES_REJECT", "reject"),
+    }
+}
+
 /// Names the runtimes' integer encoding of an XTCE integer encoding: BCD
 /// values are decoded to unsigned ones.
 ///

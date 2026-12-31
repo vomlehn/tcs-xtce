@@ -698,3 +698,63 @@ fn an_element_refused_is_placed_at_its_column_in_either_version() {
         assert!(e.message.contains("<xtce:Bogus> isn't allowed"), "{e}");
     }
 }
+
+#[test]
+fn a_place_whose_element_cant_be_found_is_given_by_its_line_alone() {
+    // A DOCTYPE stops tcs-xtce's own reader, so the element libxml2
+    // names can't be found to give its column: each place is given by
+    // the line libxml2 gives, with no column (it was given column 1, a
+    // column guessed at).
+    let text = prefixed(NS, r#" bogus="1""#, "")
+        .replacen(
+            "<xtce:SpaceSystem",
+            "<!DOCTYPE xtce:SpaceSystem>\n<xtce:SpaceSystem",
+            1,
+        )
+        .replacen(r#"sizeInBits="8"/>"#, r#"sizeInBits="8" other="2"/>"#, 1);
+    let e = refused_by(&text, Version::V1_3);
+    assert_eq!((e.line, e.column), (7, 0), "{e}");
+    assert!(e.to_string().starts_with("7: <"), "{e}");
+    assert!(e.message.contains("has an attribute bogus"), "{e}");
+    assert!(e.message.contains("\n  line 8: <"), "{e}");
+    assert!(e.message.contains("has an attribute other"), "{e}");
+}
+
+#[test]
+fn a_line_alone_is_moved_to_the_file_it_is_in_with_no_column() {
+    // A place known by its line alone, in an included file, is given at
+    // that file's line with no column, and at the include's line and
+    // column in the top file.
+    let dir = tempfile::tempdir().unwrap();
+    let inner = format!(
+        "<SpaceSystem xmlns=\"{NS}\" name=\"Inner\">\n\
+         \x20 <TelemetryMetaData/>\n</SpaceSystem>\n"
+    );
+    std::fs::write(dir.path().join("inner.xtce"), inner).unwrap();
+    let top = format!(
+        "<SpaceSystem xmlns=\"{NS}\" name=\"Top\" \
+         xmlns:xi=\"http://www.w3.org/2001/XInclude\">\n\
+         \x20 <xi:include href=\"inner.xtce\"/>\n</SpaceSystem>\n"
+    );
+    let path = dir.path().join("top.xtce");
+    let r = Resolutions::parse(["xinclude:xml"]).unwrap();
+    let doc = tcsxtce_parse::xml::decode(top.as_bytes()).unwrap();
+    let x = tcsxtce_parse::xinclude::expand(&doc, Some(&path), &r)
+        .unwrap()
+        .expect("an include");
+    // The included root's second line, <TelemetryMetaData/>.
+    let line = x
+        .text
+        .lines()
+        .position(|l| l.contains("<TelemetryMetaData/>"))
+        .unwrap()
+        + 1;
+    let e = Error {
+        message: "here".into(),
+        line,
+        column: 0,
+    };
+    let moved = x.origins.relocate(&x.text, e);
+    assert!(moved.message.contains("inner.xtce at line 2 ("), "{moved}");
+    assert_eq!((moved.line, moved.column), (2, 3), "{moved}");
+}
