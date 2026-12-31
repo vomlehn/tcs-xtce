@@ -800,17 +800,20 @@ href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
 issues document</a>); it was accepted, and such a packet failed with
 <code>BadPosition</code>. Where a value gives the distance or the
 entry’s size, undefined 8 doesn’t cover the place, and such a packet
-still fails with <code>BadPosition</code> under every reading. Under
-<code>overlap:overwrite</code>, which <code>all:tcsxtce-0</code> gives,
-decoding now reads those bits again, where it failed with
-<code>BadPosition</code>; under <code>overlap:runtime-error</code> it
-still fails. Give <code>overlap:runtime-error</code> for the old
-behaviour. This holds under <code>end-not-last:fit</code> too, whose
-description in the manual now says where decoding and encoding place the
-entry and the entries after it. Fields after such an entry that fill its
-distance exactly now end at the packet’s end, as decoding and encoding
-place them, where <code>check-span:reject</code> took up to a byte of
-padding to follow them and refused the document.</li>
+still fails with <code>BadPosition</code> under every reading; the size
+includes that of copies a value counts, laid back a fixed distance from
+the end (the user’s decision, 2026-12-31), as the manual and the issue’s
+reading now say. Under <code>overlap:overwrite</code>, which
+<code>all:tcsxtce-0</code> gives, decoding now reads those bits again,
+where it failed with <code>BadPosition</code>; under
+<code>overlap:runtime-error</code> it still fails. Give
+<code>overlap:runtime-error</code> for the old behaviour. This holds
+under <code>end-not-last:fit</code> too, whose description in the manual
+now says where decoding and encoding place the entry and the entries
+after it. Fields after such an entry that fill its distance exactly now
+end at the packet’s end, as decoding and encoding place them, where
+<code>check-span:reject</code> took up to a byte of padding to follow
+them and refused the document.</li>
 <li>A container whose entries may take more bits than its
 <code>BinaryEncoding</code>/<code>SizeInBits</code>, which 0.8.1 read,
 failing with <code>BadSize</code> in a packet whose entries did, is

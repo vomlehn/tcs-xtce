@@ -513,7 +513,10 @@ fail; each says how to get the old behaviour back where there is a way.
   (undefined 8, in [the issues document][issues]); it was accepted, and
   such a packet failed with `BadPosition`. Where a value gives the
   distance or the entry's size, undefined 8 doesn't cover the place, and
-  such a packet still fails with `BadPosition` under every reading. Under
+  such a packet still fails with `BadPosition` under every reading; the
+  size includes that of copies a value counts, laid back a fixed
+  distance from the end (the user's decision, 2026-12-31), as the manual
+  and the issue's reading now say. Under
   `overlap:overwrite`, which `all:tcsxtce-0` gives, decoding now reads
   those bits again, where it failed with `BadPosition`; under
   `overlap:runtime-error` it still fails. Give `overlap:runtime-error`

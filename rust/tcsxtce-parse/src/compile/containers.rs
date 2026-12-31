@@ -3860,7 +3860,9 @@ impl<'a> Compiler<'a> {
         }
         // Whether a place before the position fails with BadPosition: where
         // a value gives the distance or the entry's size, which overlap
-        // doesn't cover (the user's decision Q-333-1, 2026-12-27), under
+        // doesn't cover (the user's decision Q-333-1, 2026-12-27), a size
+        // that includes that of copies a value counts, whose span `span`
+        // then holds (the user's decision Q-ov-1, 2026-12-31), under
         // overlap:runtime-error, and where the place only checks that the
         // entry ended in time.
         let ahead = after_previous

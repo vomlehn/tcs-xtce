@@ -5252,14 +5252,16 @@ Locations
    unless nothing is placed before the entry; ``overwrite`` reads those
    bits again; ``runtime-error`` fails with ``BadPosition``. Where a
    value gives the distance or the entry's size, ``overlap`` doesn't
-   cover the place (the user's decision, 2026-12-27): decoding fails
-   with ``BadPosition`` under every reading of it, and no reading
-   refuses the document for it. A gap it leaves before it, and the bits after it,
-   are bits no entry occupies, which ``--resolve-open unused-bits``
-   decides (`undefined 6`_). The demo's
-   ``EndGap`` places ``GapMid`` and ``GapLast`` ``GapLen`` bytes before
-   the ends of the 32-bit ``GapTray`` and of the packet, ``GapLast`` only
-   when ``GapFirst`` isn't 255.
+   cover the place (the user's decision, 2026-12-27), as it doesn't
+   where a value counts the copies of a repeated entry ending a fixed
+   distance from the end (the user's decision, 2026-12-31): decoding
+   fails with ``BadPosition`` under every reading of it, and no reading
+   refuses the document for it. A gap it leaves before it, and the bits
+   after it, are bits no entry occupies, which ``--resolve-open
+   unused-bits`` decides (`undefined 6`_). The demo's ``EndGap`` places
+   ``GapMid`` and ``GapLast`` ``GapLen`` bytes before the ends of the
+   32-bit ``GapTray`` and of the packet, ``GapLast`` only when
+   ``GapFirst`` isn't 255.
 
    In an included container whose ``SizeInBits`` another value gives, that
    value, decoded before the container, says where it ends, and an entry

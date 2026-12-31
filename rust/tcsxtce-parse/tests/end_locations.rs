@@ -1520,3 +1520,155 @@ fn a_condition_reading_the_located_entry_is_not_yet_placed() {
         "{why}"
     );
 }
+
+/// Gives a ParameterRefEntry for B, or a ContainerRefEntry for Two, a
+/// container of A then D, ending `bits` before its container's end, with
+/// as many copies as N gives.
+///
+/// # Arguments
+///
+/// * `container` - Whether it is the ContainerRefEntry.
+/// * `bits`      - The bits from the end.
+///
+/// # Returns
+///
+/// The entry's XML.
+fn counted_from_end(container: bool, bits: i64) -> String {
+    let (open, close) = if container {
+        (
+            r#"<ContainerRefEntry containerRef="Two">"#,
+            "</ContainerRefEntry>",
+        )
+    } else {
+        (
+            r#"<ParameterRefEntry parameterRef="B">"#,
+            "</ParameterRefEntry>",
+        )
+    };
+    open.to_string()
+        + r#"<LocationInContainerInBits referenceLocation="containerEnd">"#
+        + &format!("<FixedValue>{bits}</FixedValue>")
+        + "</LocationInContainerInBits><RepeatEntry><Count>"
+        + &xtce::dynamic("N")
+        + "</Count><Offset><FixedValue>0</FixedValue></Offset>"
+        + "</RepeatEntry>"
+        + close
+}
+
+/// Gives a mission whose packet P holds N, then the entry of
+/// [`counted_from_end`], with no size of its own, or one of `size` bits.
+///
+/// # Arguments
+///
+/// * `container` - Whether the entry is the ContainerRefEntry.
+/// * `bits`      - The bits from the end.
+/// * `size`      - P's SizeInBits, if any.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn counted_doc(container: bool, bits: i64, size: Option<i64>) -> String {
+    let text = bytes_doc(
+        &(r#"<ParameterRefEntry parameterRef="N"/>"#.to_string()
+            + &counted_from_end(container, bits)),
+    )
+    .replace(
+        "</ContainerSet>",
+        r#"<SequenceContainer name="Two"><EntryList>
+          <ParameterRefEntry parameterRef="A"/>
+          <ParameterRefEntry parameterRef="D"/>
+          </EntryList></SequenceContainer></ContainerSet>"#,
+    );
+    match size {
+        None => text,
+        Some(n) => text.replace(
+            r#"<SequenceContainer name="P">"#,
+            &format!(
+                r#"<SequenceContainer name="P"><BinaryEncoding><SizeInBits>
+                <FixedValue>{n}</FixedValue></SizeInBits></BinaryEncoding>"#
+            ),
+        ),
+    }
+}
+
+/// One case of copies a value counts, laid back from a fixed distance
+/// before the end of the packet.
+struct CountedCase {
+    /// Whether the copies are of the container Two, else of B.
+    container: bool,
+    /// The packet's `SizeInBits`, if it has one.
+    size: Option<i64>,
+    /// A packet whose copies fit after N.
+    good: &'static [u8],
+    /// A packet whose copies, as many as N gives, run back over N.
+    bad: &'static [u8],
+}
+
+#[test]
+fn copies_a_value_counts_back_from_a_fixed_end_distance_dont_overlap() {
+    // B's copies, or Two's, as many as N gives, end a fixed distance
+    // before the end of P, whose size varies or is fixed. The copies'
+    // bits, and so where the first starts, are a value's doing, which
+    // overlap doesn't cover (the user's decisions of 2026-12-27, and of
+    // 2026-12-31, Q-ov-1, that an entry's own size includes the count of
+    // its copies): no reading refuses the document, and copies that a
+    // packet puts back over N fail with BadPosition under every one of
+    // them, overwrite reading nothing again.
+    let case = |container, size, good, bad| CountedCase {
+        container,
+        size,
+        good,
+        bad,
+    };
+    let cases = [
+        case(false, None, &[2, 0x11, 0x22], &[3, 0x11, 0x22]),
+        case(false, Some(32), &[2, 0, 0x11, 0x22], &[4, 0, 0x11, 0x22]),
+        case(true, None, &[1, 0x11, 0x22], &[2, 0x11, 0x22]),
+        case(true, Some(32), &[1, 0, 0x11, 0x22], &[2, 0, 0x11, 0x22]),
+    ];
+    for CountedCase {
+        container,
+        size,
+        good,
+        bad,
+    } in cases
+    {
+        let text = counted_doc(container, 0, size);
+        for overlap in ["reject", "overwrite", "runtime-error"] {
+            let what = format!("{container} {size:?} overlap:{overlap}");
+            let m = read(
+                &text,
+                &format!(
+                    "overlap:{overlap},repeat-back-location:last-copy,\
+                     size-overrun:runtime-error,unused-bits:unchecked"
+                ),
+            )
+            .unwrap_or_else(|e| panic!("{what}: {e}"));
+            let (_, packed) = round_trip(&m, good, "N")
+                .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+            assert_eq!(packed, good, "{what}");
+            let e = round_trip(&m, bad, "N").unwrap_err();
+            assert!(format!("{e:?}").contains("BadPosition"), "{what}: {e:?}");
+        }
+    }
+}
+
+#[test]
+fn copies_a_fixed_count_lays_back_over_bits_placed_still_overlap() {
+    // Two copies of B, a fixed count, ending at the end of P, whose size
+    // varies, lie over N in a packet too short for both: overlap covers
+    // that, as Q-200-1 kept it, and overlap:reject refuses the document.
+    let text = bytes_doc(
+        &(r#"<ParameterRefEntry parameterRef="N"/>"#.to_string()
+            + r#"<ParameterRefEntry parameterRef="B">"#
+            + r#"<LocationInContainerInBits referenceLocation="containerEnd">"#
+            + "<FixedValue>0</FixedValue></LocationInContainerInBits>"
+            + "<RepeatEntry><Count><FixedValue>2</FixedValue></Count>"
+            + "<Offset><FixedValue>0</FixedValue></Offset></RepeatEntry>"
+            + "</ParameterRefEntry>"),
+    );
+    let why = read(&text, "overlap:reject,repeat-back-location:last-copy")
+        .unwrap_err();
+    assert!(why.contains("overlap:reject rejects it"), "{why}");
+    read(&text, "overlap:overwrite,repeat-back-location:last-copy").unwrap();
+}
