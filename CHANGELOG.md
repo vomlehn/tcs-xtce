@@ -168,6 +168,9 @@ fail; each says how to get the old behaviour back where there is a way.
   against the C library needs `-lxml2`. The libxml2 wrapper is the new
   crate `tcsxtce-validate`.
   ([#315](https://github.com/vomlehn/tcs-xtce/pull/315))
+- A place the schema refuses whose element can't be found, as in a
+  document with a DOCTYPE, is given by libxml2's line alone (`7: ...`),
+  with column 0 (`None` in Python), not at a guessed column 1.
 - A checksum field that isn't in whole bytes, such as a parity's 1-bit
   field, is refused under `--resolve-open check-field:reject`, the
   default, and under `all:tcsxtce-0`, as the manual's reading of
@@ -319,6 +322,47 @@ fail; each says how to get the old behaviour back where there is a way.
   `start_one` for `start-level-value:one`, and `Line::new`, `Line::of`
   and `level_inverted_bit` in Rust take it.
   ([#352](https://github.com/vomlehn/tcs-xtce/pull/352))
+- A fixed frame stream whose `SyncStrategy` gives
+  `checkToLockGoodFrames="0"` is refused by default under the new
+  `--resolve-open check-zero` (incomplete 40), as XTCE doesn't say what
+  Check does when it needs no good marker: `relock-at-once` sends Check
+  back to Lock at the time of the miss that took the stream there, so
+  that the lock is never lost, and `search-at-once` on to Search then.
+  0.8.1 read 0 as 1, which neither reading gives, so `all:tcsxtce-0`
+  refuses it too. The runtimes' stream specs, `FrameSpec` in Rust,
+  `xtce_pk_frame_spec` in C and `FrameSync` in Python, gain
+  `check_relock` for the reading; in C it follows `check`, so a spec
+  written with positional initializers needs it.
+- Which frames a fixed frame stream gives follows the new
+  `--resolve-open frames-given` (undefined 188), as XTCE says only that
+  frames in Lock are good: under `reject`, the default, pushing the input
+  that would complete a frame whose sync marker was found in Search,
+  Verify or Check fails with the new error `FrameOutsideLock`
+  (`XTCE_PK_FRAME_OUTSIDE_LOCK`, 40, in C, and
+  `XTCE_DYN_ERROR_FRAME_OUTSIDE_LOCK`, 88, from the C run-time codec's
+  `xtce_dyn_deframer_push`), naming the stream, the state and the
+  frame's first bit; `locked-only` gives only the frames whose markers
+  are found in Lock, and `from-locking-frame` those and each frame whose
+  marker takes the stream into Lock. 0.8.1 also gave the frame before
+  each one whose marker took the stream into Lock from Verify or Check,
+  which no reading gives, so `all:tcsxtce-0` refuses such an input too:
+  give `from-locking-frame` for the frames 0.8.1 gave but that one. The
+  runtimes' stream specs, `FrameSpec` in Rust, `xtce_pk_frame_spec` in C
+  and `FrameSync` in Python, gain `frames_given` (`FramesGiven` in Rust,
+  `XTCE_PK_FRAMES_*` in C, its name in Python); in C it follows
+  `check_relock`, and the synchronizer's state `xtce_pk_frame_sync`
+  gains `cur_given` and `cur_from` after `cur_good`.
+- A fixed frame stream's Verify counts only the good sync markers it
+  finds after the one Search found toward `verifyToLockGoodFrames` (the
+  user, Q-frames-1; ambiguous 10), so that a stream locks one frame
+  later than 0.8.1, which counted Search's marker as Verify's first: a
+  `verifyToLockGoodFrames` of 1 locks on the second marker, not the
+  first, and one of 0 still locks on the first. No reading gives 0.8.1's
+  counting; a document lowers `verifyToLockGoodFrames` by 1 to lock where
+  0.8.1 did. The synchronizer status's `good` (`SyncStatus` in Rust,
+  `xtce_pk_sync_status` in C, `good` in Python) counts Verify's markers
+  alike, starting at 0, and a stream keeps one frame's bits more
+  (`frame_sync_bits`, `FrameSpec::kept_bits`).
 - A `SyncPattern` whose `mask` isn't as long as its pattern is refused as
   invalid, where 0.8.1 compared the bits of the pattern a shorter mask
   didn't reach: the mask is `maskLengthInBits` long, or without it as
@@ -408,8 +452,9 @@ fail; each says how to get the old behaviour back where there is a way.
     `stream_decode` and `stream_decode_in` take functions of the same
     returns; `Mission::alarms`, `set_alarms`, `monitor_alarms`,
     `validity`, `judge` and `derived` return these errors, and
-    `StreamError::why` is a `StreamFault`: `Invert`, the `InvertError`
-    it was, or `Decode`.
+    `StreamError::why` is a `StreamFault`: `Sync`, the synchronizer's
+    error it was, now named `SyncError` (it was `InvertError`, and has
+    `OutsideLock` too), or `Decode`.
   - C and C++: the error codes `XTCE_PK_CRITERION_FAILED` (35) to
     `XTCE_PK_DECODE_FAILED` (39). Generated hooks return `bool`, true
     when they answer, their answer going through a last out-parameter:
@@ -487,6 +532,25 @@ fail; each says how to get the old behaviour back where there is a way.
   `all:tcsxtce-0`, for the old behaviour. Entries that take more than a
   fixed size in every packet are refused as before, now as unsupported
   rather than invalid, the message naming `size-overrun:entries-win`.
+- A little-endian value of more than a byte that isn't whole bytes, with
+  `bitOrder` `leastSignificantBitFirst`, is laid out by `--resolve-open
+  partial-bit-order` alone, whatever `partial-byte-order` says (undefined
+  3). Under `partial-byte-order:lsb-first-fill` such a value was laid out
+  as C bit fields are while `partial-bit-order` was `reject`, and refused
+  otherwise; it is now refused under `partial-bit-order:reject` and laid
+  out by its other readings. Under `partial-byte-order:padded-bytes-reversed`
+  it was refused, naming `--match-implementation bit-order:spp`; it is now
+  laid out by `partial-bit-order` too. To keep the C bit-field layout,
+  remove the `bitOrder`, or give `--match-implementation bit-order:yamcs`,
+  which ignores every `bitOrder` as Yamcs does.
+- Under `--resolve-open alarm-reevaluation:reject`, the default, the
+  ValidityCondition of a parameter that no packet holds is refused where
+  it reads a parameter that a packet holds, as one of a parameter a
+  packet holds is; it was read.
+- `--resolve-open no-value-yet-validity:reject` checks the
+  ValidityCondition of a parameter in no packet in a document with an
+  IndirectParameterRefEntry too, the entry holding only the parameters
+  its value can name; it refused nothing there.
 
 ### Added
 
@@ -999,6 +1063,12 @@ fail; each says how to get the old behaviour back where there is a way.
 Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
 branch since are left out.
 
+- In the run-time codec, a function supplied with `Mission::set_algorithm`
+  (C `xtce_dyn_set_*`, Python `Mission.set_algorithm`) after a packet was
+  unpacked into a scratch, or after a store was made, didn't reach that
+  scratch's `alarms`, `monitor_alarms`, `validity`, `judge` and `derived`,
+  or that store's `set_alarms`, which called the function the scratch or
+  store had taken before; they now call the one in force when called.
 - An entry located from the next entry (`referenceLocation="nextEntry"`)
   whose next entry has an IncludeCondition was placed, when a packet left
   that entry out, from the place it would have had. It now counts from
@@ -1055,6 +1125,15 @@ branch since are left out.
   answer, or one that is neither 0 nor 1, stops it with an error naming
   the stream and the algorithm (see Changed).
   ([#353](https://github.com/vomlehn/tcs-xtce/pull/353))
+- A fixed frame stream whose `checkToLockGoodFrames` is 0 locked again
+  only on the first good marker after a miss, as though it were 1; it is
+  now refused by default, and read as `--resolve-open check-zero` says
+  (see Changed).
+- A fixed frame stream gave the frame before the one whose sync marker
+  took it into Lock, a frame found before the stream locked, as good
+  data, and a stream it fed was given that frame too; it now gives the
+  frames `--resolve-open frames-given` says, and by default refuses the
+  input that would complete a frame found outside Lock (see Changed).
 - Converting an XTCE 1.2 document to 1.3, as tcs-xtcee's conversion and
   tcs-xtce's reading of a 1.2 document do, left an integer `Member`'s
   `initialValue` written with a `0x`, `0o` or `0b` prefix as it was, and

@@ -3339,8 +3339,9 @@ static void keep_frame(void *ctx, const uint8_t *frame, size_t len)
 /** Checks that stream algorithms with Constants are given them: Veiled's
  * bytes CC AA 99 55 0E 0D 0C 0B, XORed with Unveil's mask 0x0F, are
  * C3 A5 96 5A 01 02 03 04; and Unveiled finds Clear's frames, inverted
- * and veiled, once Turn, given ones, inverts the bits back: the first is
- * C3 A5 96 5A 5C E3 C6 FF, the third of three.
+ * and veiled, once Turn, given ones, inverts the bits back: the first of
+ * the two given is C3 A5 96 5A B3 D5 A0 81, as Verify needs a pattern of
+ * its own after the one Search found (Q-frames-1).
  *
  * @param m  The demo mission, its algorithms set. */
 static void run_constants(xtce_dyn_mission *m)
@@ -3350,7 +3351,7 @@ static void run_constants(xtce_dyn_mission *m)
 	static const uint8_t clear[] = {0xc3, 0xa5, 0x96, 0x5a,
 					0x01, 0x02, 0x03, 0x04};
 	static const uint8_t found[] = {0xc3, 0xa5, 0x96, 0x5a,
-					0x5c, 0xe3, 0xc6, 0xff};
+					0xb3, 0xd5, 0xa0, 0x81};
 	static const char *unveiled =
 		"335566aa24baa8cf335566aae0f05f3f335566aaac13360f"
 		"335566aa43255071335566aab8e56bc5335566aad9026496";
@@ -3378,7 +3379,7 @@ static void run_constants(xtce_dyn_mission *m)
 		ok(xtce_dyn_deframer_push(d, data, n, keep_frame, &f, NULL, 0,
 					  NULL),
 		   m, "Unveiled's push");
-		check(f.count == 3 && f.first_len == sizeof found
+		check(f.count == 2 && f.first_len == sizeof found
 		      && memcmp(f.first, found, sizeof found) == 0,
 		      "Unveiled's frames found once Turn inverts");
 		xtce_pk_sync_status st = {0};
@@ -4502,7 +4503,10 @@ static void run_interface(xtce_dyn_mission *m)
 	xtce_dyn_store_free(store);
 	xtce_dyn_scratch_free(scratch);
 	xtce_dyn_mission_free(m);
-	for (int i = 0; i < 3; i++)
+	/* Search finds the first frame's sync, Verify the next two's, the
+	 * third locking the stream (verifyToLockGoodFrames is 2), and the
+	 * fourth's sync gives the third. */
+	for (int i = 0; i < 4; i++)
 		ok(xtce_dyn_deframer_push(dl, frame, sizeof frame,
 					  count_frame, &frames, NULL, 0, NULL),
 		   NULL, "Downlink's push");

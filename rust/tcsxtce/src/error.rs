@@ -14,7 +14,8 @@ pub struct Error {
     pub message: String,
     /// 1-based line in the input, or 0 when not tied to an input position.
     pub line: usize,
-    /// 1-based column in the input, or 0 when not tied to an input position.
+    /// 1-based column in the input, or 0 when not tied to an input position
+    /// or, with a line, when only the line is known.
     pub column: usize,
 }
 
@@ -49,12 +50,15 @@ impl Error {
     ///
     /// # Returns
     ///
-    /// The text: `LINE:COLUMN: MESSAGE`, or the message alone where it
-    /// isn't tied to a position.
+    /// The text: `LINE:COLUMN: MESSAGE`, `LINE: MESSAGE` where only the
+    /// line is known, or the message alone where it isn't tied to a
+    /// position.
     pub fn render(&self, spelling: Spelling) -> String {
         let message = render(&self.message, spelling);
-        if self.line > 0 {
+        if self.line > 0 && self.column > 0 {
             format!("{}:{}: {message}", self.line, self.column)
+        } else if self.line > 0 {
+            format!("{}: {message}", self.line)
         } else {
             message
         }

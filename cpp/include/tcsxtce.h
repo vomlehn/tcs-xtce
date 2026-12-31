@@ -600,6 +600,13 @@ enum {
 	 * the stream: the error's field names the stream and its detail the
 	 * algorithm. */
 	XTCE_PK_DECODE_FAILED = 39,
+	/* When finding a fixed frame stream's frames, the bytes would
+	 * complete a frame whose sync pattern was found outside Lock, which
+	 * --resolve-open frames-given:reject refuses: the error's field
+	 * names the stream, its detail the state the pattern was found in
+	 * (Search, Verify or Check), and its bits the bit of the stream the
+	 * frame starts at. */
+	XTCE_PK_FRAME_OUTSIDE_LOCK = 40,
 };
 
 /* The size of an xtce_pk_error's found: the most bytes of a value's
@@ -620,15 +627,17 @@ typedef struct xtce_pk_error {
 	 * field must have, the parameter a NoValueYet's condition reads,
 	 * the InvertAlgorithm of an InvertFailed or an InvertAnswer, the
 	 * custom algorithm of an AlarmFailed, an AlarmLevel or a
-	 * ChecksumFailed, or the DecodingAlgorithm of a DecodeFailed, a
-	 * string constant. */
+	 * ChecksumFailed, the DecodingAlgorithm of a DecodeFailed, or the
+	 * state a FrameOutsideLock's frame was found in, a string
+	 * constant. */
 	const char* detail;
 	/* For XTCE_PK_PART_WORD, the bits of data the CRC covers; for
 	 * XTCE_PK_SHORT_ARRAY, the place of the element assigned, counted
 	 * from 0; for XTCE_PK_INVERT_FAILED and XTCE_PK_INVERT_ANSWER, the
 	 * bit or level the InvertAlgorithm was given; for
-	 * XTCE_PK_ALARM_LEVEL, the level the algorithm gave; 0 for the
-	 * others. */
+	 * XTCE_PK_ALARM_LEVEL, the level the algorithm gave; for
+	 * XTCE_PK_FRAME_OUTSIDE_LOCK, the bit of the stream the frame starts
+	 * at; 0 for the others. */
 	size_t bits;
 	/* For XTCE_PK_PART_WORD, the bits in each word the CRC takes its
 	 * data in; for XTCE_PK_SHORT_ARRAY, the elements the array has; for
@@ -4789,6 +4798,21 @@ uint8_t xtce_pk_line_decode(xtce_pk_line* l, uint8_t raw);
  * bytes. */
 typedef void (*xtce_pk_frame_fn)(void* ctx, const uint8_t* frame, size_t len);
 
+/* Which frames a fixed frame stream gives, as --resolve-open
+ * frames-given reads it: an xtce_pk_frame_spec's frames_given. */
+enum {
+	/* The bytes that would complete a frame whose pattern was found
+	 * outside Lock stop the synchronizer with
+	 * XTCE_PK_FRAME_OUTSIDE_LOCK (reject). */
+	XTCE_PK_FRAMES_REJECT = 0,
+	/* Only the frames whose patterns are found in Lock are given
+	 * (locked-only). */
+	XTCE_PK_FRAMES_LOCKED_ONLY = 1,
+	/* Those, and each frame whose pattern takes the stream into Lock
+	 * (from-locking-frame). */
+	XTCE_PK_FRAMES_FROM_LOCKING = 2
+};
+
 /* The parameters of a FixedFrameStream; see xtce_pk_frame_sync. */
 typedef struct xtce_pk_frame_spec {
 	/* The frame's size in bits. */
@@ -4806,10 +4830,20 @@ typedef struct xtce_pk_frame_spec {
 	unsigned max_errors;
 	/* How many bits from where it should be a pattern may be found. */
 	size_t aperture;
-	/* How many frames in a row Verify needs. */
+	/* How many frames in a row Verify needs after the one Search found;
+	 * 0 locks on that one. */
 	unsigned verify;
 	/* How many frames in a row Check needs. */
 	unsigned check;
+	/* With a `check` of 0, whether Check goes back to Lock at the time of
+	 * the miss that took the stream there (--resolve-open
+	 * check-zero:relock-at-once), not on to Search (search-at-once). */
+	bool check_relock;
+	/* Which frames are given (--resolve-open frames-given):
+	 * XTCE_PK_FRAMES_REJECT, XTCE_PK_FRAMES_LOCKED_ONLY or
+	 * XTCE_PK_FRAMES_FROM_LOCKING; any other value is read as
+	 * XTCE_PK_FRAMES_REJECT. */
+	int frames_given;
 	/* How many bits Search passes before it inverts the stream; 0
 	 * never. */
 	uint64_t invert_after;
@@ -4844,16 +4878,22 @@ typedef struct xtce_pk_frame_spec {
 
 /* Finds the frames of a FixedFrameStream in a stream of bytes, by the state
  * machine XTCE describes: in Search, it looks for the sync pattern at every
- * bit; in Verify, it needs `verify` frames in a row whose patterns are where
- * the frame length (give or take `aperture` bits) says, then it locks; in
- * Lock, it gives each frame whose pattern it found, and a missed pattern
- * sends it to Check, where `check` good patterns in a row lock it again and
- * a missed one sends it back to Search.  Searching `invert_after` bits (when
- * not 0) without finding a pattern, or Verify failing `invert_fails` times
- * (when not 0), inverts the bits, and losing the lock undoes that when
- * `invert_revert` is set.  It keeps up to `cap`
- * bits in `bits` and builds frames in `frame`; the generated stream types
- * hold both.  Only `invert` is set by the application, after
+ * bit; in Verify, it needs `verify` frames in a row after the one Search
+ * found whose patterns are where the frame length (give or take `aperture`
+ * bits) says, then it locks, or with a `verify` of 0 locks on the pattern
+ * Search found.  It
+ * gives the frames `frames_given` says: those whose patterns it found in
+ * Lock, and under XTCE_PK_FRAMES_FROM_LOCKING the frame whose pattern took
+ * it into Lock, each once the place of the pattern after it has come; under
+ * XTCE_PK_FRAMES_REJECT a frame found outside Lock stops it.  In Lock, a
+ * missed pattern sends it to Check, where `check` good patterns in a row
+ * lock it again and a missed one sends it back to Search; a `check` of 0
+ * goes back to Lock, or on to Search, at once, as `check_relock` says.
+ * Searching `invert_after` bits (when not 0) without finding a pattern, or
+ * Verify failing `invert_fails` times (when not 0), inverts the bits, and
+ * losing the lock undoes that when `invert_revert` is set.  It keeps up to
+ * `cap` bits in `bits` and builds frames in `frame`; the generated stream
+ * types hold both.  Only `invert` is set by the application, after
  * xtce_pk_frame_sync_init; the other fields are the library's. */
 /* An InvertAlgorithm: puts into *out what a bit is once AutoInvert has
  * inverted the stream, in place of its complement, or what a level is, in
@@ -4887,6 +4927,12 @@ typedef struct xtce_pk_frame_sync {
 	size_t cur;
 	/* Whether the current frame's pattern was found. */
 	bool cur_good;
+	/* Whether the current frame is given once the place of the pattern
+	 * after it has come, as the spec's frames_given says. */
+	bool cur_given;
+	/* The state the current frame's pattern was found in,
+	 * XTCE_PK_SEARCH to XTCE_PK_CHECK. */
+	int cur_from;
 	/* Where the last frame whose pattern was found starts. */
 	size_t last;
 	/* How many patterns in a row have been found, in Verify or
@@ -4939,8 +4985,9 @@ enum {
 typedef struct xtce_pk_sync_status {
 	/* XTCE_PK_SEARCH, XTCE_PK_VERIFY, XTCE_PK_LOCK or XTCE_PK_CHECK. */
 	int state;
-	/* In Verify or Check, the good patterns in a row found so far, the
-	 * one that started Verify counting; 0 in Search and Lock. */
+	/* In Verify or Check, the good patterns in a row found so far in
+	 * that state, not counting the one Search found; 0 in Search and
+	 * Lock. */
 	unsigned good;
 	/* Whether AutoInvert has inverted the stream. */
 	bool inverted;
@@ -5032,8 +5079,10 @@ int xtce_pk_frame_emit(xtce_pk_frame_sync* s, size_t at, xtce_pk_frame_fn f,
  * @param err  Where an error is recorded, or NULL.
  * @return     XTCE_PK_OK, or XTCE_PK_INVERT_FAILED or
  *             XTCE_PK_INVERT_ANSWER when the InvertAlgorithm's answer
- *             can't be used, which stops it, keeping every bit it
- *             holds. */
+ *             can't be used, or XTCE_PK_FRAME_OUTSIDE_LOCK when the
+ *             spec's frames_given is XTCE_PK_FRAMES_REJECT and the bits
+ *             complete a frame found outside Lock, either of which
+ *             stops it, keeping every bit it holds. */
 int xtce_pk_frame_run(xtce_pk_frame_sync* s, xtce_pk_frame_fn f, void* ctx,
 		      xtce_pk_error* err);
 
@@ -5047,8 +5096,11 @@ int xtce_pk_frame_run(xtce_pk_frame_sync* s, xtce_pk_frame_fn f, void* ctx,
  * @param err   Where an error is recorded, or NULL.
  * @return      XTCE_PK_OK, or XTCE_PK_INVERT_FAILED or
  *              XTCE_PK_INVERT_ANSWER when the InvertAlgorithm's answer
- *              can't be used, which stops it: the bytes after the one
- *              it was taking are not taken. */
+ *              can't be used, or XTCE_PK_FRAME_OUTSIDE_LOCK when the
+ *              spec's frames_given is XTCE_PK_FRAMES_REJECT and the
+ *              bytes complete a frame found outside Lock, either of
+ *              which stops it: the bytes after the one it was taking
+ *              are not taken. */
 int xtce_pk_frame_sync_push(xtce_pk_frame_sync* s, xtce_bytes_ref data,
 			    xtce_pk_frame_fn f, void* ctx, xtce_pk_error* err);
 #define xtce_pk_frame_sync_push(s, data, len, f, ctx, err)               \
@@ -5338,7 +5390,8 @@ typedef struct xtce_parse_error {
 	char message[XTCE_PARSE_MESSAGE_SIZE];
 	/* The 1-based line in the document, or 0 when not tied to one. */
 	size_t line;
-	/* The 1-based column in the document, or 0 when not tied to one. */
+	/* The 1-based column in the document, or 0 when not tied to one or
+	 * when only the line is known. */
 	size_t column;
 } xtce_parse_error;
 
@@ -13595,7 +13648,7 @@ typedef struct xtce_dyn_result {
 	 * it isn't on one. */
 	size_t line;
 	/* The column, from 1, counted in characters; 0 where the issue
-	 * isn't on a line. */
+	 * isn't on a line, or where only its line is known. */
 	size_t column;
 	/* For a mission that couldn't be read, the number of issues its
 	 * xtce_dyn_read_error holds; 0 for the others. */
@@ -13886,7 +13939,14 @@ typedef struct xtce_dyn_result {
  * to, 1 for the one its input comes from, and so on); the push's `why`
  * names the stream and the algorithm. */
 #define XTCE_DYN_ERROR_DECODE 87
-
+/* Under --resolve-open frames-given:reject, the bytes pushed to a stream
+ * complete a frame whose sync pattern was found outside Lock, which
+ * stopped the stream: `packet` is XTCE_PK_FRAME_OUTSIDE_LOCK, `at` which
+ * stream's frame (0 for the one pushed to, 1 for the one its input comes
+ * from, and so on) and `n` the bit of that stream the frame starts at;
+ * the push's `why` names the stream and the state the pattern was found
+ * in. */
+#define XTCE_DYN_ERROR_FRAME_OUTSIDE_LOCK 88
 
 /* What is wrong in bytes given as a save, in the `packet` of a result of
  * XTCE_DYN_ERROR_CVT_FORMAT. */
@@ -14060,7 +14120,7 @@ typedef struct xtce_dyn_issue {
 	/* The line it is on, from 1; 0 where it isn't on one. */
 	size_t line;
 	/* The column, from 1, counted in characters; 0 where it isn't on a
-	 * line. */
+	 * line, or where only its line is known. */
 	size_t column;
 	/* Room for what a later version adds; 0. */
 	uint64_t reserved[4];
@@ -17387,6 +17447,11 @@ xtce_dyn_result xtce_dyn_pack_block(const xtce_dyn_mission* m,
  * message goes on failure, naming the algorithm, its room, and where the
  * bytes it takes go, or NULL; it returns success, XTCE_DYN_STATUS_LOOKUP
  * if the mission has no such algorithm, or XTCE_DYN_STATUS_ARGUMENT.
+ * The function replaces any set before, for every scratch and store of
+ * the mission: xtce_dyn_alarms, xtce_dyn_monitor_alarms,
+ * xtce_dyn_validity, xtce_dyn_derived and xtce_dyn_set_alarms call the
+ * function in force when they are called, even for a packet unpacked,
+ * or values set, before it was set.
  * Each is called as (m, name, f, ctx, free, why, why_cap, why_len). */
 
 /** Sets the function of a custom algorithm's criterion.
@@ -18573,7 +18638,8 @@ typedef void (*xtce_dyn_frame_fn)(void* ctx, const uint8_t* frame,
  * @param f        Called with each frame.
  * @param ctx      What `f` is given first.
  * @param why      Where the whole message goes on failure, as snprintf
- *                 writes it, naming the stream and its InvertAlgorithm.
+ *                 writes it, naming the stream and its InvertAlgorithm
+ *                 or DecodingAlgorithm, or the state.
  * @param why_len  Where the bytes the whole message takes go, without its
  *                 NUL, or NULL.
  * @return         Success, or XTCE_DYN_STATUS_PACKET with
@@ -18581,8 +18647,12 @@ typedef void (*xtce_dyn_frame_fn)(void* ctx, const uint8_t* frame,
  *                 stream, or of one its input comes from, gives no
  *                 answer, or one that is neither 0 nor 1, or with
  *                 XTCE_DYN_ERROR_DECODE when the DecodingAlgorithm of such
- *                 a CustomStream returns false; either stops it: the rest
- *                 of the bytes are not taken. */
+ *                 a CustomStream returns false, or with
+ *                 XTCE_DYN_ERROR_FRAME_OUTSIDE_LOCK when, under
+ *                 --resolve-open frames-given:reject, the bytes complete
+ *                 a frame of one of them whose pattern was found outside
+ *                 Lock; any of these stops it: the rest of the bytes are
+ *                 not taken. */
 xtce_dyn_result xtce_dyn_deframer_push(xtce_dyn_deframer* d,
 				       xtce_bytes_ref data,
 				       xtce_dyn_frame_fn f, void* ctx,
@@ -18846,7 +18916,7 @@ struct Issue {
 	/* The line it is on, from 1; 0 where it isn't on one. */
 	std::size_t line = 0;
 	/* The column, from 1, counted in characters; 0 where it isn't on a
-	 * line. */
+	 * line, or where only its line is known. */
 	std::size_t column = 0;
 	/* What is wrong, without where. */
 	std::string message;
@@ -18956,7 +19026,8 @@ public:
 
 	/** Gives the column of the document the failure is on.
 	 *
-	 * @return  The 1-based column, or 0 when not tied to one. */
+	 * @return  The 1-based column, or 0 when not tied to one or when
+	 *          only the line is known. */
 	std::size_t column() const noexcept { return column_; }
 
 	/** Writes the message the result's codes hold into a buffer, as
@@ -21695,11 +21766,13 @@ public:
 	 *              message naming the stream and its InvertAlgorithm,
 	 *              when the InvertAlgorithm of the stream, or of one its
 	 *              input comes from, gives no answer, or one that is
-	 *              neither 0 nor 1, or XTCE_DYN_ERROR_DECODE, the message
+	 *              neither 0 nor 1, XTCE_DYN_ERROR_DECODE, the message
 	 *              naming the stream and its DecodingAlgorithm, when the
-	 *              DecodingAlgorithm of such a CustomStream returns false;
-	 *              either stops it. */
-
+	 *              DecodingAlgorithm of such a CustomStream returns false,
+	 *              or XTCE_DYN_ERROR_FRAME_OUTSIDE_LOCK with the message
+	 *              naming the stream and the state, when under
+	 *              --resolve-open frames-given:reject the bytes complete a
+	 *              frame found outside Lock; any of these stops it. */
 	template <class F>
 	Result<void> push(std::span<const std::uint8_t> data, F&& f) {
 		using Fn = std::remove_reference_t<F>;

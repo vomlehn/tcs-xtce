@@ -12,18 +12,18 @@
     bits than the field; encoding fails with ``OutOfRange`` for a value
     no bits read as. Values of up to 128 bits. space_packet_parser
     ignores ``bitOrder``, which XTCE defines, so a
-    ``leastSignificantBitFirst`` one is refused unless
+    ``leastSignificantBitFirst`` one is left to ``partial-bit-order``,
+    as every reading of this issue leaves it, unless
     ``--match-implementation bit-order:spp`` is given too.
 * -
   - ``lsb-first-fill``
   - It is laid out as C bit fields are on a little-endian machine: each
     octet's bits numbered from its least significant end, the value's
     bits filling them from its least significant bit up, so a 12-bit
-    field holding ``0xABC`` is ``BC 0A``. Its ``bitOrder`` must be absent
-    or ``leastSignificantBitFirst``; an explicit
-    ``mostSignificantBitFirst`` is refused, and so is a
-    ``leastSignificantBitFirst`` one unless ``partial-bit-order`` is
-    ``reject``, as it lays one out otherwise. Such values share octets
+    field holding ``0xABC`` is ``BC 0A``. Its ``bitOrder`` must be
+    absent; an explicit ``mostSignificantBitFirst`` is refused, and a
+    ``leastSignificantBitFirst`` one is left to ``partial-bit-order``, as
+    every reading of this issue leaves it. Such values share octets
     only with each other (see `reading-undefined-3`_). Values of up to
     64 bits.
 * -

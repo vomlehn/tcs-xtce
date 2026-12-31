@@ -577,6 +577,13 @@ document writes them. For example::
    a space or a tab, as the XTCE 1.3 schema requires there (its pattern
    [^.\[\]:/ \t]+); correct the value
 
+libxml2 gives a place the schema refuses as a line alone, and the
+column is found from the element or attribute libxml2 names there.
+Where that element can't be found, as in a document with a DOCTYPE,
+which tcs-xtce's own reader doesn't take, the place is given as its line
+alone, ``mission.xtce:27: ...``, with no column rather than a guessed
+one.
+
 So a document is either valid against the schema, or not read at all:
 what tcs-xtce says of a document's meaning is said only of one the
 schema allows. There is one exception, which is asked for: a
@@ -1007,7 +1014,8 @@ Rust
    ``Cycle`` -- holds a ``Reason``, whose ``issues()`` (also
    ``Error::issues()``) lists each ``Issue``: its ``location``, an
    ``Option<Location>`` of ``document``, ``name`` and ``position``, an
-   ``Option<Position>`` of ``line`` and ``column``, and its
+   ``Option<Position>`` of ``line`` and ``column`` (0 where only the
+   line is known), and its
    ``message``, without where. ``Reason::heading()`` gives the heading of
    a list, such as ``issues in the XTCE documents:``, and ``None`` for
    one issue alone.
@@ -1016,7 +1024,8 @@ C
    number it) and ``text``, which ``XTCE_DYN_DOC(name, p, n)`` makes.
    The ``xtce_dyn_result`` of a mission that couldn't be read holds the
    first issue's ``document`` (``SIZE_MAX`` for none), ``line`` and
-   ``column`` (0 for none), and the number of ``issues``; the read
+   ``column`` (0 for none, or where only the line is known), and the
+   number of ``issues``; the read
    functions' last argument, an ``xtce_dyn_read_error **``, if not NULL,
    is given every issue, which ``xtce_dyn_read_error_issue`` (an
    ``xtce_dyn_issue`` of the three numbers), ``xtce_dyn_read_error_name``,
@@ -2655,6 +2664,14 @@ formats the message.
        or level it was given in ``bits`` and its answer in ``word``). The
        stream stops, naming the stream and the algorithm. To fix it, have
        the function answer 0 or 1
+   * - ``FrameOutsideLock``
+     - Under ``--resolve-open frames-given:reject``, the bytes pushed to a
+       fixed frame stream complete a frame whose sync pattern was found in
+       Search, Verify or Check, not in Lock (`undefined 188`_;
+       ``XTCE_PK_FRAME_OUTSIDE_LOCK``, 40, in C, with the bit of the
+       stream the frame starts at in ``bits``). The stream stops; the
+       error names the stream and the state (in ``detail`` in C). To fix
+       it, choose ``frames-given:locked-only`` or ``from-locking-frame``
 
 
 Canonical text
@@ -4329,9 +4346,11 @@ Bit and byte order
    partial-byte-order:padded-bytes-reversed`` reads a
    ``leastSignificantByteFirst`` one as space_packet_parser does, and
    ``partial-byte-order:lsb-first-fill`` lays one out as C bit fields are on a
-   little-endian machine, if its ``bitOrder`` is absent or
-   ``leastSignificantBitFirst``: a 12-bit value holding ``0xABC`` is ``BC 0A``
-   (see `reading-undefined-3`_). ``partial-byte-order:octet-groups`` splits
+   little-endian machine, if its ``bitOrder`` is absent: a 12-bit value
+   holding ``0xABC`` is ``BC 0A`` (see `reading-undefined-3`_). A
+   ``leastSignificantBitFirst`` value is ``partial-bit-order``'s alone,
+   whatever its byte order: no reading of ``partial-byte-order`` reaches
+   it. ``partial-byte-order:octet-groups`` splits
    a ``mostSignificantBitFirst`` one into groups of 8 bits from its start,
    as ``partial-bit-order:octet-groups`` does, each sent most significant
    bit first, the least significant group first: the 12-bit ``0xABC`` is
@@ -6141,7 +6160,9 @@ Validity conditions
    * under ``--resolve-open alarm-reevaluation:reject``, the default,
      one that reads a parameter that comes in a packet without the
      value it judges, as an alarm that does is refused
-     (`reading-incomplete-17`_);
+     (`reading-incomplete-17`_); this refuses too, with or without
+     ``--skip-unsupported``, the condition of a parameter that no packet
+     holds where it reads one that a packet holds;
    * one on a parameter that the packet only fixes, by the
      ``RestrictionCriteria`` of a container it derives from;
    * one on a parameter inside an aggregate or array of the packet, such
@@ -6556,17 +6577,30 @@ Streams
    ``maxBitErrorsInSyncPattern`` bits wrong. The pattern may have any
    length. It works as the schema
    says: in Search it looks for the pattern at every bit; in Verify it
-   needs ``verifyToLockGoodFrames`` frames in a row whose patterns are
-   one frame apart, give or take ``syncApertureInBits`` (the nearest
-   first, and always after the frame before), and then locks;
-   in Lock it gives each frame whose pattern it found, and a missed
+   needs ``verifyToLockGoodFrames`` frames in a row after the one Search
+   found whose patterns are one frame apart, give or take
+   ``syncApertureInBits`` (the nearest first, and always after the frame
+   before), and then locks, or with a ``verifyToLockGoodFrames`` of 0
+   locks on the pattern Search found;
+   in Lock a missed
    pattern sends it to Check, where ``checkToLockGoodFrames`` good
    patterns in a row lock it again (the missed frame isn't given) and a
    missed one sends it back to Search. That is read so only under
-   ``--resolve-open sync-check:consecutive``, which also counts the
-   pattern Search found toward Verify's frames, and sends a miss in
-   Verify back to Search, for a ``checkToLockGoodFrames`` above 1 or a
-   ``verifyToLockGoodFrames`` above 0 (see `reading-ambiguous-10`_).
+   ``--resolve-open sync-check:consecutive`` for a
+   ``checkToLockGoodFrames`` above 1; every reading counts only Verify's
+   own patterns, after the one Search found, and sends a miss in Verify
+   back to Search (see `reading-ambiguous-10`_). A ``checkToLockGoodFrames``
+   of 0 is refused unless ``--resolve-open check-zero`` sends Check back
+   to Lock, or on to Search, at the time of the miss (see
+   `reading-incomplete-40`_).
+   Which frames it gives XTCE doesn't say, only that those in Lock are
+   good: by default the input that would complete a frame whose pattern
+   was found outside Lock is refused at run time with
+   ``FrameOutsideLock``, and ``--resolve-open frames-given`` gives only
+   the frames found in Lock (``locked-only``), or those and the frame
+   whose pattern took the stream into Lock (``from-locking-frame``), each
+   once the place of the pattern after it has come (see
+   `reading-undefined-188`_).
    With ``AutoInvert``, under ``--resolve-open
    auto-invert-count:bits-searched`` searching ``badFramesToAutoInvert``
    frames' worth of bits in vain inverts the bits, and under

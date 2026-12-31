@@ -9,6 +9,10 @@
     a parameter that some packet holds without the value judged, naming
     both (``--resolve-open alarm-reevaluation:reject``); with
     ``--skip-unsupported`` the packet leaves the alarm or condition out.
+    The ``ValidityCondition`` of a parameter that no packet holds, whose
+    value is one set or its ``initialValue``, is refused too where it
+    reads a parameter that a packet holds, as every packet holding that
+    parameter holds it without the value judged.
     Where every packet holding the parameter read holds the value
     judged too, every reading gives the same result, and the alarm or
     condition is evaluated as usual. The readings differ where the

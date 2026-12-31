@@ -526,6 +526,13 @@ impl Compiler<'_> {
         if let Some(c) = check {
             out.check = c;
         }
+        // XTCE doesn't say whether the marker Search found counts toward
+        // verifyToLockGoodFrames, or what a missed marker in Verify does
+        // (ambiguous 10), but every reading of sync-check counts only the
+        // good markers Verify finds after it (the user, 2026-12-30,
+        // Q-frames-1) and goes back to Search on a miss (2026-12-22,
+        // Q254), so they differ only in Check, and only where it needs more
+        // than one good marker (the user, 2026-12-23, Q282).
         if out.check > 1 && self.resolve.is("sync-check", "reject") {
             return crate::resolve::rejected(
                 "sync-check",
@@ -540,31 +547,53 @@ impl Compiler<'_> {
                 ),
             );
         }
-        // Nor does XTCE say whether the marker Search found counts toward
-        // verifyToLockGoodFrames, or what a missed marker in Verify does
-        // (ambiguous 10): the readings differ wherever Verify needs a
-        // good frame, which is wherever verifyToLockGoodFrames is above 0.
-        if out.verify > 0 && self.resolve.is("sync-check", "reject") {
-            return crate::resolve::rejected(
-                "sync-check",
-                &where_,
-                &format!(
-                    "a SyncStrategy with verifyToLockGoodFrames=\"{v}\" \
-                     (4 when not given), and XTCE's state machine stays in \
-                     Verify \"until a specified number of successive good \
-                     sync markers are found\" without saying whether the \
-                     marker Search found is one of them, or what a missed \
-                     marker in Verify does (ambiguous 10)",
-                    v = out.verify
-                ),
-            );
+        if out.check == 0 {
+            self.check_zero(&mut out, &where_)?;
         }
+        // Which frames are given XTCE doesn't say, only that the frames
+        // in Lock are good (undefined 188); under reject the stream is
+        // taken, and the runtime refuses the input that completes a frame
+        // found outside Lock.
+        out.frames_given = self.resolve.get("frames-given").to_string();
         if let Some(a) = auto_invert {
             let bad = a.bad_frames_to_auto_invert.filter(|b| *b != 0);
             let n = bad.unwrap_or(1024);
             self.auto_invert(&mut out, n, &where_)?;
         }
         Ok((Mut::new(&mut self.recs, out), refs))
+    }
+
+    /// Reads, as `--resolve-open check-zero` says (incomplete 40), what a
+    /// fixed frame stream's Check does where its checkToLockGoodFrames is
+    /// 0, which XTCE doesn't say: go back to Lock at the time of the miss
+    /// that took the stream there (`relock-at-once`), or on to Search then
+    /// (`search-at-once`); `reject` refuses the stream.
+    ///
+    /// # Arguments
+    ///
+    /// * `out`    - The stream, its checkToLockGoodFrames 0.
+    /// * `where_` - What the stream is, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `reject`.
+    fn check_zero(&self, out: &mut Stream, where_: &str) -> Result<()> {
+        out.check_relock = match self.resolve.get("check-zero") {
+            "relock-at-once" => true,
+            "search-at-once" => false,
+            _ => {
+                return crate::resolve::rejected(
+                    "check-zero",
+                    where_,
+                    "a SyncStrategy with checkToLockGoodFrames=\"0\": a \
+                     missed marker takes a locked stream to Check, and XTCE \
+                     doesn't say what Check does when it needs no good \
+                     marker to lock again, go back to Lock at once or on to \
+                     Search (incomplete 40)",
+                );
+            }
+        };
+        Ok(())
     }
 
     /// Reads, as `--resolve-open start-level-value` says (undefined 29),
