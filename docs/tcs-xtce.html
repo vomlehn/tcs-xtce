@@ -14139,8 +14139,11 @@ checks or transform algorithms (see <a class="reference internal" href="#not-imp
 container's own <tt class="docutils literal">SizeInBits</tt> sizes it from the included
 container's start under <tt class="docutils literal">first</tt>, and under <tt class="docutils literal">overlay</tt> is
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">union-size</span></tt>'s reading (<a class="reference internal" href="#reading-incomplete-41">reading-incomplete-41</a>).
-Yamcs includes the first derived container that matches, starting
-from the root of the included container's tree. No public document
+Yamcs 5.14.2 includes every derived container that matches, as
+<tt class="docutils literal">overlay</tt> does, without comparing their bits: its
+<tt class="docutils literal">SequenceContainerProcessor.extract</tt> reads each from the same bit
+and goes on from the furthest bit any of them reached, starting from
+the root of the included container's tree. No public document
 includes an abstract container so.</p>
 </li>
 </ol>

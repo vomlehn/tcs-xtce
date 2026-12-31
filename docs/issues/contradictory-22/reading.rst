@@ -63,6 +63,9 @@
     container's own ``SizeInBits`` sizes it from the included
     container's start under ``first``, and under ``overlay`` is
     ``--resolve-open union-size``'s reading (`reading-incomplete-41`_).
-    Yamcs includes the first derived container that matches, starting
-    from the root of the included container's tree. No public document
+    Yamcs 5.14.2 includes every derived container that matches, as
+    ``overlay`` does, without comparing their bits: its
+    ``SequenceContainerProcessor.extract`` reads each from the same bit
+    and goes on from the furthest bit any of them reached, starting from
+    the root of the included container's tree. No public document
     includes an abstract container so.
