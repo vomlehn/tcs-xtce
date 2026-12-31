@@ -2664,7 +2664,7 @@ class CommandingTest(unittest.TestCase):
                          {"kind": "operator", "operator": "*"}, value("2"),
                          {"kind": "operator", "operator": "-"}]})
         self.assertEqual((s[1]["parameter"], s[1]["set_on"]),
-                         (param("T"), "complete"))
+                         (param("T"), "executing"))
         self.assertEqual(len(s), 2)
 
     def test_set_on_failed_readings(self):

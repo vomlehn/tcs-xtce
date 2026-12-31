@@ -5482,11 +5482,11 @@ static void check_parameters_to_set(const xtce_dyn_mission *m,
 	check(ok(xtce_dyn_parameter_to_set(m, cmd, 1, &s), m,
 		 "the second parameter to set")
 	      && s.value == XTCE_DYN_SET_DERIVATION && s.postfix == 7
-	      && s.set_on == XTCE_DYN_VERIFICATION_COMPLETE
+	      && s.set_on == XTCE_DYN_VERIFICATION_EXECUTING
 	      && !s.has_failed_when
 	      && says(m, cmd, TO_SET, 1, 0, XTCE_DYN_TEXT_PARAMETER, "/Sat/T")
 	      && says(m, cmd, TO_SET, 1, 0, XTCE_DYN_TEXT_VALUE, ""),
-	      "T set by a derivation once complete");
+	      "T set by a derivation once executing");
 	for (k = 0; k < 7; k++)
 		check(ok(xtce_dyn_parameter_to_set_postfix(m, cmd, 1, k, &p),
 			 m, "an item of the derivation")

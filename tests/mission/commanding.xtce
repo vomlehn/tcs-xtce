@@ -168,7 +168,8 @@
             <ParameterToSet parameterRef="/Sat/Mode"
                 setOnVerification="accepted">
               <NewValue>On</NewValue></ParameterToSet>
-            <ParameterToSet parameterRef="/Sat/T"><Derivation>
+            <ParameterToSet parameterRef="/Sat/T"
+                setOnVerification="executing"><Derivation>
               <ThisParameterOperand/>
               <ParameterInstanceRefOperand parameterRef="/Sat/F"
                   instance="-1" useCalibratedValue="false"/>

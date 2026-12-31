@@ -1069,7 +1069,7 @@ fn the_bridges_fixture_reads_as_they_expect() {
             Postfix::Operator("-".into()),
         ])
     );
-    assert_eq!(s[1].set_on, "complete");
+    assert_eq!(s[1].set_on, "executing");
     let got: Vec<_> = m
         .alarm_suspensions(cmd)
         .iter()
