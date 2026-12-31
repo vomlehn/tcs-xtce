@@ -1006,6 +1006,13 @@ branch since are left out.
   or that store's `set_alarms`, which called the function the scratch or
   store had taken before; they now call the one in force when called.
 - An entry located from the next entry (`referenceLocation="nextEntry"`)
+  whose next entry has an IncludeCondition was placed, when a packet left
+  that entry out, from the place it would have had. It now counts from
+  the next entry the packet holds, as the XTCE schema's annotation of
+  IncludeCondition says a left-out entry is "as if the entry does not
+  exist". The layouts this doesn't yet place are refused as unsupported
+  and listed in the manual's Limitations.
+- An entry located from the next entry (`referenceLocation="nextEntry"`)
   whose next entry has no fixed address of its own, following on from the
   entries before it with no location or a `previousEntry` one, was placed
   with the distance as the gap between the two. CCSDS 660.1-G-2 5.3.2.2.5
