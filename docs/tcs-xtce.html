@@ -11646,7 +11646,11 @@ whatever the table holds (<a class="reference internal" href="#reading-incomplet
 value is one set or its <tt class="docutils literal">initialValue</tt>, which a processor may
 judge at its start, as the user ruled on 2026-12-25, where it
 reads a parameter with no <tt class="docutils literal">initialValue</tt>, or an earlier value of
-one. The other six have the readings the issue
+one. A container holds each parameter that an
+<tt class="docutils literal">IndirectParameterRefEntry</tt> of it can name: by an enumeration's
+labels or a boolean's strings, by aliases in its
+<tt class="docutils literal">aliasNameSpace</tt>, or by the names an integer or a string can
+hold, as the entry is compiled. The other six have the readings the issue
 offers: <tt class="docutils literal">reject</tt>, refusing what can read a parameter without an
 <tt class="docutils literal">initialValue</tt> before it has come; <tt class="docutils literal"><span class="pre">not-evaluated</span></tt>, the
 algorithm or condition not evaluated until a value exists;
@@ -18072,7 +18076,8 @@ a parameter its packet doesn't hold under
 <tt class="docutils literal"><span class="pre">alarm-reevaluation:same-packet</span></tt>. So is the <tt class="docutils literal">ValidityCondition</tt>
 of a parameter no container holds, whose value is one set or its
 <tt class="docutils literal">initialValue</tt>, that reads a parameter with no <tt class="docutils literal">initialValue</tt>
-or an earlier value of one.</td>
+or an earlier value of one; a parameter that an
+<tt class="docutils literal">IndirectParameterRefEntry</tt> can name is one a container holds.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">not-evaluated</span></tt></td>

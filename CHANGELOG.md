@@ -494,6 +494,10 @@ fail; each says how to get the old behaviour back where there is a way.
   ValidityCondition of a parameter that no packet holds is refused where
   it reads a parameter that a packet holds, as one of a parameter a
   packet holds is; it was read.
+- `--resolve-open no-value-yet-validity:reject` checks the
+  ValidityCondition of a parameter in no packet in a document with an
+  IndirectParameterRefEntry too, the entry holding only the parameters
+  its value can name; it refused nothing there.
 
 ### Added
 
