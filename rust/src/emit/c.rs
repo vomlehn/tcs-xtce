@@ -22,10 +22,10 @@ use tcsxtce_parse::model::{
     stream_functions, walk_copies, AggregateEnc, AlarmDef, AlarmSite,
     Algorithm, ArrayEnc, Band, CalCase, Calibrator, Check, ConstantCheck,
     ContextCal, CopyField, Count, Criterion, Custom, Dfa, DynSize, Encoding,
-    Expr, Fill, Fixed, Hook, HookInput, Index, Input, Item, Kind, Lit, Local,
-    Member, MemberFill, Mission, Node, Num, Order, OutForm, PathStep, RawInput,
-    Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform,
-    VType, WholeArgument, NARROW_MAX_BYTES,
+    Expr, Fill, Fit, Fixed, Hook, HookInput, Index, Input, Item, Kind, Lit,
+    Local, Member, MemberFill, Mission, Node, Num, Order, OutForm, PathStep,
+    RawInput, Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term,
+    Transform, VType, WholeArgument, NARROW_MAX_BYTES,
 };
 use tcsxtce_parse::names::snake;
 use tcsxtce_parse::packet::{PercentZero, SpanUse};
@@ -3327,10 +3327,11 @@ impl<'m> CEmitter<'m> {
     }
 
     /// Writes the statements holding a float value at single precision, as
-    /// `--resolve-open float-type-size:type-size` reads a written
-    /// sizeInBits of 32 (ambiguous 25): rounded to the nearest 32-bit IEEE
-    /// 754 value, ties to even, and refused with OutOfRange if it is finite
-    /// and beyond that format's range (see `common::single`).
+    /// `--resolve-open float-type-size:type-size` reads a sizeInBits of
+    /// 32, written or left to its default (ambiguous 25): rounded to the
+    /// nearest 32-bit IEEE 754 value, ties to even, and refused with
+    /// OutOfRange if it is finite and beyond that format's range (see
+    /// `common::single`).
     ///
     /// # Arguments
     ///
@@ -6749,6 +6750,8 @@ impl<'m> CEmitter<'m> {
     /// Writes the statements padding to the end of a container with a size,
     /// which fail with XTCE_PK_BAD_SIZE if its entries go past it, unless
     /// the size is only the least it takes (`size-overrun:entries-win`).
+    /// Those of a container laid over others only check the size, padding
+    /// nothing (`union-size:declared-size`).
     ///
     /// # Arguments
     ///
@@ -6767,7 +6770,7 @@ impl<'m> CEmitter<'m> {
         } else {
             "XTCE_PK_TRY(xtce_pk_write_zeros(w, e - w->pos));".to_string()
         };
-        if it.floor {
+        if it.fit == Fit::Floor {
             // The size is only the least the container takes
             // (size-overrun:entries-win): pad only up to it.
             self.line(&format!("if ({rw}->pos < e)"), d);
@@ -6781,7 +6784,9 @@ impl<'m> CEmitter<'m> {
                 ),
                 d + 1,
             );
-            self.line(&step, d);
+            if it.fit.pads() {
+                self.line(&step, d);
+            }
         }
         self.line("}", depth);
     }

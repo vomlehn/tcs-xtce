@@ -1379,10 +1379,15 @@ impl<'a> Compiler<'a> {
         }
         let streams = self.link_streams(&compiled, &mut roots)?;
         for key in self.algorithms.keys().to_vec() {
+            let at = algorithm_at(self.algorithms.get(&key).unwrap().1);
             // XTCE allows "no dangling name references": an issue.
             if let Some(why) = self.trigger_error(&key) {
-                let at = algorithm_at(self.algorithms.get(&key).unwrap().1);
                 self.invalid.push(Issue::at(self.place(&key, at), why));
+            }
+            if let Err(e) = self.periodic_rates(&key) {
+                let e = self.locate(e, &key, at);
+                let m = self.caught(e)?;
+                roots.extend(m.into_issues());
             }
         }
         let mut blocks = Vec::new();
@@ -3852,6 +3857,57 @@ impl<'a> Compiler<'a> {
         None
     }
 
+    /// Refuses an algorithm's OnPeriodicRateTrigger whose
+    /// fireRateInSeconds isn't a finite number above 0, under
+    /// `--resolve-open periodic-rate-value:reject`, its only resolution
+    /// (incomplete 38): the schema makes it an xs:double, so that 0, a
+    /// negative number, NaN and INF are valid, and nothing says when such
+    /// a period would run the algorithm.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The algorithm's key.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming `periodic-rate-value`, for the first such
+    /// trigger.
+    fn periodic_rates(&self, key: &[String]) -> Result<()> {
+        let (_, alg) = self.algorithms.get(key).unwrap();
+        let (what, triggers) = match alg {
+            x::AlgorithmSetChoice::CustomAlgorithm(c) => {
+                ("CustomAlgorithm", c.trigger_set.as_ref())
+            }
+            x::AlgorithmSetChoice::MathAlgorithm(m) => {
+                ("MathAlgorithm", Some(&m.math_operation.trigger_set))
+            }
+        };
+        for ch in triggers.iter().flat_map(|t| t.items.iter()) {
+            let x::TriggerSetChoice::OnPeriodicRateTrigger(t) = ch else {
+                continue;
+            };
+            let rate = t.fire_rate_in_seconds;
+            if rate.is_finite() && rate > 0.0 {
+                continue;
+            }
+            // Written as XML Schema writes a double, NaN and INF too.
+            let mut text = String::new();
+            tcsxtce::value::format_double(rate, &mut text);
+            return crate::resolve::rejected_only(
+                "periodic-rate-value",
+                &format!("{what} {}", qname(key)),
+                &format!(
+                    "its OnPeriodicRateTrigger has fireRateInSeconds \
+                     {text}, which the schema allows, as an xs:double, but \
+                     nothing in XTCE says when a period that isn't a finite \
+                     number above 0 runs the algorithm (incomplete 38); \
+                     give a number of seconds above 0"
+                ),
+            );
+        }
+        Ok(())
+    }
+
     /// Finds how a packet may trigger an algorithm, by each of its
     /// triggers, or, for a CustomAlgorithm without a TriggerSet, by its
     /// inputs.
@@ -4251,8 +4307,11 @@ impl<'a> Compiler<'a> {
                 qname(&key)
             );
             // One with a trigger that names nothing, an issue that
-            // compile refuses, is left out.
-            if self.trigger_error(&key).is_some() {
+            // compile refuses, is left out, as is one whose periodic
+            // trigger's rate is refused as unsupported.
+            if self.trigger_error(&key).is_some()
+                || self.periodic_rates(&key).is_err()
+            {
                 continue;
             }
             let hits = self.trigger_hits(alg, &path, &keys, &chain, &nkey)?;

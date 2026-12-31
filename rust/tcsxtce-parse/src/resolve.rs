@@ -1220,12 +1220,12 @@ pub const ISSUES: &[Issue] = &[
     // refused, or taken as the Green Book, which lists every size for
     // every format, allows.
     issue("float-size", &["reject", "any-listed-size"]),
-    // A float type's written sizeInBits narrower than what it may have to
-    // hold (ambiguous 25), which the schema calls a hint and the Element
-    // Description says should be at least the encoding's size: refused
-    // where the readings differ; the encoding or calibration deciding, as
-    // tcs-xtce 0 read it; or the written size real, values rounded to it
-    // and one beyond its range refused.
+    // A float type's sizeInBits, written or left to its default of 32,
+    // narrower than what it may have to hold (ambiguous 25), which the
+    // schema calls a hint and the Element Description says should be at
+    // least the encoding's size: refused where the readings differ; the
+    // encoding or calibration deciding, as tcs-xtce 0 read it; or the
+    // size real, values rounded to it and one beyond its range refused.
     was(
         "float-type-size",
         &["reject", "encoding-size", "type-size"],
@@ -1326,6 +1326,13 @@ pub const ISSUES: &[Issue] = &[
     // which XTCE 1.2 allows and XTCE 1.3, "base 10 form", doesn't:
     // refused, or read in the prefix's base, as tcs-xtce 0 read it.
     was("integer-prefix", &["reject", "prefixed"], &["prefixed"]),
+    // An Interlock's verificationProgressPercentage with
+    // verificationToWaitFor queued (contradictory 93), which the schema
+    // allows though a percentage complete is the ExecutionVerifier's alone:
+    // refused, the only reading, as a queued command has no progress to
+    // measure (the user, 2026-12-22, suite Q98). tcs-xtce 0 took it as
+    // given, which no reading gives, so tcsxtce-0 refuses it too.
+    issue("interlock-progress-queued", &["reject"]),
     // Which SpaceSystem an inherited Interlock without scopeToSpaceSystem
     // holds back (undefined 58): refused where the base is in another
     // SpaceSystem, or the base's or the derived command's.
@@ -1457,6 +1464,12 @@ pub const ISSUES: &[Issue] = &[
         &["permissive"],
     ),
     was("name-scope", &["reject", "upward", "local"], &["upward"]),
+    // A negative TransmissionConstraint timeOut or
+    // ParameterToSuspendAlarmsOn suspenseTime (incomplete 37), which
+    // xs:duration allows and nothing gives a meaning: refused, the only
+    // reading (the user, 2026-12-22, suite Q160). tcs-xtce 0 took it as
+    // given, which no reading gives, so tcsxtce-0 refuses it too.
+    issue("negative-duration", &["reject"]),
     issue("negative-size", &["reject", "rest-of-packet"]),
     // A NextContainer in a SequenceContainer's RestrictionCriteria
     // (contradictory 18), which leaves unsaid which packet must follow and
@@ -1736,6 +1749,12 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "error", "no-alarm", "infinite"],
         &["error"],
     ),
+    // An OnPeriodicRateTrigger whose fireRateInSeconds is 0, negative,
+    // NaN or INF (incomplete 38), which xs:double allows and nothing gives
+    // a meaning: refused, the only reading (the user, 2026-12-22, suite
+    // Q141). tcs-xtce 0 ignored periodic triggers, which no reading gives,
+    // so tcsxtce-0 refuses it too.
+    issue("periodic-rate-value", &["reject"]),
     // Two or more of a PolynomialCalibrator's Terms with one exponent
     // (contradictory 86): refused; accumulated, every one counted so that
     // their coefficients add, as tcs-xtce 0 and space_packet_parser read
@@ -1751,6 +1770,13 @@ pub const ISSUES: &[Issue] = &[
     // warning, as tcs-xtce 0 read it.
     was("progress-stage", &["reject", "as-given"], &["as-given"]),
     was("range-form", &["reject", "outside", "inside"], &["outside"]),
+    // A container's DefaultRateInStream or RateInStream whose
+    // minimumValue is above its maximumValue (incomplete 39), as the
+    // Element Description's own example has: refused, the only reading, as
+    // every rate would be both too low and too high (the user, 2026-12-22,
+    // suite Q202). tcs-xtce 0 ignored the rates, which no reading gives,
+    // so tcsxtce-0 refuses it too.
+    issue("rate-bounds-order", &["reject"]),
     // A comparison of the raw value of a parameter whose type has no data
     // encoding (incomplete 31): refused, or its calibrated value compared
     // as its raw value, since without an encoding nothing converts it.
@@ -2198,6 +2224,13 @@ pub const ISSUES: &[Issue] = &[
         &["runtime-error", "float-result"],
         &["float-result"],
     ),
+    // Under dynamic-match:overlay, a matched derived container that gives
+    // its own BinaryEncoding/SizeInBits, which 660.1-G-2 5.5 leaves out of
+    // the overlay's extent, given by the largest EntryList (incomplete 41;
+    // the user, 2026-12-22, Q214 D4, and 2026-12-30): refused, or each
+    // match's extent its own size where it gives one, from the included
+    // container's start, the overlay ending at the furthest.
+    issue("union-size", &["reject", "declared-size"]),
     // A Unit whose text has XML white space at either end, which XTCE
     // leaves unsaid whether the unit includes (the user, 2026-12-24,
     // Q396): refused, its text kept as written, or trimmed at both ends.

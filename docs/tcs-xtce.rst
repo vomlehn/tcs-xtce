@@ -3825,8 +3825,9 @@ Floats
    (about 1.8E308), which a double would hold as an infinity, is refused
    with ``OutOfRange`` when it is decoded, in the run-time codec and the
    generated code; an infinity or a NaN in the packet is decoded as it
-   is. A type whose written ``sizeInBits`` is 32 holds its values at
-   single precision under ``--resolve-open float-type-size:type-size``
+   is. A type whose ``sizeInBits`` is 32, written or left to its
+   default, holds its values at single precision under
+   ``--resolve-open float-type-size:type-size``
    (see `reading-ambiguous-25`_), still in a double.
 
 Times
@@ -4825,7 +4826,17 @@ Containers
    or the abstract one's alone when none does, and
    ``dynamic-match:overlay`` those of every one whose criteria hold, laid
    over one another (see `reading-contradictory-22`_). A concrete
-   container is included as itself.
+   container is included as itself. Under ``dynamic-match:first``, the
+   derived container taken is included as any container is (660.1-G-2,
+   5.4.3, p. 5-15): a ``SizeInBits`` of its own makes it occupy that many
+   bits from the included container's start, where its inherited entries
+   are, as below. Under ``dynamic-match:overlay``, whether such a size
+   counts in the extent of the containers laid over one another is
+   ``--resolve-open union-size``'s reading (`reading-incomplete-41`_):
+   refused by default, and under ``union-size:declared-size`` each
+   one's extent is its own size, the containers ending at the furthest.
+   A size where the abstract container, or one it derives from, has a
+   ``SizeInBits`` too is refused as unsupported under either.
 
    A ``BinaryEncoding`` with a ``SizeInBits`` makes a telemetry container,
    whether a packet (with its base containers' entries) or an included
@@ -5599,7 +5610,9 @@ Sending a command
    ``verificationProgressPercentage`` given with a stage other than
    ``queued`` or ``executing``, which the schema says it doesn't apply
    to, is reported as given, with a warning, under ``--resolve-open
-   progress-stage:as-given`` (see `contradictory 67`_).
+   progress-stage:as-given`` (see `contradictory 67`_); one with
+   ``queued`` is refused, as a queued command has no progress to
+   measure (see `reading-contradictory-93`_).
    The C
    and Python bridges give the same.
 
@@ -5619,7 +5632,9 @@ Durations
    rather than XML Schema's, is one with a part of 2^64 or more, with
    seconds to more than nine decimal places (beyond a nanosecond) unless
    the rest are zeros, or whose hours, minutes and seconds come to 2^63
-   seconds or more: such a duration is refused, never rounded. The C
+   seconds or more: such a duration is refused, never rounded. A
+   negative ``timeOut`` or ``suspenseTime``, other than a negative zero,
+   is refused as unsupported (see `reading-incomplete-37`_). The C
    bridge gives a duration's parts and length as an
    ``xtce_dyn_duration`` (its length as ``fixed_seconds`` and
    ``fixed_nanoseconds``, signed alike, as protobuf's ``Duration`` has
@@ -7019,9 +7034,10 @@ Medium priority
    * Under ``--resolve-open dynamic-match:first`` and
      ``dynamic-match:overlay``, a repeated ``ContainerRefEntry`` to an
      abstract container that others derive from, and a container
-     derived from it with a ``BinaryEncoding`` (its size, checks or
-     transform algorithms), are refused as unsupported. Evidence: none;
-     core; cost: small.
+     derived from it with a ``BinaryEncoding`` with checks or transform
+     algorithms, are refused as unsupported; so is one with a
+     ``SizeInBits`` beside one of the abstract container's. Evidence:
+     none; core; cost: small.
    * ``--resolve-open forward-condition:history``, a reading of
      `contradictory 79`_ for an ``IncludeCondition`` on a value the packet
      decodes after it: the condition is tested against the parameter's
@@ -7199,7 +7215,10 @@ unsupported, as under `Not implemented`_:
 Not a codec's work
    * Algorithms are evaluated within one packet, when it triggers them.
      Evaluating them across packets, on an ``OnPeriodicRateTrigger``,
-     or at a ``triggerRate``, is a processor's work, and isn't done.
+     or at a ``triggerRate``, is a processor's work, and isn't done. An
+     ``OnPeriodicRateTrigger`` whose ``fireRateInSeconds`` isn't a
+     finite number above 0 is refused, whatever a processor would do
+     (see `reading-incomplete-38`_).
    * .. _planned-undefined-128:
 
      A firing beyond a ``triggerRate`` (`undefined 128`_): a codec has
@@ -7277,7 +7296,9 @@ Ignored, without a warning
    ``readOnly`` and ``persistence`` are reported, see the metadata
    below, and its ``ValidityCondition`` is supported, see Validity
    conditions),
-   ``DefaultRateInStream``,
+   ``DefaultRateInStream``, but for one whose ``minimumValue`` is above
+   its ``maximumValue``, which is refused (see
+   `reading-incomplete-39`_),
    ``LongDescription`` and ``shortDescription``, a ``Header`` but for
    its ``classification``, which is reported, an integer or float
    encoding's ``changeThreshold`` (see `reading-contradictory-53`_), and
@@ -7294,9 +7315,10 @@ Ignored, without a warning
    packet. So is an integer type's own ``sizeInBits``, apart from its
    encoding's. A float type's
    ``sizeInBits``, which the schema calls a hint too, is read as
-   `reading-ambiguous-25`_ says: by default a written one narrower than
-   what the type may have to hold is refused, and otherwise it changes
-   nothing unless ``--resolve-open float-type-size:type-size`` is given
+   `reading-ambiguous-25`_ says: by default one narrower than what the
+   type may have to hold, written or left to its default of 32, is
+   refused, and otherwise it changes nothing unless ``--resolve-open
+   float-type-size:type-size`` is given
    (see Floats under Limitations: engineering values are 64-bit
    doubles).
 

@@ -13,8 +13,8 @@
 
 use crate::generated as x;
 use crate::model::{
-    AlarmSuspension, Constraint, Encoding, FailedWhen, Interlock, ParamRef,
-    ParameterToSet, Postfix, SetValue, VType, Verifier,
+    AlarmSuspension, Constraint, Duration, Encoding, FailedWhen, Interlock,
+    ParamRef, ParameterToSet, Postfix, SetValue, VType, Verifier,
 };
 use crate::resolve::rejected;
 
@@ -35,6 +35,52 @@ pub(super) struct Sending {
     pub(crate) to_set: Vec<ParameterToSet>,
     /// Its parameters whose alarms it suspends.
     pub(crate) suspensions: Vec<AlarmSuspension>,
+}
+
+/// Reads an `xs:duration` that a command gives as a length of time to
+/// wait, a TransmissionConstraint's timeOut or a
+/// ParameterToSuspendAlarmsOn's suspenseTime, as [`duration`] does, and
+/// refuses a negative one under `--resolve-open negative-duration:reject`,
+/// its only resolution (incomplete 37): `xs:duration` allows a sign, and
+/// nothing says what waiting for a negative time would be. A negative
+/// zero, such as `-PT0S`, is zero, as XML Schema makes it, and is kept.
+///
+/// # Arguments
+///
+/// * `d`      - The duration, as written.
+/// * `attr`   - The attribute that gives it, `timeOut` or `suspenseTime`.
+/// * `where_` - Where it is, for error messages.
+///
+/// # Returns
+///
+/// The duration.
+///
+/// # Errors
+///
+/// As [`duration`]; and Unsupported, naming `negative-duration`, for a
+/// negative duration other than zero.
+fn length(d: &str, attr: &str, where_: &str) -> Result<Duration> {
+    let got = duration(d, attr, where_)?;
+    let zero = got.years == 0
+        && got.months == 0
+        && got.days == 0
+        && got.hours == 0
+        && got.minutes == 0
+        && got.seconds == 0
+        && got.nanoseconds == 0;
+    if got.negative && !zero {
+        return crate::resolve::rejected_only(
+            "negative-duration",
+            where_,
+            &format!(
+                "its {attr} {} is a negative length of time, which \
+                 xs:duration allows and nothing in XTCE gives a meaning \
+                 (incomplete 37); give a duration of 0 or more",
+                crate::pyfmt::repr(d)
+            ),
+        );
+    }
+    Ok(got)
 }
 
 /// The stages verificationProgressPercentage applies to, as the schema's
@@ -184,7 +230,7 @@ impl<'a> Compiler<'a> {
             let condition =
                 self.condition(CritRef::transmission(c), &path, &where_)?;
             let time_out = match &c.time_out {
-                Some(d) => Some(duration(d, "timeOut", &where_)?),
+                Some(d) => Some(length(d, "timeOut", &where_)?),
                 None => None,
             };
             let mut arguments = Vec::new();
@@ -232,7 +278,9 @@ impl<'a> Compiler<'a> {
     /// an inherited one without it from another SpaceSystem, under
     /// `--resolve-open interlock-scope:reject`, the default, and for a
     /// verificationProgressPercentage at a stage other than queued or
-    /// executing, under `progress-stage:reject`, the default.
+    /// executing, under `progress-stage:reject`, the default, and at
+    /// queued, under `interlock-progress-queued:reject`, its only
+    /// resolution.
     fn interlock(&mut self, chain: &[Key]) -> Result<Option<Interlock>> {
         let key = &chain[0];
         let Some((k, il)) = chain.iter().find_map(|k| {
@@ -279,6 +327,25 @@ impl<'a> Compiler<'a> {
         let wait = il
             .verification_to_wait_for
             .unwrap_or(x::VerifierEnumerationType::Complete);
+        if il.verification_progress_percentage.is_some()
+            && wait == x::VerifierEnumerationType::Queued
+        {
+            return crate::resolve::rejected_only(
+                "interlock-progress-queued",
+                &format!("meta-command {}", qname(key)),
+                &format!(
+                    "the Interlock of meta-command {} has a \
+                     verificationProgressPercentage with \
+                     verificationToWaitFor queued, which the schema allows, \
+                     but a percentage complete belongs to the \
+                     ExecutionVerifier alone, and a command in the queue \
+                     has no progress to measure it against (contradictory \
+                     93); leave out verificationProgressPercentage, or wait \
+                     for a later stage",
+                    qname(&k)
+                ),
+            );
+        }
         if il.verification_progress_percentage.is_some()
             && !PERCENT_STAGES.contains(&wait)
             && self.resolve.is("progress-stage", "reject")
@@ -644,7 +711,7 @@ impl<'a> Compiler<'a> {
             );
             let (parameter, _) =
                 self.param_data(&p.parameter_ref, 0, true, &path, &where_)?;
-            let time = duration(&p.suspense_time, "suspenseTime", &where_)?;
+            let time = length(&p.suspense_time, "suspenseTime", &where_)?;
             out.push(AlarmSuspension {
                 by: qname(key),
                 parameter,

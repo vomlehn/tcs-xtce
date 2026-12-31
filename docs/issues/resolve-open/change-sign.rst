@@ -1,7 +1,8 @@
 * - ``change-sign``
   - ``reject``
-  - A ``ChangeAlarmRanges`` range that isn't symmetric about zero is
-    refused as unsupported (`contradictory 27`_).
+  - A ``ChangeAlarmRanges`` range, or a time's
+    ``ChangePerSecondAlarmRanges`` range, that isn't symmetric about
+    zero is refused as unsupported (`contradictory 27`_).
 * -
   - ``signed``
   - The signed change is compared with the ranges as given. It was the

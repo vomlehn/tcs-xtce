@@ -3524,10 +3524,11 @@ fn float_enc(bits: u32) -> String {
 
 #[test]
 fn float_type_size_refuses_only_where_the_readings_differ() {
-    // Ambiguous 25: reject refuses a written sizeInBits narrower than a
-    // float encoding, than an uncalibrated integer encoding's values
-    // beyond what the float holds exactly, or below 64 with a calibrator
-    // or for a number held as text.
+    // Ambiguous 25: reject refuses a sizeInBits narrower than a float
+    // encoding, than an uncalibrated integer encoding's values beyond
+    // what the float holds exactly, or below 64 with a calibrator or for
+    // a number held as text. A size left out is its default, 32, as
+    // though written (the user, 2026-12-23, suite Q339).
     let size = |n: u32| format!(r#" sizeInBits="{n}""#);
     let coded = |bits: u32, enc: &str| {
         format!(
@@ -3539,11 +3540,17 @@ fn float_type_size_refuses_only_where_the_readings_differ() {
         </StringDataEncoding>"#;
     let (s32, s64) = (size(32), size(64));
     let cases = [
-        // An unwritten size never counts: its default, 32, is a hint.
-        ("", float_enc(64), None),
-        ("", int_enc(64, false), None),
-        ("", int_enc(8, true), None),
-        ("", text.to_string(), None),
+        // An unwritten size is 32, as though written.
+        ("", float_enc(32), None),
+        ("", int_enc(24, false), None),
+        (
+            "",
+            float_enc(64),
+            Some("leaves sizeInBits to its default, 32,"),
+        ),
+        ("", int_enc(64, false), Some("a 64-bit unsigned integer")),
+        ("", int_enc(8, true), Some("and a calibrator")),
+        ("", text.to_string(), Some("held as text")),
         (&*s32, float_enc(32), None),
         (&*s64, float_enc(64), None),
         (&*s32, float_enc(64), Some("a 64-bit float encoding")),
@@ -3614,6 +3621,42 @@ fn float_type_size_refuses_only_where_the_readings_differ() {
     let got = refused(&float_type_command(), "float-type-size:reject");
     assert!(got.contains("a 64-bit float encoding"), "{got}");
     assert_default_rejects(&float_type_command(), "float-type-size");
+}
+
+#[test]
+fn float_type_size_left_out_is_32_in_the_run_time_codec() {
+    // Ambiguous 25, a float type that leaves sizeInBits to its default,
+    // 32, in a 64-bit encoding, as the suite's
+    // named-float-type-size-default has it: under type-size 0.1 is
+    // rounded to a 32-bit float's, decoding and encoding; under
+    // encoding-size it is kept.
+    let doc = float_type_doc("", &float_enc(64));
+    let f = ["/Sat/F".to_string()];
+    for (flags, tenth, want) in [
+        ("float-type-size:encoding-size", 0.1, "3fb999999999999a"),
+        (
+            "float-type-size:type-size",
+            0.10000000149011612,
+            "3fb99999a0000000",
+        ),
+    ] {
+        let m = runtime(&doc, flags);
+        let got = unpacked(&m, "/Sat/P", &unhex("3fb999999999999a"), &f, debug);
+        assert_eq!(got.unwrap(), [debug(&Datum::Float(tenth))], "{flags}");
+        let p = m.container(m.top(), "/Sat/P").unwrap();
+        let slot = m.parameter(m.top(), "/Sat/F").unwrap();
+        let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(8);
+        let mut store = m.store();
+        store.set(slot, Datum::Float(0.1)).unwrap();
+        let got = m.pack(p, &store, &mut out).unwrap();
+        assert_eq!(got, unhex(want), "{flags}");
+    }
+    let got = refused(&doc, "float-type-size:reject");
+    assert!(
+        got.contains("leaves sizeInBits to its default, 32,"),
+        "{got}"
+    );
+    assert_default_rejects(&doc, "float-type-size");
 }
 
 #[test]
@@ -3695,7 +3738,7 @@ fn a_wide_float_beyond_a_double_is_refused() {
     // A finite 128-bit IEEE value of 2 to the 1024th, beyond a double's
     // range, was decoded as an infinity; it is refused as out of range,
     // a limitation of holding doubles. An infinity in the packet is kept.
-    let doc = float_type_doc("", &float_enc(128));
+    let doc = float_type_doc(r#" sizeInBits="128""#, &float_enc(128));
     let zeros = "0".repeat(28);
     let (big, inf) = (format!("43ff{zeros}"), format!("7fff{zeros}"));
     let f = ["/Sat/F".to_string()];
@@ -9634,4 +9677,25 @@ print(sat.P(a={a}, b={b}, c=255).to_bytes().hex())
     generated(&bcd, "signed-encoding:keep-raw");
     // This version's default is keep-raw, as the user approved.
     assert_eq!(Resolutions::default().get("signed-encoding"), "keep-raw");
+}
+
+#[test]
+fn union_size() {
+    // Incomplete 41: reject is the default, and what the pin of tcs-xtce
+    // 0 gives, as tcs-xtce 0 refused such a size; declared-size is the
+    // one other reading. rust/tests/union_size.rs tries both on a
+    // mission.
+    let r = Resolutions::parse(Vec::<&str>::new()).unwrap();
+    assert_eq!(r.get("union-size"), "reject");
+    let r = Resolutions::parse(["all:tcsxtce-0"]).unwrap();
+    assert_eq!(r.get("union-size"), "reject");
+    let r = Resolutions::parse(["union-size:declared-size"]).unwrap();
+    assert_eq!(r.get("union-size"), "declared-size");
+    // The Green Book's words read alone, the entries only, isn't one.
+    let got = Resolutions::parse(["union-size:entries-only"]).unwrap_err();
+    let got = got.to_string();
+    assert!(
+        got.contains("its resolutions are reject, declared-size"),
+        "{got}"
+    );
 }

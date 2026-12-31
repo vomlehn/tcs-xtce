@@ -468,7 +468,7 @@ fn a_context_calibrator_on_another_packets_parameter_is_not_yet_supported() {
     );
     let text = text.replace(
         "</ParameterTypeSet>",
-        r#"<FloatParameterType name="CT">
+        r#"<FloatParameterType name="CT" sizeInBits="64">
              <IntegerDataEncoding sizeInBits="8">
                <ContextCalibratorList><ContextCalibrator><ContextMatch>
                  <Comparison parameterRef="Z" value="1"/></ContextMatch>

@@ -3049,11 +3049,11 @@ pub struct VType {
     /// Not in the dump: the mission's resolutions say so.
     pub refuse_inverse: bool,
     /// Whether it is a float whose value is held at single precision, as
-    /// `--resolve-open float-type-size:type-size` reads a written
-    /// sizeInBits of 32 (ambiguous 25): a value decoded or encoded is
-    /// rounded to the nearest 32-bit IEEE 754 value, and a finite one
-    /// beyond that format's range is refused as out of range. Not in the
-    /// dump: the mission's resolutions say so.
+    /// `--resolve-open float-type-size:type-size` reads a sizeInBits of
+    /// 32, written or left to its default (ambiguous 25): a value decoded
+    /// or encoded is rounded to the nearest 32-bit IEEE 754 value, and a
+    /// finite one beyond that format's range is refused as out of range.
+    /// Not in the dump: the mission's resolutions say so.
     pub single: bool,
     /// How an integer or float type's value is shown as text: its
     /// ToString's NumberFormat, with the readings in force; `None`
@@ -5190,14 +5190,65 @@ pub struct Fill {
     pub size: Count,
     /// The container, for the message.
     pub container: String,
-    /// Whether entries may run past the size, which is then only the
-    /// least the container takes (`--resolve-open size-overrun:
-    /// entries-win`, incomplete 36): the container ends where they do,
-    /// with no padding. Otherwise entries that run past it fail with
-    /// BadSize.
-    pub floor: bool,
+    /// What it does where the entries end before the size and after it.
+    pub fit: Fit,
 }
-value_record!(Fill, "Fill", [start, size, container, floor]);
+value_record!(Fill, "Fill", [start, size, container, fit]);
+
+/// What a [`Fill`] does where its container's entries end before its size
+/// and where they run past it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Fit {
+    /// The size is the container's: entries that end before it are
+    /// padded up to it, and entries that run past it fail with BadSize.
+    #[default]
+    Exact,
+    /// The size is only the least the container takes: entries that end
+    /// before it are padded up to it, and entries that run past it end
+    /// the container where they end, with no padding (`--resolve-open
+    /// size-overrun:entries-win`, incomplete 36).
+    Floor,
+    /// The size of a container laid over others under `--resolve-open
+    /// dynamic-match:overlay` (`union-size:declared-size`, incomplete
+    /// 41): entries that run past it fail with BadSize, and nothing is
+    /// padded, so that the padding lies under no other container's
+    /// fields. A [`Fit::Floor`] after the overlay pads it.
+    Check,
+}
+
+impl Fit {
+    /// Tells whether entries that run past the size fail with BadSize.
+    ///
+    /// # Returns
+    ///
+    /// True for [`Fit::Exact`] and [`Fit::Check`].
+    pub fn bounds(self) -> bool {
+        self != Fit::Floor
+    }
+
+    /// Tells whether entries that end before the size are padded up to
+    /// it.
+    ///
+    /// # Returns
+    ///
+    /// True for [`Fit::Exact`] and [`Fit::Floor`].
+    pub fn pads(self) -> bool {
+        self != Fit::Check
+    }
+}
+
+impl ToTree for Fit {
+    fn tree(&self, _cx: &mut Cx<'_>) -> Tree {
+        Tree::Str(
+            match self {
+                Fit::Exact => "exact",
+                Fit::Floor => "floor",
+                Fit::Check => "check",
+            }
+            .into(),
+        )
+    }
+}
 
 impl Fill {
     /// Gives the most the size can be.

@@ -232,6 +232,59 @@ fn change_alarms_follow_change_sign() {
     assert!(got.contains("(contradictory 27)"), "{got}");
 }
 
+/// A mission whose parameter X is a relative time, held as an 8-bit
+/// unsigned integer of seconds, with a ChangePerSecondAlarmRanges of one
+/// warning range, inside.
+///
+/// # Arguments
+///
+/// * `bounds` - The WarningRange's attributes.
+///
+/// # Returns
+///
+/// The document.
+fn time_change(bounds: &str) -> String {
+    typed(
+        &format!(
+            r#"<RelativeTimeParameterType name="T"><Encoding>
+                 <IntegerDataEncoding sizeInBits="8"/></Encoding>
+                 <DefaultAlarm><ChangePerSecondAlarmRanges
+                 rangeForm="inside"><WarningRange {bounds}/>
+                 </ChangePerSecondAlarmRanges></DefaultAlarm>
+               </RelativeTimeParameterType>"#
+        ),
+        "T",
+    )
+}
+
+#[test]
+fn time_change_alarms_follow_change_sign() {
+    // Contradictory 27, widened to a time's ChangePerSecondAlarmRanges
+    // (the user, 2026-12-23, suite Q388), as the suite's
+    // named-time-percent-change-baseline-negative has it: change-sign
+    // reads them as it reads ChangeAlarmRanges.
+    let rise = time_change(r#"minInclusive="5""#);
+    let symmetric = time_change(r#"minInclusive="-5" maxInclusive="5""#);
+    assert_rejects(&rise, &symmetric, "change-sign:reject");
+    let got = resolved(&rise, "change-sign:reject").unwrap_err();
+    assert!(got.contains("a ChangePerSecondAlarmRanges range"), "{got}");
+    assert!(got.contains("(contradictory 27)"), "{got}");
+    // A fall of 7 seconds a second is in the range only as an absolute
+    // value.
+    let signed = runtime(&rise, "change-sign:signed");
+    let want = ["Some(Normal)", "Some(Normal)", "Some(Warning)"];
+    assert_eq!(levels(&signed, &[10, 3, 20]), want);
+    let absolute = runtime(&rise, "change-sign:absolute");
+    let want = ["Some(Normal)", "Some(Warning)", "Some(Warning)"];
+    assert_eq!(levels(&absolute, &[10, 3, 20]), want);
+    // Nothing says what the absolute value of a range with a negative
+    // bound is, unless the range is symmetric about zero.
+    let asymmetric = time_change(r#"minInclusive="-200" maxInclusive="100""#);
+    let got = resolved(&asymmetric, "change-sign:absolute").unwrap_err();
+    assert!(got.contains("give change-sign:signed"), "{got}");
+    resolved(&asymmetric, "change-sign:signed").unwrap();
+}
+
 /// ChangeAlarmRanges on the percentage change from the sample before,
 /// with a warning range of a rise of 40% or more, inside.
 const PERCENT_WARNING: &str = r#"<ChangeAlarmRanges
