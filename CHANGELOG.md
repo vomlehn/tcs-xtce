@@ -565,11 +565,15 @@ fail; each says how to get the old behaviour back where there is a way.
 - Under `--resolve-open alarm-reevaluation:reject`, the default, the
   ValidityCondition of a parameter that no packet holds is refused where
   it reads a parameter that a packet holds, as one of a parameter a
-  packet holds is; it was read.
-- `--resolve-open no-value-yet-validity:reject` checks the
-  ValidityCondition of a parameter in no packet in a document with an
-  IndirectParameterRefEntry too, the entry holding only the parameters
-  its value can name; it refused nothing there.
+  packet holds is; it was read. Under `validity-without-packet:never`,
+  which never judges such a condition, it isn't refused (incomplete 17
+  and undefined 192, in [the issues document][issues]).
+- Under `--resolve-open validity-without-packet:never`, which never
+  judges the ValidityCondition of a parameter that no packet holds,
+  `no-value-yet-validity` isn't reached for that condition, whatever it
+  reads (undefined 129 and 192, in [the issues document][issues]). An
+  `IndirectParameterRefEntry` holds only the parameters its value can
+  name, for both points.
 
 ### Added
 

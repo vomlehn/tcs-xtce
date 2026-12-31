@@ -11681,11 +11681,13 @@ value. A container holds each parameter that an
 <a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a> says. <tt class="docutils literal"><span class="pre">validity-without-packet:never</span></tt>
 reads the document, the condition judged for none of the
 parameter's values, which the current value table records with no
-validity; tcs-xtce 0 read it so, and <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. A
-condition that reads a parameter that may have no value yet is
-refused under it all the same, as <a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a> says,
-and so is one that reads a parameter that a packet holds, as
-<a class="reference internal" href="#reading-incomplete-17">reading-incomplete-17</a> says.
+validity; tcs-xtce 0 read it so, and <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. As the
+condition is never judged, neither whether a parameter it reads has
+a value yet nor whether it is judged again when a packet brings
+that parameter arises: <tt class="docutils literal"><span class="pre">no-value-yet-validity</span></tt> and
+<tt class="docutils literal"><span class="pre">alarm-reevaluation</span></tt> refuse nothing of it, whatever their
+readings (the user, 2026-12-30, suite #202 and Q-vwp-2; see
+<a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a> and <a class="reference internal" href="#reading-incomplete-17">reading-incomplete-17</a>).
 Two further readings, <tt class="docutils literal"><span class="pre">on-set</span></tt>, the condition judged at each set
 of the value, and <tt class="docutils literal"><span class="pre">on-set-and-initial</span></tt>, at each set and for the
 <tt class="docutils literal">initialValue</tt> once, at processor start (the user, 2026-12-25,
@@ -11772,7 +11774,14 @@ whatever the table holds (<a class="reference internal" href="#reading-incomplet
 value is one set or its <tt class="docutils literal">initialValue</tt>, which a processor may
 judge at its start, as the user ruled on 2026-12-25, where it
 reads a parameter with no <tt class="docutils literal">initialValue</tt>, or an earlier value of
-one. A container holds each parameter that an
+one; but not under <tt class="docutils literal"><span class="pre">validity-without-packet:never</span></tt>, which never
+judges that condition, so the point doesn't arise (the user,
+2026-12-30; see <a class="reference internal" href="#reading-undefined-192">reading-undefined-192</a>). Under
+<tt class="docutils literal"><span class="pre">validity-without-packet:reject</span></tt>, the default, the parameter is
+refused first, and its other readings, <tt class="docutils literal"><span class="pre">on-set</span></tt> and
+<tt class="docutils literal"><span class="pre">on-set-and-initial</span></tt>, aren't built yet; so for now
+<tt class="docutils literal"><span class="pre">no-value-yet-validity</span></tt> refuses no such condition. A container
+holds each parameter that an
 <tt class="docutils literal">IndirectParameterRefEntry</tt> of it can name: by an enumeration's
 labels or a boolean's strings, by aliases in its
 <tt class="docutils literal">aliasNameSpace</tt>, or by the names an integer or a string can
@@ -12596,7 +12605,10 @@ both (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span
 The <tt class="docutils literal">ValidityCondition</tt> of a parameter that no packet holds, whose
 value is one set or its <tt class="docutils literal">initialValue</tt>, is refused too where it
 reads a parameter that a packet holds, as every packet holding that
-parameter holds it without the value judged.
+parameter holds it without the value judged; but not under
+<tt class="docutils literal"><span class="pre">validity-without-packet:never</span></tt>, which never judges such a
+condition, so the point doesn't arise for it (the user, 2026-12-30,
+Q-vwp-2; see <a class="reference internal" href="#reading-undefined-192">reading-undefined-192</a>).
 Where every packet holding the parameter read holds the value
 judged too, every reading gives the same result, and the alarm or
 condition is evaluated as usual. The readings differ where the
@@ -15493,7 +15505,9 @@ only resolution for now.</td>
 another parameter that comes in a packet without the alarm's own,
 or a <tt class="docutils literal">ValidityCondition</tt> that reads one coming in a packet without
 its parameter, a parameter no packet holds included, is refused as
-unsupported, as XTCE doesn't say
+unsupported, but for the condition of a parameter no packet holds
+under <tt class="docutils literal"><span class="pre">validity-without-packet:never</span></tt>, which never judges it, as
+XTCE doesn't say
 whether such an alarm or condition is evaluated again when that
 parameter is updated (<a class="reference external" href="xtce-issues.html#incomplete-17">incomplete 17</a>).</td>
 </tr>
@@ -18273,8 +18287,10 @@ a parameter its packet doesn't hold under
 <tt class="docutils literal"><span class="pre">alarm-reevaluation:same-packet</span></tt>. So is the <tt class="docutils literal">ValidityCondition</tt>
 of a parameter no container holds, whose value is one set or its
 <tt class="docutils literal">initialValue</tt>, that reads a parameter with no <tt class="docutils literal">initialValue</tt>
-or an earlier value of one; a parameter that an
-<tt class="docutils literal">IndirectParameterRefEntry</tt> can name is one a container holds.</td>
+or an earlier value of one, except under
+<tt class="docutils literal"><span class="pre">validity-without-packet:never</span></tt>, which never judges that
+condition; a parameter that an <tt class="docutils literal">IndirectParameterRefEntry</tt> can
+name is one a container holds.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">not-evaluated</span></tt></td>
@@ -20163,8 +20179,10 @@ reading (2026-12-25, Q480). Not implemented, as <tt class="docutils literal"><sp
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">never</tt></td>
 <td>The condition is judged for none of the parameter's values, which
-are neither valid nor invalid. Source: tcs-xtce 0's reading, which
-<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes.</td>
+are neither valid nor invalid, and so neither
+<tt class="docutils literal"><span class="pre">no-value-yet-validity</span></tt> nor <tt class="docutils literal"><span class="pre">alarm-reevaluation</span></tt> is reached for
+it, whatever the condition reads. Source: tcs-xtce 0's
+reading, which <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">variable-stream-auto-invert</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

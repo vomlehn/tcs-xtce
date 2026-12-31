@@ -4,7 +4,9 @@
     another parameter that comes in a packet without the alarm's own,
     or a ``ValidityCondition`` that reads one coming in a packet without
     its parameter, a parameter no packet holds included, is refused as
-    unsupported, as XTCE doesn't say
+    unsupported, but for the condition of a parameter no packet holds
+    under ``validity-without-packet:never``, which never judges it, as
+    XTCE doesn't say
     whether such an alarm or condition is evaluated again when that
     parameter is updated (`incomplete 17`_).
 * -

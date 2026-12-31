@@ -12,7 +12,10 @@
     The ``ValidityCondition`` of a parameter that no packet holds, whose
     value is one set or its ``initialValue``, is refused too where it
     reads a parameter that a packet holds, as every packet holding that
-    parameter holds it without the value judged.
+    parameter holds it without the value judged; but not under
+    ``validity-without-packet:never``, which never judges such a
+    condition, so the point doesn't arise for it (the user, 2026-12-30,
+    Q-vwp-2; see `reading-undefined-192`_).
     Where every packet holding the parameter read holds the value
     judged too, every reading gives the same result, and the alarm or
     condition is evaluated as usual. The readings differ where the

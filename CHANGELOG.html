@@ -866,11 +866,18 @@ bit-field layout, remove the <code>bitOrder</code>, or give
 <li>Under <code>--resolve-open alarm-reevaluation:reject</code>, the
 default, the ValidityCondition of a parameter that no packet holds is
 refused where it reads a parameter that a packet holds, as one of a
-parameter a packet holds is; it was read.</li>
-<li><code>--resolve-open no-value-yet-validity:reject</code> checks the
-ValidityCondition of a parameter in no packet in a document with an
-IndirectParameterRefEntry too, the entry holding only the parameters its
-value can name; it refused nothing there.</li>
+parameter a packet holds is; it was read. Under
+<code>validity-without-packet:never</code>, which never judges such a
+condition, it isn’t refused (incomplete 17 and undefined 192, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>).</li>
+<li>Under <code>--resolve-open validity-without-packet:never</code>,
+which never judges the ValidityCondition of a parameter that no packet
+holds, <code>no-value-yet-validity</code> isn’t reached for that
+condition, whatever it reads (undefined 129 and 192, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>). An <code>IndirectParameterRefEntry</code> holds
+only the parameters its value can name, for both points.</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>

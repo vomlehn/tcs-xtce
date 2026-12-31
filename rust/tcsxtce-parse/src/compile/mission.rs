@@ -2778,12 +2778,19 @@ impl<'a> Compiler<'a> {
     /// never meets these. Such a parameter's value is one set, or its
     /// initialValue (Q480), and whether its condition is judged again
     /// when a packet brings the parameter it reads is the same question.
+    /// Under `validity-without-packet:never` such a condition is never
+    /// judged, and so the question doesn't arise (the user, 2026-12-30,
+    /// Q-vwp-2): nothing is refused here. It is reached so only under
+    /// `on-set` and `on-set-and-initial`, which judge the condition but
+    /// aren't built yet; `reject` refuses the parameter before it.
     ///
     /// # Errors
     ///
     /// Unsupported, naming the flag and the parameter read.
     pub(crate) fn reject_unheld_reevaluation(&self) -> Result<()> {
-        if !self.resolve.is("alarm-reevaluation", "reject") {
+        if !self.resolve.is("alarm-reevaluation", "reject")
+            || self.resolve.is("validity-without-packet", "never")
+        {
             return Ok(());
         }
         for key in self.params.keys() {

@@ -19,5 +19,7 @@
 * -
   - ``never``
   - The condition is judged for none of the parameter's values, which
-    are neither valid nor invalid. Source: tcs-xtce 0's reading, which
-    ``tcsxtce-0`` takes.
+    are neither valid nor invalid, and so neither
+    ``no-value-yet-validity`` nor ``alarm-reevaluation`` is reached for
+    it, whatever the condition reads. Source: tcs-xtce 0's
+    reading, which ``tcsxtce-0`` takes.

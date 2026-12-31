@@ -4772,15 +4772,21 @@ impl Compiler<'_> {
     /// 2026-12-25, Q480), and its condition reads the other parameter's
     /// last recorded value (undefined 168). The packets' own
     /// ValidityConditions are refused as they are bound (see
-    /// [`Self::unset_reading`]). The other readings refuse nothing here:
-    /// the run-time codec judges no value a packet doesn't give, which
-    /// is what `validity-without-packet:never` says.
+    /// [`Self::unset_reading`]). The other readings of
+    /// `no-value-yet-validity` refuse nothing here. Under
+    /// `validity-without-packet:never` its reject refuses nothing here
+    /// either: the condition is never judged, so whether what it reads
+    /// has a value yet never arises (the user, 2026-12-30, suite #202).
+    /// It is reached so only under `on-set` and `on-set-and-initial`,
+    /// which judge the condition but aren't built yet; `reject` refuses
+    /// the parameter before it.
     ///
     /// A container holds each parameter that an IndirectParameterRefEntry
     /// of it can name (see [`Self::held_params`]). Under
     /// `alarm-reevaluation:reject`, the default, the condition is refused
-    /// after these checks where it reads a parameter that a packet holds
-    /// (see [`Self::reject_unheld_reevaluation`]).
+    /// after these checks where it reads a parameter that a packet holds,
+    /// but not under `validity-without-packet:never` (see
+    /// [`Self::reject_unheld_reevaluation`]).
     ///
     /// # Errors
     ///
@@ -4788,7 +4794,10 @@ impl Compiler<'_> {
     pub(crate) fn refuse_unheld_validity(&mut self) -> Result<()> {
         let unheld_refused =
             self.resolve.is("validity-without-packet", "reject");
-        let unset_refused = self.resolve.is("no-value-yet-validity", "reject");
+        // A condition never judged reads nothing, whether or not what it
+        // reads has a value yet (suite #202).
+        let unset_refused = self.resolve.is("no-value-yet-validity", "reject")
+            && !self.resolve.is("validity-without-packet", "never");
         if !unheld_refused && !unset_refused {
             return Ok(());
         }
