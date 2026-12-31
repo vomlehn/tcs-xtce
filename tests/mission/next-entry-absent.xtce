@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Entries located from the next entry (referenceLocation="nextEntry")
+     whose next entry has an IncludeCondition. Where the packet leaves
+     that entry out, it is "as if the entry does not exist" (the XTCE
+     schema's annotation of SequenceEntryType's IncludeCondition,
+     xtce-1.3.xsd line 689), so the location counts from the next entry
+     the packet holds. The Makefile generates its Rust;
+     rust/tests/next_entry_absent.rs tests the Rust, generates its C and
+     Python and reads it into the run-time codec itself. Every value is
+     an unsigned byte.
+
+     One holds F, then P, ending a byte before the next entry, then Q at
+     byte 4, there when F is 1, then T at byte 6: P is at byte 2 when Q
+     is there, and at byte 4 when it isn't. Two holds F, then P, ending a
+     byte before the next entry, then Q at byte 4, there when F is 1, R at
+     byte 6, there when F is 2, and T at byte 8: P is at byte 2, 4 or 6,
+     as Q, R or neither is there. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Absent">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="F" parameterTypeRef="U8"/>
+      <Parameter name="P" parameterTypeRef="U8"/>
+      <Parameter name="Q" parameterTypeRef="U8"/>
+      <Parameter name="R" parameterTypeRef="U8"/>
+      <Parameter name="T" parameterTypeRef="U8"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="One">
+        <EntryList>
+          <ParameterRefEntry parameterRef="F"/>
+          <ParameterRefEntry parameterRef="P">
+            <LocationInContainerInBits referenceLocation="nextEntry">
+              <FixedValue>8</FixedValue>
+            </LocationInContainerInBits>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="Q">
+            <LocationInContainerInBits referenceLocation="containerStart">
+              <FixedValue>32</FixedValue>
+            </LocationInContainerInBits>
+            <IncludeCondition>
+              <Comparison parameterRef="F" value="1"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="T">
+            <LocationInContainerInBits referenceLocation="containerStart">
+              <FixedValue>48</FixedValue>
+            </LocationInContainerInBits>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Two">
+        <EntryList>
+          <ParameterRefEntry parameterRef="F"/>
+          <ParameterRefEntry parameterRef="P">
+            <LocationInContainerInBits referenceLocation="nextEntry">
+              <FixedValue>8</FixedValue>
+            </LocationInContainerInBits>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="Q">
+            <LocationInContainerInBits referenceLocation="containerStart">
+              <FixedValue>32</FixedValue>
+            </LocationInContainerInBits>
+            <IncludeCondition>
+              <Comparison parameterRef="F" value="1"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="R">
+            <LocationInContainerInBits referenceLocation="containerStart">
+              <FixedValue>48</FixedValue>
+            </LocationInContainerInBits>
+            <IncludeCondition>
+              <Comparison parameterRef="F" value="2"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="T">
+            <LocationInContainerInBits referenceLocation="containerStart">
+              <FixedValue>64</FixedValue>
+            </LocationInContainerInBits>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>
