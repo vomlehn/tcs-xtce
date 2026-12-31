@@ -269,15 +269,89 @@ fn a_matched_container_size_beside_its_abstract_base_size_is_refused() {
     assert!(got.contains("give the size to one of them only"), "{got}");
 }
 
+/// The mission of the question the user decided on 2026-12-30 (union-size,
+/// incomplete 41): U holds C, then abstract container Base, holding N,
+/// then S. X, derived from Base where N is 1, holds A and is sized as
+/// `x_size` says; Y, where N is greater than 0, holds A and the 16-bit
+/// W, with no size of its own. Where N is 1 both match, and
+/// under `dynamic-match:overlay` are laid over one another.
+///
+/// # Arguments
+///
+/// * `x_size` - X's BinaryEncoding, or nothing for none.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn union_sized(x_size: &str) -> String {
+    telemetry(
+        "",
+        &format!(
+            r#"<SequenceContainer name="Base" abstract="true">
+              <EntryList><ParameterRefEntry parameterRef="N"/></EntryList>
+            </SequenceContainer>
+            <SequenceContainer name="X">{x_size}<EntryList>
+              <ParameterRefEntry parameterRef="A"/></EntryList>
+              <BaseContainer containerRef="Base"><RestrictionCriteria>
+                <Comparison parameterRef="N" value="1"/>
+              </RestrictionCriteria></BaseContainer></SequenceContainer>
+            <SequenceContainer name="Y"><EntryList>
+              <ParameterRefEntry parameterRef="A"/>
+              <ParameterRefEntry parameterRef="W"/></EntryList>
+              <BaseContainer containerRef="Base"><RestrictionCriteria>
+                <Comparison parameterRef="N" value="0"
+                  comparisonOperator="&gt;"/>
+              </RestrictionCriteria></BaseContainer></SequenceContainer>
+            <SequenceContainer name="U"><EntryList>
+              <ParameterRefEntry parameterRef="C"/>
+              <ContainerRefEntry containerRef="Base"/>
+              <ParameterRefEntry parameterRef="S"/>
+            </EntryList></SequenceContainer>"#
+        ),
+    )
+}
+
+/// The `--resolve-open` settings of the union-size tests: the overlay,
+/// with `union-size`'s reading given.
+const OVERLAY_DECLARED: &str = "dynamic-match:overlay,union-size:declared-size";
+
 #[test]
-fn a_matched_container_size_laid_over_others_is_refused() {
-    // Under dynamic-match:overlay, whether X's size counts in the
-    // overlay's extent isn't decided: refused, naming the reading.
+fn a_matched_container_size_laid_over_others_is_rejected_by_default() {
+    // Under dynamic-match:overlay, union-size:reject refuses X's own size
+    // (incomplete 41), naming the reading that relaxes it.
     let doc = matched_sized("", &sized(32));
-    let got = resolved(&doc, "dynamic-match:overlay").unwrap_err();
-    assert!(got.contains("unsupported"), "{got}");
-    assert!(got.contains("dynamic-match:overlay"), "{got}");
-    assert!(got.contains("SizeInBits"), "{got}");
+    for flags in [
+        "dynamic-match:overlay",
+        "dynamic-match:overlay,union-size:reject",
+    ] {
+        let got = resolved(&doc, flags).unwrap_err();
+        assert!(got.contains("container /Sat/X"), "{got}");
+        assert!(got.contains("union-size:reject rejects it"), "{got}");
+        assert!(got.contains("other resolution, declared-size"), "{got}");
+        assert!(got.contains("incomplete 41"), "{got}");
+    }
+}
+
+#[test]
+fn a_matched_container_size_extends_the_overlay() {
+    // Under union-size:declared-size, X takes 32 bits from Base's start,
+    // and Y, laid over it, 32 bits too (N, A, W): where N is 1, both
+    // match, X's padding lies under Y's W, and S follows the furthest.
+    let m = runtime(&union_sized(&sized(40)), OVERLAY_DECLARED);
+    let u = m.container(m.top(), "/Sat/U").unwrap();
+    let s = m.parameter(m.top(), "/Sat/S").unwrap();
+    for (data, want) in [
+        (vec![9, 1, 0x0a, 0x0b, 0x00, 0, 0x0c], 0x0c),
+        (vec![9, 1, 0x0a, 0x0b, 0x0d, 0, 0x0c], 0x0c),
+        (vec![9, 2, 0x0a, 0x0b, 0x0d, 0x0e], 0x0e),
+    ] {
+        let mut scratch = m.scratch();
+        m.unpack(u, &data, &mut scratch).unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        assert_eq!(store.get(s), Some(Datum::Int(want)), "{data:02x?}");
+        assert_eq!(round_trip(&m, "/Sat/U", false, &data).unwrap(), data);
+    }
 }
 
 // --- L16: CommandContainers named from elsewhere -------------------------

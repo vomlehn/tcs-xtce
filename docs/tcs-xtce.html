@@ -5089,10 +5089,13 @@ container is included as itself. Under <tt class="docutils literal"><span class=
 derived container taken is included as any container is (660.1-G-2,
 5.4.3, p. 5-15): a <tt class="docutils literal">SizeInBits</tt> of its own makes it occupy that many
 bits from the included container's start, where its inherited entries
-are, as below. Such a size is refused as unsupported under
-<tt class="docutils literal"><span class="pre">dynamic-match:overlay</span></tt>, where XTCE doesn't say whether it counts in
-the extent of the containers laid over one another, and where the
-abstract container, or one it derives from, has a <tt class="docutils literal">SizeInBits</tt> too.</p>
+are, as below. Under <tt class="docutils literal"><span class="pre">dynamic-match:overlay</span></tt>, whether such a size
+counts in the extent of the containers laid over one another is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">union-size</span></tt>'s reading (<a class="reference internal" href="#reading-incomplete-41">reading-incomplete-41</a>):
+refused by default, and under <tt class="docutils literal"><span class="pre">union-size:declared-size</span></tt> each
+one's extent is its own size, the containers ending at the furthest.
+A size where the abstract container, or one it derives from, has a
+<tt class="docutils literal">SizeInBits</tt> too is refused as unsupported under either.</p>
 <p class="last">A <tt class="docutils literal">BinaryEncoding</tt> with a <tt class="docutils literal">SizeInBits</tt> makes a telemetry container,
 whether a packet (with its base containers' entries) or an included
 one, occupy that many bits: a <tt class="docutils literal">FixedValue</tt>, or a <tt class="docutils literal">DynamicValue</tt>
@@ -7202,8 +7205,8 @@ needs the processor.</p>
 abstract container that others derive from, and a container
 derived from it with a <tt class="docutils literal">BinaryEncoding</tt> with checks or transform
 algorithms, are refused as unsupported; so is one with a
-<tt class="docutils literal">SizeInBits</tt> under <tt class="docutils literal"><span class="pre">dynamic-match:overlay</span></tt>, or beside one of
-the abstract container's. Evidence: none; core; cost: small.</li>
+<tt class="docutils literal">SizeInBits</tt> beside one of the abstract container's. Evidence:
+none; core; cost: small.</li>
 <li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:history</span></tt>, a reading of
 <a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a> for an <tt class="docutils literal">IncludeCondition</tt> on a value the packet
 decodes after it: the condition is tested against the parameter's
@@ -12103,6 +12106,37 @@ the entries would move the end that locates it: <tt class="docutils literal"><sp
 reads it, the end then being the size.</p>
 </li>
 </ol>
+<ol class="arabic" start="41">
+<li><p id="reading-incomplete-41"><strong>A matched container's own size in a union of containers</strong>
+(<a class="reference external" href="xtce-issues.html#incomplete-41">incomplete 41</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">dynamic-match:overlay</span></tt>
+(<a class="reference internal" href="#reading-contradictory-22">reading-contradictory-22</a>), a derived container whose criteria
+hold and whose <tt class="docutils literal">BinaryEncoding</tt> gives a <tt class="docutils literal">SizeInBits</tt> is read as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">union-size</span></tt> says (the user's decisions Q214 D4,
+2026-12-22, and Q-union-1, 2026-12-30). By default, <tt class="docutils literal"><span class="pre">union-size:reject</span></tt>, the
+container that includes the abstract one is refused as unsupported
+when the mission is read. Under <tt class="docutils literal"><span class="pre">dynamic-match:first</span></tt> the point
+isn't reached: the one derived container taken is included with
+its own size, as any container is.</p>
+<p>Under <tt class="docutils literal"><span class="pre">union-size:declared-size</span></tt>, each match's extent is its own
+size, fixed or from a value, measured from the start of the
+included container, where its inherited entries are, as under
+<tt class="docutils literal"><span class="pre">dynamic-match:first</span></tt>; a match without a size reaches as far as
+its entries do. The union ends at the furthest extent of those that
+match, and the entries after it follow. A size smaller than its
+container's entries is read as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-overrun</span></tt> says
+(<a class="reference internal" href="#reading-incomplete-36">reading-incomplete-36</a>), failing with <tt class="docutils literal">BadSize</tt> under
+<tt class="docutils literal"><span class="pre">runtime-error</span></tt>. A match's padding, the bits from the end of its
+entries to its size, is padding only where no other match's entries
+lie: encoding doesn't refuse it with <tt class="docutils literal">BadOverlay</tt> where another
+match's fields are, and decoding treats as padding, governed by
+<tt class="docutils literal"><span class="pre">unused-bits</span></tt>, only the bits after every match's entries.</p>
+<p>A <tt class="docutils literal">SizeInBits</tt> on both a derived container and the abstract one,
+or on a container it derives from, and a derived container's
+<tt class="docutils literal">ErrorDetectCorrect</tt> checks or transform algorithms, are still
+refused as unsupported under either reading (see <a class="reference internal" href="#not-implemented">Not
+implemented</a>).</p>
+</li>
+</ol>
 <ol class="arabic" start="23">
 <li><p id="reading-incomplete-23"><strong>The words of little-endian CRC data</strong> (<a class="reference external" href="xtce-issues.html#incomplete-23">incomplete 23</a>). Under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">data-reflect:little-endian</span></tt> (see
@@ -14080,7 +14114,9 @@ of the packet, present when its criteria hold, so that several
 matches give several sets of fields. Encoding writes each match from
 the same start, and refuses the packet with <tt class="docutils literal">BadOverlay</tt> where
 their bits differ, as the Green Book doesn't say which wins; bits a
-match leaves unused count as zeros there. In the run-time codec, a
+match leaves unused count as zeros there, all but its padding up to
+a <tt class="docutils literal">SizeInBits</tt> of its own, which follows the containers laid over
+one another (<a class="reference internal" href="#reading-incomplete-41">reading-incomplete-41</a>). In the run-time codec, a
 parameter that two matches both hold has one value: decoding fails
 with <tt class="docutils literal">BadOverlay</tt> where the two values decoded differ. The
 generated code keeps each as a field of its own.</p>
@@ -14098,10 +14134,14 @@ abstract itself, or that others derive from in turn, is refused as
 unsupported, as the Element Description speaks only of the &quot;derived
 concrete child containers&quot; and what such a one includes isn't
 decided yet; so are a repeated <tt class="docutils literal">ContainerRefEntry</tt> to the abstract
-container and a derived container with a <tt class="docutils literal">BinaryEncoding</tt> (see
-<a class="reference internal" href="#not-implemented">Not implemented</a>). Yamcs includes the first derived container that
-matches, starting from the root of the included container's tree. No
-public document includes an abstract container so.</p>
+container and a derived container with a <tt class="docutils literal">BinaryEncoding</tt> with
+checks or transform algorithms (see <a class="reference internal" href="#not-implemented">Not implemented</a>). A derived
+container's own <tt class="docutils literal">SizeInBits</tt> sizes it from the included
+container's start under <tt class="docutils literal">first</tt>, and under <tt class="docutils literal">overlay</tt> is
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">union-size</span></tt>'s reading (<a class="reference internal" href="#reading-incomplete-41">reading-incomplete-41</a>).
+Yamcs includes the first derived container that matches, starting
+from the root of the included container's tree. No public document
+includes an abstract container so.</p>
 </li>
 </ol>
 <ol class="arabic" start="43">
@@ -19635,6 +19675,20 @@ no <tt class="docutils literal">reject</tt>, as only such a value relies on the 
 <td>The operation gives what IEEE 754 arithmetic gives, such as an
 infinity or NaN, and the value carries on. It was the default
 before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">union-size</span></tt></td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>Under <tt class="docutils literal"><span class="pre">dynamic-match:overlay</span></tt>, a derived container whose criteria
+hold and that gives its own <tt class="docutils literal">BinaryEncoding</tt>/<tt class="docutils literal">SizeInBits</tt> is
+refused as unsupported, as XTCE sizes the containers laid over one
+another by their entries alone (<a class="reference external" href="xtce-issues.html#incomplete-41">incomplete 41</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">declared-size</span></tt></td>
+<td>Each such container takes its own size, from the start of the
+container that includes the abstract one, and the containers laid
+over one another end at the furthest of their sizes and entries;
+padding lies only where no other's entries are.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">unit-text-space</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

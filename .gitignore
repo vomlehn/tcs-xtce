@@ -79,6 +79,7 @@ __pycache__/
 /rust/tests/mission/repeat_back_*.rs
 /rust/tests/mission/abstract_check_*.rs
 /rust/tests/mission/size_overrun_*.rs
+/rust/tests/mission/union_size.rs
 /rust/tests/mission/*.rs.err
 /rust/tests/mission/undefined_arithmetic_*.rs
 /rust/tests/mission/nul_width.rs

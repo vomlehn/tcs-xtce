@@ -1363,6 +1363,20 @@ decoding and encoding alike, in the generated Rust, C and Python and the
 run-time codec. A container with an entry located from its end
 (<code>referenceLocation="containerEnd"</code>) whose entries may take
 more than its size is refused under it.</p></li>
+<li><p><code>--resolve-open union-size</code> (incomplete 41, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>): under <code>dynamic-match:overlay</code>, a
+matched derived container that gives its own
+<code>BinaryEncoding</code>/<code>SizeInBits</code>, which tcs-xtce
+refused as unsupported, is refused by default, <code>reject</code>, the
+message naming the other reading. Under
+<code>union-size:declared-size</code> each match’s extent is its own
+size, fixed or from a value, from the included container’s start, and
+the containers laid over one another end at the furthest; a match’s
+padding lies only past every match’s entries, so encoding doesn’t refuse
+it with <code>BadOverlay</code> where another’s fields are. In the
+run-time codec and in generated Rust, C and Python. Test mission
+<code>tests/mission/union-size.xtce</code>.</p></li>
 </ul>
 <h3 id="fixed">Fixed</h3>
 <p>Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
@@ -1392,10 +1406,11 @@ derived from an included abstract one was refused when its
 <code>BinaryEncoding</code> gave it a <code>SizeInBits</code>, although
 the derived container taken is included as any container is, its size
 its own. It now occupies that size from the included container’s start,
-padded after its entries. Such a size is still refused under
-<code>dynamic-match:overlay</code>, and beside one of the abstract
-container’s, as are a derived container’s checks and transform
-algorithms under either reading.</li>
+padded after its entries. Under <code>dynamic-match:overlay</code> such
+a size is read as <code>--resolve-open union-size</code> says (see
+Added). It is still refused beside one of the abstract container’s, as
+are a derived container’s checks and transform algorithms under either
+reading.</li>
 <li>In <code>tcsxtce_parse.dynxtce</code>, when a custom alarm’s Python
 function raised an exception during <code>Mission.monitor_alarms</code>,
 the level 0 stood in for its answer for the rest of the call, and the

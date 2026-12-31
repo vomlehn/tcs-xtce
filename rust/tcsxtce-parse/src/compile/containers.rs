@@ -37,7 +37,7 @@ use crate::model::{
     Pad, PathStep, Require, Result, Seek, Segment, Span, StringEnc, TailPad,
     TailSeek, Term, Transform, VType, Value, Verify, XformEnc,
 };
-use crate::model::{Alt, Choice};
+use crate::model::{Alt, Choice, Fit};
 use crate::names::{snake, Namer};
 
 /// The tag of the point a container that holds a parameter whose
@@ -72,6 +72,23 @@ pub(crate) struct Segs {
 /// SizeInBits are (incomplete 36), for `--resolve-open`.
 const SIZE_OVERRUN: &str = "size-overrun";
 
+/// The issue of a derived container's own size laid over others under
+/// `dynamic-match:overlay` (incomplete 41).
+const UNION_SIZE: &str = "union-size";
+
+/// The size a container's BinaryEncoding gives it, as
+/// [`Compiler::container_size`] finds it.
+struct SizeFit {
+    /// The size, fixed or from a value.
+    size: Count,
+    /// What padding up to it does where the entries end before it and
+    /// where they run past it.
+    fit: Fit,
+    /// Where the entries end and the furthest bit they reach, from the
+    /// container's start, where that doesn't depend on the data.
+    fixed: Option<(i64, i64)>,
+}
+
 /// Identifies a container's BinaryEncoding by its address, which holds
 /// while the documents it is in are read: [`Compiler::end_placing`] keeps
 /// it as a number, not a pointer.
@@ -85,6 +102,39 @@ const SIZE_OVERRUN: &str = "size-overrun";
 /// Its address.
 fn encoding_id(b: &x::ContainerBinaryDataEncodingType) -> usize {
     std::ptr::from_ref(b) as usize
+}
+
+/// Makes the Fills that size a derived container laid over others under
+/// `--resolve-open dynamic-match:overlay` and `union-size:declared-size`
+/// (incomplete 41). Its padding mustn't lie under another's fields, which
+/// encoding would refuse with BadOverlay and decoding check as padding,
+/// so its own items only check that its entries don't run past its size,
+/// where they may, and the padding follows the overlay, up to the size
+/// from the included container's start where the overlay ends before it.
+///
+/// # Arguments
+///
+/// * `sf`     - The size, as [`Compiler::container_size`] finds it.
+/// * `m`      - The id of the Mark at the included container's start.
+/// * `where_` - What includes it, for error messages.
+///
+/// # Returns
+///
+/// The check to end its own items, `None` where its entries can't run
+/// past its size or may (`size-overrun:entries-win`), and the padding
+/// after the overlay.
+fn overlay_fills(sf: SizeFit, m: i64, where_: &str) -> (Option<Fill>, Fill) {
+    let fill = |fit| Fill {
+        start: m,
+        size: sf.size.clone(),
+        container: where_.into(),
+        fit,
+    };
+    // A fixed size that entries of a fixed size fit was found when the
+    // document was read.
+    let fits = matches!(sf.size, Count::Int(_)) && sf.fixed.is_some();
+    let check = (sf.fit == Fit::Exact && !fits).then(|| fill(Fit::Check));
+    (check, fill(Fit::Floor))
 }
 
 /// The names of the algorithms that transform the bits of a container's
@@ -2022,6 +2072,12 @@ impl<'a> Compiler<'a> {
     /// (5.4.3, p. 5-15), so its own BinaryEncoding's SizeInBits sizes it
     /// from the included container's start, where its inherited entries
     /// are: padding up to that size follows its entries when it is taken.
+    /// Under `overlay`, such a size is read as `--resolve-open union-size`
+    /// says (incomplete 41): refused under `reject`; under
+    /// `declared-size`, the size is each one's extent, measured so too,
+    /// its entries only checked against it in its own items, and the
+    /// padding up to it put after the group, where no other's fields
+    /// are (see [`overlay_fills`]).
     ///
     /// # Arguments
     ///
@@ -2040,16 +2096,18 @@ impl<'a> Compiler<'a> {
     /// # Returns
     ///
     /// One Cond for each derived container, the alternatives of a group
-    /// taken as `choice` says.
+    /// taken as `choice` says, then, under `overlay`, one for each with a
+    /// size of its own, padding up to it where its criteria hold.
     ///
     /// # Errors
     ///
     /// Unsupported, for a derived container with a BinaryEncoding with
     /// checks or transform algorithms, which aren't yet placed so, one
-    /// with a SizeInBits under `overlay`, or beside one the included
-    /// container has, or one that is abstract or that others derive
-    /// from; Cycle, if one includes itself; and as [`Compiler::tm_items`],
-    /// [`Compiler::match_`] and [`Compiler::size_pad`].
+    /// with a SizeInBits under `overlay` and `union-size:reject`, or
+    /// beside one the included container has, or one that is abstract
+    /// or that others derive from; Cycle, if one includes itself; and as
+    /// [`Compiler::tm_items`], [`Compiler::match_`] and
+    /// [`Compiler::container_size`].
     #[allow(clippy::too_many_arguments)] // the arms and the packet's context
     fn derived_arms(
         &mut self,
@@ -2080,6 +2138,9 @@ impl<'a> Compiler<'a> {
         // are there whichever are taken.
         let before = scope.clone();
         let mut out = Vec::new();
+        // Under overlay, the criteria of each taken whose size is its own,
+        // and the padding up to that size, after them all.
+        let mut after = Vec::new();
         for (k, kp, kc) in kids {
             if stack.contains(&k) {
                 return Err(self.cycle(
@@ -2123,8 +2184,19 @@ impl<'a> Compiler<'a> {
             let what = format!("{where_}: container {}", qname(&k));
             let mut all = head.to_vec();
             all.extend(items.iter().cloned());
-            let pad = self.size_pad(kbe, &all, m, where_, &what, scope, &kp)?;
-            items.extend(pad);
+            if choice == Choice::Overlay {
+                let sized =
+                    self.container_size(kbe, &all, m, &what, scope, &kp)?;
+                if let Some(sf) = sized {
+                    let (check, pad) = overlay_fills(sf, m, where_);
+                    items.extend(check.map(Item::Fill));
+                    after.push((criteria.clone(), pad));
+                }
+            } else {
+                let pad =
+                    self.size_pad(kbe, &all, m, where_, &what, scope, &kp)?;
+                items.extend(pad);
+            }
             for it in walk(&items, true, &self.recs) {
                 if let Item::Value(v) = it {
                     v.local.get_mut(&mut self.recs).optional = true;
@@ -2142,19 +2214,33 @@ impl<'a> Compiler<'a> {
                 forward: false,
             }));
         }
+        // The overlay is as long as the furthest of the sizes of those
+        // taken, padded after all their entries (union-size:
+        // declared-size, incomplete 41).
+        for (criteria, pad) in after {
+            out.push(Item::Cond(Cond {
+                criteria,
+                items: vec![Item::Fill(pad)],
+                group: 0,
+                choice: Choice::Exclusive,
+                alt: Alt::Entry,
+                forward: false,
+            }));
+        }
         Ok(out)
     }
 
     /// Refuses the BinaryEncoding of a container derived from an included
     /// abstract one where [`Compiler::derived_arms`] doesn't yet place it:
     /// checks or transform algorithms under either reading, a SizeInBits
-    /// under `dynamic-match:overlay`, where whether it counts in the
-    /// overlay's extent isn't decided (660.1-G-2 5.5, p. 5-15, sizes an
-    /// overlay by its largest EntryList), or a SizeInBits beside one the
-    /// included container has, which would apply only where none of
-    /// those derived from it is taken. A SizeInBits alone, under
-    /// `dynamic-match:first`, passes: it sizes the derived container as
-    /// any container's does.
+    /// under `dynamic-match:overlay` and `--resolve-open
+    /// union-size:reject`, as whether it counts in the overlay's extent
+    /// is incomplete 41 (660.1-G-2 5.5, p. 5-15, sizes an overlay by its
+    /// largest EntryList), or a SizeInBits beside one the included
+    /// container has, which would apply only where none of those derived
+    /// from it is taken. A SizeInBits alone passes under
+    /// `dynamic-match:first`, where it sizes the derived container as
+    /// any container's does, and under `union-size:declared-size`.
     ///
     /// # Arguments
     ///
@@ -2167,7 +2253,8 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, as above.
+    /// Unsupported, as above, the refusal of `union-size:reject` naming
+    /// the issue.
     fn derived_arm_encoding(
         &self,
         kbe: Bin<'_>,
@@ -2197,17 +2284,23 @@ impl<'a> Compiler<'a> {
         if be.size_in_bits.is_none() {
             return Ok(());
         }
-        if matches!(choice, Choice::Overlay) {
-            return unsupported(format!(
-                "{where_}: container {k}, derived from abstract container \
-                 {base} that it includes, has a BinaryEncoding with a \
-                 SizeInBits, and under \x02--resolve-open \
-                 dynamic-match:overlay whether that size counts in the \
-                 extent of the containers laid over one another isn't \
-                 decided yet (660.1-G-2, 5.5, p. 5-15, gives the overlay \
-                 the size of its largest EntryList); \
-                 \x02dynamic-match:first includes it with its own size"
-            ));
+        if matches!(choice, Choice::Overlay)
+            && self.resolve.is(UNION_SIZE, "reject")
+        {
+            return crate::resolve::rejected(
+                UNION_SIZE,
+                &format!("{where_}: container {k}"),
+                &format!(
+                    "derived from abstract container {base} that it \
+                     includes, it has a BinaryEncoding with a SizeInBits; \
+                     under --resolve-open dynamic-match:overlay its \
+                     entries are laid over those of the other containers \
+                     that match, and 660.1-G-2, 5.5, p. 5-15, sizes the \
+                     block they take by the largest EntryList among them, \
+                     without saying whether a container's own size counts \
+                     (incomplete 41)"
+                ),
+            );
         }
         if bbe.is_some_and(|b| b.size_in_bits.is_some()) {
             return unsupported(format!(
@@ -3902,7 +3995,7 @@ impl<'a> Compiler<'a> {
             start: id,
             size: es.offset.clone(),
             container: where_.into(),
-            floor: false,
+            fit: Fit::Exact,
         });
         vec![Item::Mark(Mark { id })]
     }
@@ -4126,16 +4219,9 @@ impl<'a> Compiler<'a> {
     }
 
     /// Makes the padding that makes a container with a BinaryEncoding
-    /// occupy its SizeInBits. Entries that may run past the size are
-    /// read as `--resolve-open size-overrun` says (incomplete 36): refused
-    /// under `reject`; failing with BadSize where they do under
-    /// `runtime-error`; under `entries-win`, making the container as long
-    /// as they are, the size only the least it takes. Entries that run
-    /// past a fixed size in every packet are refused under all but
-    /// `entries-win`, and an entry located from the container's end is
-    /// refused under `entries-win` where the entries may run past the
-    /// size (the user's decision Q-178-1, 2026-12-30). Entries that end
-    /// before the size are padded to it, which `unused-bits` governs.
+    /// occupy its SizeInBits, from [`Compiler::container_size`]'s size.
+    /// Entries that end before the size are padded to it, which
+    /// `unused-bits` governs.
     ///
     /// # Arguments
     ///
@@ -4154,8 +4240,7 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if the size is negative; Unsupported, if `size-overrun`
-    /// refuses the entries, as above.
+    /// As [`Compiler::container_size`].
     #[allow(clippy::too_many_arguments)] // a container and its context
     pub(crate) fn size_pad(
         &mut self,
@@ -4167,17 +4252,88 @@ impl<'a> Compiler<'a> {
         scope: &[Shared<Local>],
         path: &Key,
     ) -> Result<Vec<Item>> {
-        let Some(be) = be else {
+        let sized =
+            self.container_size(be, items, start, named, scope, path)?;
+        let Some(SizeFit { size, fit, fixed }) = sized else {
             return Ok(Vec::new());
+        };
+        let (Count::Int(size), Some((pos, extent))) = (&size, fixed) else {
+            // Where the entries end varies, or the size: pad up to the
+            // size at run time.
+            return Ok(vec![Item::Fill(Fill {
+                start,
+                size,
+                container: where_.into(),
+                fit,
+            })]);
+        };
+        let mut out = Vec::new();
+        if pos != extent {
+            // Entries that overlap end before the furthest bit they
+            // reach: the size is still from the container's start, so
+            // move past what they wrote, rather than pad over it.
+            out.push(Item::Seek(Box::new(Seek::new(
+                None,
+                Count::Int(extent - pos),
+            ))));
+        }
+        if *size > extent {
+            out.push(Item::Pad(Pad {
+                bits: size - extent,
+            }));
+        }
+        Ok(out)
+    }
+
+    /// Finds the size a container's BinaryEncoding gives it, and how its
+    /// entries fit it. Entries that may run past the size are read as
+    /// `--resolve-open size-overrun` says (incomplete 36): refused under
+    /// `reject`; failing with BadSize where they do under
+    /// `runtime-error`; under `entries-win`, making the container as long
+    /// as they are, the size only the least it takes. Entries that run
+    /// past a fixed size in every packet are refused under all but
+    /// `entries-win`, and an entry located from the container's end is
+    /// refused under `entries-win` where the entries may run past the
+    /// size (the user's decision Q-178-1, 2026-12-30).
+    ///
+    /// # Arguments
+    ///
+    /// * `be`    - The XTCE container's BinaryEncoding.
+    /// * `items` - Its entries' items.
+    /// * `start` - The id of the Mark at its start.
+    /// * `named` - What it is, for refusals.
+    /// * `scope` - The values decoded before its end.
+    /// * `path`  - The key of the SpaceSystem it is defined in.
+    ///
+    /// # Returns
+    ///
+    /// The size, or `None` for no BinaryEncoding, no SizeInBits, or a
+    /// SizeInBits that is the transformed size.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if the size is negative; Unsupported, if `size-overrun`
+    /// refuses the entries, as above.
+    fn container_size(
+        &mut self,
+        be: Bin<'_>,
+        items: &[Item],
+        start: i64,
+        named: &str,
+        scope: &[Shared<Local>],
+        path: &Key,
+    ) -> Result<Option<SizeFit>> {
+        let Some(be) = be else {
+            return Ok(None);
         };
         if be.from_binary_transform_algorithm.is_some()
             || be.to_binary_transform_algorithm.is_some()
         {
             // Its SizeInBits is its transformed size.
-            return Ok(Vec::new());
+            return Ok(None);
         }
         let Some(sib) = &be.size_in_bits else {
-            return Ok(Vec::new());
+            return Ok(None);
         };
         if self.resolve.is("binary-span", "reject") {
             // The size measures the entries, which binary-span's readings
@@ -4222,42 +4378,15 @@ impl<'a> Compiler<'a> {
             }
             IntValue::Int(s) => (Count::Int(s), s),
         };
-        let floor = if most > least {
-            self.overrun(&size, fixed, most, least, end_placed, named)?
-        } else {
-            false
-        };
-        let (Count::Int(size), Some((pos, extent))) = (&size, fixed) else {
-            // Where the entries end varies, or the size: pad up to the
-            // size at run time.
-            return Ok(vec![Item::Fill(Fill {
-                start,
-                size,
-                container: where_.into(),
-                floor,
-            })]);
-        };
-        let mut out = Vec::new();
-        if pos != extent {
-            // Entries that overlap end before the furthest bit they
-            // reach: the size is still from the container's start, so
-            // move past what they wrote, rather than pad over it.
-            out.push(Item::Seek(Box::new(Seek::new(
-                None,
-                Count::Int(extent - pos),
-            ))));
-        }
-        if *size > extent {
-            out.push(Item::Pad(Pad {
-                bits: size - extent,
-            }));
-        }
-        Ok(out)
+        let floor = most > least
+            && self.overrun(&size, fixed, most, least, end_placed, named)?;
+        let fit = if floor { Fit::Floor } else { Fit::Exact };
+        Ok(Some(SizeFit { size, fit, fixed }))
     }
 
     /// Settles entries that may run past their container's SizeInBits,
     /// as `--resolve-open size-overrun` says (incomplete 36); see
-    /// [`Compiler::size_pad`].
+    /// [`Compiler::container_size`].
     ///
     /// # Arguments
     ///

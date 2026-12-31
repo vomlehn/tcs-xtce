@@ -2158,6 +2158,13 @@ pub const ISSUES: &[Issue] = &[
         &["runtime-error", "float-result"],
         &["float-result"],
     ),
+    // Under dynamic-match:overlay, a matched derived container that gives
+    // its own BinaryEncoding/SizeInBits, which 660.1-G-2 5.5 leaves out of
+    // the overlay's extent, given by the largest EntryList (incomplete 41;
+    // the user, 2026-12-22, Q214 D4, and 2026-12-30): refused, or each
+    // match's extent its own size where it gives one, from the included
+    // container's start, the overlay ending at the furthest.
+    issue("union-size", &["reject", "declared-size"]),
     // A Unit whose text has XML white space at either end, which XTCE
     // leaves unsaid whether the unit includes (the user, 2026-12-24,
     // Q396): refused, its text kept as written, or trimmed at both ends.

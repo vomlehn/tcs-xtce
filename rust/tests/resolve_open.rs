@@ -9626,3 +9626,24 @@ print(sat.P(a={a}, b={b}, c=255).to_bytes().hex())
     // This version's default is keep-raw, as the user approved.
     assert_eq!(Resolutions::default().get("signed-encoding"), "keep-raw");
 }
+
+#[test]
+fn union_size() {
+    // Incomplete 41: reject is the default, and what the pin of tcs-xtce
+    // 0 gives, as tcs-xtce 0 refused such a size; declared-size is the
+    // one other reading. rust/tests/union_size.rs tries both on a
+    // mission.
+    let r = Resolutions::parse(Vec::<&str>::new()).unwrap();
+    assert_eq!(r.get("union-size"), "reject");
+    let r = Resolutions::parse(["all:tcsxtce-0"]).unwrap();
+    assert_eq!(r.get("union-size"), "reject");
+    let r = Resolutions::parse(["union-size:declared-size"]).unwrap();
+    assert_eq!(r.get("union-size"), "declared-size");
+    // The Green Book's words read alone, the entries only, isn't one.
+    let got = Resolutions::parse(["union-size:entries-only"]).unwrap_err();
+    let got = got.to_string();
+    assert!(
+        got.contains("its resolutions are reject, declared-size"),
+        "{got}"
+    );
+}

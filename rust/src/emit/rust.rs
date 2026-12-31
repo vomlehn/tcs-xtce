@@ -10,7 +10,7 @@ use num_bigint::BigInt;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
     stream_functions, AggregateEnc, AlarmDef, AlarmSite, Algorithm, Band,
-    Check, Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed,
+    Check, Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fit, Fixed,
     FloatEnc, Hook, HookInput, Input, IntEnc, Item, Kind, Lit, Local, Member,
     MemberFill, Mission, Node, Num, Order, OutForm, PathStep, RawInput,
     Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform,
@@ -4901,7 +4901,9 @@ impl<'m> RustEmitter<'m> {
 
     /// Writes statements padding to the end of a container with a size;
     /// they fail with BadSize if its entries go past it, unless the size is
-    /// only the least it takes (`size-overrun:entries-win`).
+    /// only the least it takes (`size-overrun:entries-win`). Those of a
+    /// container laid over others only check the size, padding nothing
+    /// (`union-size:declared-size`).
     ///
     /// # Arguments
     ///
@@ -4921,7 +4923,7 @@ impl<'m> RustEmitter<'m> {
             ("zeros", ")?;".to_string())
         };
         let step = format!("{rw}.{pad}(e - {rw}.position(){tail}");
-        if it.floor {
+        if it.fit == Fit::Floor {
             // The size is only the least the container takes
             // (size-overrun:entries-win): pad only up to it.
             self.line(&format!("if {rw}.position() < e {{"), d);
@@ -4934,7 +4936,9 @@ impl<'m> RustEmitter<'m> {
                 d + 1,
             );
             self.line("}", d);
-            self.line(&step, d);
+            if it.fit.pads() {
+                self.line(&step, d);
+            }
         }
         self.line("}", depth);
     }

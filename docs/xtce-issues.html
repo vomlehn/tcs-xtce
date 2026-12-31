@@ -1546,6 +1546,11 @@ clear it</td>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-36">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#incomplete-41">41</a></td>
+<td>A matched container's own size in a union of containers</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-41">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -8631,6 +8636,67 @@ size are read and the entries after them read from bits inside them.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-36">incomplete 36 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">size-overrun</span></tt>, with the resolutions <tt class="docutils literal">reject</tt>, the default,
 <tt class="docutils literal"><span class="pre">runtime-error</span></tt> and <tt class="docutils literal"><span class="pre">entries-win</span></tt>.</p>
+</div>
+<div class="section" id="incomplete-41-a-matched-container-s-own-size-in-a-union-of-containers">
+<span id="incomplete-41"></span><h3>Incomplete 41: A matched container's own size in a union of containers</h3>
+<p>Where a <tt class="docutils literal">ContainerRefEntry</tt> includes an abstract container and more
+than one of the containers derived from it match, the Element
+Description includes them all &quot;as a union&quot; (4.3.4.8.5.2 c)), one laid
+over the other from the same start, and defines the union as &quot;a block
+large enough to hold the largest EntryList among them&quot; (5.5). That
+gives the union's size through the derived containers' entries alone. A
+derived container may also give its own size, through its
+<tt class="docutils literal">BinaryEncoding</tt>/<tt class="docutils literal">SizeInBits</tt>, which the schema calls the number of
+bits the container occupies on the stream, and which the Element
+Description says affects a container's size (5.4.3). Where such a size
+is larger than the container's entries, nothing says whether the union
+takes it: the block is large enough to hold the largest <tt class="docutils literal">EntryList</tt>
+whether or not it also holds that size. The point decides where the
+union ends, and so where the entries after it are read. Whether XTCE's
+documents agree on including the union at all is <a class="reference internal" href="#contradictory-22">contradictory 22</a>.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.3, &quot;ContainerSet&quot;, and
+6.1.2.3.1, &quot;BaseContainer&quot; (pp. 8-9), describe containers and their
+inheritance without abstract containers, unions or a container's
+size.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ContainerType</tt>'s <tt class="docutils literal">BinaryEncoding</tt> (lines 472 to
+474), which may &quot;provide the size (when it can't be derived)&quot;;
+<tt class="docutils literal">ContainerBinaryDataEncodingType</tt>'s <tt class="docutils literal">SizeInBits</tt> (lines 3902 to
+3904), the &quot;Number of bits this container occupies on the stream&quot;,
+used to &quot;force&quot; the container's bit length; nothing on unions.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">ContainerType</tt>'s <tt class="docutils literal">BinaryEncoding</tt> (lines 435 to
+437), with the same annotation, a <tt class="docutils literal">BinaryDataEncodingType</tt> whose
+<tt class="docutils literal">SizeInBits</tt> (lines 3702 to 3704) is the &quot;Number of bits this value
+occupies on the stream&quot;; nothing on unions.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">ContainerType</tt>'s <tt class="docutils literal">BinaryEncoding</tt> (lines 312 to
+314), with the same annotation, a <tt class="docutils literal">BinaryDataEncodingType</tt> whose
+<tt class="docutils literal">SizeInBits</tt> (line 2289) is unannotated; nothing on unions.</li>
+<li>660.1-G-2: 4.3.4.8.5.2, &quot;Dynamic Container Matching&quot;, item c), p.
+4-143: where several derived containers match, &quot;all will be
+dynamically included as a union&quot;; 5.5, &quot;Dynamic Container Matching&quot;,
+p. 5-15: the union is &quot;a block large enough to hold the largest
+EntryList among them&quot;, &quot;one container overlays the other&quot;, with no
+word of a matched container's own <tt class="docutils literal">SizeInBits</tt>; 5.4.3, pp. 5-14 and
+5-15: &quot;Container size is affected by inheritance and
+BinaryEncoding/SizeInBits&quot;.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Other implementations: Yamcs 5.14.2 includes every derived container
+that matches, each read from the same bit, and goes on from the
+furthest bit any of them reached
+(<tt class="docutils literal">SequenceContainerProcessor.extract</tt>); a derived container's own
+<tt class="docutils literal">SizeInBits</tt> plays no part in where it goes on, so the union ends
+where the furthest entries do. For a container that a
+<tt class="docutils literal">ContainerRefEntry</tt> includes,
+<tt class="docutils literal">SequenceEntryProcessor.extractContainerEntry</tt> moves on by the
+<tt class="docutils literal">SizeInBits</tt> of the root of the included container's chain, where
+that has one, under any reading of this point.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-41">incomplete 41 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">union-size</span></tt>, with the resolutions <tt class="docutils literal">reject</tt>, the default, and
+<tt class="docutils literal"><span class="pre">declared-size</span></tt>.</p>
 </div>
 <div class="section" id="incomplete-21-where-a-message-s-matchcriteria-find-their-values">
 <span id="incomplete-21"></span><h3>Incomplete 21: Where a message's <tt class="docutils literal">MatchCriteria</tt> find their values</h3>

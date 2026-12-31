@@ -9,9 +9,9 @@ use std::collections::HashMap;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
     stream_functions, AggregateEnc, AlarmDef, AlarmSite, Algorithm, Band,
-    Check, Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed, Hook,
-    Input, IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order, OutForm,
-    PathStep, RawInput, Records, Require, Seek, Segment, Spec, Stream,
+    Check, Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fit, Fixed,
+    Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order,
+    OutForm, PathStep, RawInput, Records, Require, Seek, Segment, Spec, Stream,
     TailSeek, Term, Transform, VType, WholeArgument,
 };
 use tcsxtce_parse::packet::{PercentZero, SpanUse};
@@ -3387,7 +3387,9 @@ impl<'m> PythonEmitter<'m> {
 
     /// Writes the statements padding to the end of a container with a size;
     /// they raise BadSize if the container's entries go past it, unless the
-    /// size is only the least it takes (`size-overrun:entries-win`).
+    /// size is only the least it takes (`size-overrun:entries-win`). Those
+    /// of a container laid over others only check the size, padding
+    /// nothing (`union-size:declared-size`).
     ///
     /// # Arguments
     ///
@@ -3405,7 +3407,7 @@ impl<'m> PythonEmitter<'m> {
         } else {
             "w.zeros(e - w.pos)".to_string()
         };
-        if it.floor {
+        if it.fit == Fit::Floor {
             // The size is only the least the container takes
             // (size-overrun:entries-win): pad only up to it.
             self.line(&format!("if {rw}.pos < e:"), depth);
@@ -3416,7 +3418,9 @@ impl<'m> PythonEmitter<'m> {
                 &format!("raise pk.PacketError(\"BadSize\", {f})"),
                 depth + 1,
             );
-            self.line(&step, depth);
+            if it.fit.pads() {
+                self.line(&step, depth);
+            }
         }
     }
 

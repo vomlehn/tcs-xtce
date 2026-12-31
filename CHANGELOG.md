@@ -993,6 +993,18 @@ fail; each says how to get the old behaviour back where there is a way.
   the run-time codec. A container with an entry located from its end
   (`referenceLocation="containerEnd"`) whose entries may take more than
   its size is refused under it.
+- `--resolve-open union-size` (incomplete 41, in
+  [the issues document][issues]): under
+  `dynamic-match:overlay`, a matched derived container that gives its own
+  `BinaryEncoding`/`SizeInBits`, which tcs-xtce refused as unsupported,
+  is refused by default, `reject`, the message naming the other reading.
+  Under `union-size:declared-size` each match's extent is its own size,
+  fixed or from a value, from the included container's start, and the
+  containers laid over one another end at the furthest; a match's
+  padding lies only past every match's entries, so encoding doesn't
+  refuse it with `BadOverlay` where another's fields are. In the run-time
+  codec and in generated Rust, C and Python. Test mission
+  `tests/mission/union-size.xtce`.
 
 ### Fixed
 
@@ -1021,8 +1033,9 @@ branch since are left out.
   included abstract one was refused when its `BinaryEncoding` gave it a
   `SizeInBits`, although the derived container taken is included as any
   container is, its size its own. It now occupies that size from the
-  included container's start, padded after its entries. Such a size is
-  still refused under `dynamic-match:overlay`, and beside one of the
+  included container's start, padded after its entries. Under
+  `dynamic-match:overlay` such a size is read as `--resolve-open
+  union-size` says (see Added). It is still refused beside one of the
   abstract container's, as are a derived container's checks and
   transform algorithms under either reading.
 - In `tcsxtce_parse.dynxtce`, when a custom alarm's Python function raised
