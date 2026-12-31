@@ -6,6 +6,10 @@
 #                        on XTCE and the Space Packet Protocol, into
 #                        references/
 #   make generate        regenerate the Rust, C/C++ and Python bindings
+#   make refresh         bring everything generated up to date, as after
+#                        merging main: generate, python, c-runtime and
+#                        html, which tests run on their own (cargo test,
+#                        a single Python test) need
 #   make samples         regenerate the schema-covering test documents
 #   make packets         regenerate the demo mission's packet codecs
 #   make rust|cpp|python build one language's libraries
@@ -145,9 +149,12 @@ CPP_TOOL  := cpp/build/xtce_roundtrip
 # mission exercises them in every language.
 MISSION  := tests/mission/demo.xtce
 # The readings of XTCE's open issues the demo mission is read with, one
-# per line in DEMO_RES_FILE, which the tests of every language read too.
-DEMO_RES_FILE := tests/mission/demo-resolve-open.txt
-DEMO_RES := $(shell sed '/^\#/d' $(DEMO_RES_FILE) | paste -sd, -)
+# file per issue in DEMO_RES_DIR (its README says how), which the tests of
+# every language read too. The directory is a prerequisite as well as its
+# files, so that removing a file makes the code again.
+DEMO_RES_DIR   := tests/mission/demo-resolve-open
+DEMO_RES_FILES := $(sort $(wildcard $(DEMO_RES_DIR)/*.txt))
+DEMO_RES := $(shell sed '/^\#/d; /^$$/d' $(DEMO_RES_FILES) | paste -sd, -)
 PKT      := $(TCS_XTCE) $(MISSION) --source-name $(MISSION) \
 	--resolve-open $(DEMO_RES)
 PKT_RUST := rust/tests/mission/demo.rs rust/tests/mission/demo_fixed.rs
@@ -264,7 +271,7 @@ samples: $(SAMPLES)
 $(TCS_XTCE): $(RUST_GEN)
 
 # tcs-xtce reads the mission and writes one language per run.
-$(PKT_GEN) &: $(MISSION) $(DEMO_RES_FILE) $(TCS_XTCE)
+$(PKT_GEN) &: $(MISSION) $(DEMO_RES_DIR) $(DEMO_RES_FILES) $(TCS_XTCE)
 	$(PKT) rust/tests/mission/demo.rs --lang rust
 	$(PKT) rust/tests/mission/demo_fixed.rs --lang rust \
 		--dynamic-allocations false
@@ -299,7 +306,30 @@ test: test-rust test-debug test-cpp tcsxtce-h-check test-python \
       examples \
       test-editor line-width doc-headers html-check doc-check clippy \
       xref-check operational-names release-set rust-current copy-check \
-      changelog-union-check
+      changelog-union-check demo-readings-check
+
+# Everything generated, made up to date at once: the bindings and the
+# code generated from the test missions (generate), the Python extension
+# modules (python), libtcsxtce, which the Rust tests that run generated C
+# link (c-runtime), and the committed HTML pages (html). Run it after
+# merging main into a branch, or after switching branches, before
+# running a test on its own, such as cargo test in rust/ or one Python
+# test, which, unlike make test, doesn't make what it reads first; the
+# merge queue (tcs-helpers' cts-queue) runs it before its checks. Each
+# part is made only where it is behind its sources, so on a tree already
+# up to date it takes seconds but for cargo's own checks.
+.PHONY: refresh
+refresh: generate python c-runtime html
+
+# The demo mission's --resolve-open readings are one file per issue in
+# tests/mission/demo-resolve-open/ (its README says why): each is named
+# for its issue and holds that issue's reading alone, as
+# tests/demo_readings_check.py's head says. The test of the check runs
+# first.
+.PHONY: demo-readings-check
+demo-readings-check:
+	$(PYTHON) -I tests/demo_readings_check_test.py
+	$(PYTHON) -I tests/demo_readings_check.py
 
 # Every non-trivial function, hand-written or generated, has a header that
 # describes it, its parameters and what it returns.  Last, with line-width,

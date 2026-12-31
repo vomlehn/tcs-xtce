@@ -6,7 +6,12 @@
  *
  * Usage: dyn_test MISSION_DIR */
 
+/* scandir() and alphasort(), which read the demo's readings, are
+ * POSIX.1-2008's, which -std=c11 leaves out unless asked for. */
+#define _POSIX_C_SOURCE 200809L
+
 #include <ctype.h>
+#include <dirent.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -113,22 +118,19 @@ static unsigned char *slurp(const char *path, size_t *len)
 	return b;
 }
 
-/** Reads the --resolve-open readings a mission is read with, one a line
- * in a file, as the Makefile reads them: lines starting with # and empty
- * lines left out, the rest joined with commas.
+/** Reads the --resolve-open readings of one file, one a line, as the
+ * Makefile reads them: lines starting with # and empty lines left out,
+ * the rest joined with commas.
  *
- * @param dir   The directory of the demo mission's files.
- * @param name  The file there, such as demo-resolve-open.txt.
+ * @param path  The file.
  * @return      The readings, to free, or NULL. */
-static char *readings_of(const char *dir, const char *name)
+static char *readings_in(const char *path)
 {
-	char path[4096];
 	size_t len, i, o = 0;
 	unsigned char *text;
 	char *out;
 	int start = 1, skip = 0;
 
-	snprintf(path, sizeof path, "%s/%s", dir, name);
 	text = slurp(path, &len);
 	if (text == NULL)
 		return NULL;
@@ -156,6 +158,18 @@ static char *readings_of(const char *dir, const char *name)
 	return out;
 }
 
+/** Says whether a directory entry is a file of readings, by its name
+ * ending in .txt.
+ *
+ * @param e  The entry.
+ * @return   Nonzero if it is. */
+static int is_readings_file(const struct dirent *e)
+{
+	size_t n = strlen(e->d_name);
+
+	return n > 4 && strcmp(e->d_name + n - 4, ".txt") == 0;
+}
+
 /** Joins more --resolve-open readings to some, after a comma, in room
  * sized from both: the demo's readings grow as issues are added, and
  * outgrew the fixed buffers that once held them.
@@ -170,6 +184,58 @@ static char *readings_with(const char *readings, const char *more)
 
 	if (out != NULL)
 		snprintf(out, n, "%s,%s", readings, more);
+	return out;
+}
+
+/** Reads the --resolve-open readings a mission is read with, as the
+ * Makefile reads them: from a file of one reading a line, or from every
+ * *.txt file of a directory, in the order of their names (the demo's,
+ * one file an issue); lines starting with # and empty lines left out,
+ * the rest joined with commas.
+ *
+ * @param dir   The directory of the demo mission's files.
+ * @param name  The file or directory there, such as demo-resolve-open.
+ * @return      The readings, to free, or NULL. */
+static char *readings_of(const char *dir, const char *name)
+{
+	char path[4096], file[4096 + 256];
+	struct dirent **list;
+	char *out, *one, *both;
+	int n, i, failed = 0;
+
+	snprintf(path, sizeof path, "%s/%s", dir, name);
+	n = scandir(path, &list, is_readings_file, alphasort);
+	if (n < 0)
+		return readings_in(path);
+	out = calloc(1, 1);
+	failed = out == NULL;
+	for (i = 0; i < n; i++) {
+		if (!failed) {
+			snprintf(file, sizeof file, "%s/%s", path,
+				 list[i]->d_name);
+			one = readings_in(file);
+			if (one == NULL) {
+				failed = 1;
+			} else if (one[0] == '\0') {
+				free(one);
+			} else if (out[0] == '\0') {
+				free(out);
+				out = one;
+			} else {
+				both = readings_with(out, one);
+				free(one);
+				free(out);
+				out = both;
+				failed = out == NULL;
+			}
+		}
+		free(list[i]);
+	}
+	free(list);
+	if (failed) {
+		free(out);
+		return NULL;
+	}
 	return out;
 }
 
@@ -6354,7 +6420,7 @@ int main(int argc, char **argv)
 	if (doc == NULL)
 		return 1;
 	docs[0] = XTCE_DYN_DOC(path, doc, len);
-	readings = readings_of(argv[1], "demo-resolve-open.txt");
+	readings = readings_of(argv[1], "demo-resolve-open");
 	check(readings != NULL, "the demo's readings");
 	if (readings == NULL)
 		return 1;

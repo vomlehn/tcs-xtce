@@ -1,0 +1,1 @@
+alarm-kinds:most-severe
