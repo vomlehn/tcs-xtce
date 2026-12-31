@@ -1364,6 +1364,18 @@ U25. A window that closes without a pass (suite's end-on-timeout).
      default; ``ends-all``, the rest cancelled; ``continue``, the others
      go on. The suite's failed-ends-checks candidate is folded in. Built
      in phase 4.
+     A third name, ``failed-window-close``, a ``FailedVerifier``'s window
+     closing without a pass, so that the failure it watches for was not
+     seen (schema lines 2146-2152 and 2216; the user's Q-180-2 of
+     2026-12-27): ``reject``, the default, refuses a meta-command with a
+     ``FailedVerifier``; ``timeout-only`` reports the failed stage as
+     timed out and ends nothing, as Yamcs 5.14.2 does
+     (``CommandVerificationHandler.onVerifierFinished``);
+     ``silent`` reports nothing of it. ``end-on-timeout`` doesn't apply
+     to the failed stage. **Decided 2026-12-30**: reserved here and built
+     in phase 4 with the other two, not in tcs-xtce before the
+     processor, since ``reject`` alone would refuse every document with
+     a ``FailedVerifier`` that tcs-xtce reads today.
      Yamcs 5.14.2 gives no ``CommandComplete`` after a timeout unless
      its ``yamcs.onTimeout`` ancillary data is set, and cancels the
      verifiers still pending when a command completes; the review
