@@ -206,29 +206,46 @@ fn read_resolved(text: &[u8], resolve: &CStr) -> repr_c::Box<xtce_dyn_mission> {
 }
 
 /// Reads the --resolve-open readings a mission of tests/mission is read
-/// with, from a file there of one reading a line, lines starting with #
-/// left out, as the Makefile reads them.
+/// with, from a file there of one reading a line, or from every `*.txt`
+/// file of a directory there, in the order of their names (the demo's,
+/// one file an issue), lines starting with # and empty lines left out,
+/// as the Makefile reads them.
 ///
 /// # Arguments
 ///
-/// * `name` - The file's name.
+/// * `name` - The file's or the directory's name.
 ///
 /// # Returns
 ///
 /// The readings, joined with commas.
 fn readings(name: &str) -> std::ffi::CString {
-    let mission =
+    let path =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/mission");
-    let text = fs::read_to_string(mission.join(name)).expect("readings");
-    let readings: Vec<&str> = text
-        .lines()
-        .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
-        .collect();
+    let path = path.join(name);
+    let mut files = if path.is_dir() {
+        fs::read_dir(&path)
+            .expect("readings")
+            .map(|e| e.expect("readings").path())
+            .filter(|p| p.extension().is_some_and(|x| x == "txt"))
+            .collect()
+    } else {
+        vec![path]
+    };
+    files.sort();
+    let mut readings = Vec::new();
+    for f in files {
+        let text = fs::read_to_string(f).expect("readings");
+        readings.extend(
+            text.lines()
+                .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
+                .map(str::to_owned),
+        );
+    }
     std::ffi::CString::new(readings.join(",")).unwrap()
 }
 
 /// Reads the demo mission, with the readings the Makefile gives it, from
-/// tests/mission/demo-resolve-open.txt.
+/// tests/mission/demo-resolve-open/.
 ///
 /// # Returns
 ///
@@ -236,7 +253,7 @@ fn readings(name: &str) -> std::ffi::CString {
 fn demo() -> repr_c::Box<xtce_dyn_mission> {
     let mission =
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/mission");
-    let resolve = readings("demo-resolve-open.txt");
+    let resolve = readings("demo-resolve-open");
     read_resolved(&fs::read(mission.join("demo.xtce")).unwrap(), &resolve)
 }
 

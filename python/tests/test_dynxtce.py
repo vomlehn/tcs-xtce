@@ -22,17 +22,21 @@ def readings(name: str) -> list[str]:
 
     Args:
         name: The file there that lists them, one a line, lines starting
-              with # left out.
+              with # left out; or a directory there of such files, every
+              *.txt one of which is read, in the order of their names
+              (the demo's, one file an issue).
 
     Returns:
         The readings.
     """
-    return [line for line in (MISSION / name).read_text().splitlines() if line
+    path = MISSION / name
+    files = sorted(path.glob("*.txt")) if path.is_dir() else [path]
+    return [line for f in files for line in f.read_text().splitlines() if line
             and not line.startswith("#")]
 
 
 # The --resolve-open readings the demo mission is read with.
-DEMO_READINGS = readings("demo-resolve-open.txt")
+DEMO_READINGS = readings("demo-resolve-open")
 # The readings commanding.xtce is read with.
 COMMANDING_READINGS = readings("commanding-resolve-open.txt")
 # The crc-init reading check-order.xtce and check-order-tail.xtce are read

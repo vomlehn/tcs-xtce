@@ -4886,7 +4886,10 @@ fn a_fixed_size_must_be_whole() {
         r#"<LinearAdjustment slope="8"/>"#,
         r#"<LinearAdjustment slope="4"/>"#,
     );
-    let e = invalid_under(&text, "included-assignment:fixed");
+    // Under binary-partial:right-aligned, which the tests' readings
+    // give, its 12 bits are taken (undefined 5).
+    let e =
+        invalid_under(&text, "included-assignment:fixed,binary-partial:reject");
     assert!(
         e.contains("Len, fixed by Len = 3, gives the size or count of Blob"),
         "{e}"
@@ -5831,7 +5834,9 @@ fn text_sized_doc(cal: &str) -> String {
 #[test]
 fn a_number_held_as_text_gives_a_size_and_a_condition() {
     // A, 40 as text, gives D 5 bytes, and makes C present; C, 6.25, is
-    // written back in canonical form.
+    // written back in canonical form. A is a field of P: as a size in bits
+    // it need not be whole bytes, which D's bytes don't tell (the user's
+    // decision Q-bs-1, 2026-12-31).
     let doc = text_sized_doc("true");
     let flags = "number-text:decimal-text";
     let data = b"\x0240\x36.25\0\x00\x01\x02\x03\x04";
@@ -5842,7 +5847,8 @@ fn a_number_held_as_text_gives_a_size_and_a_condition() {
         hex(data)
     );
     if let Some(got) = in_python(&doc, flags, &script) {
-        assert_eq!(got, ["[6.25, b'\\x00\\x01\\x02\\x03\\x04']", back]);
+        let vals = "[40, 6.25, b'\\x00\\x01\\x02\\x03\\x04']";
+        assert_eq!(got, [vals, back]);
     }
     let m = generated(&doc, flags);
     let cs = c::emit(&m, "test.xtce", None).unwrap();
@@ -5884,7 +5890,7 @@ fn the_raw_value_of_a_number_held_as_text_is_the_number_on_request() {
         hex(data)
     );
     if let Some(got) = in_python(&doc, flags, &script) {
-        assert_eq!(got, ["[6.25, b'\\x00\\x01\\x02\\x03\\x04']"]);
+        assert_eq!(got, ["[40, 6.25, b'\\x00\\x01\\x02\\x03\\x04']"]);
     }
 }
 

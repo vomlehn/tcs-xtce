@@ -2060,7 +2060,9 @@ argument of the command is refused, naming the option.
 
 When the referenced value counts an array or gives the size of a binary
 value, encoding computes it from that data's length, and it is not a
-field of the generated struct. Criteria, locations and lookups may read
+field of the generated struct; for binary data whose size need not be
+whole bytes, which its bytes don't tell, it stays a field (see Strings
+and binary). Criteria, locations and lookups may read
 it too: encoding computes it first, and they read the computed value. In the demo,
 ``SampleCount``, ``PayloadSize``, ``TargetCount``, ``LogCount``,
 ``BatchCount``, ``WordCount`` and ``Fill``'s ``Last`` are computed this
@@ -2082,8 +2084,8 @@ that may be absent, or when it is an aggregate member such as
 size or count from the field and fails with ``BadSize`` if the data
 doesn't match: set both. When decoding, a size or count that is
 negative, not whole, not a whole number of bytes (for sizes in bits of
-strings and binary), or above the field's bound fails with
-``BadSize``.
+strings, and of binary data under ``binary-partial:reject``), or above
+the field's bound fails with ``BadSize``.
 
 The bound is the largest value the referenced field's ``ValidRange``
 allows, or, without one, its encoding, or the largest of a
@@ -2672,6 +2674,16 @@ formats the message.
        stream the frame starts at in ``bits``). The stream stops; the
        error names the stream and the state (in ``detail`` in C). To fix
        it, choose ``frames-given:locked-only`` or ``from-locking-frame``
+   * - ``BinarySpan``
+     - Under ``--resolve-open binary-span:reject``, binary data whose
+       size another value gives in bits isn't whole bytes in this packet,
+       and the ``binary-span`` readings lay the packet out differently:
+       an entry with bits follows the data, the packet's last entry is
+       placed from its end, the data is in transformed data, or a
+       container's ``SizeInBits`` covers it (`reading-incomplete-6`_;
+       ``XTCE_PK_BINARY_SPAN``, 41, in C). To fix it, see that the size
+       in the packet is right, or choose ``binary-span:exact-bits`` or
+       ``whole-bytes``
 
 
 Canonical text
@@ -3848,11 +3860,32 @@ Strings and binary
    most 128 bits, and so is one laid out least significant byte first
    (``size-tag-byte-order:as-declared``), which must also be whole bytes
    when it is most significant bit first, as XTCE gives no layout for
-   such an integer either (`undefined 3`_). Binary data of a fixed size may be any number of bits
-   (``--resolve-open binary-partial:right-aligned``); a size another
-   value gives is in whole bytes. A string held as binary data must be
-   whole bytes: one that isn't is refused as unsupported, as its text
-   would start with part of a byte.
+   such an integer either (`undefined 3`_). Binary data may be any number
+   of bits under ``--resolve-open binary-partial:right-aligned``
+   (`reading-undefined-5`_), whether its size is fixed or another value
+   gives it as the packet is read; under the default,
+   ``binary-partial:reject``, a fixed size that isn't whole bytes is
+   refused as unsupported, and a size another value gives that isn't
+   fails with ``BadSize``. How many bits such data occupies, and so where
+   the next entry starts, is ``binary-span`` (`reading-incomplete-6`_):
+   for a size another value gives, it is decided as each packet is read,
+   and ``binary-span:reject`` refuses the packet with ``BinarySpan``.
+   Where such a size need not be whole bytes, the bytes holding the data
+   don't tell how many bits it has, so the value that gives the size is
+   a field the application sets when encoding, even where it only sizes
+   the data (see Generated packet types); where it is always
+   a multiple of 8 bits -- a ``LinearAdjustment`` whose ``slope`` and
+   ``intercept`` are multiples of 8, as the demo's ``PayloadSize`` has,
+   or one that makes every value of a ``DiscreteLookupList`` a multiple
+   of 8 -- encoding works it out from the data's length as before. This
+   holds under ``all:tcsxtce-0`` too: tcs-xtce 0 refused a size given as
+   the packet is read that wasn't whole bytes, a feature it hadn't built
+   rather than a reading, so the pin gives tcs-xtce 0's readings,
+   ``right-aligned`` and ``exact-bits``, here as well. A string held as
+   binary data must be whole bytes: one that isn't is refused as
+   unsupported, as its text would start with part of a byte, and one
+   whose size another value gives fails with ``BadSize`` where that size
+   isn't.
 
 Initial values
    Fitting an ``initialValue`` to a size or count another value gives
@@ -6184,9 +6217,9 @@ Validity conditions
    * under ``--resolve-open alarm-reevaluation:reject``, the default,
      one that reads a parameter that comes in a packet without the
      value it judges, as an alarm that does is refused
-     (`reading-incomplete-17`_); this refuses too, with or without
-     ``--skip-unsupported``, the condition of a parameter that no packet
-     holds where it reads one that a packet holds;
+     (`reading-incomplete-17`_); the condition of a parameter that no
+     container holds never reaches this, whatever it reads, as that
+     parameter never comes in a packet;
    * one on a parameter that the packet only fixes, by the
      ``RestrictionCriteria`` of a container it derives from;
    * one on a parameter inside an aggregate or array of the packet, such
@@ -7674,8 +7707,10 @@ read documents written for other implementations.
    in docs/issues/resolve-open/<name>.rst: the readings below and the
    table of open issues include lists that issue_includes.py makes
    from those files, so that branches that each add an issue never
-   conflict over the same lines.  issue_includes.py's head says what
-   each file holds.
+   conflict over the same lines.  issue_includes.py makes the link
+   target of each issue too, such as `undefined 41`_'s, which
+   issue-links.rst after the readings holds.  issue_includes.py's head
+   says what each file holds.
 
 Undefined
 ---------
@@ -7699,6 +7734,8 @@ Contradictory
 -------------
 
 .. include:: issues/contradictory-readings.rst
+
+.. include:: issues/issue-links.rst
 
 Resolving open issues: --resolve-open
 -------------------------------------

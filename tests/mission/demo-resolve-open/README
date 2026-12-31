@@ -1,0 +1,16 @@
+The --resolve-open readings the demo mission, ../demo.xtce, is read
+with: the readings tcs-xtce 0 took by default for the issues the mission
+reaches, each named explicitly, as reject is every issue's default now.
+
+Each reading has a file of its own, <issue>.txt, named for the issue it
+resolves and holding one line, <issue>:<reading>, which lines starting
+with # may precede as comments saying why. A branch that makes the demo
+reach a new issue adds a file here rather than a line to a shared list,
+so two such branches never conflict; a file per issue also keeps any
+issue from being given two readings.
+
+The Makefile, and the tests of every language that read the mission with
+the run-time codec, read every *.txt file here, in the order of their
+names, and join the readings with commas wherever they are given; the
+order makes no difference to what they mean, as each names a different
+issue. tests/demo_readings_check.py checks that each file is so.

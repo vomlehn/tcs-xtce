@@ -656,18 +656,31 @@ fn fit_in(
                 }
                 return Ok(v.clone());
             }
-            let n = size(d, inner, src, BINARY_ISSUE, here)? as usize;
+            // A size that need not be whole bytes is held right-aligned
+            // in the bytes that hold its bits (binary-partial:
+            // right-aligned, undefined 5).
+            let (n, part) = if e.dyn_bits {
+                let n = size(&d.in_bits(), inner, src, BINARY_ISSUE, here)?
+                    as usize;
+                (n.div_ceil(8), n % 8)
+            } else {
+                (size(d, inner, src, BINARY_ISSUE, here)? as usize, 0)
+            };
             short(b.len(), n, &vt.key, src.pad(), here)?;
             // "Extra bits are truncated from the MSB (leftmost)" (XTCE 1.3
             // schema, line 3351), and a shorter value is padded with zeros
             // there, as a fixed size's is under initial-binary-short:pad.
-            Ok(Lit::Bytes(if b.len() < n {
+            let mut out = if b.len() < n {
                 let mut out = vec![0; n - b.len()];
                 out.extend_from_slice(b);
                 out
             } else {
                 b[b.len() - n..].to_vec()
-            }))
+            };
+            if let Some(first) = out.first_mut().filter(|_| part != 0) {
+                *first &= (1u8 << part) - 1;
+            }
+            Ok(Lit::Bytes(out))
         }
         (Encoding::Array(a), Lit::Array(items)) => {
             let items = match &a.count {
@@ -895,7 +908,9 @@ fn size(
     };
     let y = d.slope * x + d.intercept;
     let unit = d.unit.max(1) as f64;
-    let what = if d.unit == 8 { "bits" } else { "elements" };
+    // A binary size is in bits, used in whole bytes or not.
+    let bits = d.unit == 8 || issue == BINARY_ISSUE;
+    let what = if bits { "bits" } else { "elements" };
     let from = format!(
         "{name}'s initial value {} gives {} {what}",
         crate::pyfmt::g(x),
@@ -930,7 +945,11 @@ fn size(
             "{here}: {from}, more than the {} {} the value can have \
              (\x02--resolve-open {issue}:current): {fix}",
             d.max,
-            if d.unit == 8 { "bytes" } else { "elements" }
+            match (d.unit, bits) {
+                (8, _) => "bytes",
+                (_, true) => "bits",
+                _ => "elements",
+            }
         ));
     }
     if d.positive && n == 0.0 {

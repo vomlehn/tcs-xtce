@@ -75,6 +75,7 @@ __pycache__/
 /rust/tests/mission/array_arg_subset*.rs
 /rust/tests/mission/assign_parts.rs
 /rust/tests/mission/binary_alarm*.rs
+/rust/tests/mission/binary_span_*.rs
 /rust/tests/mission/repeat_encode_*.rs
 /rust/tests/mission/repeat_back_*.rs
 /rust/tests/mission/next_entry_absent.rs

@@ -1598,6 +1598,309 @@ fn binary_span_places_what_follows() {
     assert!(got.contains("no entry occupies") && got.contains("aren't zero"));
 }
 
+/// A SizeInBits from N's value, in bits.
+const BY_N: &str = r#"<DynamicValue><ParameterInstanceRef parameterRef="N"/>
+    </DynamicValue>"#;
+
+/// A SizeInBits that a DiscreteLookupList on N gives: 4 bits where N is
+/// 1, 12 where it is 2, and 8 otherwise.
+const LOOKED_UP: &str = r#"<DiscreteLookupList defaultValue="8">
+    <DiscreteLookup value="4"><Comparison parameterRef="N" value="1"/>
+    </DiscreteLookup><DiscreteLookup value="12"><Comparison
+    parameterRef="N" value="2"/></DiscreteLookup></DiscreteLookupList>"#;
+
+/// A mission whose packet P holds N, an 8-bit unsigned integer, then X,
+/// binary data whose size in bits `size` gives, then the entries `after`
+/// lists: of Y, binary data of the same size, and Z, a 4-bit unsigned
+/// integer.
+///
+/// # Arguments
+///
+/// * `size`  - The SizeInBits's content, as written.
+/// * `after` - The names of the parameters after X, in order.
+///
+/// # Returns
+///
+/// The document.
+fn bits_by_n(size: &str, after: &[&str]) -> String {
+    let after: String = after
+        .iter()
+        .map(|p| format!(r#"<ParameterRefEntry parameterRef="{p}"/>"#))
+        .collect();
+    xtce::mission(
+        &format!(
+            r#"<ParameterTypeSet>
+             <IntegerParameterType name="U8" signed="false">
+               <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+             <IntegerParameterType name="U4" signed="false">
+               <IntegerDataEncoding sizeInBits="4"/></IntegerParameterType>
+             <BinaryParameterType name="T"><BinaryDataEncoding>
+               <SizeInBits>{size}</SizeInBits>
+             </BinaryDataEncoding></BinaryParameterType></ParameterTypeSet>
+           <ParameterSet>
+             <Parameter name="N" parameterTypeRef="U8"/>
+             <Parameter name="X" parameterTypeRef="T"/>
+             <Parameter name="Y" parameterTypeRef="T"/>
+             <Parameter name="Z" parameterTypeRef="U4"/></ParameterSet>
+           <ContainerSet><SequenceContainer name="P"><EntryList>
+             <ParameterRefEntry parameterRef="N"/>
+             <ParameterRefEntry parameterRef="X"/>{after}
+           </EntryList></SequenceContainer></ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+/// Decodes packet P with the run-time codec.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `data`  - The packet.
+/// * `names` - The parameters whose values to give, by name.
+///
+/// # Returns
+///
+/// Their values as Debug text.
+///
+/// # Errors
+///
+/// The kind of error decoding gives.
+fn unpacked_p(
+    m: &tcsxtce_parse::dynxtce::Mission,
+    data: &[u8],
+    names: &[&str],
+) -> Result<Vec<String>, &'static str> {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut scratch = m.scratch();
+    m.unpack(p, data, &mut scratch).map_err(|e| match e {
+        tcsxtce_parse::dynxtce::RunError::Packet(p) => p.error.kind(),
+        e => panic!("{e}"),
+    })?;
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    Ok(names
+        .iter()
+        .map(|n| {
+            let v = m.parameter(m.top(), &format!("/Sat/{n}")).unwrap();
+            format!("{:?}", store.get(v).unwrap())
+        })
+        .collect())
+}
+
+/// Encodes packet P with the run-time codec.
+///
+/// # Arguments
+///
+/// * `m`      - The mission.
+/// * `values` - The parameters' values, by name.
+///
+/// # Returns
+///
+/// The packet.
+///
+/// # Errors
+///
+/// What encoding says, as text.
+fn packed_p(
+    m: &tcsxtce_parse::dynxtce::Mission,
+    values: &[(&str, Datum<'_>)],
+) -> Result<Vec<u8>, String> {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut store = m.store();
+    for (n, v) in values {
+        let at = m.parameter(m.top(), &format!("/Sat/{n}")).unwrap();
+        store.set(at, *v).unwrap();
+    }
+    let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(16);
+    m.pack(p, &store, &mut out)
+        .map(|b| b.to_vec())
+        .map_err(|e| e.to_string())
+}
+
+#[test]
+fn run_time_binary_span_places_what_follows() {
+    // The user's decision of 2026-12-30 (Q-175-F2): binary-span applies
+    // as the packet is read where another value gives the size. N is 4,
+    // X the 4 bits A, and Z, 3, follows X at once under exact-bits, and
+    // after the rest of X's byte under whole-bytes.
+    let text = bits_by_n(BY_N, &["Z"]);
+    let names = ["N", "X", "Z"];
+    let want = vec!["Int(4)".into(), "Binary([10])".into(), "Int(3)".into()];
+    let values = [
+        ("N", Datum::Int(4)),
+        ("X", Datum::Binary(&[0x0a])),
+        ("Z", Datum::Int(3)),
+    ];
+    for (flags, sent) in [
+        ("binary-span:exact-bits", vec![0x04, 0xa3]),
+        ("binary-span:whole-bytes", vec![0x04, 0xa0, 0x30]),
+    ] {
+        let m = runtime(&text, flags);
+        assert_eq!(unpacked_p(&m, &sent, &names), Ok(want.clone()), "{flags}");
+        assert_eq!(packed_p(&m, &values), Ok(sent), "{flags}");
+    }
+}
+
+#[test]
+fn run_time_binary_span_reject_refuses_only_a_packet_it_reads_two_ways() {
+    // Under binary-span:reject the packet whose X isn't whole bytes, with
+    // Z after it, is refused, decoding and encoding; one whose X is whole
+    // bytes is taken.
+    let m = runtime(&bits_by_n(BY_N, &["Z"]), "binary-span:reject");
+    let names = ["N", "X", "Z"];
+    assert_eq!(unpacked_p(&m, &[0x04, 0xa3], &names), Err("BinarySpan"));
+    let values = [
+        ("N", Datum::Int(4)),
+        ("X", Datum::Binary(&[0x0a])),
+        ("Z", Datum::Int(3)),
+    ];
+    let got = packed_p(&m, &values).unwrap_err();
+    assert!(got.contains("binary-span:reject"), "{got}");
+    assert!(got.contains("(incomplete 6)"), "{got}");
+    assert!(got.contains("binary-span:exact-bits"), "{got}");
+    let whole = [0x08, 0xab, 0x30];
+    let want = vec!["Int(8)".into(), "Binary([171])".into(), "Int(3)".into()];
+    assert_eq!(unpacked_p(&m, &whole, &names), Ok(want));
+    let values = [
+        ("N", Datum::Int(8)),
+        ("X", Datum::Binary(&[0xab])),
+        ("Z", Datum::Int(3)),
+    ];
+    assert_eq!(packed_p(&m, &values), Ok(whole.to_vec()));
+}
+
+#[test]
+fn run_time_binary_span_reject_takes_data_that_ends_the_packet() {
+    // X ends the packet: both readings send the same byte, so reject
+    // takes it.
+    for flags in [
+        "binary-span:reject",
+        "binary-span:exact-bits",
+        "binary-span:whole-bytes",
+    ] {
+        let m = runtime(&bits_by_n(BY_N, &[]), flags);
+        let want = vec!["Binary([10])".to_string()];
+        assert_eq!(unpacked_p(&m, &[0x04, 0xa0], &["X"]), Ok(want), "{flags}");
+        let values = [("N", Datum::Int(4)), ("X", Datum::Binary(&[0x0a]))];
+        assert_eq!(packed_p(&m, &values), Ok(vec![0x04, 0xa0]), "{flags}");
+    }
+}
+
+#[test]
+fn run_time_binary_span_follows_a_discrete_lookup_size() {
+    // N 1 gives X 4 bits; N 3 the default, 8.
+    let text = bits_by_n(LOOKED_UP, &["Z"]);
+    let names = ["X", "Z"];
+    let want = vec!["Binary([10])".into(), "Int(3)".into()];
+    for (flags, sent) in [
+        ("binary-span:exact-bits", vec![0x01, 0xa3]),
+        ("binary-span:whole-bytes", vec![0x01, 0xa0, 0x30]),
+    ] {
+        let m = runtime(&text, flags);
+        assert_eq!(unpacked_p(&m, &sent, &names), Ok(want.clone()), "{flags}");
+        let values = [
+            ("N", Datum::Int(1)),
+            ("X", Datum::Binary(&[0x0a])),
+            ("Z", Datum::Int(3)),
+        ];
+        assert_eq!(packed_p(&m, &values), Ok(sent), "{flags}");
+    }
+    let m = runtime(&text, "binary-span:reject");
+    assert_eq!(unpacked_p(&m, &[0x01, 0xa3], &names), Err("BinarySpan"));
+    let want = vec!["Binary([171])".into(), "Int(3)".into()];
+    assert_eq!(unpacked_p(&m, &[0x03, 0xab, 0x30], &names), Ok(want));
+}
+
+#[test]
+fn run_time_binary_span_lays_out_two_values_of_one_size() {
+    // X and Y, both N bits, back to back: A and B.
+    let text = bits_by_n(BY_N, &["Y"]);
+    let names = ["X", "Y"];
+    let want = vec!["Binary([10])".into(), "Binary([11])".into()];
+    let values = [
+        ("N", Datum::Int(4)),
+        ("X", Datum::Binary(&[0x0a])),
+        ("Y", Datum::Binary(&[0x0b])),
+    ];
+    for (flags, sent) in [
+        ("binary-span:exact-bits", vec![0x04, 0xab]),
+        ("binary-span:whole-bytes", vec![0x04, 0xa0, 0xb0]),
+    ] {
+        let m = runtime(&text, flags);
+        assert_eq!(unpacked_p(&m, &sent, &names), Ok(want.clone()), "{flags}");
+        assert_eq!(packed_p(&m, &values), Ok(sent), "{flags}");
+    }
+    // Y follows X, which the readings place differently.
+    let m = runtime(&text, "binary-span:reject");
+    assert_eq!(unpacked_p(&m, &[0x04, 0xab], &names), Err("BinarySpan"));
+    assert!(packed_p(&m, &values).is_err());
+    let want = vec!["Binary([171])".into(), "Binary([205])".into()];
+    assert_eq!(unpacked_p(&m, &[0x08, 0xab, 0xcd], &names), Ok(want));
+}
+
+#[test]
+fn run_time_binary_span_padding_is_unused_bits() {
+    // Under whole-bytes the rest of X's byte is bits no entry occupies:
+    // ignored, or refused when set under unused-bits:must-be-zero.
+    let text = bits_by_n(BY_N, &["Z"]);
+    let set = [0x04, 0xa5, 0x30];
+    let m = runtime(&text, "binary-span:whole-bytes");
+    let want = vec!["Binary([10])".into(), "Int(3)".into()];
+    assert_eq!(unpacked_p(&m, &set, &["X", "Z"]), Ok(want));
+    let flags = "binary-span:whole-bytes,unused-bits:must-be-zero";
+    let m = runtime(&text, flags);
+    assert_eq!(unpacked_p(&m, &set, &["X", "Z"]), Err("Unused"));
+    let zero = [0x04, 0xa0, 0x30];
+    assert!(unpacked_p(&m, &zero, &["X", "Z"]).is_ok());
+}
+
+#[test]
+fn run_time_binary_span_reject_refuses_what_a_size_covers() {
+    // P's SizeInBits, 16, covers X, which ends 4 bits short of it by one
+    // reading and at it by the other.
+    let text = bits_by_n(BY_N, &[]).replace(
+        r#"<SequenceContainer name="P">"#,
+        r#"<SequenceContainer name="P"><BinaryEncoding><SizeInBits>
+           <FixedValue>16</FixedValue></SizeInBits></BinaryEncoding>"#,
+    );
+    let m = runtime(&text, "binary-span:reject");
+    assert_eq!(unpacked_p(&m, &[0x04, 0xa0], &["X"]), Err("BinarySpan"));
+    assert_eq!(
+        unpacked_p(&m, &[0x08, 0xab], &["X"]),
+        Ok(vec!["Binary([171])".into()])
+    );
+    let m = runtime(&text, "binary-span:exact-bits");
+    let want = vec!["Binary([10])".into()];
+    assert_eq!(unpacked_p(&m, &[0x04, 0xa0], &["X"]), Ok(want));
+}
+
+#[test]
+fn run_time_binary_span_reject_refuses_a_member_followed_in_its_value() {
+    // X is a member of aggregate G, with Z after it in G: the readings
+    // differ wherever G is, so X of 4 bits is refused even though G ends
+    // the packet.
+    let text = bits_by_n(BY_N, &[])
+        .replace(
+            r#"<Parameter name="X" parameterTypeRef="T"/>"#,
+            r#"<Parameter name="X" parameterTypeRef="G"/>"#,
+        )
+        .replace(
+            "</ParameterTypeSet>",
+            r#"<AggregateParameterType name="G"><MemberList>
+               <Member name="B" typeRef="T"/><Member name="C" typeRef="U4"/>
+               </MemberList></AggregateParameterType></ParameterTypeSet>"#,
+        );
+    let m = runtime(&text, "binary-span:reject");
+    let names = ["X.B", "X.C"];
+    assert_eq!(unpacked_p(&m, &[0x04, 0xa3], &names), Err("BinarySpan"));
+    let want = vec!["Binary([171])".into(), "Int(3)".into()];
+    assert_eq!(unpacked_p(&m, &[0x08, 0xab, 0x30], &names), Ok(want));
+    let m = runtime(&text, "binary-span:exact-bits");
+    let want = vec!["Binary([10])".into(), "Int(3)".into()];
+    assert_eq!(unpacked_p(&m, &[0x04, 0xa3], &names), Ok(want));
+}
+
 #[test]
 fn a_string_held_as_partial_binary_data_is_refused() {
     // Undefined 5: under reject, as binary data that isn't whole bytes;

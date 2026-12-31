@@ -1181,6 +1181,25 @@ impl Default for DynSize {
 }
 
 impl DynSize {
+    /// Gives a size in bits that binary data takes bit by bit, from one
+    /// that is used in whole bytes (`unit` 8): the same value, in bits,
+    /// at most the bits of its most bytes. Binary data whose size another
+    /// value gives keeps the size in whole bytes for all else -- the most
+    /// it holds, the size an encoder works out from the data's bytes --
+    /// and reads and writes this one (binary-partial:right-aligned,
+    /// undefined 5; binary-span, incomplete 6).
+    ///
+    /// # Returns
+    ///
+    /// The size in bits.
+    pub fn in_bits(&self) -> DynSize {
+        DynSize {
+            unit: 1,
+            max: self.max.saturating_mul(8),
+            ..self.clone()
+        }
+    }
+
     /// Gives the most the size or count can be.
     ///
     /// # Returns
@@ -1311,11 +1330,34 @@ pub struct BinaryEnc {
     /// binary-span:whole-bytes` (incomplete 6): zeros when encoding,
     /// skipped as unused bits when decoding. 0 otherwise.
     pub pad: i64,
+    /// Whether the size `dyn_` gives need not be whole bytes: the value is
+    /// then read and written by its bits, the size that
+    /// [`DynSize::in_bits`] gives, and held right-aligned, under
+    /// `--resolve-open binary-partial:right-aligned` (undefined 5).
+    /// Otherwise a size that isn't whole bytes fails with BadSize. `dyn_`
+    /// itself is in whole bytes either way.
+    pub dyn_bits: bool,
+    /// Where `dyn_bits` holds, how the value occupies the packet when its
+    /// size isn't whole bytes, as `--resolve-open binary-span` says
+    /// (incomplete 6): one of the runtime's `SPAN_EXACT`, `SPAN_WHOLE`,
+    /// `SPAN_REJECT` and `SPAN_REJECT_NOW`, the last where more of the
+    /// value it is in follows it, or it is transformed, so that the
+    /// readings always differ.
+    pub dyn_span: i64,
 }
 value_record!(
     BinaryEnc,
     "BinaryEnc",
-    [bits, dyn_ as "dyn", rest, lsb, transform, pad]
+    [
+        bits,
+        dyn_ as "dyn",
+        rest,
+        lsb,
+        transform,
+        pad,
+        dyn_bits,
+        dyn_span
+    ]
 );
 
 impl BinaryEnc {
@@ -1336,6 +1378,8 @@ impl BinaryEnc {
             lsb: false,
             transform: None,
             pad: 0,
+            dyn_bits: false,
+            dyn_span: 0,
         }
     }
 
@@ -4466,8 +4510,13 @@ pub struct Span {
     pub each: i64,
     /// The bits between each two.
     pub gap: Count,
+    /// Whether its bits are rounded up to whole bytes: binary data whose
+    /// size another value gives in bits, under `--resolve-open
+    /// binary-span:whole-bytes` (incomplete 6), which occupies the rest of
+    /// its last byte too.
+    pub whole: bool,
 }
-value_record!(Span, "Span", [count, each, gap]);
+value_record!(Span, "Span", [count, each, gap, whole]);
 
 impl Span {
     /// Gives the DynSizes the span uses.

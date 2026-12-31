@@ -9,13 +9,13 @@
     a parameter that some packet holds without the value judged, naming
     both (``--resolve-open alarm-reevaluation:reject``); with
     ``--skip-unsupported`` the packet leaves the alarm or condition out.
-    The ``ValidityCondition`` of a parameter that no packet holds, whose
-    value is one set or its ``initialValue``, is refused too where it
-    reads a parameter that a packet holds, as every packet holding that
-    parameter holds it without the value judged; but not under
-    ``validity-without-packet:never``, which never judges such a
-    condition, so the point doesn't arise for it (the user, 2026-12-30,
-    Q-vwp-2; see `reading-undefined-192`_).
+    The point is never reached for the ``ValidityCondition`` of a
+    parameter that no container holds, whose value is one set or its
+    ``initialValue``, whatever it reads and under every reading of
+    ``validity-without-packet`` (`reading-undefined-192`_): being
+    evaluated again concerns a sample of the judged parameter arriving
+    in its packet, and such a parameter never comes in one (the user,
+    2026-12-27, Q-174-A, kept on 2026-12-31, Q-vwp-3).
     Where every packet holding the parameter read holds the value
     judged too, every reading gives the same result, and the alarm or
     condition is evaluated as usual. The readings differ where the

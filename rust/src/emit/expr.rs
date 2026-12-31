@@ -61,9 +61,10 @@ pub enum Amount<'a> {
     Const(i64),
     /// The size or count a value gives.
     Dyn(&'a DynSize),
-    /// The bits of a Span: its count, the bits of each element, and the
-    /// bits between them.
-    Span(Box<Amount<'a>>, i64, Box<Amount<'a>>),
+    /// The bits of a Span: its count, the bits of each element, the
+    /// bits between them, and whether they are rounded up to whole bytes
+    /// (binary data under `binary-span:whole-bytes`, incomplete 6).
+    Span(Box<Amount<'a>>, i64, Box<Amount<'a>>, bool),
     /// An amount less a constant.
     Less(Box<Amount<'a>>, i64),
     /// A constant plus an amount.
@@ -106,6 +107,7 @@ impl<'a> Amount<'a> {
             Box::new(Amount::count(&f.count)),
             f.bits,
             Box::new(Amount::count(&f.gap)),
+            false,
         )
     }
 
@@ -123,6 +125,7 @@ impl<'a> Amount<'a> {
             Box::new(Amount::count(&sp.count)),
             sp.each,
             Box::new(Amount::count(&sp.gap)),
+            sp.whole,
         )
     }
 
@@ -174,6 +177,21 @@ impl<'a> Amount<'a> {
             .iter()
             .fold(x, |x, d| Amount::Sum(Box::new(x), Box::new(Amount::Dyn(d))))
     }
+}
+
+/// Gives the expression rounding a number of bits up to whole bytes, the
+/// same in Rust, C and Python, for binary data that occupies the rest of
+/// its last byte under `binary-span:whole-bytes` (incomplete 6).
+///
+/// # Arguments
+///
+/// * `bits` - The expression for the bits, a non-negative whole number.
+///
+/// # Returns
+///
+/// The expression.
+pub fn up_to_byte(bits: &str) -> String {
+    format!("({bits} + (8 - {bits} % 8) % 8)")
 }
 
 /// How a language writes MathOperation trees and criteria.
@@ -1132,14 +1150,17 @@ pub trait ValueExprs: Exprs<Acc = String> + Sized + Sync {
         match a {
             Amount::Const(n) => n.to_string(),
             Amount::Dyn(d) => cast(self.size(d, r, f)),
-            Amount::Span(count, each, gap) => cast(self.call(
-                "span_bits",
-                &[
-                    &self.amount(count, r, f, false),
-                    &each.to_string(),
-                    &self.amount(gap, r, f, false),
-                ],
-            )),
+            Amount::Span(count, each, gap, whole) => {
+                let bits = self.call(
+                    "span_bits",
+                    &[
+                        &self.amount(count, r, f, false),
+                        &each.to_string(),
+                        &self.amount(gap, r, f, false),
+                    ],
+                );
+                cast(if *whole { up_to_byte(&bits) } else { bits })
+            }
             Amount::Less(x, n) => {
                 format!("{} - {n}", self.amount(x, r, f, signed))
             }

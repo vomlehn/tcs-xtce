@@ -3,12 +3,11 @@
   - An alarm whose ``AlarmConditions`` or ``ContextMatch`` reads
     another parameter that comes in a packet without the alarm's own,
     or a ``ValidityCondition`` that reads one coming in a packet without
-    its parameter, a parameter no packet holds included, is refused as
-    unsupported, but for the condition of a parameter no packet holds
-    under ``validity-without-packet:never``, which never judges it, as
-    XTCE doesn't say
+    its parameter, is refused as unsupported, as XTCE doesn't say
     whether such an alarm or condition is evaluated again when that
-    parameter is updated (`incomplete 17`_).
+    parameter is updated (`incomplete 17`_). The ``ValidityCondition``
+    of a parameter no container holds never reaches the point, whatever
+    it reads, as that parameter never comes in a packet.
 * -
   - ``own-update``
   - The alarm is evaluated when its own parameter is updated, with the
