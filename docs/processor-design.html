@@ -1967,8 +1967,11 @@ the unused type is worth listing as an issue in the documents.
 102, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-restriction</span></tt>, for an
 <tt class="docutils literal">ArgumentRestrictionList</tt> of several entries (schema lines 1941,
 2372): <tt class="docutils literal">reject</tt>, the default, refusing more than one entry;
-<tt class="docutils literal">all</tt>, the check applies when every entry matches; <tt class="docutils literal">any</tt>, when
-one does. An entry naming an argument a base meta-command fixed, or
+<tt class="docutils literal">all</tt>, the check applies when every entry matches. <tt class="docutils literal">any</tt>, when
+one does, was offered too until the user withdrew it on 2026-12-31
+(Q-ar-1): the list's type, shared with a meta-command's argument
+assignments (schema line 1341), narrows by every entry at once.
+An entry naming an argument a base meta-command fixed, or
 an array or aggregate argument, is refused unless a reading covers
 it. The unused <tt class="docutils literal">ArgumentRestrictionListType</tt> (line 1666) is noted
 in the issue. Built in phases 4 and 5. A verifier, or a wait for a

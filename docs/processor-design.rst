@@ -1597,8 +1597,11 @@ U43. What an ``ArgumentRestrictionList`` does. A verifier's and a
      102, ``--resolve-open argument-restriction``, for an
      ``ArgumentRestrictionList`` of several entries (schema lines 1941,
      2372): ``reject``, the default, refusing more than one entry;
-     ``all``, the check applies when every entry matches; ``any``, when
-     one does. An entry naming an argument a base meta-command fixed, or
+     ``all``, the check applies when every entry matches. ``any``, when
+     one does, was offered too until the user withdrew it on 2026-12-31
+     (Q-ar-1): the list's type, shared with a meta-command's argument
+     assignments (schema line 1341), narrows by every entry at once.
+     An entry naming an argument a base meta-command fixed, or
      an array or aggregate argument, is refused unless a reading covers
      it. The unused ``ArgumentRestrictionListType`` (line 1666) is noted
      in the issue. Built in phases 4 and 5. A verifier, or a wait for a
