@@ -445,35 +445,51 @@ fn reject_refuses_a_validity_condition_reading_another_packet() {
 }
 
 #[test]
-fn never_leaves_the_validity_condition_of_a_parameter_in_no_packet() {
+fn a_parameter_in_no_packet_never_reaches_alarm_reevaluation() {
     // V in no packet: its value is one set, or its initialValue, and its
     // ValidityCondition reads M, which packets Both and Mode hold. Both
-    // keeps M alone, and Value is left with no entry. Under
-    // validity-without-packet:never V's condition is never judged, so
-    // whether it is judged again when a packet brings M never arises,
-    // and alarm-reevaluation:reject, the default, refuses nothing (the
-    // user, 2026-12-30, Q-vwp-2); nor does no-value-yet-validity, M
-    // having no initialValue (suite #202). Both used to refuse it.
+    // keeps M alone, and Value is left with no entry. Being judged again
+    // concerns a sample of V arriving in its packet, and V never comes in
+    // one, so alarm-reevaluation is reached under no reading of
+    // validity-without-packet, and none of its own readings refuses V's
+    // condition (the user, 2026-12-27, Q-174-A, and 2026-12-31, Q-vwp-3).
     // Under validity-without-packet:reject, the default, V is refused
-    // first (undefined 192). on-set and on-set-and-initial, under which
-    // alarm-reevaluation:reject would still refuse it, aren't built, and
-    // so can't be given.
+    // first (undefined 192); on-set and on-set-and-initial aren't built,
+    // and so can't be given: never is the reading that reads the
+    // document. M has no initialValue, which no-value-yet-validity
+    // doesn't reach under never either (suite #202).
     let never = "validity-without-packet:never";
     let text = apart_doc(PLAIN_T, VALID_M)
         .replace(r#"<ParameterRefEntry parameterRef="V"/>"#, "");
     assert!(!text.contains(r#"Entry parameterRef="V""#), "{text}");
-    for nvy in ["reject", "not-evaluated", "false", "true"] {
-        let flag = format!("no-value-yet-validity:{nvy}");
-        read_current(&text, &[&flag, never]).unwrap();
-        read_current(&text, &[&flag, never, "alarm-reevaluation:own-update"])
-            .unwrap();
+    for reading in ["reject", "own-update", "same-packet", "tcsxtce-0"] {
+        let flag = format!("alarm-reevaluation:{reading}");
+        for nvy in ["reject", "not-evaluated", "false", "true"] {
+            let nvy = format!("no-value-yet-validity:{nvy}");
+            read_current(&text, &[&flag, &nvy, never]).unwrap();
+        }
+        // --skip-unsupported has nothing to leave out.
+        let mut opts = current(&format!("{flag},{never}"));
+        opts.skip = true;
+        try_compile_with(&[&text], &opts).unwrap();
     }
     let why = read_current(&text, &[]).unwrap_err();
     assert!(why.contains("validity-without-packet:reject"), "{why}");
-    // A condition of a parameter a packet holds is still refused under
-    // never: V back in packet Value, M in Mode without it.
+}
+
+#[test]
+fn reject_still_refuses_a_held_condition_reading_another_packet() {
+    // V back in packet Value, M in Mode without it: the condition of a
+    // parameter a packet holds that reads a parameter of another packet
+    // is still refused under alarm-reevaluation:reject, the default,
+    // whatever the reading of validity-without-packet, which concerns
+    // only parameters no container holds.
     let held = apart_doc(PLAIN_T, VALID_M);
-    let why = read_current(&held, &["no-value-yet-validity:false", never])
-        .unwrap_err();
-    assert!(why.contains("alarm-reevaluation:reject"), "{why}");
+    for vwp in ["reject", "never"] {
+        let vwp = format!("validity-without-packet:{vwp}");
+        let why = read_current(&held, &["no-value-yet-validity:false", &vwp])
+            .unwrap_err();
+        assert!(why.contains("alarm-reevaluation:reject"), "{why}");
+        assert!(why.contains("(incomplete 17)"), "{why}");
+    }
 }

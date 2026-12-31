@@ -571,18 +571,21 @@ fail; each says how to get the old behaviour back where there is a way.
   laid out by `partial-bit-order` too. To keep the C bit-field layout,
   remove the `bitOrder`, or give `--match-implementation bit-order:yamcs`,
   which ignores every `bitOrder` as Yamcs does.
-- Under `--resolve-open alarm-reevaluation:reject`, the default, the
-  ValidityCondition of a parameter that no packet holds is refused where
-  it reads a parameter that a packet holds, as one of a parameter a
-  packet holds is; it was read. Under `validity-without-packet:never`,
-  which never judges such a condition, it isn't refused (incomplete 17
-  and undefined 192, in [the issues document][issues]).
+- `--resolve-open alarm-reevaluation` is never reached for the
+  ValidityCondition of a parameter that no container holds, whatever it
+  reads and under every reading of `validity-without-packet`: being
+  evaluated again concerns a sample of the judged parameter arriving in
+  its packet, and such a parameter never comes in one. Alarms, and the
+  conditions of parameters a packet holds, that read a parameter of
+  another packet are refused under `alarm-reevaluation:reject` as
+  before (incomplete 17 and undefined 192, in
+  [the issues document][issues]).
 - Under `--resolve-open validity-without-packet:never`, which never
   judges the ValidityCondition of a parameter that no packet holds,
   `no-value-yet-validity` isn't reached for that condition, whatever it
   reads (undefined 129 and 192, in [the issues document][issues]). An
   `IndirectParameterRefEntry` holds only the parameters its value can
-  name, for both points.
+  name, for this point and for `alarm-reevaluation`.
 
 ### Added
 

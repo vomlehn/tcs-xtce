@@ -872,12 +872,15 @@ it is now laid out by <code>partial-bit-order</code> too. To keep the C
 bit-field layout, remove the <code>bitOrder</code>, or give
 <code>--match-implementation bit-order:yamcs</code>, which ignores every
 <code>bitOrder</code> as Yamcs does.</li>
-<li>Under <code>--resolve-open alarm-reevaluation:reject</code>, the
-default, the ValidityCondition of a parameter that no packet holds is
-refused where it reads a parameter that a packet holds, as one of a
-parameter a packet holds is; it was read. Under
-<code>validity-without-packet:never</code>, which never judges such a
-condition, it isn’t refused (incomplete 17 and undefined 192, in <a
+<li><code>--resolve-open alarm-reevaluation</code> is never reached for
+the ValidityCondition of a parameter that no container holds, whatever
+it reads and under every reading of
+<code>validity-without-packet</code>: being evaluated again concerns a
+sample of the judged parameter arriving in its packet, and such a
+parameter never comes in one. Alarms, and the conditions of parameters a
+packet holds, that read a parameter of another packet are refused under
+<code>alarm-reevaluation:reject</code> as before (incomplete 17 and
+undefined 192, in <a
 href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
 issues document</a>).</li>
 <li>Under <code>--resolve-open validity-without-packet:never</code>,
@@ -886,7 +889,8 @@ holds, <code>no-value-yet-validity</code> isn’t reached for that
 condition, whatever it reads (undefined 129 and 192, in <a
 href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
 issues document</a>). An <code>IndirectParameterRefEntry</code> holds
-only the parameters its value can name, for both points.</li>
+only the parameters its value can name, for this point and for
+<code>alarm-reevaluation</code>.</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>

@@ -14,12 +14,15 @@
      reads the document, the condition judged for none of the
      parameter's values, which the current value table records with no
      validity; tcs-xtce 0 read it so, and ``tcsxtce-0`` takes it. As the
-     condition is never judged, neither whether a parameter it reads has
-     a value yet nor whether it is judged again when a packet brings
-     that parameter arises: ``no-value-yet-validity`` and
-     ``alarm-reevaluation`` refuse nothing of it, whatever their
-     readings (the user, 2026-12-30, suite #202 and Q-vwp-2; see
-     `reading-undefined-129`_ and `reading-incomplete-17`_).
+     condition is never judged, whether a parameter it reads has a value
+     yet doesn't arise: ``no-value-yet-validity`` refuses nothing of it,
+     whatever its reading (the user, 2026-12-30, suite #202; see
+     `reading-undefined-129`_). Under every reading,
+     ``alarm-reevaluation`` refuses nothing of it either, whatever it
+     reads: being evaluated again concerns a sample of the judged
+     parameter arriving in its packet, and this parameter never comes in
+     one (the user, 2026-12-27, Q-174-A, kept on 2026-12-31, Q-vwp-3; see
+     `reading-incomplete-17`_).
      Two further readings, ``on-set``, the condition judged at each set
      of the value, and ``on-set-and-initial``, at each set and for the
      ``initialValue`` once, at processor start (the user, 2026-12-25,

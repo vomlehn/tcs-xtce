@@ -4782,11 +4782,11 @@ impl Compiler<'_> {
     /// the parameter before it.
     ///
     /// A container holds each parameter that an IndirectParameterRefEntry
-    /// of it can name (see [`Self::held_params`]). Under
-    /// `alarm-reevaluation:reject`, the default, the condition is refused
-    /// after these checks where it reads a parameter that a packet holds,
-    /// but not under `validity-without-packet:never` (see
-    /// [`Self::reject_unheld_reevaluation`]).
+    /// of it can name (see [`Self::held_params`]). `alarm-reevaluation`
+    /// (incomplete 17) is never reached for such a condition, whatever it
+    /// reads: being judged again concerns a sample of the judged
+    /// parameter arriving in its packet, and such a parameter never comes
+    /// in one (the user, 2026-12-27, Q-174-A, and 2026-12-31, Q-vwp-3).
     ///
     /// # Errors
     ///

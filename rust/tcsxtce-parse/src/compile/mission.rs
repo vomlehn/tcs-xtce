@@ -11,8 +11,8 @@ use std::sync::Arc;
 use crate::generated as x;
 
 use super::criteria::{
-    computed, inputs_of, match_refs, set_inputs, CondOf, CritRef, InputRef,
-    NoValueCtx, XRef,
+    computed, inputs_of, set_inputs, CondOf, CritRef, InputRef, NoValueCtx,
+    XRef,
 };
 use super::layout::{max_bits, tree};
 use super::types::triggered_items;
@@ -1516,7 +1516,6 @@ impl<'a> Compiler<'a> {
             })
             .collect();
         self.refuse_unheld_validity()?;
-        self.reject_unheld_reevaluation()?;
         for n in &concrete {
             self.fit_initials(n)?;
             // A value its alarms and ValidityConditions read from the
@@ -2780,7 +2779,13 @@ impl<'a> Compiler<'a> {
     /// they name would judge them where the value isn't, which judging
     /// them on the value's own updates, with its own packet's values,
     /// doesn't. The user ruled on 2026-12-22 (Q186) that the point takes
-    /// in a ValidityCondition.
+    /// in a ValidityCondition. The point is never reached for the
+    /// ValidityCondition of a parameter that no container holds, under
+    /// every reading of `validity-without-packet` (undefined 192): being
+    /// judged again concerns a sample of the judged parameter arriving in
+    /// its packet, and such a parameter never comes in one (the user,
+    /// 2026-12-27, Q-174-A, and 2026-12-31, Q-vwp-3). Only the parameters
+    /// packets hold are bound here, so none of those is met.
     ///
     /// # Arguments
     ///
@@ -2808,63 +2813,21 @@ impl<'a> Compiler<'a> {
             for l in t.locals(&self.recs) {
                 let other = l.get(&self.recs).key.clone();
                 if self.apart(&other, &mine) {
-                    return reevaluation_refused(
+                    return crate::resolve::rejected_offering(
+                        "alarm-reevaluation",
                         where_,
-                        &l.get(&self.recs).name,
-                        &own.get(&self.recs).name,
-                        of,
-                    );
-                }
-            }
-        }
-        Ok(())
-    }
-
-    /// Refuses, under `--resolve-open alarm-reevaluation:reject`
-    /// (incomplete 17), the ValidityCondition of a parameter that no
-    /// telemetry packet holds where it reads another parameter that a
-    /// packet holds. [`Self::reject_reevaluation`] judges the conditions
-    /// of the parameters packets hold, as each packet is bound, and so
-    /// never meets these. Such a parameter's value is one set, or its
-    /// initialValue (Q480), and whether its condition is judged again
-    /// when a packet brings the parameter it reads is the same question.
-    /// Under `validity-without-packet:never` such a condition is never
-    /// judged, and so the question doesn't arise (the user, 2026-12-30,
-    /// Q-vwp-2): nothing is refused here. It is reached so only under
-    /// `on-set` and `on-set-and-initial`, which judge the condition but
-    /// aren't built yet; `reject` refuses the parameter before it.
-    ///
-    /// # Errors
-    ///
-    /// Unsupported, naming the flag and the parameter read.
-    pub(crate) fn reject_unheld_reevaluation(&self) -> Result<()> {
-        if !self.resolve.is("alarm-reevaluation", "reject")
-            || self.resolve.is("validity-without-packet", "never")
-        {
-            return Ok(());
-        }
-        for key in self.params.keys() {
-            let mine = qname(key);
-            if self.packet_values.iter().any(|p| p.contains(&mine)) {
-                continue;
-            }
-            let Some((ppath, mc)) = self.validity_condition(&mine) else {
-                continue;
-            };
-            let own = self.params.get(key).map(|(_, p)| p.name.as_str());
-            let own = own.unwrap_or(&mine);
-            for r in match_refs(mc) {
-                // A reference that names nothing is refused where the
-                // document's references are checked.
-                let Ok((rkey, _)) = self.param_ref(&r.name, &ppath) else {
-                    continue;
-                };
-                if self.apart(&qname(&rkey), &mine) {
-                    return reevaluation_refused(
-                        &format!("validity condition of {own}"),
-                        &r.name,
-                        own,
-                        "a ValidityCondition",
+                        &format!(
+                            "they read {}, which comes in a packet without \
+                             {}, and XTCE doesn't say whether such {of} \
+                             is evaluated again only when its own parameter \
+                             is updated or also when one it reads is \
+                             (incomplete 17)",
+                            l.get(&self.recs).name,
+                            own.get(&self.recs).name
+                        ),
+                        &crate::resolve::implemented_others(
+                            "alarm-reevaluation",
+                        ),
                     );
                 }
             }
@@ -4935,43 +4898,4 @@ fn today() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| (d.as_secs() / 86_400) as i64)
-}
-
-/// Refuses an alarm or ValidityCondition under `--resolve-open
-/// alarm-reevaluation:reject` (incomplete 17), as reading a parameter
-/// that comes in a packet without the one it judges.
-///
-/// # Arguments
-///
-/// * `where_` - Names the criteria, for messages.
-/// * `read`   - The parameter they read.
-/// * `judged` - The parameter they judge.
-/// * `of`     - What the criteria are of, `an alarm` or
-///              `a ValidityCondition`.
-///
-/// # Returns
-///
-/// Never.
-///
-/// # Errors
-///
-/// Unsupported, naming the flag, both parameters and the readings that
-/// relax it.
-fn reevaluation_refused(
-    where_: &str,
-    read: &str,
-    judged: &str,
-    of: &str,
-) -> Result<()> {
-    crate::resolve::rejected_offering(
-        "alarm-reevaluation",
-        where_,
-        &format!(
-            "they read {read}, which comes in a packet without {judged}, \
-             and XTCE doesn't say whether such {of} is evaluated again \
-             only when its own parameter is updated or also when one it \
-             reads is (incomplete 17)"
-        ),
-        &crate::resolve::implemented_others("alarm-reevaluation"),
-    )
 }

@@ -640,15 +640,18 @@ fn never_leaves_no_value_yet_validity_unreached() {
 }
 
 #[test]
-fn never_leaves_alarm_reevaluation_unreached() {
+fn a_parameter_no_packet_holds_never_reaches_alarm_reevaluation() {
     // Z has an initialValue, so it always has a value, and packet Other
-    // holds it without X, whose condition reads it; but under
-    // validity-without-packet:never X's condition is never judged, so
-    // whether it is judged again when Other brings Z never arises, and
-    // alarm-reevaluation:reject, the default, refuses nothing (the user,
-    // 2026-12-30, Q-vwp-2). It used to refuse it (incomplete 17).
+    // holds it without X, whose condition reads it. Being judged again
+    // concerns a sample of X arriving in its packet, and X never comes in
+    // one, so alarm-reevaluation is reached under no reading of
+    // validity-without-packet, and none of its own readings refuses X's
+    // condition (the user, 2026-12-27, Q-174-A, and 2026-12-31, Q-vwp-3).
+    // never is the reading of validity-without-packet that reads the
+    // document: reject refuses X first, and on-set and on-set-and-initial
+    // aren't built.
     let never = "validity-without-packet:never";
-    for reading in ["reject", "own-update", "same-packet"] {
+    for reading in ["reject", "own-update", "same-packet", "tcsxtce-0"] {
         let flag = format!("alarm-reevaluation:{reading}");
         read(&unheld_validity("Z"), &[never, &flag]);
     }
@@ -692,16 +695,22 @@ fn validity_without_packet_leaves_a_held_parameter_alone() {
              </ValidityCondition></ParameterProperties></Parameter>"#,
     );
     assert!(text.contains("<ValidityCondition>"), "{text}");
-    // Z comes in another packet, which alarm-reevaluation's reject
-    // refuses (incomplete 17); own-update reads it.
-    read(&text, &["alarm-reevaluation:own-update"]);
+    // Z comes in another packet, which alarm-reevaluation's reject, the
+    // default, refuses (incomplete 17) whatever validity-without-packet
+    // says, as A comes in a packet; own-update reads it.
+    for vwp in ["reject", "never"] {
+        let vwp = format!("validity-without-packet:{vwp}");
+        let got = refused(&text, &[&vwp]);
+        assert!(got.contains("alarm-reevaluation:reject"), "{got}");
+        read(&text, &[&vwp, "alarm-reevaluation:own-update"]);
+    }
 }
 
 #[test]
 fn validity_without_packet_never_judges_nothing() {
     let text = unheld_validity("Z");
-    // Packet Other holds Z without X, which alarm-reevaluation doesn't
-    // reach under never, which never judges X's condition (Q-vwp-2).
+    // Packet Other holds Z without X, which never reaches
+    // alarm-reevaluation, as X comes in no packet (Q-vwp-3).
     for flags in [
         &["validity-without-packet:never"][..],
         &["validity-without-packet:tcsxtce-0"][..],
