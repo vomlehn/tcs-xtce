@@ -1,0 +1,13 @@
+The defaults of tcs-xtce 0. Each open point of XTCE whose default was
+a resolution other than its first, before reject became every point's
+default, has a file here, <tag>.txt, <tag> being its --resolve-open
+name, holding the one line <tag>:<resolution>: the resolution tcs-xtce
+0 took by default, which --resolve-open <tag>:tcsxtce-0 and
+all:tcsxtce-0 give.
+
+The test version_0_pins_give_the_old_defaults in ../../src/resolve.rs
+reads them and checks the pins against them. They are kept apart from
+the points' own files in ../../src/issues/ on purpose: an edit to a
+point's was(...) that changes what its pin gives fails the test until
+this record is changed too. One file per point lets branches that each
+add one merge without a conflict.

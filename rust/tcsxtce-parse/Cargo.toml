@@ -24,8 +24,10 @@ categories = [
 # files from the repository, which the package leaves out, so they build
 # and run only in a checkout of it. Listing them also keeps `cargo
 # publish` from warning that it drops each one from the published
-# manifest.
+# manifest. build.rs writes the lists of open points from src/issues/,
+# whose fragments src/**/*.rs packages too.
 include = [
+	"build.rs",
 	"src/**/*.rs",
 	"tests/**/*.rs",
 	"examples/**/*.rs",

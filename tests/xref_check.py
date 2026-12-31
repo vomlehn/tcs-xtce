@@ -9,9 +9,10 @@ It fails, naming the file, the line, the link and how to fix it, where:
    anchors), or the item under "Not implemented" that plans one (the
    ``planned-<kind>-<n>`` anchors), don't link to each other;
 3. a ``--resolve-open`` name in rust/tcsxtce-parse/src/resolve.rs's
-   ISSUES isn't named in the reading of any issue in the manual, or a
-   name the documents give after ``--resolve-open`` is neither in ISSUES
-   nor planned under the manual's "Not implemented";
+   ISSUES (a file ``<name>.rs`` of rust/tcsxtce-parse/src/issues/) isn't
+   named in the reading of any issue in the manual, or a name the
+   documents give after ``--resolve-open`` is neither in ISSUES nor
+   planned under the manual's "Not implemented";
 4. an entry of docs/xtce-version-differences.rst that names an issue and
    that issue don't link to each other (checked only once the file is
    there);
@@ -56,6 +57,9 @@ MANUAL = "docs/tcs-xtce.rst"
 ISSUE_LIST = "docs/xtce-issues.rst"
 VERSION_DIFFERENCES = "docs/xtce-version-differences.rst"
 RESOLVE = "rust/tcsxtce-parse/src/resolve.rs"
+# The files of resolve.rs's ISSUES, one <tag>.rs for each open point
+# (the directory's README says what else it holds).
+ISSUES_DIR = "rust/tcsxtce-parse/src/issues"
 
 # Where each issue's files are, and the program that makes the lists of
 # them that the documents include.
@@ -585,26 +589,21 @@ class Checker:
     # 3. --resolve-open names.
 
     def issue_tags(self):
-        """Reads the --resolve-open names from resolve.rs's ISSUES.
+        """Reads the --resolve-open names from the files of ISSUES, one
+        ``<tag>.rs`` for each in rust/tcsxtce-parse/src/issues/.
 
         Returns:
-            {name: line} for each, or None if there is no resolve.rs.
+            {name: file} for each, the file relative to the top of the
+            checkout, or None if there is no such directory.
         """
-        path = self.root / RESOLVE
-        if not path.is_file():
-            return None
-        text = path.read_text(encoding="utf-8")
-        start = text.find("pub const ISSUES")
-        end = text.find("\n];", start)
-        if start < 0 or end < 0:
-            self.fail(RESOLVE, 1,
-                      "found no 'pub const ISSUES' array ending in '];': the "
-                      "check reads the --resolve-open names from it")
+        path = self.root / ISSUES_DIR
+        if not path.is_dir():
             return None
         out = {}
-        for m in re.finditer(r'(?:issue|was)\(\s*"([a-z0-9-]+)"',
-                             text[start:end]):
-            out[m.group(1)] = text.count("\n", 0, start + m.start()) + 1
+        for f in sorted(path.iterdir()):
+            tag = f.name.removesuffix(".rs")
+            if f.suffix == ".rs" and "." not in tag:
+                out[tag] = f"{ISSUES_DIR}/{f.name}"
         return out
 
     @staticmethod
@@ -631,9 +630,9 @@ class Checker:
             for lit in item.findall(docutils.nodes.literal):
                 mentioned.update(re.findall(r"(?<![\w-])([a-z][a-z0-9-]*)(?=:|"
                                             r"\s|$)", lit.astext()))
-        for tag, n in sorted(tags.items()):
+        for tag, file in sorted(tags.items()):
             if tag not in mentioned:
-                self.fail(RESOLVE, n,
+                self.fail(file, 1,
                           f"the --resolve-open name {tag} is named in no "
                           f"reading in {MANUAL} (the paragraphs with reading-"
                           f"<kind>-<n> anchors): name it, as ``{tag}:"
@@ -656,9 +655,10 @@ class Checker:
                         continue
                     self.fail(rel, d.line_of(name),
                               f"--resolve-open {name} names no issue in ISSUES "
-                              f"({RESOLVE}) and none planned under \"Not "
-                              f"implemented\" in {MANUAL}: correct the name, "
-                              "or add it to ISSUES or to that list")
+                              f"({RESOLVE}, a file of {ISSUES_DIR}) and none "
+                              f"planned under \"Not implemented\" in {MANUAL}: "
+                              "correct the name, or add it to ISSUES or to "
+                              "that list")
 
     # 4. The version-differences list.
 
@@ -743,7 +743,8 @@ class Checker:
                             self.fail(rel, n,
                                       "the message names --resolve-open "
                                       f"{name}, which isn't in ISSUES "
-                                      f"({RESOLVE}): correct the name")
+                                      f"({RESOLVE}, a file of {ISSUES_DIR}): "
+                                      "correct the name")
 
     # 6. External links.
 

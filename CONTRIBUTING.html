@@ -451,6 +451,23 @@ edits no line the branches of other issues edit. Copy the files of a
 neighbouring issue to start. (The committed HTML pages of the two
 documents are still made from all of them, so each branch’s pages
 differ: remake them after a merge, with <code>make refresh</code>.)</p>
+<p><strong>Add a <code>--resolve-open</code> name’s code in files of its
+own too.</strong> The list of names in
+<code>rust/tcsxtce-parse/src/resolve.rs</code>, <code>ISSUES</code>, is
+made from one file per name in
+<code>rust/tcsxtce-parse/src/issues/</code>:
+<code>&lt;name&gt;.rs</code>, holding the name’s comment and its
+<code>issue(...)</code> or <code>was(...)</code>, and, where one of its
+resolutions isn’t implemented or built yet,
+<code>&lt;name&gt;.not-implemented.rs</code> or
+<code>&lt;name&gt;.not-built.rs</code>. The directory’s README says what
+each holds; <code>rust/tcsxtce-parse/build.rs</code> puts them in
+alphabetical order. A name whose default in tcs-xtce 0 was another
+resolution than its first also has
+<code>rust/tcsxtce-parse/tests/tcsxtce-0/&lt;name&gt;.txt</code>,
+holding <code>&lt;name&gt;:&lt;resolution&gt;</code>. rustfmt doesn’t
+see these files: <code>make fmt</code> formats them, and
+<code>make fmt-check</code> checks them.</p>
 <p><strong>Add a reading the demo mission needs in a file of its
 own.</strong> The <code>--resolve-open</code> readings the demo mission,
 <code>tests/mission/demo.xtce</code>, is read with are one file per

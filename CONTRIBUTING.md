@@ -194,6 +194,19 @@ Copy the files of a neighbouring issue to start. (The committed HTML
 pages of the two documents are still made from all of them, so each
 branch's pages differ: remake them after a merge, with `make refresh`.)
 
+**Add a `--resolve-open` name's code in files of its own too.** The
+list of names in `rust/tcsxtce-parse/src/resolve.rs`, `ISSUES`, is made
+from one file per name in `rust/tcsxtce-parse/src/issues/`:
+`<name>.rs`, holding the name's comment and its `issue(...)` or
+`was(...)`, and, where one of its resolutions isn't implemented or
+built yet, `<name>.not-implemented.rs` or `<name>.not-built.rs`. The
+directory's README says what each holds; `rust/tcsxtce-parse/build.rs`
+puts them in alphabetical order. A name whose default in tcs-xtce 0 was
+another resolution than its first also has
+`rust/tcsxtce-parse/tests/tcsxtce-0/<name>.txt`, holding
+`<name>:<resolution>`. rustfmt doesn't see these files: `make fmt`
+formats them, and `make fmt-check` checks them.
+
 **Add a reading the demo mission needs in a file of its own.** The
 `--resolve-open` readings the demo mission, `tests/mission/demo.xtce`,
 is read with are one file per issue in `tests/mission/demo-resolve-open/`,

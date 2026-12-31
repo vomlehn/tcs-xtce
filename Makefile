@@ -779,6 +779,7 @@ pyalign:
 .PHONY: fmt
 fmt: $(TCS_XTCE) pyalign
 	cd rust && $(CARGO) fmt
+	$(PYTHON) -I tests/issue_fragments.py --fix
 	cd editor && $(CARGO) fmt
 	cd ccsds/rust && $(CARGO) fmt
 	cd rust/tcsxtce-parse-python && $(CARGO) fmt
@@ -789,6 +790,9 @@ fmt: $(TCS_XTCE) pyalign
 	done
 	cd python && $(abspath $(PYALIGN)) $(PY_FILES)
 
+# The files of rust/tcsxtce-parse/src/issues/, which no module declares,
+# are formatted by tests/issue_fragments.py, as its head says.
+#
 # It runs the parser, tcs-xtce, to regenerate the examples' code, as fmt
 # does, and first makes the generated Rust that the crates it checks
 # include, so that it works in a fresh checkout.
@@ -796,6 +800,8 @@ fmt: $(TCS_XTCE) pyalign
 fmt-check: $(TCS_XTCE) $(RUST_GEN) $(C_GEN) $(PYO3_GEN) $(PKT_RUST) \
            $(RUST_DEPS) pyalign
 	cd rust && $(CARGO) fmt --check
+	$(PYTHON) -I tests/issue_fragments_test.py
+	$(PYTHON) -I tests/issue_fragments.py --check
 	cd editor && $(CARGO) fmt --check
 	cd ccsds/rust && $(CARGO) fmt --check
 	cd rust/tcsxtce-parse-python && $(CARGO) fmt --check

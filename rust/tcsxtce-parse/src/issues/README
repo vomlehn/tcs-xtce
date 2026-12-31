@@ -1,0 +1,28 @@
+The open points of XTCE that --resolve-open names, one file or more
+each, so that branches that each add or change a point never edit the
+same line. <tag> is the point's --resolve-open name.
+
+<tag>.rs holds the point's entry of ISSUES in ../resolve.rs: a comment
+that says what XTCE leaves open and what each resolution reads, and one
+expression, issue("<tag>", ...) or was("<tag>", ...), with no comma
+after it. The tag in the expression is the one the file's name gives.
+
+<tag>.not-implemented.rs, where any of the point's resolutions is left
+to a processor of the data, holds NOT_IMPLEMENTED's rows for it: one
+expression, &[("<resolution>", "<why>"), ...], "*" standing for every
+resolution but reject.
+
+<tag>.not-built.rs, where any of the point's resolutions is to be built
+and isn't yet, holds NOT_BUILT's rows for it, in the same form.
+
+../../build.rs writes the three lists from these files, each in the
+order of the tags, alphabetical, as the manual's table of
+--resolve-open lists them; a file named in any other way, but for this
+README, fails the build. The readings tcs-xtce 0 took by default, where
+they differ from a point's first resolution, are a separate record, one
+file per point in ../../tests/tcsxtce-0/, whose README says why.
+
+rustfmt doesn't see these files, as no module declares them: make fmt
+formats each as it would be formatted in its list, and make fmt-check
+(part of make rust) fails where one isn't, both through
+tests/issue_fragments.py at the top of the checkout.

@@ -624,6 +624,10 @@ fail; each says how to get the old behaviour back where there is a way.
   reads (undefined 129 and 192, in [the issues document][issues]). An
   `IndirectParameterRefEntry` holds only the parameters its value can
   name, for this point and for `alarm-reevaluation`.
+- In Rust, `tcsxtce_parse::resolve::DEPARTURES` is a slice,
+  `&[Departure]`, rather than an array of 19, so that adding a departure
+  changes no count. Code that named its type as an array names it as a
+  slice; its elements, their order and `DEPARTURES.len()` are as before.
 
 ### Added
 

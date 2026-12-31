@@ -1,0 +1,1 @@
+command-criteria:checked

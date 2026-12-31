@@ -68,11 +68,9 @@ The plan: `undefined 2 in the manual
 Undefined 3: withdrawn; see `undefined 1`_.
 """
 
-# resolve.rs, with the one --resolve-open name.
+# The file of resolve.rs's ISSUES for the one --resolve-open name.
 RESOLVE = """\
-pub const ISSUES: [Issue; 1] = [
-    issue("bit-zero", &["reject", "first-sent"]),
-];
+issue("bit-zero", &["reject", "first-sent"])
 """
 
 # A Rust source whose messages name the manual, an issue and a name.
@@ -110,7 +108,7 @@ class XrefCheckTest(unittest.TestCase):
             The failures the checker finds in it, as text.
         """
         files = {"docs/tcs-xtce.rst": MANUAL, "docs/xtce-issues.rst": ISSUES,
-                 "rust/tcsxtce-parse/src/resolve.rs": RESOLVE,
+                 "rust/tcsxtce-parse/src/issues/bit-zero.rs": RESOLVE,
                  "rust/src/messages.rs": MESSAGES}
         files.update(changes)
         with tempfile.TemporaryDirectory() as top:
@@ -200,7 +198,7 @@ class XrefCheckTest(unittest.TestCase):
         f = self.tree(
             **{"docs/tcs-xtce.rst": MANUAL.replace("``bit-zero:first-sent``",
                                                    "first-sent")})
-        self.only(f, "resolve.rs:2:", "bit-zero", "named in no reading")
+        self.only(f, "issues/bit-zero.rs:1:", "bit-zero", "named in no reading")
 
     def test_a_document_names_an_unknown_flag(self):
         """A document that names a --resolve-open name that isn't in

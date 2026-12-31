@@ -934,6 +934,11 @@ href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
 issues document</a>). An <code>IndirectParameterRefEntry</code> holds
 only the parameters its value can name, for this point and for
 <code>alarm-reevaluation</code>.</li>
+<li>In Rust, <code>tcsxtce_parse::resolve::DEPARTURES</code> is a slice,
+<code>&amp;[Departure]</code>, rather than an array of 19, so that
+adding a departure changes no count. Code that named its type as an
+array names it as a slice; its elements, their order and
+<code>DEPARTURES.len()</code> are as before.</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>
