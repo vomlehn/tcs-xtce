@@ -21,7 +21,8 @@ pub const FIELD: &str = "\u{0}tcsxtce-c: the C caller's field";
 pub const XTCE_PK_OK: c_int = 0;
 /// The packet ends before a field does.
 pub const XTCE_PK_TRUNCATED: c_int = 1;
-/// A field is placed before the start of the packet.
+/// A field is placed before the start of the packet, or before the end
+/// of the fields before it.
 pub const XTCE_PK_BAD_POSITION: c_int = 2;
 /// No container derived from one matches.
 pub const XTCE_PK_NO_MATCH: c_int = 3;

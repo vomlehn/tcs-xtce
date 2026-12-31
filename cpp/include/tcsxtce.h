@@ -455,7 +455,10 @@ enum {
 	XTCE_PK_OK = 0,
 	/* The packet ends before a field does. */
 	XTCE_PK_TRUNCATED,
-	/* A field is placed before the start of the packet. */
+	/*
+	 * A field is placed before the start of the packet, or before the
+	 * end of the fields before it.
+	 */
 	XTCE_PK_BAD_POSITION,
 	/* No container derived from one matches. */
 	XTCE_PK_NO_MATCH,
