@@ -5529,18 +5529,21 @@ Sending a command
    command-alarm-check`` reads XTCE (see `reading-undefined-153`_); and
    ``Mission::alarm_suspensions`` each parameter whose alarms it
    suspends, with the ``suspenseTime`` and the stage that starts it (see
-   `reading-undefined-57`_). A stage that none of the meta-command's
-   verifiers checks is reached when the stage before it is, as the
-   Element Description has it for a parameter to set; an ``Interlock``
-   or an alarm suspension that waits for one is refused unless
-   ``--resolve-open stage-without-verifier:assumed`` reads it so too,
-   but for the alarm suspensions of a meta-command with no verifiers at
-   all, which start at its release. Such a meta-command's
-   ``Interlock`` is refused like any other, and under ``assumed`` is
-   released when the command is; tcs-xtce 0.8.1 and earlier read it
-   so, as they read every such wait (see `reading-incomplete-12`_).
-   Where every
-   verifier of such a stage, or every ``FailedVerifier`` of a command
+   `reading-undefined-57`_). An ``Interlock``, an alarm suspension or a
+   parameter to set that waits for a stage none of the meta-command's
+   verifiers checks is refused unless ``--resolve-open
+   stage-without-verifier:assumed`` reads the stage as reached when the
+   stage before it is, but for the alarm suspensions and parameters to
+   set of a meta-command with no verifiers at all, which the Element
+   Description settles: its suspensions start at its release, and its
+   parameters to set are made then too, every stage being taken as
+   reached from release. Such a
+   meta-command's ``Interlock`` is refused like any other, and under
+   ``assumed`` is released when the command is; tcs-xtce 0.8.1 and
+   earlier read it so, as they read every such wait (see
+   `reading-incomplete-12`_). Where every
+   verifier of an ``Interlock``'s or alarm suspension's stage, or every
+   ``FailedVerifier`` of a command
    with a parameter to set at ``failed``, has an
    ``ArgumentRestrictionList``, the command is refused unless
    ``--resolve-open verifier-restricted:present-always`` counts the

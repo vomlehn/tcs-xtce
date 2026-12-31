@@ -496,6 +496,16 @@ fail; each says how to get the old behaviour back where there is a way.
   `validity-without-packet:never`, or `all:tcsxtce-0`, for the old
   behaviour. Its readings `on-set` and `on-set-and-initial` are refused
   as not implemented: they are a processor's work.
+- A `ParameterToSet` whose `setOnVerification` names a stage none of its
+  meta-command's verifiers checks, on a meta-command with some verifiers,
+  which 0.8.1 read as set when the stage before it is reached, is refused
+  by default under `--resolve-open stage-without-verifier`, which until
+  now covered only an `Interlock` and an alarm suspension (incomplete
+  12, in [the issues document][issues]): the Element Description takes
+  such a stage as completed, but doesn't say when. Give
+  `stage-without-verifier:assumed`, or `all:tcsxtce-0`, for the old
+  behaviour. A `ParameterToSet` on a meta-command with no verifiers at
+  all is read as before.
 
 ### Added
 

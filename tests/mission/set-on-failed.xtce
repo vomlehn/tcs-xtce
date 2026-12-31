@@ -3,9 +3,10 @@
      C++ and Python bridges report with when each is made, as the open
      points set-on-failed (undefined 154) and set-on-failed-unverified
      (undefined 155) read it: Sat's meta-command Checked has a
-     FailedVerifier, and Unchecked has none, only a CompleteVerifier.
-     Each sets T at failed and F at complete, the default, for which
-     the reading doesn't apply. -->
+     FailedVerifier, and Unchecked has none; each has a CompleteVerifier,
+     so that stage-without-verifier (incomplete 12) isn't reached. Each
+     sets T at failed and F at complete, the default, for which the
+     reading doesn't apply. -->
 <SpaceSystem name="Sat" xmlns="http://www.omg.org/spec/XTCE/20250214">
   <TelemetryMetaData>
     <ParameterTypeSet>
@@ -22,6 +23,10 @@
       <MetaCommand name="Checked">
         <CommandContainer name="CheckedC"><EntryList/></CommandContainer>
         <VerifierSet>
+          <CompleteVerifier>
+            <Comparison parameterRef="T" value="1"/>
+            <CheckWindow timeToStartChecking="PT0S" timeToStopChecking="PT2S"/>
+          </CompleteVerifier>
           <FailedVerifier>
             <Comparison parameterRef="T" value="9"/>
             <CheckWindow timeToStartChecking="PT0S" timeToStopChecking="PT2S"/>

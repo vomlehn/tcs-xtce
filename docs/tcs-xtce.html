@@ -5794,18 +5794,21 @@ the parameter's alarm when it sets the value, as <tt class="docutils literal"><s
 <span class="pre">command-alarm-check</span></tt> reads XTCE (see <a class="reference internal" href="#reading-undefined-153">reading-undefined-153</a>); and
 <tt class="docutils literal"><span class="pre">Mission::alarm_suspensions</span></tt> each parameter whose alarms it
 suspends, with the <tt class="docutils literal">suspenseTime</tt> and the stage that starts it (see
-<a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a>). A stage that none of the meta-command's
-verifiers checks is reached when the stage before it is, as the
-Element Description has it for a parameter to set; an <tt class="docutils literal">Interlock</tt>
-or an alarm suspension that waits for one is refused unless
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier:assumed</span></tt> reads it so too,
-but for the alarm suspensions of a meta-command with no verifiers at
-all, which start at its release. Such a meta-command's
-<tt class="docutils literal">Interlock</tt> is refused like any other, and under <tt class="docutils literal">assumed</tt> is
-released when the command is; tcs-xtce 0.8.1 and earlier read it
-so, as they read every such wait (see <a class="reference internal" href="#reading-incomplete-12">reading-incomplete-12</a>).
-Where every
-verifier of such a stage, or every <tt class="docutils literal">FailedVerifier</tt> of a command
+<a class="reference internal" href="#reading-undefined-57">reading-undefined-57</a>). An <tt class="docutils literal">Interlock</tt>, an alarm suspension or a
+parameter to set that waits for a stage none of the meta-command's
+verifiers checks is refused unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">stage-without-verifier:assumed</span></tt> reads the stage as reached when the
+stage before it is, but for the alarm suspensions and parameters to
+set of a meta-command with no verifiers at all, which the Element
+Description settles: its suspensions start at its release, and its
+parameters to set are made then too, every stage being taken as
+reached from release. Such a
+meta-command's <tt class="docutils literal">Interlock</tt> is refused like any other, and under
+<tt class="docutils literal">assumed</tt> is released when the command is; tcs-xtce 0.8.1 and
+earlier read it so, as they read every such wait (see
+<a class="reference internal" href="#reading-incomplete-12">reading-incomplete-12</a>). Where every
+verifier of an <tt class="docutils literal">Interlock</tt>'s or alarm suspension's stage, or every
+<tt class="docutils literal">FailedVerifier</tt> of a command
 with a parameter to set at <tt class="docutils literal">failed</tt>, has an
 <tt class="docutils literal">ArgumentRestrictionList</tt>, the command is refused unless
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">verifier-restricted:present-always</span></tt> counts the
@@ -12383,25 +12386,40 @@ is reached when the stage before it is reached, in the order
 before it in that order is reached on release. tcs-xtce acts on
 none of these stages: it reports each as written, and this is how a
 commanding system that uses its data is to read them.</p>
-<p>For a <tt class="docutils literal">ParameterToSet</tt>, tcs-xtce follows the Element Description
-(4.4.5.3.7, p. 4-178), which says that a command with no verifier of
-the stage a parameter is set at is taken to have reached it, and
-refuses nothing. Why no option: the specification and the schemas
-leave the point open, and the Element Description settles it, as
-<a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element Description settles a point</a> says.</p>
-<p>For an <tt class="docutils literal">Interlock</tt> and an alarm suspension, which the Element
-Description doesn't settle, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier</span></tt>
-chooses: <tt class="docutils literal">reject</tt>, the default, refuses a meta-command whose
-<tt class="docutils literal">Interlock</tt> (its own or its nearest base's) waits for such a
-stage, or one of whose alarm suspensions starts at one; <tt class="docutils literal">assumed</tt>
-reads the stage as a parameter to set's is read, and reports it as
-given. <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes <tt class="docutils literal">assumed</tt>. A suspension at
-<tt class="docutils literal">release</tt>, the default, is never refused, and nor is one, or an
-<tt class="docutils literal">Interlock</tt>, at <tt class="docutils literal">failed</tt>. Nor is an alarm suspension of a
-meta-command with no verifiers at all, its bases' included: the
-Element Description (4.4.5.3.8, p. 4-179) takes such a command to
-have been released, and tcs-xtce follows it with no option, its
-suspensions starting at its release.</p>
+<p>For a <tt class="docutils literal">ParameterToSet</tt> on a meta-command with no verifiers at all,
+its bases' included, tcs-xtce follows the Element Description
+(4.4.5.3.7, p. 4-178), which takes such a command to have completed
+successfully, and refuses nothing. Why no option: the specification
+and the schemas leave the point open, and the Element Description
+settles it, as <a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element Description settles a point</a>
+says.</p>
+<p>For a <tt class="docutils literal">ParameterToSet</tt> on a meta-command with some verifiers, an
+<tt class="docutils literal">Interlock</tt> and an alarm suspension, which the Element Description
+doesn't settle, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier</span></tt> chooses:
+<tt class="docutils literal">reject</tt>, the default, refuses a meta-command whose <tt class="docutils literal">Interlock</tt>
+(its own or its nearest base's) waits for such a stage, one of whose
+alarm suspensions starts at one, or one with verifiers whose
+<tt class="docutils literal">ParameterToSet</tt> (its own or a base's) has a
+<tt class="docutils literal">setOnVerification</tt> naming one; <tt class="docutils literal">assumed</tt> takes the stage as
+reached when the stage before it is, and reports it as given.
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes <tt class="docutils literal">assumed</tt>. The Element Description takes such
+a stage as completed for a parameter to set (4.4.5.3.7), but doesn't
+say when, which the XTCE 1.3 schema's &quot;after the command has been
+verified&quot; (<tt class="docutils literal">ParameterToSetType</tt>'s annotation, line 2255) doesn't
+settle either, and so the parameter to set on a command with
+verifiers is the point's too (the user, 2026-12-27, Q-180-1). A suspension or a
+parameter to set at <tt class="docutils literal">release</tt>, the default for a suspension, is
+never refused, and nor is one, or an <tt class="docutils literal">Interlock</tt>, at <tt class="docutils literal">failed</tt>,
+which <a class="reference internal" href="#reading-undefined-154">reading-undefined-154</a> and <a class="reference internal" href="#reading-undefined-155">reading-undefined-155</a> cover
+for a parameter to set. Nor is an alarm suspension of a meta-command
+with no verifiers at all, its bases' included: the Element
+Description (4.4.5.3.8, p. 4-179) takes such a command to have been
+released, and tcs-xtce follows it with no option, its suspensions
+starting at its release. A <tt class="docutils literal">ParameterToSet</tt> at a stage whose
+every verifier has an <tt class="docutils literal">ArgumentRestrictionList</tt> is read as before,
+the stage taken as reached as those verifiers say: neither
+<tt class="docutils literal"><span class="pre">verifier-restricted</span></tt> nor <tt class="docutils literal"><span class="pre">restricted-stage-empty</span></tt> speaks of a
+parameter to set at a stage other than <tt class="docutils literal">failed</tt>.</p>
 <p>The <tt class="docutils literal">Interlock</tt> of a meta-command with no verifiers at all, waiting
 for a stage after <tt class="docutils literal">release</tt> (<tt class="docutils literal">complete</tt> unless
 <tt class="docutils literal">verificationToWaitFor</tt> says otherwise), is read by the same
@@ -19242,26 +19260,29 @@ Source: tcs-xtce's own.</td>
 <td>A meta-command whose <tt class="docutils literal">Interlock</tt> (its own or its nearest base's)
 waits for, or one of whose alarm suspensions starts at, a stage
 that none of its verifiers, its bases' included, checks is refused
-as unsupported, as XTCE says when such a stage is reached only for
-a parameter to set (<a class="reference external" href="xtce-issues.html#incomplete-12">incomplete 12</a>). <tt class="docutils literal">release</tt>, which no
-verifier checks, and <tt class="docutils literal">failed</tt> are never refused under this
-setting, and nor is an alarm suspension of a meta-command with no
-verifiers at all, which starts at its release. Its <tt class="docutils literal">Interlock</tt> is
-refused like any other: the Element Description says nothing of an
-<tt class="docutils literal">Interlock</tt> waiting for a stage no verifier checks, and has the
-<tt class="docutils literal">Interlock</tt> &quot;tied to a verifier&quot; (4.4.5.3.5.5, p. 4-174).
-tcs-xtce 0.8.1 and earlier read every such wait as <tt class="docutils literal">assumed</tt> does,
-and so read a document this refuses.</td>
+as unsupported, and so is one with some verifiers one of whose
+<tt class="docutils literal">ParameterToSet</tt> is made at such a stage: XTCE takes such a stage
+as completed only for a parameter to set, and doesn't say when
+(<a class="reference external" href="xtce-issues.html#incomplete-12">incomplete 12</a>). <tt class="docutils literal">release</tt>, which no verifier checks, and
+<tt class="docutils literal">failed</tt> are never refused under this setting, and nor is an
+alarm suspension or a <tt class="docutils literal">ParameterToSet</tt> of a meta-command with no
+verifiers at all, which the Element Description settles. Its
+<tt class="docutils literal">Interlock</tt> is refused like any other: the Element Description
+says nothing of an <tt class="docutils literal">Interlock</tt> waiting for a stage no verifier
+checks, and has the <tt class="docutils literal">Interlock</tt> &quot;tied to a verifier&quot;
+(4.4.5.3.5.5, p. 4-174). tcs-xtce 0.8.1 and earlier read every such
+wait as <tt class="docutils literal">assumed</tt> does, and so read a document this refuses.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">assumed</tt></td>
 <td>The stage is reported as given, to be taken as reached when the
-stage before it is, as the Element Description has it for a
-parameter to set; an <tt class="docutils literal">Interlock</tt> of a meta-command with no
-verifiers is so released when the command is. It was the default
-before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: by analogy with the
-Element Description, 4.4.5.3.7, p. 4-178, and, for a meta-command
-with no verifiers, 4.4.5.3.8, p. 4-179.</td>
+stage before it is; an <tt class="docutils literal">Interlock</tt> of a meta-command with no
+verifiers is so released when the command is, and a parameter to
+set at such a stage is made then. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: by analogy with the Element
+Description, 4.4.5.3.7, p. 4-178, which takes such a stage as
+completed for a parameter to set, and, for a meta-command with no
+verifiers, 4.4.5.3.8, p. 4-179.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">start-level</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

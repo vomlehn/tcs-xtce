@@ -782,6 +782,20 @@ condition is judged. Give <code>validity-without-packet:never</code>, or
 <code>all:tcsxtce-0</code>, for the old behaviour. Its readings
 <code>on-set</code> and <code>on-set-and-initial</code> are refused as
 not implemented: they are a processor’s work.</li>
+<li>A <code>ParameterToSet</code> whose <code>setOnVerification</code>
+names a stage none of its meta-command’s verifiers checks, on a
+meta-command with some verifiers, which 0.8.1 read as set when the stage
+before it is reached, is refused by default under
+<code>--resolve-open stage-without-verifier</code>, which until now
+covered only an <code>Interlock</code> and an alarm suspension
+(incomplete 12, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>): the Element Description takes such a stage as
+completed, but doesn’t say when. Give
+<code>stage-without-verifier:assumed</code>, or
+<code>all:tcsxtce-0</code>, for the old behaviour. A
+<code>ParameterToSet</code> on a meta-command with no verifiers at all
+is read as before.</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>
