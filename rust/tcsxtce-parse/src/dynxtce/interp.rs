@@ -3357,6 +3357,55 @@ impl Look for Values {
     }
 }
 
+/// Values read with the functions the application has supplied as they
+/// are now, rather than as the values took them: a scratch or a store
+/// takes the mission's functions when it is made and at each decoding or
+/// encoding (see [`Values::prepare`]), and a function the mission is
+/// given after that (`Mission::set_algorithm`) must still reach what is
+/// asked of those values later, such as their alarms, validity and
+/// derived outputs. Only shared references: a scratch given shared is
+/// left unchanged, and nothing is allocated.
+pub(crate) struct Hooked<'a> {
+    /// The values.
+    pub(crate) base: &'a dyn Look,
+    /// The functions, the mission's own.
+    pub(crate) hooks: &'a HookTable,
+}
+
+impl Look for Hooked<'_> {
+    fn val(&self, id: i64) -> Option<&Val> {
+        self.base.val(id)
+    }
+
+    fn raw(&self, id: i64) -> Option<&Val> {
+        self.base.raw(id)
+    }
+
+    fn hooks(&self) -> &HookTable {
+        self.hooks
+    }
+
+    fn rules(&self) -> Rules {
+        self.base.rules()
+    }
+
+    fn refuse(&self, f: RawFault) {
+        self.base.refuse(f)
+    }
+
+    fn note_unset(&self, id: i64) {
+        self.base.note_unset(id)
+    }
+
+    fn note_hook(&self, hook: usize) {
+        self.base.note_hook(hook)
+    }
+
+    fn waived(&self, criterion: usize) -> bool {
+        self.base.waived(criterion)
+    }
+}
+
 /// Values with one more: the copy of a repeated container that its own
 /// criteria read.
 struct With<'a> {

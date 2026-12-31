@@ -3158,7 +3158,11 @@ impl Mission {
     /// Supplies the function for one of the mission's algorithms. It is
     /// called with Python values, as `tcsxtce_parse.dynxtce` describes; an
     /// exception it raises is raised from the call of the codec that
-    /// called it.
+    /// called it. It replaces any function supplied before, for every
+    /// scratch and store of the mission: `alarms`, `monitor_alarms`,
+    /// `validity`, `derived` and `set_alarms` call the function in force
+    /// when they are called, even for a packet unpacked, or values set,
+    /// before it was supplied.
     ///
     /// # Arguments
     ///

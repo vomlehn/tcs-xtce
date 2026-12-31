@@ -1417,6 +1417,14 @@ more than its size is refused under it.</p></li>
 <p>Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
 branch since are left out.</p>
 <ul>
+<li>In the run-time codec, a function supplied with
+<code>Mission::set_algorithm</code> (C <code>xtce_dyn_set_*</code>,
+Python <code>Mission.set_algorithm</code>) after a packet was unpacked
+into a scratch, or after a store was made, didn’t reach that scratch’s
+<code>alarms</code>, <code>monitor_alarms</code>, <code>validity</code>,
+<code>judge</code> and <code>derived</code>, or that store’s
+<code>set_alarms</code>, which called the function the scratch or store
+had taken before; they now call the one in force when called.</li>
 <li>An entry located from the next entry
 (<code>referenceLocation="nextEntry"</code>) whose next entry has an
 IncludeCondition was placed, when a packet left that entry out, from the

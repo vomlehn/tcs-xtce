@@ -101,7 +101,13 @@ these differences:
   adapter that calls the closure installed for that one call;
   ``Mission::algorithms`` lists them, and a packet that needs one not
   set fails with ``NoAlgorithm``. They are set after the mission is read, not before
-  it resolves.
+  it resolves. A function set replaces the one before it for every
+  scratch and store: ``Mission::alarms``, ``monitor_alarms``,
+  ``validity``, ``judge``, ``derived`` and ``set_alarms`` call the
+  function in force when they are called, even for a packet unpacked,
+  or values set, before it was set, though a scratch or store takes a
+  copy of the functions each time it decodes or encodes, so that doing
+  so allocates nothing.
 - ``Mission::alarms`` gives the alarm level of each value with an alarm
   of the packet last unpacked into a scratch -- a field, or a member or
   element in it -- as the generated code's ``alarms()`` does, one entry
