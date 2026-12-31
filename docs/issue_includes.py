@@ -26,11 +26,18 @@ An issue's directory holds:
 The rows of the open-issues table of --resolve-open in tcs-xtce.rst are one
 file each, docs/issues/resolve-open/<name>.rst, in the order of their names.
 
+tcs-xtce.rst links to each issue's section in xtce-issues.html by its
+name, such as `undefined 41`_, so it needs a link target for each issue,
+such as ``.. _undefined 41: xtce-issues.html#undefined-41``. Those are
+made here as well, one for each issue directory, so that no branch that
+adds an issue edits a shared list of them.
+
 This program makes, in docs/issues/, the files the documents include:
 <kind>-rows.rst (the rows of a kind's table), <kind>-sections.rst,
 <kind>-readings.rst (with <kind>-readings.origins, which says which file
 and line each of its lines is from, for tests/xref_check.py to name in
-a failure) and resolve-open-rows.rst. They are made, never
+a failure), issue-links.rst (the link targets) and
+resolve-open-rows.rst. They are made, never
 committed (docs/issues/.gitignore), by ``make`` in docs, which runs this
 program when any issue file is newer than they are, and by
 tests/xref_check.py.
@@ -256,6 +263,24 @@ def rows_of(d, header, names):
     return lines
 
 
+def issue_links(dirs):
+    """Makes the link target of each issue's section in xtce-issues.html.
+
+    Args:
+        dirs: {(kind, number): directory} of the issues.
+
+    Returns:
+        The lines: the notice, a blank line, then a target such as
+        ``.. _undefined 41: xtce-issues.html#undefined-41`` for each
+        issue, by kind in the order of KINDS, then by number.
+    """
+    lines = [NOTICE, ""]
+    for kind in KINDS:
+        for n in sorted(n for k, n in dirs if k == kind):
+            lines.append(f".. _{kind} {n}: xtce-issues.html#{kind}-{n}")
+    return lines
+
+
 def write_if_changed(path, lines):
     """Writes a file unless it already has that text, so that make sees
     no change where there is none.
@@ -297,6 +322,7 @@ def write_all(docs):
         lines, origins = headed_includes(issues, readings[kind], "~", True)
         write_if_changed(issues / f"{kind}-readings.rst", lines)
         write_if_changed(issues / f"{kind}-readings.origins", origins)
+    write_if_changed(issues / "issue-links.rst", issue_links(dirs))
     if (issues / "resolve-open-header.rst").is_file():
         names = sorted(p.stem for p in (issues / "resolve-open").glob("*.rst"))
         write_if_changed(issues / "resolve-open-rows.rst",

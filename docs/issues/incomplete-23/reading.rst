@@ -63,5 +63,3 @@
     tcs-xtce 0 had no little-endian reading, so ``tcsxtce-0`` gives each
     setting's ``reject``. The readings are tcs-xtce's own, applied alike
     in the generated Rust, C and Python and in the run-time codec.
-
-    .. _incomplete 23: xtce-issues.html#incomplete-23

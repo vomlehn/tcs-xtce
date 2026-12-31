@@ -898,16 +898,39 @@ never judges such a condition, it isn’t refused (incomplete 17 and
 undefined 192, in <a
 href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
 issues document</a>).</li>
+<li><code>--resolve-open alarm-reevaluation</code> is never reached for
+the ValidityCondition of a parameter that no container holds, whatever
+it reads and under every reading of
+<code>validity-without-packet</code>: being evaluated again concerns a
+sample of the judged parameter arriving in its packet, and such a
+parameter never comes in one. Alarms, and the conditions of parameters a
+packet holds, that read a parameter of another packet are refused under
+<code>alarm-reevaluation:reject</code> as before (incomplete 17 and
+undefined 192, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>).</li>
 <li>Under <code>--resolve-open validity-without-packet:never</code>,
 which never judges the ValidityCondition of a parameter that no packet
 holds, <code>no-value-yet-validity</code> isn’t reached for that
 condition, whatever it reads (undefined 129 and 192, in <a
 href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
 issues document</a>). An <code>IndirectParameterRefEntry</code> holds
-only the parameters its value can name, for both points.</li>
+only the parameters its value can name, for this point and for
+<code>alarm-reevaluation</code>.</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>
+<li><p><code>make refresh</code> brings everything generated up to date
+after merging main or switching branches: the bindings and the test
+missions’ code, the Python extension modules, <code>libtcsxtce</code>
+and the HTML pages, which a test run on its own
+(<code>cargo test</code>) doesn’t make first. The link target of each
+XTCE issue is now made from <code>docs/issues/</code> with the rest of
+the issue lists, and the demo mission’s <code>--resolve-open</code>
+readings are one file per issue in
+<code>tests/mission/demo-resolve-open/</code>, so branches that each add
+an issue or a reading no longer edit the same lines. (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/374">#374</a>)</p></li>
 <li><p>The current value table (CVT) of the run-time codec, the first
 part of <code>docs/cvt-design.rst</code>: <code>Mission::cvt</code>
 makes a <code>Cvt</code>, an entry for every slot holding its value, raw

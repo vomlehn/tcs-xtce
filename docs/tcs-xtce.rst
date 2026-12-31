@@ -6213,9 +6213,9 @@ Validity conditions
    * under ``--resolve-open alarm-reevaluation:reject``, the default,
      one that reads a parameter that comes in a packet without the
      value it judges, as an alarm that does is refused
-     (`reading-incomplete-17`_); this refuses too, with or without
-     ``--skip-unsupported``, the condition of a parameter that no packet
-     holds where it reads one that a packet holds;
+     (`reading-incomplete-17`_); the condition of a parameter that no
+     container holds never reaches this, whatever it reads, as that
+     parameter never comes in a packet;
    * one on a parameter that the packet only fixes, by the
      ``RestrictionCriteria`` of a container it derives from;
    * one on a parameter inside an aggregate or array of the packet, such
@@ -7701,8 +7701,10 @@ read documents written for other implementations.
    in docs/issues/resolve-open/<name>.rst: the readings below and the
    table of open issues include lists that issue_includes.py makes
    from those files, so that branches that each add an issue never
-   conflict over the same lines.  issue_includes.py's head says what
-   each file holds.
+   conflict over the same lines.  issue_includes.py makes the link
+   target of each issue too, such as `undefined 41`_'s, which
+   issue-links.rst after the readings holds.  issue_includes.py's head
+   says what each file holds.
 
 Undefined
 ---------
@@ -7726,6 +7728,8 @@ Contradictory
 -------------
 
 .. include:: issues/contradictory-readings.rst
+
+.. include:: issues/issue-links.rst
 
 Resolving open issues: --resolve-open
 -------------------------------------

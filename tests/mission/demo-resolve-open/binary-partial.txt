@@ -1,0 +1,1 @@
+binary-partial:right-aligned

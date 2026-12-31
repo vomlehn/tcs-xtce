@@ -594,14 +594,33 @@ fail; each says how to get the old behaviour back where there is a way.
   packet holds is; it was read. Under `validity-without-packet:never`,
   which never judges such a condition, it isn't refused (incomplete 17
   and undefined 192, in [the issues document][issues]).
+- `--resolve-open alarm-reevaluation` is never reached for the
+  ValidityCondition of a parameter that no container holds, whatever it
+  reads and under every reading of `validity-without-packet`: being
+  evaluated again concerns a sample of the judged parameter arriving in
+  its packet, and such a parameter never comes in one. Alarms, and the
+  conditions of parameters a packet holds, that read a parameter of
+  another packet are refused under `alarm-reevaluation:reject` as
+  before (incomplete 17 and undefined 192, in
+  [the issues document][issues]).
 - Under `--resolve-open validity-without-packet:never`, which never
   judges the ValidityCondition of a parameter that no packet holds,
   `no-value-yet-validity` isn't reached for that condition, whatever it
   reads (undefined 129 and 192, in [the issues document][issues]). An
   `IndirectParameterRefEntry` holds only the parameters its value can
-  name, for both points.
+  name, for this point and for `alarm-reevaluation`.
 
 ### Added
+
+- `make refresh` brings everything generated up to date after merging
+  main or switching branches: the bindings and the test missions' code,
+  the Python extension modules, `libtcsxtce` and the HTML pages, which a
+  test run on its own (`cargo test`) doesn't make first. The link target
+  of each XTCE issue is now made from `docs/issues/` with the rest of the
+  issue lists, and the demo mission's `--resolve-open` readings are one
+  file per issue in `tests/mission/demo-resolve-open/`, so branches that
+  each add an issue or a reading no longer edit the same lines.
+  ([#374](https://github.com/vomlehn/tcs-xtce/pull/374))
 
 - The current value table (CVT) of the run-time codec, the first part
   of `docs/cvt-design.rst`: `Mission::cvt` makes a `Cvt`, an entry for

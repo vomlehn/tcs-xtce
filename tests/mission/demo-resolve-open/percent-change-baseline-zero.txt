@@ -1,0 +1,1 @@
+percent-change-baseline-zero:error
