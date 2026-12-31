@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Binary data whose size in bits an argument gives, in a repeated
+     container whose argument assignment fixes that argument, read with
+     the resolution included-assignment:fixed: each copy's data then has
+     the fixed size the assigned value gives, which need not be whole
+     bytes. The data is held right-aligned (binary-partial:right-aligned,
+     undefined 5), and laid out as each binary-span reading says
+     (incomplete 6). mk/binary-span-fixed.mk generates its Rust under
+     exact-bits and whole-bytes, and gives the other readings it is read
+     with; rust/tests/binary_span_fixed.rs tests that Rust, generates its
+     C and Python, reads it into the run-time codec itself, and checks
+     that binary-span:reject refuses it.
+
+     Nib's assignment fixes Len at 4, so each copy of NibContainer is
+     Len, 8 bits, then X, 4 bits; SetNibs repeats it N times. Byte's
+     fixes Len at 8, a whole byte, which every reading lays out alike;
+     SetBytes repeats it N times. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="SpanFix">
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <IntegerArgumentType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerArgumentType>
+      <BinaryArgumentType name="ByLen">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <DynamicValue>
+              <ArgumentInstanceRef argumentRef="Len"/>
+            </DynamicValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="Sized" abstract="true">
+        <ArgumentList>
+          <Argument name="Len" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="SizedContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Len"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Nib" abstract="true">
+        <BaseMetaCommand metaCommandRef="Sized">
+          <ArgumentAssignmentList>
+            <ArgumentAssignment argumentName="Len" argumentValue="4"/>
+          </ArgumentAssignmentList>
+        </BaseMetaCommand>
+        <ArgumentList>
+          <Argument name="X" argumentTypeRef="ByLen"/>
+        </ArgumentList>
+        <CommandContainer name="NibContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="X"/>
+          </EntryList>
+          <BaseContainer containerRef="SizedContainer"/>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetNibs">
+        <ArgumentList>
+          <Argument name="N" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="SetNibsContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="N"/>
+            <ContainerRefEntry containerRef="NibContainer">
+              <RepeatEntry>
+                <Count>
+                  <DynamicValue>
+                    <ArgumentInstanceRef argumentRef="N"/>
+                  </DynamicValue>
+                </Count>
+              </RepeatEntry>
+            </ContainerRefEntry>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="Byte" abstract="true">
+        <BaseMetaCommand metaCommandRef="Sized">
+          <ArgumentAssignmentList>
+            <ArgumentAssignment argumentName="Len" argumentValue="8"/>
+          </ArgumentAssignmentList>
+        </BaseMetaCommand>
+        <ArgumentList>
+          <Argument name="X" argumentTypeRef="ByLen"/>
+        </ArgumentList>
+        <CommandContainer name="ByteContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="X"/>
+          </EntryList>
+          <BaseContainer containerRef="SizedContainer"/>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetBytes">
+        <ArgumentList>
+          <Argument name="N" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="SetBytesContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="N"/>
+            <ContainerRefEntry containerRef="ByteContainer">
+              <RepeatEntry>
+                <Count>
+                  <DynamicValue>
+                    <ArgumentInstanceRef argumentRef="N"/>
+                  </DynamicValue>
+                </Count>
+              </RepeatEntry>
+            </ContainerRefEntry>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>
