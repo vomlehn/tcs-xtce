@@ -9,6 +9,11 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// The reader of the demo mission's readings, shared with tcsxtce-parse's
+/// tests.
+#[path = "../../tcsxtce-parse/tests/demo/reader.rs"]
+mod demo_reader;
+
 /// Gives the top of the repository.
 ///
 /// # Returns
@@ -46,23 +51,7 @@ pub fn demo() -> String {
 ///
 /// If the directory or a file in it can't be read.
 pub fn demo_readings() -> String {
-    let dir = top().join("tests/mission/demo-resolve-open");
-    let mut files: Vec<PathBuf> = std::fs::read_dir(&dir)
-        .expect("the demo's readings")
-        .map(|e| e.expect("the demo's readings").path())
-        .filter(|p| p.extension().is_some_and(|x| x == "txt"))
-        .collect();
-    files.sort();
-    let mut out = Vec::new();
-    for f in files {
-        let text = std::fs::read_to_string(f).expect("a demo reading");
-        out.extend(
-            text.lines()
-                .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
-                .map(str::to_owned),
-        );
-    }
-    out.join(",")
+    demo_reader::read(&top().join("tests/mission/demo-resolve-open"))
 }
 
 /// Generates the demo mission's code in a language, with the readings it
