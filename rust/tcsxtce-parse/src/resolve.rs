@@ -197,9 +197,10 @@ const NOT_BUILT: &[(&str, &str, &str)] = &[
     (
         "restricted-stage-empty",
         "*",
-        "it needs a field in the report of a meta-command's Interlock and \
-         alarm suspensions, carried through the C, C++ and Python bridges, \
-         saying how a wait for a stage ends when every verifier of it \
+        "it needs a field in the report of a meta-command's Interlock, \
+         alarm suspensions and parameters to set, carried through the C, \
+         C++ and Python bridges, saying how a wait for a stage ends, or \
+         whether the parameter is set, when every verifier of the stage \
          leaves out the values sent, and that field isn't designed yet \
          (undefined 157)",
     ),
@@ -1856,15 +1857,16 @@ pub const ISSUES: &[Issue] = &[
     // A RepeatEntry on a checksum field (undefined 31): refused, the only
     // reading so far.
     issue("repeated-check-field", &["reject"]),
-    // What an Interlock or an alarm suspension waiting for a stage does
-    // when the command is sent with argument values that every verifier
-    // of the stage leaves out by its ArgumentRestrictionList, which
-    // arises under verifier-restricted:present-always (undefined 157; the
-    // user, 2026-12-25, Q471): refused; the stage never reached, the
-    // wait ending only at its timeout as a failure; or the wait released
-    // at that timeout. never-reached and released-at-timeout need a
-    // report field through the bridges, not designed yet, and are in
-    // NOT_BUILT until then.
+    // What an Interlock or an alarm suspension waiting for a stage, or a
+    // parameter to set at it (the user, 2026-12-31, Q-asv-2), does when
+    // the command is sent with argument values that every verifier of
+    // the stage leaves out by its ArgumentRestrictionList, which arises
+    // under verifier-restricted:present-always (undefined 157; the user,
+    // 2026-12-25, Q471): refused; the stage never reached, the wait
+    // ending only at its timeout as a failure; or the stage taken as
+    // reached, and the wait released, at that timeout. never-reached and
+    // released-at-timeout need a report field through the bridges, not
+    // designed yet, and are in NOT_BUILT until then.
     issue(
         "restricted-stage-empty",
         &["reject", "never-reached", "released-at-timeout"],
@@ -2399,8 +2401,9 @@ pub const ISSUES: &[Issue] = &[
     // leaves out the argument values it is sent with (undefined 156; the
     // user, 2026-12-24, Q418 and Q422), where that decides whether it has
     // a FailedVerifier, for set-on-failed and set-on-failed-unverified, or
-    // a verifier of a stage an Interlock or alarm suspension waits for,
-    // for stage-without-verifier: refused, or the verifier counted as
+    // a verifier of a stage an Interlock or alarm suspension waits for, or
+    // a parameter to set is made at (the user, 2026-12-30, Q-asv-1), for
+    // stage-without-verifier: refused, or the verifier counted as
     // present whatever its list, as tcs-xtce did before. A third reading,
     // per-values, counting it as absent for the values its list leaves
     // out, waits for a way to report a result that depends on the

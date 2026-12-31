@@ -1481,13 +1481,142 @@ fn a_parameter_to_set_at_a_stage_without_a_verifier_is_incomplete_12s() {
     let e = read(&doc(&failed, &to_set("")), &[reject]).err().unwrap();
     assert!(e.contains("CompleteVerifier"), "{e}");
     assert!(read(&doc(&failed, &to_set("")), &[assumed]).is_ok());
-    // A stage whose verifiers all have an ArgumentRestrictionList is read
-    // as before for a parameter to set: neither verifier-restricted
-    // (undefined 156) nor restricted-stage-empty (undefined 157) names
-    // one at a stage other than failed.
-    let restricted = set(&restricted("Complete", 1));
-    let text = doc(&restricted, &to_set(""));
-    assert!(read(&text, &[reject, "verifier-restricted:reject"]).is_ok());
+    // A stage whose verifiers all have an ArgumentRestrictionList is
+    // undefined 156's and 157's (see
+    // a_parameter_to_set_at_a_restricted_stage_is_undefined_156s_and_157s).
+}
+
+/// Makes a ParameterToSetList that sets `T` to 5.
+///
+/// # Arguments
+///
+/// * `at` - The ParameterToSet's setOnVerification attribute, or empty for
+///          none, which leaves it `complete`.
+///
+/// # Returns
+///
+/// The XML.
+fn set_t(at: &str) -> String {
+    format!(
+        r#"<ParameterToSetList>
+        <ParameterToSet parameterRef="/Sat/T" {at}>
+          <NewValue>5</NewValue></ParameterToSet>
+        </ParameterToSetList>"#
+    )
+}
+
+#[test]
+fn a_parameter_to_set_at_a_restricted_stage_is_undefined_156s_and_157s() {
+    // Undefined 156 and 157 for a parameter to set (the user, 2026-12-30
+    // and 31, Q-asv-1 and Q-asv-2): a ParameterToSet made at a stage
+    // whose every verifier has an ArgumentRestrictionList is refused
+    // under verifier-restricted:reject, the default, and under
+    // present-always reaches restricted-stage-empty, whose reject, the
+    // only reading built, refuses it too. Each message names the
+    // parameter, the stage, the verifier, the setting and the issue.
+    let reject = "verifier-restricted:reject";
+    let present = "verifier-restricted:present-always";
+    let complete = set(&restricted("Complete", 1));
+    let text = doc(&complete, &set_t(""));
+    let e = read(&text, &[reject]).err().unwrap();
+    for says in [
+        "verifier-restricted:reject rejects it",
+        "other resolution, present-always",
+        "meta-command /Sat/Sub/Cmd",
+        "its ParameterToSet /Sat/T (given by /Sat/Sub/Cmd) is made at the \
+         stage setOnVerification=\"complete\"",
+        "its CompleteVerifier (given by /Sat/Base)",
+        "ArgumentRestrictionList",
+        "undefined 156",
+    ] {
+        assert!(e.contains(says), "{says}: {e}");
+    }
+    let e = read(&text, &[present]).err().unwrap();
+    for says in [
+        "restricted-stage-empty:reject rejects it",
+        "its ParameterToSet /Sat/T (given by /Sat/Sub/Cmd) is made at the \
+         stage setOnVerification=\"complete\"",
+        "its CompleteVerifier (given by /Sat/Base)",
+        "whether or when the parameter is set",
+        "undefined 157",
+        "never-reached and released-at-timeout aren't built yet",
+    ] {
+        assert!(e.contains(says), "{says}: {e}");
+    }
+    // tcs-xtce 0.8.1 read such a document, but both points came after
+    // tcs-xtce 0, so each one's pin refuses it as its reject does.
+    let e = read(&text, &["verifier-restricted:tcsxtce-0"])
+        .err()
+        .unwrap();
+    assert!(e.contains("verifier-restricted:reject rejects it"), "{e}");
+    let pinned = [present, "restricted-stage-empty:tcsxtce-0"];
+    let e = read(&text, &pinned).err().unwrap();
+    assert!(
+        e.contains("restricted-stage-empty:reject rejects it"),
+        "{e}"
+    );
+    // So does all:tcsxtce-0, given with the reading of undefined 144 the
+    // document needs, which the pin leaves at reject.
+    let all = ["all:tcsxtce-0", "check-window-start:window-origin"];
+    let e = read(&text, &all).err().unwrap();
+    assert!(e.contains("verifier-restricted:reject rejects it"), "{e}");
+    // So at a stage named by setOnVerification.
+    let queued = set(&restricted("Queued", 1));
+    let text = doc(&queued, &set_t(r#"setOnVerification="queued""#));
+    let e = read(&text, &[reject]).err().unwrap();
+    assert!(e.contains("setOnVerification=\"queued\""), "{e}");
+    assert!(e.contains("its QueuedVerifier"), "{e}");
+    // A stage with an unrestricted verifier as well is read, under either
+    // reading.
+    let both = set(&format!(
+        "{}{}",
+        restricted("Complete", 2),
+        simple("Complete", "", 1)
+    ));
+    for r in [reject, present] {
+        let (m, c) = read(&doc(&both, &set_t("")), &[r]).unwrap();
+        assert_eq!(m.parameters_to_set(c)[0].set_on, "complete", "{r}");
+    }
+}
+
+#[test]
+fn a_parameter_to_set_reached_from_a_restricted_stage_is_refused() {
+    // Under stage-without-verifier:assumed a parameter to set at a stage
+    // with no verifier is made when the stage before it is reached, so
+    // the restricted verifiers of the first earlier stage with any decide
+    // it, as for an Interlock (undefined 156 and 157); under
+    // stage-without-verifier:reject the missing verifier is refused
+    // first, naming that setting.
+    let reject = "verifier-restricted:reject";
+    let present = "verifier-restricted:present-always";
+    let assumed = "stage-without-verifier:assumed";
+    let queued = set(&restricted("Queued", 1));
+    let text = doc(&queued, &set_t(r#"setOnVerification="executing""#));
+    let e = read(&text, &[assumed, reject]).err().unwrap();
+    assert!(e.contains("verifier-restricted:reject rejects it"), "{e}");
+    assert!(e.contains("setOnVerification=\"executing\""), "{e}");
+    assert!(e.contains("its QueuedVerifier"), "{e}");
+    let e = read(&text, &[assumed, present]).err().unwrap();
+    assert!(
+        e.contains("restricted-stage-empty:reject rejects it"),
+        "{e}"
+    );
+    let e = read(&text, &["stage-without-verifier:reject"])
+        .err()
+        .unwrap();
+    assert!(
+        e.contains("stage-without-verifier:reject rejects it"),
+        "{e}"
+    );
+    // A stage with no verifier, and none before it, is reached at
+    // release, which no restriction decides; so is release itself.
+    let complete = set(&restricted("Complete", 1));
+    for at in ["received", "release"] {
+        let attr = format!(r#"setOnVerification="{at}""#);
+        let text = doc(&complete, &set_t(&attr));
+        let (m, c) = read(&text, &[assumed, reject]).unwrap();
+        assert_eq!(m.parameters_to_set(c)[0].set_on, at);
+    }
 }
 
 #[test]

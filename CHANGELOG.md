@@ -551,6 +551,21 @@ fail; each says how to get the old behaviour back where there is a way.
   `stage-without-verifier:assumed`, or `all:tcsxtce-0`, for the old
   behaviour. A `ParameterToSet` on a meta-command with no verifiers at
   all is read as before.
+- A `ParameterToSet` whose `setOnVerification` names a stage every
+  verifier of which has an `ArgumentRestrictionList` (XTCE 1.3), or,
+  under `stage-without-verifier:assumed`, a stage reached from such a
+  one, which 0.8.1 read as set when those verifiers pass, is refused
+  under `--resolve-open verifier-restricted:reject` (undefined 156) and,
+  under `verifier-restricted:present-always`, under
+  `restricted-stage-empty:reject` (undefined 157), as an `Interlock` or
+  an alarm suspension waiting for such a stage already was: XTCE doesn't
+  say whether a command sent with argument values the lists leave out
+  has the verifiers, nor, if it has, whether the parameter is set. There
+  is no way to get the old behaviour: both points came after 0.8.1, so
+  `all:tcsxtce-0` refuses too, and `restricted-stage-empty`'s other
+  readings, `never-reached` and `released-at-timeout`, are not built
+  yet. To read such a document, give the stage a verifier with no
+  `ArgumentRestrictionList`.
 - An alarm with context alarms and no `DefaultAlarm`, which 0.8.1 gave
   the level normal where none of its contexts held, is refused by
   default under the new `--resolve-open context-none-active`

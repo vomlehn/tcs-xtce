@@ -11,8 +11,9 @@ list leaves out has that verifier at all. Two other points turn on
 whether a command has a verifier, and so turn on this one too:
 
 * `Incomplete 12`_: whether an ``Interlock`` or an alarm suspension
-  waits for a stage that has a verifier, or for one that no verifier
-  checks, which is taken as reached when the stage before it is.
+  waits for, or a ``ParameterToSet`` is made at, a stage that has a
+  verifier, or one that no verifier checks, which is taken as reached
+  when the stage before it is.
 * `Undefined 154`_ and `undefined 155`_: whether a parameter to set at
   ``failed`` is on a command that has a ``FailedVerifier``, or on one
   that has none.
@@ -23,10 +24,10 @@ says, as it makes no check; or as absent for those values, the rules for
 a missing verifier then applying to them.
 
 What happens under the first reading to an ``Interlock`` or an alarm
-suspension waiting for a stage whose only verifier makes no check for
-the values sent is a further point, about how a commanding system
-processes the command rather than how the document is read:
-`undefined 157`_.
+suspension waiting for, or a parameter to set at, a stage whose only
+verifier makes no check for the values sent is a further point, about how a
+commanding system processes the command rather than how the document is
+read: `undefined 157`_.
 
 Locations:
 
@@ -35,7 +36,8 @@ Locations:
 * XTCE 1.3 schema: ``CommandVerifierType`` (line 1890), its
   ``ArgumentRestrictionList`` (line 1941) and that element's annotation;
   ``VerifierSetType`` (line 2420); ``InterlockType`` (line 2228);
-  ``ParameterToSuspendAlarmsOnType`` (line 2288).
+  ``ParameterToSuspendAlarmsOnType`` (line 2288); ``ParameterToSetType``
+  (line 2253).
 * XTCE 1.2 specification and schema: no ``ArgumentRestrictionList`` on a
   verifier, so the point doesn't arise.
 * XTCE 1.1 specification and schema: the same.

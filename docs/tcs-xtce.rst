@@ -5596,17 +5596,21 @@ Sending a command
    ``assumed`` is released when the command is; tcs-xtce 0.8.1 and
    earlier read it so, as they read every such wait (see
    `reading-incomplete-12`_). Where every
-   verifier of an ``Interlock``'s or alarm suspension's stage, or every
+   verifier of an ``Interlock``'s, alarm suspension's or
+   ``ParameterToSet``'s stage, or every
    ``FailedVerifier`` of a command
    with a parameter to set at ``failed``, has an
    ``ArgumentRestrictionList``, the command is refused unless
    ``--resolve-open verifier-restricted:present-always`` counts the
    verifier as present (see `reading-undefined-156`_); an ``Interlock``
-   or an alarm suspension waiting for such a stage is then still
-   refused, as ``--resolve-open restricted-stage-empty:reject`` reads
-   it, since XTCE doesn't say what the wait does when the command is
-   sent with values every such verifier leaves out (see
-   `reading-undefined-157`_). A
+   or an alarm suspension waiting for such a stage, or a
+   ``ParameterToSet`` made at it, is then still refused, as
+   ``--resolve-open restricted-stage-empty:reject`` reads it, since
+   XTCE doesn't say what the wait does, or whether the parameter is
+   set, when the command is sent with values every such verifier leaves
+   out (see `reading-undefined-157`_). So such a document, which
+   tcs-xtce 0.8.1 read, is refused under every option, ``all:tcsxtce-0``
+   included, until that point's other readings are built. A
    ``verificationProgressPercentage`` given with a stage other than
    ``queued`` or ``executing``, which the schema says it doesn't apply
    to, is reported as given, with a warning, under ``--resolve-open
@@ -7138,13 +7142,15 @@ Low priority
      say. Evidence: none; core; cost: small.
    * ``--resolve-open restricted-stage-empty:never-reached`` and
      ``released-at-timeout``, readings of `undefined 157`_ for an
-     ``Interlock`` or an alarm suspension, under
-     ``verifier-restricted:present-always``, waiting for a stage whose
-     every verifier leaves out the argument values a command is sent
-     with: the stage never reached, the wait ending as a failure when the
-     verifier's check window closes, or the wait released then. Each
-     needs a field in the report of a meta-command's waits saying how
-     such a wait ends, carried through the C, C++ and Python bridges,
+     ``Interlock`` or an alarm suspension waiting for, or a
+     ``ParameterToSet`` made at, a stage whose every verifier leaves out
+     the argument values a command is sent with, under
+     ``verifier-restricted:present-always``: the stage never reached,
+     the wait ending as a failure when the verifier's check window
+     closes and the parameter not set, or the stage taken as reached
+     then. Each needs a field in the report of a meta-command's waits
+     and parameters to set saying how such a wait ends, or whether the
+     parameter is set, carried through the C, C++ and Python bridges,
      which is not designed yet. Until then, ``restricted-stage-empty:reject``
      refuses such a document. Evidence: none; not core; cost: small to
      medium.

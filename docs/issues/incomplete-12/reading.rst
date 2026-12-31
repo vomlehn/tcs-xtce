@@ -40,10 +40,11 @@
     Description (4.4.5.3.8, p. 4-179) takes such a command to have been
     released, and tcs-xtce follows it with no option, its suspensions
     starting at its release. A ``ParameterToSet`` at a stage whose
-    every verifier has an ``ArgumentRestrictionList`` is read as before,
-    the stage taken as reached as those verifiers say: neither
-    ``verifier-restricted`` nor ``restricted-stage-empty`` speaks of a
-    parameter to set at a stage other than ``failed``.
+    every verifier has an ``ArgumentRestrictionList``, or, under
+    ``assumed``, one reached from such a stage, is refused like an
+    ``Interlock`` or an alarm suspension waiting for it (the user,
+    2026-12-30 and 31, Q-asv-1 and Q-asv-2; see
+    `reading-undefined-156`_ and `reading-undefined-157`_).
 
     The ``Interlock`` of a meta-command with no verifiers at all, waiting
     for a stage after ``release`` (``complete`` unless

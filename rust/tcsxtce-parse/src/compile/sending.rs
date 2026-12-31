@@ -737,17 +737,15 @@ impl<'a> Compiler<'a> {
     /// `verifier-restricted:present-always`, as
     /// `restricted-stage-empty:reject` asks, the same one, as nothing
     /// says what the wait does when the command is sent with argument
-    /// values every such verifier's list leaves out (undefined 157). The
+    /// values every such verifier's list leaves out (undefined 157), and
+    /// both of these for a parameter to set at such a stage too (the
+    /// user, 2026-12-30, Q-asv-1 and Q-asv-2). The
     /// Element Description takes a stage with no verifier as completed
     /// for a parameter to set (660.1-G-2 4.4.5.3.7), but doesn't say
     /// when; under `stage-without-verifier:assumed` it is reached when the
     /// stage before it is. A parameter to set on a meta-command with no
     /// verifiers at all is never refused here, as the Element Description
-    /// takes such a command to have completed. Where the stage of a
-    /// parameter to set has verifiers that all have an
-    /// ArgumentRestrictionList, it is read as before, as neither
-    /// `verifier-restricted` nor `restricted-stage-empty` names a
-    /// parameter to set at a stage other than `failed`. `release`, which
+    /// takes such a command to have completed. `release`, which
     /// no verifier checks, and `failed`, which isn't a step in the order
     /// of stages, are never refused here; nor is an alarm suspension of a
     /// meta-command with no verifiers at all, its bases' included, which
@@ -845,19 +843,23 @@ impl<'a> Compiler<'a> {
                 if of.iter().any(|v| v.arguments.is_empty()) {
                     break;
                 }
-                // Neither verifier-restricted nor restricted-stage-empty
-                // names a parameter to set at such a stage: it is read as
-                // before.
-                if !of.is_empty() && setting {
-                    break;
-                }
                 if !of.is_empty() {
+                    // How the message names what is at the stage, and what
+                    // XTCE leaves unsaid of it.
+                    let (verb, unsaid) = if setting {
+                        (
+                            "is made at",
+                            "whether or when the parameter is set if",
+                        )
+                    } else {
+                        ("waits for", "what the wait does when")
+                    };
                     if self.resolve.is("verifier-restricted", "reject") {
                         return rejected(
                             "verifier-restricted",
                             &format!("meta-command {}", qname(key)),
                             &format!(
-                                "{what} waits for the stage \
+                                "{what} {verb} the stage \
                                  {attribute}=\"{stage}\", which is reached \
                                  as its {element} (given by {}) says, but \
                                  that verifier has an \
@@ -870,22 +872,23 @@ impl<'a> Compiler<'a> {
                         );
                     }
                     // Under present-always the verifiers count as present,
-                    // and undefined 157 is reached: what the wait does
-                    // when the values sent leave every one of them out.
+                    // and undefined 157 is reached: what the wait does, or
+                    // whether the parameter is set, when the values sent
+                    // leave every one of them out.
                     // never-reached and released-at-timeout aren't built
                     // yet, so reject, the only one taken, refuses it.
                     return rejected(
                         "restricted-stage-empty",
                         &format!("meta-command {}", qname(key)),
                         &format!(
-                            "{what} waits for the stage \
+                            "{what} {verb} the stage \
                              {attribute}=\"{stage}\", which is reached as \
                              its {element} (given by {}) says, and every \
                              verifier of that stage has an \
                              ArgumentRestrictionList; under \
                              verifier-restricted:present-always each still \
-                             counts, but XTCE doesn't say what the wait does \
-                             when the command is sent with argument values \
+                             counts, but XTCE doesn't say {unsaid} the \
+                             command is sent with argument values \
                              every such list leaves out (undefined 157). Its \
                              readings never-reached and released-at-timeout \
                              aren't built yet; to read the document, give \
