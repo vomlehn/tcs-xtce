@@ -12243,21 +12243,6 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
     }
 }
 
-#[cfg(test)]
-mod wrapped_tests {
-    use super::wrapped;
-
-    #[test]
-    fn one_pair_only() {
-        assert_eq!(wrapped("x == 1"), "(x == 1)");
-        assert_eq!(wrapped("(x == 1)"), "(x == 1)");
-        assert_eq!(wrapped("(a) && (b)"), "((a) && (b))");
-        assert_eq!(wrapped("(a == \"(\") && (b)"), "((a == \"(\") && (b))");
-        assert_eq!(wrapped("(a == ')')"), "(a == ')')");
-        assert_eq!(wrapped("f(x)"), "(f(x))");
-    }
-}
-
 /// Gives the C name of how binary data whose size another value gives in
 /// bits is laid out where that size isn't whole bytes (incomplete 6).
 ///
@@ -12275,5 +12260,20 @@ fn span_name(mode: i64) -> &'static str {
         Ok(SPAN_REJECT) => "XTCE_PK_SPAN_REJECT",
         Ok(SPAN_REJECT_NOW) => "XTCE_PK_SPAN_REJECT_NOW",
         _ => "XTCE_PK_SPAN_EXACT",
+    }
+}
+
+#[cfg(test)]
+mod wrapped_tests {
+    use super::wrapped;
+
+    #[test]
+    fn one_pair_only() {
+        assert_eq!(wrapped("x == 1"), "(x == 1)");
+        assert_eq!(wrapped("(x == 1)"), "(x == 1)");
+        assert_eq!(wrapped("(a) && (b)"), "((a) && (b))");
+        assert_eq!(wrapped("(a == \"(\") && (b)"), "((a == \"(\") && (b))");
+        assert_eq!(wrapped("(a == ')')"), "(a == ')')");
+        assert_eq!(wrapped("f(x)"), "(f(x))");
     }
 }

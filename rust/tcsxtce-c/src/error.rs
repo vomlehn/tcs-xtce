@@ -861,7 +861,7 @@ mod tests {
     fn every_kind_of_packet_error_has_a_c_code() {
         // The kinds parts() gives a code, in PacketError::KINDS's order: a kind
         // added to the runtime must be added to parts() and here.
-        const MAPPED: [&str; 40] = [
+        const MAPPED: [&str; 41] = [
             "Truncated",
             "BadPosition",
             "NoMatch",
