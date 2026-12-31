@@ -81,6 +81,7 @@ __pycache__/
 /rust/tests/mission/next_entry_absent.rs
 /rust/tests/mission/abstract_check_*.rs
 /rust/tests/mission/size_overrun_*.rs
+/rust/tests/mission/union_size.rs
 /rust/tests/mission/*.rs.err
 /rust/tests/mission/undefined_arithmetic_*.rs
 /rust/tests/mission/nul_width.rs
@@ -100,6 +101,7 @@ __pycache__/
 /rust/tests/mission/segments_whole.rs
 /rust/tests/mission/indirect_instances.rs
 /rust/tests/mission/context_held_*.rs
+/rust/tests/mission/context_none_*.rs
 /cpp/tests/mission/demo*.h
 /cpp/tests/mission/check_span.h
 /cpp/tests/mission/checksum_readings_*.h

@@ -180,6 +180,180 @@ fn a_size_after_entries_that_overlap() {
     );
 }
 
+/// A mission whose U holds C, then abstract container Base, holding N,
+/// then S; X, derived from Base where N is 1, holds A and is sized as
+/// `x_size` says, and Y, where N is 2, holds W.
+///
+/// # Arguments
+///
+/// * `base_size` - Base's BinaryEncoding, or nothing for none.
+/// * `x_size`    - X's BinaryEncoding, or nothing for none.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn matched_sized(base_size: &str, x_size: &str) -> String {
+    telemetry(
+        "",
+        &format!(
+            r#"<SequenceContainer name="Base" abstract="true">{base_size}
+              <EntryList><ParameterRefEntry parameterRef="N"/></EntryList>
+            </SequenceContainer>
+            <SequenceContainer name="X">{x_size}<EntryList>
+              <ParameterRefEntry parameterRef="A"/></EntryList>
+              <BaseContainer containerRef="Base"><RestrictionCriteria>
+                <Comparison parameterRef="N" value="1"/>
+              </RestrictionCriteria></BaseContainer></SequenceContainer>
+            <SequenceContainer name="Y"><EntryList>
+              <ParameterRefEntry parameterRef="W"/></EntryList>
+              <BaseContainer containerRef="Base"><RestrictionCriteria>
+                <Comparison parameterRef="N" value="2"/>
+              </RestrictionCriteria></BaseContainer></SequenceContainer>
+            <SequenceContainer name="U"><EntryList>
+              <ParameterRefEntry parameterRef="C"/>
+              <ContainerRefEntry containerRef="Base"/>
+              <ParameterRefEntry parameterRef="S"/>
+            </EntryList></SequenceContainer>"#
+        ),
+    )
+}
+
+#[test]
+fn a_matched_container_first_in_order_takes_its_own_size() {
+    // Under dynamic-match:first, X is included as any container is, its
+    // SizeInBits its own (660.1-G-2 5.4.3, p. 5-15), measured from Base's
+    // start, where X's inherited N is: N and A, then 16 bits of padding,
+    // then S. Y, without a size, and no match at all take only their
+    // entries.
+    let doc = matched_sized("", &sized(32));
+    let m = runtime(&doc, "dynamic-match:first");
+    let u = m.container(m.top(), "/Sat/U").unwrap();
+    let s = m.parameter(m.top(), "/Sat/S").unwrap();
+    for (data, want) in [
+        (vec![9, 1, 0xaa, 0, 0, 0x0c], 0x0c),
+        (vec![9, 2, 0x12, 0x34, 0x0d], 0x0d),
+        (vec![9, 3, 0x0e], 0x0e),
+    ] {
+        let mut scratch = m.scratch();
+        m.unpack(u, &data, &mut scratch).unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        assert_eq!(store.get(s), Some(Datum::Int(want)), "{data:02x?}");
+        assert_eq!(round_trip(&m, "/Sat/U", false, &data).unwrap(), data);
+    }
+    // Too short for X's size: S would be in its padding.
+    assert!(round_trip(&m, "/Sat/U", false, &[9, 1, 0xaa, 0x0c]).is_err());
+}
+
+#[test]
+fn a_matched_container_size_varies_with_a_value() {
+    // X's size from C: padding up to it found at run time.
+    let size = "<BinaryEncoding><SizeInBits><DynamicValue>\
+        <ParameterInstanceRef parameterRef=\"C\"/></DynamicValue>\
+        </SizeInBits></BinaryEncoding>";
+    let m = runtime(&matched_sized("", size), "dynamic-match:first");
+    for data in [vec![24, 1, 0xaa, 0, 7], vec![16, 1, 0xaa, 7]] {
+        assert_eq!(round_trip(&m, "/Sat/U", false, &data).unwrap(), data);
+    }
+}
+
+#[test]
+fn a_matched_container_size_beside_its_abstract_base_size_is_refused() {
+    // Base's size applies where nothing matches, X's where X does: not
+    // built yet, and refused as unsupported, naming both.
+    let doc = matched_sized(&sized(32), &sized(32));
+    let got = resolved(&doc, "dynamic-match:first").unwrap_err();
+    assert!(got.contains("unsupported"), "{got}");
+    assert!(got.contains("container /Sat/X"), "{got}");
+    assert!(got.contains("/Sat/Base"), "{got}");
+    assert!(got.contains("give the size to one of them only"), "{got}");
+}
+
+/// The mission of the question the user decided on 2026-12-30 (union-size,
+/// incomplete 41): U holds C, then abstract container Base, holding N,
+/// then S. X, derived from Base where N is 1, holds A and is sized as
+/// `x_size` says; Y, where N is greater than 0, holds A and the 16-bit
+/// W, with no size of its own. Where N is 1 both match, and
+/// under `dynamic-match:overlay` are laid over one another.
+///
+/// # Arguments
+///
+/// * `x_size` - X's BinaryEncoding, or nothing for none.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn union_sized(x_size: &str) -> String {
+    telemetry(
+        "",
+        &format!(
+            r#"<SequenceContainer name="Base" abstract="true">
+              <EntryList><ParameterRefEntry parameterRef="N"/></EntryList>
+            </SequenceContainer>
+            <SequenceContainer name="X">{x_size}<EntryList>
+              <ParameterRefEntry parameterRef="A"/></EntryList>
+              <BaseContainer containerRef="Base"><RestrictionCriteria>
+                <Comparison parameterRef="N" value="1"/>
+              </RestrictionCriteria></BaseContainer></SequenceContainer>
+            <SequenceContainer name="Y"><EntryList>
+              <ParameterRefEntry parameterRef="A"/>
+              <ParameterRefEntry parameterRef="W"/></EntryList>
+              <BaseContainer containerRef="Base"><RestrictionCriteria>
+                <Comparison parameterRef="N" value="0"
+                  comparisonOperator="&gt;"/>
+              </RestrictionCriteria></BaseContainer></SequenceContainer>
+            <SequenceContainer name="U"><EntryList>
+              <ParameterRefEntry parameterRef="C"/>
+              <ContainerRefEntry containerRef="Base"/>
+              <ParameterRefEntry parameterRef="S"/>
+            </EntryList></SequenceContainer>"#
+        ),
+    )
+}
+
+/// The `--resolve-open` settings of the union-size tests: the overlay,
+/// with `union-size`'s reading given.
+const OVERLAY_DECLARED: &str = "dynamic-match:overlay,union-size:declared-size";
+
+#[test]
+fn a_matched_container_size_laid_over_others_is_rejected_by_default() {
+    // Under dynamic-match:overlay, union-size:reject refuses X's own size
+    // (incomplete 41), naming the reading that relaxes it.
+    let doc = matched_sized("", &sized(32));
+    for flags in [
+        "dynamic-match:overlay",
+        "dynamic-match:overlay,union-size:reject",
+    ] {
+        let got = resolved(&doc, flags).unwrap_err();
+        assert!(got.contains("container /Sat/X"), "{got}");
+        assert!(got.contains("union-size:reject rejects it"), "{got}");
+        assert!(got.contains("other resolution, declared-size"), "{got}");
+        assert!(got.contains("incomplete 41"), "{got}");
+    }
+}
+
+#[test]
+fn a_matched_container_size_extends_the_overlay() {
+    // Under union-size:declared-size, X takes 32 bits from Base's start,
+    // and Y, laid over it, 32 bits too (N, A, W): where N is 1, both
+    // match, X's padding lies under Y's W, and S follows the furthest.
+    let m = runtime(&union_sized(&sized(40)), OVERLAY_DECLARED);
+    let u = m.container(m.top(), "/Sat/U").unwrap();
+    let s = m.parameter(m.top(), "/Sat/S").unwrap();
+    for (data, want) in [
+        (vec![9, 1, 0x0a, 0x0b, 0x00, 0, 0x0c], 0x0c),
+        (vec![9, 1, 0x0a, 0x0b, 0x0d, 0, 0x0c], 0x0c),
+        (vec![9, 2, 0x0a, 0x0b, 0x0d, 0x0e], 0x0e),
+    ] {
+        let mut scratch = m.scratch();
+        m.unpack(u, &data, &mut scratch).unwrap();
+        let mut store = m.store();
+        store.commit(&scratch).unwrap();
+        assert_eq!(store.get(s), Some(Datum::Int(want)), "{data:02x?}");
+        assert_eq!(round_trip(&m, "/Sat/U", false, &data).unwrap(), data);
+    }
+}
+
 // --- L16: CommandContainers named from elsewhere -------------------------
 
 #[test]
@@ -1087,4 +1261,61 @@ fn a_telemetry_next_container_under_direct_only() {
     assert_eq!(m.classify(hdr, &[2], &mut scratch).unwrap(), hdr);
     // Fol is decoded when asked for by name.
     assert_eq!(round_trip(&m, "/Sat/Fol", false, &[2, 9]).unwrap(), [2, 9]);
+}
+
+#[test]
+fn a_rate_whose_bounds_are_out_of_order_is_refused() {
+    // Incomplete 39, rate-bounds-order, whose only resolution is reject
+    // (the user, 2026-12-22, suite Q202), as the suite's
+    // named-rate-bounds-order has it, in a DefaultRateInStream or a
+    // RateInStream, of a telemetry container or a command's.
+    let tm = |rates: &str| {
+        telemetry(
+            "",
+            &format!(
+                r#"<SequenceContainer name="P">{rates}<EntryList>
+                <ParameterRefEntry parameterRef="A"/></EntryList>
+                </SequenceContainer>"#
+            ),
+        )
+    };
+    let tc = |rates: &str| {
+        mission(
+            "",
+            &format!(
+                r#"{U8_ARG}<MetaCommandSet><MetaCommand name="C">
+                <ArgumentList><Argument name="a" argumentTypeRef="U8"/>
+                </ArgumentList><CommandContainer name="CC">{rates}
+                <EntryList><ArgumentRefEntry argumentRef="a"/></EntryList>
+                </CommandContainer></MetaCommand></MetaCommandSet>"#
+            ),
+        )
+    };
+    let default = r#"<DefaultRateInStream minimumValue="2"
+        maximumValue="1"/>"#;
+    let named = r#"<RateInStreamSet><RateInStream streamRef="S"
+        minimumValue="2" maximumValue="1.5"/></RateInStreamSet>"#;
+    for (text, what) in [
+        (tm(default), "its DefaultRateInStream has minimumValue 2.0"),
+        (tm(named), "its RateInStream has minimumValue 2.0"),
+        (tc(default), "its DefaultRateInStream has minimumValue 2.0"),
+    ] {
+        let e = resolved(&text, "").unwrap_err();
+        xtce::assert_reject_only(&e, "rate-bounds-order");
+        assert!(e.contains(what), "{e}");
+        assert!(e.contains("(incomplete 39)"), "{e}");
+        // tcs-xtce 0's pins refuse it too: it has no other reading.
+        let pinned = try_compile_with(&[&text], &Options::default());
+        assert!(pinned.is_err(), "{what}");
+    }
+    // Bounds in order, equal, or one alone are read, as nothing else
+    // reads them.
+    for rates in [
+        r#"<DefaultRateInStream minimumValue="1" maximumValue="2"/>"#,
+        r#"<DefaultRateInStream minimumValue="1" maximumValue="1"/>"#,
+        r#"<DefaultRateInStream minimumValue="2"/>"#,
+    ] {
+        resolved(&tm(rates), "").unwrap();
+        resolved(&tc(rates), "").unwrap();
+    }
 }

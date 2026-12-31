@@ -1219,7 +1219,7 @@ fn constraint_sense_says_which_way_a_constraint_works() {
 
 #[test]
 fn an_inherited_interlock_scope_is_read_on_request() {
-    let base = r#"<Interlock verificationToWaitFor="queued"
+    let base = r#"<Interlock verificationToWaitFor="executing"
         verificationProgressPercentage="50"/>"#;
     let e = read(&doc(base, ""), &[]).err().unwrap();
     assert!(e.contains("interlock-scope:reject rejects it"), "{e}");
@@ -1229,7 +1229,7 @@ fn an_inherited_interlock_scope_is_read_on_request() {
         let il = m.interlock(c).unwrap();
         assert_eq!(
             (il.by.as_str(), il.scope.as_str(), il.wait_for.as_str()),
-            ("/Sat/Base", scope, "queued")
+            ("/Sat/Base", scope, "executing")
         );
         assert_eq!(il.percent, Some(50.0));
     }
@@ -1255,11 +1255,89 @@ fn a_percentage_for_another_stage_is_warned_of() {
 }
 
 #[test]
+fn a_percentage_while_queued_is_refused() {
+    // Contradictory 93, interlock-progress-queued, whose only resolution
+    // is reject (the user, 2026-12-22, suite Q98): a queued command has
+    // no progress to measure, own or inherited, as the suite's
+    // named-interlock-progress-queued has it.
+    let il = r#"<Interlock scopeToSpaceSystem="/Sat"
+        verificationToWaitFor="queued" verificationProgressPercentage="50"/>"#;
+    for (base, cmd) in [("", il), (il, "")] {
+        let e = read(&doc(base, cmd), &[]).err().unwrap();
+        assert!(
+            e.contains("--resolve-open interlock-progress-queued:reject"),
+            "{e}"
+        );
+        assert!(e.contains("tcs-xtce has no reading of it"), "{e}");
+        assert!(e.contains("(contradictory 93)"), "{e}");
+        // tcs-xtce 0 took it as given, which no reading gives.
+        let pin = "interlock-progress-queued:tcsxtce-0";
+        assert!(read(&doc(base, cmd), &[pin]).is_err());
+    }
+    // Without the percentage, or at executing, it is read.
+    let plain = r#"<Interlock scopeToSpaceSystem="/Sat"
+        verificationToWaitFor="queued"/>"#;
+    assert!(read(&doc("", plain), &[]).is_ok());
+    let executing = il.replace("queued", "executing");
+    let (m, c) = read(&doc("", &executing), &[]).unwrap();
+    assert_eq!(m.interlock(c).unwrap().percent, Some(50.0));
+}
+
+#[test]
+fn a_negative_time_out_or_suspense_time_is_refused() {
+    // Incomplete 37, negative-duration, whose only resolution is reject
+    // (the user, 2026-12-22, suite Q160), as the suite's
+    // named-negative-timeout and named-negative-suspense have it.
+    let constraint = |d: &str| {
+        format!(
+            r#"<TransmissionConstraintList>
+            <TransmissionConstraint timeOut="{d}">
+              <Comparison parameterRef="/Sat/T" value="1"/>
+            </TransmissionConstraint></TransmissionConstraintList>"#
+        )
+    };
+    let suspend = |d: &str| {
+        format!(
+            r#"<ParametersToSuspendAlarmsOnSet>
+            <ParameterToSuspendAlarmsOn parameterRef="/Sat/T"
+              suspenseTime="{d}"/>
+            </ParametersToSuspendAlarmsOnSet>"#
+        )
+    };
+    for (cmd, attr) in [
+        (constraint("-PT5S"), "timeOut"),
+        (suspend("-PT5S"), "suspenseTime"),
+        (suspend("-P1D"), "suspenseTime"),
+    ] {
+        let e = read(&doc("", &cmd), &[]).err().unwrap();
+        assert!(e.contains(&format!("its {attr} ")), "{e}");
+        assert!(e.contains("--resolve-open negative-duration:reject"), "{e}");
+        assert!(e.contains("tcs-xtce has no reading of it"), "{e}");
+        assert!(e.contains("(incomplete 37)"), "{e}");
+        // tcs-xtce 0 took it as given, which no reading gives.
+        let pin = "negative-duration:tcsxtce-0";
+        assert!(read(&doc("", &cmd), &[pin]).is_err());
+    }
+    // An inherited one too.
+    assert!(read(&doc(&constraint("-PT5S"), ""), &[]).is_err());
+    // Zero, a negative zero among them, and a positive one are read.
+    for d in ["PT0S", "-PT0S", "-PT0.000S", "PT5S"] {
+        let (m, c) = read(&doc("", &constraint(d)), &[]).unwrap();
+        assert_eq!(m.constraints(c)[0].time_out.as_ref().unwrap().text, d);
+        let (m, c) = read(&doc("", &suspend(d)), &[]).unwrap();
+        assert_eq!(m.alarm_suspensions(c)[0].time.text, d);
+    }
+}
+
+#[test]
 fn a_stage_without_a_verifier_is_read_as_incomplete_12_says() {
     let reject = "stage-without-verifier:reject";
     let assumed = "stage-without-verifier:assumed";
-    // A parameter to set at a stage no verifier checks: the Element
-    // Description settles it, so no setting refuses it.
+    // A parameter to set at a stage no verifier checks, on a meta-command
+    // with no verifiers at all: the Element Description takes such a
+    // command to complete (4.4.5.3.7), so no setting refuses it. One on a
+    // meta-command with verifiers is tested in
+    // a_parameter_to_set_at_a_stage_without_a_verifier_is_incomplete_12s.
     let to_set = r#"<ParameterToSetList>
         <ParameterToSet parameterRef="/Sat/T" setOnVerification="queued">
           <NewValue>5</NewValue></ParameterToSet>
@@ -1334,6 +1412,82 @@ fn a_stage_without_a_verifier_is_read_as_incomplete_12_says() {
     assert_eq!(m.alarm_suspensions(c)[0].trigger_on, "received");
     let failed = r#"<Interlock verificationToWaitFor="failed"/>"#;
     assert!(read(&doc(&other, failed), &[reject]).is_ok());
+}
+
+#[test]
+fn a_parameter_to_set_at_a_stage_without_a_verifier_is_incomplete_12s() {
+    // Incomplete 12 for a parameter to set (the user, 2026-12-27,
+    // Q-180-1): on a meta-command with some verifiers, a ParameterToSet
+    // whose setOnVerification names a stage none of them checks is
+    // refused under stage-without-verifier:reject, the default, naming
+    // the parameter, the stage, the missing verifier and the setting that
+    // relaxes it; assumed reads it, the stage reached when the one before
+    // it is.
+    let reject = "stage-without-verifier:reject";
+    let assumed = "stage-without-verifier:assumed";
+    let to_set = |at: &str| {
+        format!(
+            r#"<ParameterToSetList>
+            <ParameterToSet parameterRef="/Sat/T" {at}>
+              <NewValue>5</NewValue></ParameterToSet>
+            </ParameterToSetList>"#
+        )
+    };
+    let accepted = set(&simple("Accepted", "", 1));
+    for (at, stage, element) in [
+        ("", "complete", "CompleteVerifier"),
+        (r#"setOnVerification="queued""#, "queued", "QueuedVerifier"),
+        (
+            r#"setOnVerification="received""#,
+            "received",
+            "ReceivedVerifier",
+        ),
+    ] {
+        let text = doc(&accepted, &to_set(at));
+        let e = read(&text, &[reject]).err().unwrap();
+        for says in [
+            "stage-without-verifier:reject rejects it",
+            "other resolution, assumed",
+            "meta-command /Sat/Sub/Cmd",
+            "its ParameterToSet /Sat/T (given by /Sat/Sub/Cmd)",
+            &format!("setOnVerification=\"{stage}\""),
+            &format!("Give the meta-command a {element}"),
+            "doesn't say when",
+            "incomplete 12",
+            "stage-without-verifier:tcsxtce-0",
+        ] {
+            assert!(e.contains(says), "{at}: {says}: {e}");
+        }
+        let (m, c) = read(&text, &[assumed]).unwrap();
+        let got: Vec<_> = m
+            .parameters_to_set(c)
+            .iter()
+            .map(|s| s.set_on.as_str())
+            .collect();
+        assert_eq!(got, [stage], "{at}");
+        assert!(m.warnings().is_empty(), "{:?}", m.warnings());
+        let pin = "stage-without-verifier:tcsxtce-0";
+        assert!(read(&text, &[pin]).is_ok(), "{at}");
+    }
+    // A verifier of the stage, the base's here, lets it be read; so does
+    // release, which no verifier checks.
+    let text = doc(&accepted, &to_set(r#"setOnVerification="accepted""#));
+    assert!(read(&text, &[reject]).is_ok());
+    let text = doc(&accepted, &to_set(r#"setOnVerification="release""#));
+    assert!(read(&text, &[reject]).is_ok());
+    // A meta-command whose only verifier is a FailedVerifier has
+    // verifiers, so its parameter to set at complete is refused too.
+    let failed = set(&simple("Failed", "", 1));
+    let e = read(&doc(&failed, &to_set("")), &[reject]).err().unwrap();
+    assert!(e.contains("CompleteVerifier"), "{e}");
+    assert!(read(&doc(&failed, &to_set("")), &[assumed]).is_ok());
+    // A stage whose verifiers all have an ArgumentRestrictionList is read
+    // as before for a parameter to set: neither verifier-restricted
+    // (undefined 156) nor restricted-stage-empty (undefined 157) names
+    // one at a stage other than failed.
+    let restricted = set(&restricted("Complete", 1));
+    let text = doc(&restricted, &to_set(""));
+    assert!(read(&text, &[reject, "verifier-restricted:reject"]).is_ok());
 }
 
 #[test]

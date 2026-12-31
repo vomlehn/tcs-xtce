@@ -1,0 +1,131 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Derived containers laid over one another under the resolve-open
+     reading dynamic-match:overlay, one of which gives its own
+     BinaryEncoding/SizeInBits, for the resolve-open point union-size
+     (incomplete 41). The Makefile generates its Rust under
+     union-size:declared-size; rust/tests/union_size.rs tests the Rust,
+     generates its C and Python and reads it into the run-time codec
+     itself. Under the default, union-size:reject, the mission is
+     refused. It is read under size-overrun:runtime-error, as Given's
+     size, from a value, may be less than its entries (incomplete 36).
+
+     Outer is the example of the question the user decided on 2026-12-30:
+     h, then abstract container Body, holding k, then tail. BodyA, derived
+     from Body where k is 1, holds a and is 32 bits from Body's start;
+     BodyB, where k is greater than 0, holds b and c and has no size of
+     its own. Where k is 1 both match: a and b share a byte, c follows,
+     and BodyA's size, 32 bits, is further than BodyB's entries reach, 24
+     bits, so tail is read from the sixth byte. Where k is 2, only BodyB
+     matches, and tail follows c.
+
+     Given is the same with a size from a value: n, then abstract
+     container GBody, holding gk, then gtail. GA, where gk is 1, holds ga
+     and is n bits from GBody's start; GB, where gk is greater than 0,
+     holds gb and gc. Where n is less than the 16 bits of GA's entries,
+     decoding and encoding fail with BadSize. -->
+<xtce:SpaceSystem name="Demo"
+    xmlns:xtce="http://www.omg.org/spec/XTCE/20250214">
+  <xtce:TelemetryMetaData>
+    <xtce:ParameterTypeSet>
+      <xtce:IntegerParameterType name="U8" signed="false">
+        <xtce:IntegerDataEncoding sizeInBits="8"/>
+      </xtce:IntegerParameterType>
+    </xtce:ParameterTypeSet>
+    <xtce:ParameterSet>
+      <xtce:Parameter name="h" parameterTypeRef="U8"/>
+      <xtce:Parameter name="k" parameterTypeRef="U8"/>
+      <xtce:Parameter name="a" parameterTypeRef="U8"/>
+      <xtce:Parameter name="b" parameterTypeRef="U8"/>
+      <xtce:Parameter name="c" parameterTypeRef="U8"/>
+      <xtce:Parameter name="tail" parameterTypeRef="U8"/>
+      <xtce:Parameter name="n" parameterTypeRef="U8"/>
+      <xtce:Parameter name="gk" parameterTypeRef="U8"/>
+      <xtce:Parameter name="ga" parameterTypeRef="U8"/>
+      <xtce:Parameter name="gb" parameterTypeRef="U8"/>
+      <xtce:Parameter name="gc" parameterTypeRef="U8"/>
+      <xtce:Parameter name="gtail" parameterTypeRef="U8"/>
+    </xtce:ParameterSet>
+    <xtce:ContainerSet>
+      <xtce:SequenceContainer name="Outer">
+        <xtce:EntryList>
+          <xtce:ParameterRefEntry parameterRef="h"/>
+          <xtce:ContainerRefEntry containerRef="Body"/>
+          <xtce:ParameterRefEntry parameterRef="tail"/>
+        </xtce:EntryList>
+      </xtce:SequenceContainer>
+      <xtce:SequenceContainer name="Body" abstract="true">
+        <xtce:EntryList>
+          <xtce:ParameterRefEntry parameterRef="k"/>
+        </xtce:EntryList>
+      </xtce:SequenceContainer>
+      <xtce:SequenceContainer name="BodyA">
+        <xtce:BinaryEncoding>
+          <xtce:SizeInBits>
+            <xtce:FixedValue>32</xtce:FixedValue>
+          </xtce:SizeInBits>
+        </xtce:BinaryEncoding>
+        <xtce:EntryList>
+          <xtce:ParameterRefEntry parameterRef="a"/>
+        </xtce:EntryList>
+        <xtce:BaseContainer containerRef="Body">
+          <xtce:RestrictionCriteria>
+            <xtce:Comparison parameterRef="k" value="1"/>
+          </xtce:RestrictionCriteria>
+        </xtce:BaseContainer>
+      </xtce:SequenceContainer>
+      <xtce:SequenceContainer name="BodyB">
+        <xtce:EntryList>
+          <xtce:ParameterRefEntry parameterRef="b"/>
+          <xtce:ParameterRefEntry parameterRef="c"/>
+        </xtce:EntryList>
+        <xtce:BaseContainer containerRef="Body">
+          <xtce:RestrictionCriteria>
+            <xtce:Comparison parameterRef="k" value="0"
+                comparisonOperator="&gt;"/>
+          </xtce:RestrictionCriteria>
+        </xtce:BaseContainer>
+      </xtce:SequenceContainer>
+      <xtce:SequenceContainer name="Given">
+        <xtce:EntryList>
+          <xtce:ParameterRefEntry parameterRef="n"/>
+          <xtce:ContainerRefEntry containerRef="GBody"/>
+          <xtce:ParameterRefEntry parameterRef="gtail"/>
+        </xtce:EntryList>
+      </xtce:SequenceContainer>
+      <xtce:SequenceContainer name="GBody" abstract="true">
+        <xtce:EntryList>
+          <xtce:ParameterRefEntry parameterRef="gk"/>
+        </xtce:EntryList>
+      </xtce:SequenceContainer>
+      <xtce:SequenceContainer name="GA">
+        <xtce:BinaryEncoding>
+          <xtce:SizeInBits>
+            <xtce:DynamicValue>
+              <xtce:ParameterInstanceRef parameterRef="n"/>
+            </xtce:DynamicValue>
+          </xtce:SizeInBits>
+        </xtce:BinaryEncoding>
+        <xtce:EntryList>
+          <xtce:ParameterRefEntry parameterRef="ga"/>
+        </xtce:EntryList>
+        <xtce:BaseContainer containerRef="GBody">
+          <xtce:RestrictionCriteria>
+            <xtce:Comparison parameterRef="gk" value="1"/>
+          </xtce:RestrictionCriteria>
+        </xtce:BaseContainer>
+      </xtce:SequenceContainer>
+      <xtce:SequenceContainer name="GB">
+        <xtce:EntryList>
+          <xtce:ParameterRefEntry parameterRef="gb"/>
+          <xtce:ParameterRefEntry parameterRef="gc"/>
+        </xtce:EntryList>
+        <xtce:BaseContainer containerRef="GBody">
+          <xtce:RestrictionCriteria>
+            <xtce:Comparison parameterRef="gk" value="0"
+                comparisonOperator="&gt;"/>
+          </xtce:RestrictionCriteria>
+        </xtce:BaseContainer>
+      </xtce:SequenceContainer>
+    </xtce:ContainerSet>
+  </xtce:TelemetryMetaData>
+</xtce:SpaceSystem>

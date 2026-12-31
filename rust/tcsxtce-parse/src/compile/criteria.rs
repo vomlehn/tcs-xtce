@@ -4760,23 +4760,45 @@ impl Compiler<'_> {
         Ok((local, Vec::new(), mvt, ref_text(&pkey, members)))
     }
 
-    /// Refuses, under `--resolve-open no-value-yet-validity:reject`, the
-    /// default, the ValidityCondition of a parameter that no telemetry
-    /// packet holds where it reads another parameter that may have no
-    /// value yet (undefined 129): one with no initialValue, or an
-    /// earlier value of any. Such a parameter's value is one
-    /// set, or its initialValue, which a processor may judge at its start
-    /// (the user, 2026-12-25, Q480), and its condition reads the other
-    /// parameter's last recorded value (undefined 168). The packets'
-    /// own ValidityConditions are refused as they are bound (see
-    /// [`Self::unset_reading`]). The other readings refuse nothing here:
-    /// the run-time codec judges no value a packet doesn't give.
+    /// Refuses the ValidityCondition of a parameter that no container
+    /// holds, whose value is one set, or its initialValue: under
+    /// `--resolve-open validity-without-packet:reject`, the default,
+    /// whatever it reads, as XTCE doesn't say whether or when such a
+    /// condition is judged (undefined 192); and under
+    /// `no-value-yet-validity:reject`, the default, where it reads
+    /// another parameter that may have no value yet (undefined 129): one
+    /// with no initialValue, or an earlier value of any. A processor may
+    /// judge such a parameter's initialValue at its start (the user,
+    /// 2026-12-25, Q480), and its condition reads the other parameter's
+    /// last recorded value (undefined 168). The packets' own
+    /// ValidityConditions are refused as they are bound (see
+    /// [`Self::unset_reading`]). The other readings of
+    /// `no-value-yet-validity` refuse nothing here. Under
+    /// `validity-without-packet:never` its reject refuses nothing here
+    /// either: the condition is never judged, so whether what it reads
+    /// has a value yet never arises (the user, 2026-12-30, suite #202).
+    /// It is reached so only under `on-set` and `on-set-and-initial`,
+    /// which judge the condition but aren't built yet; `reject` refuses
+    /// the parameter before it.
+    ///
+    /// A container holds each parameter that an IndirectParameterRefEntry
+    /// of it can name (see [`Self::held_params`]). Under
+    /// `alarm-reevaluation:reject`, the default, the condition is refused
+    /// after these checks where it reads a parameter that a packet holds,
+    /// but not under `validity-without-packet:never` (see
+    /// [`Self::reject_unheld_reevaluation`]).
     ///
     /// # Errors
     ///
     /// Unsupported, naming the point and the readings that relax it.
     pub(crate) fn refuse_unheld_validity(&mut self) -> Result<()> {
-        if !self.resolve.is("no-value-yet-validity", "reject") {
+        let unheld_refused =
+            self.resolve.is("validity-without-packet", "reject");
+        // A condition never judged reads nothing, whether or not what it
+        // reads has a value yet (suite #202).
+        let unset_refused = self.resolve.is("no-value-yet-validity", "reject")
+            && !self.resolve.is("validity-without-packet", "never");
+        if !unheld_refused && !unset_refused {
             return Ok(());
         }
         let held = self.held_params();
@@ -4789,10 +4811,26 @@ impl Compiler<'_> {
                 continue;
             };
             let own = self.params.get(&key).map(|(_, p)| p.name.clone());
-            let where_ = format!(
-                "validity condition of {}",
-                as_written(&own.unwrap_or_default(), &lkey)
-            );
+            let shown = as_written(&own.unwrap_or_default(), &lkey);
+            if unheld_refused {
+                let tag = "validity-without-packet";
+                return crate::resolve::rejected_offering(
+                    tag,
+                    &format!("parameter {shown}"),
+                    "it has a ValidityCondition, but no container holds \
+                     it, so its values come only from a command's \
+                     ParameterToSet, the program's sets or its \
+                     initialValue, and XTCE doesn't say whether or when \
+                     such a value's ValidityCondition is judged \
+                     (undefined 192); remove the ValidityCondition, or \
+                     place the parameter in a container",
+                    &crate::resolve::implemented_others(tag),
+                );
+            }
+            if !unset_refused {
+                continue;
+            }
+            let where_ = format!("validity condition of {shown}");
             for r in match_refs(mc) {
                 // A reference that names nothing is refused where the
                 // document's references are checked.

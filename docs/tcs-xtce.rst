@@ -3837,8 +3837,9 @@ Floats
    (about 1.8E308), which a double would hold as an infinity, is refused
    with ``OutOfRange`` when it is decoded, in the run-time codec and the
    generated code; an infinity or a NaN in the packet is decoded as it
-   is. A type whose written ``sizeInBits`` is 32 holds its values at
-   single precision under ``--resolve-open float-type-size:type-size``
+   is. A type whose ``sizeInBits`` is 32, written or left to its
+   default, holds its values at single precision under
+   ``--resolve-open float-type-size:type-size``
    (see `reading-ambiguous-25`_), still in a double.
 
 Times
@@ -4858,7 +4859,17 @@ Containers
    or the abstract one's alone when none does, and
    ``dynamic-match:overlay`` those of every one whose criteria hold, laid
    over one another (see `reading-contradictory-22`_). A concrete
-   container is included as itself.
+   container is included as itself. Under ``dynamic-match:first``, the
+   derived container taken is included as any container is (660.1-G-2,
+   5.4.3, p. 5-15): a ``SizeInBits`` of its own makes it occupy that many
+   bits from the included container's start, where its inherited entries
+   are, as below. Under ``dynamic-match:overlay``, whether such a size
+   counts in the extent of the containers laid over one another is
+   ``--resolve-open union-size``'s reading (`reading-incomplete-41`_):
+   refused by default, and under ``union-size:declared-size`` each
+   one's extent is its own size, the containers ending at the furthest.
+   A size where the abstract container, or one it derives from, has a
+   ``SizeInBits`` too is refused as unsupported under either.
 
    A ``BinaryEncoding`` with a ``SizeInBits`` makes a telemetry container,
    whether a packet (with its base containers' entries) or an included
@@ -5605,18 +5616,21 @@ Sending a command
    command-alarm-check`` reads XTCE (see `reading-undefined-153`_); and
    ``Mission::alarm_suspensions`` each parameter whose alarms it
    suspends, with the ``suspenseTime`` and the stage that starts it (see
-   `reading-undefined-57`_). A stage that none of the meta-command's
-   verifiers checks is reached when the stage before it is, as the
-   Element Description has it for a parameter to set; an ``Interlock``
-   or an alarm suspension that waits for one is refused unless
-   ``--resolve-open stage-without-verifier:assumed`` reads it so too,
-   but for the alarm suspensions of a meta-command with no verifiers at
-   all, which start at its release. Such a meta-command's
-   ``Interlock`` is refused like any other, and under ``assumed`` is
-   released when the command is; tcs-xtce 0.8.1 and earlier read it
-   so, as they read every such wait (see `reading-incomplete-12`_).
-   Where every
-   verifier of such a stage, or every ``FailedVerifier`` of a command
+   `reading-undefined-57`_). An ``Interlock``, an alarm suspension or a
+   parameter to set that waits for a stage none of the meta-command's
+   verifiers checks is refused unless ``--resolve-open
+   stage-without-verifier:assumed`` reads the stage as reached when the
+   stage before it is, but for the alarm suspensions and parameters to
+   set of a meta-command with no verifiers at all, which the Element
+   Description settles: its suspensions start at its release, and its
+   parameters to set are made then too, every stage being taken as
+   reached from release. Such a
+   meta-command's ``Interlock`` is refused like any other, and under
+   ``assumed`` is released when the command is; tcs-xtce 0.8.1 and
+   earlier read it so, as they read every such wait (see
+   `reading-incomplete-12`_). Where every
+   verifier of an ``Interlock``'s or alarm suspension's stage, or every
+   ``FailedVerifier`` of a command
    with a parameter to set at ``failed``, has an
    ``ArgumentRestrictionList``, the command is refused unless
    ``--resolve-open verifier-restricted:present-always`` counts the
@@ -5629,7 +5643,9 @@ Sending a command
    ``verificationProgressPercentage`` given with a stage other than
    ``queued`` or ``executing``, which the schema says it doesn't apply
    to, is reported as given, with a warning, under ``--resolve-open
-   progress-stage:as-given`` (see `contradictory 67`_).
+   progress-stage:as-given`` (see `contradictory 67`_); one with
+   ``queued`` is refused, as a queued command has no progress to
+   measure (see `reading-contradictory-93`_).
    The C
    and Python bridges give the same.
 
@@ -5649,7 +5665,9 @@ Durations
    rather than XML Schema's, is one with a part of 2^64 or more, with
    seconds to more than nine decimal places (beyond a nanosecond) unless
    the rest are zeros, or whose hours, minutes and seconds come to 2^63
-   seconds or more: such a duration is refused, never rounded. The C
+   seconds or more: such a duration is refused, never rounded. A
+   negative ``timeOut`` or ``suspenseTime``, other than a negative zero,
+   is refused as unsupported (see `reading-incomplete-37`_). The C
    bridge gives a duration's parts and length as an
    ``xtce_dyn_duration`` (its length as ``fixed_seconds`` and
    ``fixed_nanoseconds``, signed alike, as protobuf's ``Duration`` has
@@ -5889,7 +5907,9 @@ Alarms
    ``ContextAlarm`` elements whose ``ContextMatch`` holds pick a
    definition, as ``--resolve-open context-alarms`` reads them (the
    first, by default refused where the readings differ; see
-   `contradictory 82`_), else the ``DefaultAlarm`` applies; the level a
+   `contradictory 82`_), else the ``DefaultAlarm`` applies (with none,
+   ``--resolve-open context-none-active`` says whether the value is
+   normal or has no level; see `incomplete 42`_); the level a
    definition gives is the most severe of
    what the definition says (a definition with ranges of more than one
    kind, or with ranges, labels or patterns and also ``AlarmConditions``
@@ -6207,6 +6227,16 @@ Validity conditions
    and its generated documentation says why. An issue in a condition,
    one that names a parameter that doesn't exist or compares a value
    with what it can't be, always fails the run, as it does in an alarm.
+
+   A condition on a parameter that no container holds, whose values
+   come only from a command's ``ParameterToSet``, the program's sets or
+   its ``initialValue``, is judged for none of them: the run-time codec
+   judges only what a packet gives. XTCE doesn't say whether or when
+   such a condition is judged (`reading-undefined-192`_), so by default
+   the document is refused, naming the parameter, with or without
+   ``--skip-unsupported``; ``--resolve-open
+   validity-without-packet:never`` reads it, its values recorded with
+   no validity.
 
 Algorithms
    An ``AlgorithmSet``'s ``MathAlgorithm``, a postfix expression like a
@@ -7039,9 +7069,10 @@ Medium priority
    * Under ``--resolve-open dynamic-match:first`` and
      ``dynamic-match:overlay``, a repeated ``ContainerRefEntry`` to an
      abstract container that others derive from, and a container
-     derived from it with a ``BinaryEncoding`` (its size, checks or
-     transform algorithms), are refused as unsupported. Evidence: none;
-     core; cost: small.
+     derived from it with a ``BinaryEncoding`` with checks or transform
+     algorithms, are refused as unsupported; so is one with a
+     ``SizeInBits`` beside one of the abstract container's. Evidence:
+     none; core; cost: small.
    * ``--resolve-open forward-condition:history``, a reading of
      `contradictory 79`_ for an ``IncludeCondition`` on a value the packet
      decodes after it: the condition is tested against the parameter's
@@ -7219,7 +7250,10 @@ unsupported, as under `Not implemented`_:
 Not a codec's work
    * Algorithms are evaluated within one packet, when it triggers them.
      Evaluating them across packets, on an ``OnPeriodicRateTrigger``,
-     or at a ``triggerRate``, is a processor's work, and isn't done.
+     or at a ``triggerRate``, is a processor's work, and isn't done. An
+     ``OnPeriodicRateTrigger`` whose ``fireRateInSeconds`` isn't a
+     finite number above 0 is refused, whatever a processor would do
+     (see `reading-incomplete-38`_).
    * .. _planned-undefined-128:
 
      A firing beyond a ``triggerRate`` (`undefined 128`_): a codec has
@@ -7233,9 +7267,11 @@ Not a codec's work
    * Readings of open points that need a processor, which
      ``--resolve-open`` refuses as not implemented:
      ``trigger-update:changed-value`` (`reading-ambiguous-104`_),
-     ``alarm-reevaluation:any-named`` (`reading-incomplete-17`_), and
+     ``alarm-reevaluation:any-named`` (`reading-incomplete-17`_),
      every reading but ``reject`` of the ``no-value-yet`` contexts
-     (`reading-undefined-129`_).
+     (`reading-undefined-129`_), and
+     ``validity-without-packet:on-set`` and ``on-set-and-initial``
+     (`reading-undefined-192`_).
    * An algorithm a packet triggers whose inputs it doesn't hold or
      computes itself, or that uses ``ThisParameterOperand``, the
      output's own earlier value; with ``--skip-unsupported`` only that
@@ -7295,7 +7331,9 @@ Ignored, without a warning
    ``readOnly`` and ``persistence`` are reported, see the metadata
    below, and its ``ValidityCondition`` is supported, see Validity
    conditions),
-   ``DefaultRateInStream``,
+   ``DefaultRateInStream``, but for one whose ``minimumValue`` is above
+   its ``maximumValue``, which is refused (see
+   `reading-incomplete-39`_),
    ``LongDescription`` and ``shortDescription``, a ``Header`` but for
    its ``classification``, which is reported, an integer or float
    encoding's ``changeThreshold`` (see `reading-contradictory-53`_), and
@@ -7312,9 +7350,10 @@ Ignored, without a warning
    packet. So is an integer type's own ``sizeInBits``, apart from its
    encoding's. A float type's
    ``sizeInBits``, which the schema calls a hint too, is read as
-   `reading-ambiguous-25`_ says: by default a written one narrower than
-   what the type may have to hold is refused, and otherwise it changes
-   nothing unless ``--resolve-open float-type-size:type-size`` is given
+   `reading-ambiguous-25`_ says: by default one narrower than what the
+   type may have to hold, written or left to its default of 32, is
+   refused, and otherwise it changes nothing unless ``--resolve-open
+   float-type-size:type-size`` is given
    (see Floats under Limitations: engineering values are 64-bit
    doubles).
 

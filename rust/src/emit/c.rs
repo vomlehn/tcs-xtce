@@ -22,17 +22,17 @@ use tcsxtce_parse::model::{
     stream_functions, walk_copies, AggregateEnc, AlarmDef, AlarmSite,
     Algorithm, ArrayEnc, Band, CalCase, Calibrator, Check, ConstantCheck,
     ContextCal, CopyField, Count, Criterion, Custom, Dfa, DynSize, Encoding,
-    Expr, Fill, Fixed, Hook, HookInput, Index, Input, Item, Kind, Lit, Local,
-    Member, MemberFill, Mission, Node, Num, Order, OutForm, PathStep, RawInput,
-    Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform,
-    VType, WholeArgument, NARROW_MAX_BYTES,
+    Expr, Fill, Fit, Fixed, Hook, HookInput, Index, Input, Item, Kind, Lit,
+    Local, Member, MemberFill, Mission, Node, Num, Order, OutForm, PathStep,
+    RawInput, Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term,
+    Transform, VType, WholeArgument, NARROW_MAX_BYTES,
 };
 use tcsxtce_parse::names::snake;
 use tcsxtce_parse::packet::{PercentZero, SpanUse};
 
 use super::alarm_plan::{
-    context_steps, raises, site_plan, tracks_arm, ContextMode, Raise, Step,
-    Walk,
+    context_steps, raises, site_plan, tracks_arm, unmatched_no_level,
+    ContextMode, Raise, Step, Walk,
 };
 use super::codec_plan::{
     element_is, guarded, kept_raws, walk_read, walk_write, Alternative, At,
@@ -3327,10 +3327,11 @@ impl<'m> CEmitter<'m> {
     }
 
     /// Writes the statements holding a float value at single precision, as
-    /// `--resolve-open float-type-size:type-size` reads a written
-    /// sizeInBits of 32 (ambiguous 25): rounded to the nearest 32-bit IEEE
-    /// 754 value, ties to even, and refused with OutOfRange if it is finite
-    /// and beyond that format's range (see `common::single`).
+    /// `--resolve-open float-type-size:type-size` reads a sizeInBits of
+    /// 32, written or left to its default (ambiguous 25): rounded to the
+    /// nearest 32-bit IEEE 754 value, ties to even, and refused with
+    /// OutOfRange if it is finite and beyond that format's range (see
+    /// `common::single`).
     ///
     /// # Arguments
     ///
@@ -6807,6 +6808,8 @@ impl<'m> CEmitter<'m> {
     /// Writes the statements padding to the end of a container with a size,
     /// which fail with XTCE_PK_BAD_SIZE if its entries go past it, unless
     /// the size is only the least it takes (`size-overrun:entries-win`).
+    /// Those of a container laid over others only check the size, padding
+    /// nothing (`union-size:declared-size`).
     ///
     /// # Arguments
     ///
@@ -6825,7 +6828,7 @@ impl<'m> CEmitter<'m> {
         } else {
             "XTCE_PK_TRY(xtce_pk_write_zeros(w, e - w->pos));".to_string()
         };
-        if it.floor {
+        if it.fit == Fit::Floor {
             // The size is only the least the container takes
             // (size-overrun:entries-win): pad only up to it.
             self.line(&format!("if ({rw}->pos < e)"), d);
@@ -6839,7 +6842,9 @@ impl<'m> CEmitter<'m> {
                 ),
                 d + 1,
             );
-            self.line(&step, d);
+            if it.fit.pads() {
+                self.line(&step, d);
+            }
         }
         self.line("}", depth);
     }
@@ -8664,13 +8669,31 @@ impl<'m> CEmitter<'m> {
              set to this one's, recorded in `err`, if it is the first.",
         ));
         params.push(("err", "Receives the error, if any; may be NULL."));
+        let unmatched = unmatched_no_level(cx.m, al);
+        // Why the level may be XTCE_PK_ABSENT, no level.
+        let mut absent = Vec::new();
+        if !raws.0.is_empty() {
+            absent.push("the packet's raw values weren't kept");
+        }
+        if live && al.waits() {
+            absent.push(
+                "its change ranges can't judge this sample (--resolve-open \
+                 change-too-few:no-level or change-unjudged:no-level)",
+            );
+        }
+        if unmatched {
+            absent.push(
+                "none of its contexts hold (--resolve-open \
+                 context-none-active:no-level)",
+            );
+        }
         let returns = format!(
             "The level, XTCE_PK_NORMAL to XTCE_PK_SEVERE{}, or \
              XTCE_PK_UNJUDGED when it can't be judged: {}.",
-            if raws.0.is_empty() {
-                ""
+            if absent.is_empty() {
+                String::new()
             } else {
-                ", XTCE_PK_ABSENT when the packet's raw values weren't kept"
+                format!(", XTCE_PK_ABSENT when {}", absent.join(", or when "))
             },
             if live && al.changes() {
                 "a change range's change is a percentage of a sample of 0 \
@@ -8715,7 +8738,7 @@ impl<'m> CEmitter<'m> {
         if live && al.changes() {
             self.line("bool zero = false;", 1);
         }
-        if live && al.waits() {
+        if (live && al.waits()) || unmatched {
             self.line("bool wait = false;", 1);
         }
         if live && al.carries() {
@@ -8727,7 +8750,7 @@ impl<'m> CEmitter<'m> {
         let history = live.then(|| al.history());
         let mut depth = 1;
         let mode = ContextMode::of(cx.m);
-        for step in context_steps(al, mode, live) {
+        for step in context_steps(al, mode, live, unmatched) {
             match step {
                 Step::DeclareHit => self.line("bool hit = false;", depth),
                 Step::If(t) => {
@@ -8827,6 +8850,10 @@ impl<'m> CEmitter<'m> {
                         self.line("mc = 1;", depth);
                     }
                 }
+                Step::Unmatched => {
+                    self.line("/* No context holds: no level. */", depth);
+                    self.line("wait = true;", depth);
+                }
             }
         }
         // A criterion whose custom algorithm can't say is the error,
@@ -8861,7 +8888,7 @@ impl<'m> CEmitter<'m> {
                 self.line("}", 1);
             }
 
-            if al.waits() {
+            if al.waits() || unmatched {
                 // Recorded, but not counted.
                 self.line("if (wait)", 1);
                 self.line("return XTCE_PK_ABSENT;", 2);
@@ -8880,6 +8907,10 @@ impl<'m> CEmitter<'m> {
                 self.line("return xtce_pk_alarm_update(s, lv, mv, mc);", 1);
             }
         } else {
+            if unmatched {
+                self.line("if (wait)", 1);
+                self.line("return XTCE_PK_ABSENT;", 2);
+            }
             self.line("return lv;", 1);
         }
         self.line("}", 0);

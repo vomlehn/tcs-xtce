@@ -1979,18 +1979,20 @@ impl Compiler<'_> {
         Ok(())
     }
 
-    /// Reads a float type's written sizeInBits (ambiguous 25), which the
-    /// schema calls a hint and the Element Description says should be at
-    /// least the encoding's size. One the document doesn't write never
-    /// counts, as its default of 32 is a hint. Under `--resolve-open
-    /// float-type-size:reject`, the default, a written size is refused
-    /// where the readings differ: narrower than a float encoding; with an
-    /// uncalibrated integer encoding whose largest magnitude is beyond the
-    /// integers the float holds exactly (2 to the 24th for 32 bits, the
-    /// 53rd for 64); or below 64 with a calibrator or held as text, which
-    /// can give a value beyond any narrower float. Under
-    /// `type-size` a written 32 holds the value at single precision;
-    /// under `encoding-size`, tcs-xtce 0's reading, the size is ignored.
+    /// Reads a float type's sizeInBits (ambiguous 25), which the schema
+    /// calls a hint and the Element Description says should be at least
+    /// the encoding's size. One the document doesn't write counts as its
+    /// schema default, 32, written (the user, 2026-12-23, suite Q339).
+    /// Under `--resolve-open float-type-size:reject`, the default, the
+    /// size is refused where the readings differ: narrower than a float
+    /// encoding; with an uncalibrated integer encoding whose largest
+    /// magnitude is beyond the integers the float holds exactly (2 to the
+    /// 24th for 32 bits, the 53rd for 64); or below 64 with a calibrator
+    /// or held as text, which can give a value beyond any narrower float.
+    /// A type with no encoding, such as a local parameter's, is never
+    /// refused (suite Q362). Under `type-size` a size of 32 holds the
+    /// value at single precision; under `encoding-size`, tcs-xtce 0's
+    /// reading, the size is ignored.
     ///
     /// # Arguments
     ///
@@ -2009,10 +2011,14 @@ impl Compiler<'_> {
         vt: &mut VType,
         where_: &str,
     ) -> Result<()> {
-        let Some(size) = t.float_size() else {
-            return Ok(());
-        };
+        // A size left out is the schema's default, 32, as though written.
+        let written = t.float_size();
+        let size = written.unwrap_or(32);
         match self.resolve.get("float-type-size") {
+            // A type with no encoding, such as a local parameter's, is
+            // taken as the size were a hint, refusing nothing (the user,
+            // 2026-12-23, suite Q362).
+            "reject" if t.data_encoding().is_none() => return Ok(()),
             "reject" => {}
             "type-size" => {
                 vt.single = size == 32;
@@ -2033,28 +2039,30 @@ impl Compiler<'_> {
             let most = lo.magnitude().max(hi.magnitude()).clone();
             exact != u32::MAX && most > num_bigint::BigUint::from(1u8) << exact
         };
+        // How the message names the size: as written, or as the default.
+        let sized = match written {
+            Some(_) => format!("a float type with sizeInBits=\"{size}\""),
+            None => "a float type that leaves sizeInBits to its default, 32,"
+                .to_string(),
+        };
         let what = match (&vt.enc, vt.calibrator.is_some()) {
             (_, true) if size < 64 => format!(
-                "a float type with sizeInBits=\"{size}\" and a calibrator, \
-                 which can give a value beyond a {size}-bit float's range \
-                 or precision"
+                "{sized} and a calibrator, which can give a value beyond \
+                 a {size}-bit float's range or precision"
             ),
             (Encoding::String(_), _) if size < 64 => format!(
-                "a float type with sizeInBits=\"{size}\" held as text, \
-                 which can give a value beyond a {size}-bit float's range \
-                 or precision"
+                "{sized} held as text, which can give a value beyond a \
+                 {size}-bit float's range or precision"
             ),
             (Encoding::Float(e), _) if e.bits > size => format!(
-                "a float type with sizeInBits=\"{size}\" and a {}-bit \
-                 float encoding, whose values a {size}-bit float can't \
-                 all hold",
+                "{sized} and a {}-bit float encoding, whose values a \
+                 {size}-bit float can't all hold",
                 e.bits
             ),
             (Encoding::Int(e), false) if inexact(e) => format!(
-                "a float type with sizeInBits=\"{size}\" and a {}-bit {} \
-                 integer encoding, whose values a {size}-bit float can't \
-                 all hold exactly (it holds every integer up to 2 to the \
-                 {exact}th)",
+                "{sized} and a {}-bit {} integer encoding, whose values \
+                 a {size}-bit float can't all hold exactly (it holds every \
+                 integer up to 2 to the {exact}th)",
                 e.bits, e.encoding
             ),
             _ => return Ok(()),
@@ -2066,8 +2074,8 @@ impl Compiler<'_> {
                 "{what}. The XTCE schema calls a float type's sizeInBits a \
                  hint, so that the encoding decides, and the Element \
                  Description says it should be at least the encoding's \
-                 size (ambiguous 25): give the type a sizeInBits large \
-                 enough, or leave it out"
+                 size (ambiguous 25), and a sizeInBits left out is 32: \
+                 give the type a sizeInBits large enough"
             ),
         )
     }

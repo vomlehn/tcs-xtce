@@ -487,8 +487,11 @@ more than one meaning, which ``withheld-across-packets`` chooses among
 
 A ``ValidityCondition`` judged for a value no packet brings (one set by
 a command, or an ``initialValue``) is the suite's
-``validity-without-packet`` point (Q472, Q480), the processor's to
-judge; the table records the outcome.
+``validity-without-packet`` point (Q472, Q480), tcs-xtce's `undefined
+192 <xtce-issues.html#undefined-192>`__: the processor's to judge, the
+table recording the outcome. Until the processor is built, the
+document is refused by default, and ``validity-without-packet:never``
+reads it, such values recorded unjudged.
 
 Instances and history
 ---------------------

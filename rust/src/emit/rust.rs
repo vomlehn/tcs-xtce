@@ -10,7 +10,7 @@ use num_bigint::BigInt;
 use tcsxtce_parse::dump::{Mut, Shared};
 use tcsxtce_parse::model::{
     stream_functions, AggregateEnc, AlarmDef, AlarmSite, Algorithm, Band,
-    Check, Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fixed,
+    Check, Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fit, Fixed,
     FloatEnc, Hook, HookInput, Input, IntEnc, Item, Kind, Lit, Local, Member,
     MemberFill, Mission, Node, Num, Order, OutForm, PathStep, RawInput,
     Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform,
@@ -19,8 +19,8 @@ use tcsxtce_parse::model::{
 use tcsxtce_parse::packet::{PercentZero, SpanUse};
 
 use super::alarm_plan::{
-    context_steps, raises, site_plan, tracks_arm, ContextMode, Raise, Step,
-    Walk,
+    context_steps, raises, site_plan, tracks_arm, unmatched_no_level,
+    ContextMode, Raise, Step, Walk,
 };
 use super::codec_plan::{
     all_transforms, element_is, guarded, kept_raws, may_be_missing, walk_read,
@@ -4940,7 +4940,9 @@ impl<'m> RustEmitter<'m> {
 
     /// Writes statements padding to the end of a container with a size;
     /// they fail with BadSize if its entries go past it, unless the size is
-    /// only the least it takes (`size-overrun:entries-win`).
+    /// only the least it takes (`size-overrun:entries-win`). Those of a
+    /// container laid over others only check the size, padding nothing
+    /// (`union-size:declared-size`).
     ///
     /// # Arguments
     ///
@@ -4960,7 +4962,7 @@ impl<'m> RustEmitter<'m> {
             ("zeros", ")?;".to_string())
         };
         let step = format!("{rw}.{pad}(e - {rw}.position(){tail}");
-        if it.floor {
+        if it.fit == Fit::Floor {
             // The size is only the least the container takes
             // (size-overrun:entries-win): pad only up to it.
             self.line(&format!("if {rw}.position() < e {{"), d);
@@ -4973,7 +4975,9 @@ impl<'m> RustEmitter<'m> {
                 d + 1,
             );
             self.line("}", d);
-            self.line(&step, d);
+            if it.fit.pads() {
+                self.line(&step, d);
+            }
         }
         self.line("}", depth);
     }
@@ -6325,23 +6329,33 @@ impl<'m> RustEmitter<'m> {
         let t = MONITOR_PARAMS[1];
         let params = [x, s, t];
         let summary = site_level_summary(Lang::Rust, &a.pattern, live);
+        let unmatched = unmatched_no_level(cx.m, &a.alarm);
+        let mut returns = String::from(
+            "The level, 0 (normal) to 5 (severe), or `None` when a value it \
+             reads is absent",
+        );
+        if live && a.alarm.waits() {
+            returns.push_str(
+                ", or when its change ranges have too few samples before \
+                 this one to judge it (--resolve-open \
+                 change-too-few:no-level) or it falls between the samples \
+                 they judge (change-unjudged:no-level)",
+            );
+        }
+        if unmatched {
+            returns.push_str(
+                ", or when none of its contexts hold (--resolve-open \
+                 context-none-active:no-level)",
+            );
+        }
+        returns.push('.');
         self.blank();
         self.doc(
             1,
             Doc {
                 summary: &summary,
                 params: if live { &params } else { &params[..1] },
-                returns: Some(if live && a.alarm.waits() {
-                    "The level, 0 (normal) to 5 (severe), or `None` when a \
-                     value it reads is absent, or when its change ranges \
-                     have too few samples before this one to judge it \
-                     (--resolve-open change-too-few:no-level) or it falls \
-                     between the samples they judge \
-                     (change-unjudged:no-level)."
-                } else {
-                    "The level, 0 (normal) to 5 (severe), or `None` when a \
-                     value it reads is absent."
-                }),
+                returns: Some(&returns),
                 errors: Some(if live { MONITOR_FAILS } else { ALARMS_FAIL }),
                 ..Doc::default()
             },
@@ -6373,7 +6387,7 @@ impl<'m> RustEmitter<'m> {
         if live && al.changes() {
             self.line("let mut zero = false;", 2);
         }
-        if live && al.waits() {
+        if (live && al.waits()) || unmatched {
             self.line("let mut wait = false;", 2);
         }
         if live && al.carries() {
@@ -6381,7 +6395,7 @@ impl<'m> RustEmitter<'m> {
         }
         let mut depth = 2;
         let mode = ContextMode::of(cx.m);
-        for step in context_steps(al, mode, live) {
+        for step in context_steps(al, mode, live, unmatched) {
             let cond = |t: &[Term]| {
                 let t: Vec<String> =
                     t.iter().map(|c| cx.term(c, place)).collect();
@@ -6467,6 +6481,10 @@ impl<'m> RustEmitter<'m> {
                         self.line("(mv, mc) = (1, 1);", depth);
                     }
                 }
+                Step::Unmatched => {
+                    self.line("// No context holds: no level.", depth);
+                    self.line("wait = true;", depth);
+                }
             }
         }
         if live {
@@ -6490,7 +6508,7 @@ impl<'m> RustEmitter<'m> {
                 );
                 self.line("}", 2);
             }
-            if al.waits() {
+            if al.waits() || unmatched {
                 // Recorded, but not counted.
                 self.line("if wait {", 2);
                 self.line("return Ok(None);", 3);
@@ -6508,6 +6526,11 @@ impl<'m> RustEmitter<'m> {
                 self.line("Ok(Some(s.update(lv, mv, mc)))", 2);
             }
         } else {
+            if unmatched {
+                self.line("if wait {", 2);
+                self.line("return Ok(None);", 3);
+                self.line("}", 2);
+            }
             self.line("Ok(Some(lv))", 2);
         }
         self.line("}", 1);

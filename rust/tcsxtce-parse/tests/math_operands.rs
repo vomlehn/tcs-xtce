@@ -82,7 +82,8 @@ fn doc(ty: &str, operand: &str, algo: bool) -> String {
         &format!(
             r#"
         <ParameterTypeSet>{TYPES}
-          <FloatParameterType name="F"><IntegerDataEncoding sizeInBits="8">
+          <FloatParameterType name="F" sizeInBits="64">
+            <IntegerDataEncoding sizeInBits="8">
             {cal}</IntegerDataEncoding></FloatParameterType>
           <FloatParameterType name="G"><FloatDataEncoding sizeInBits="64"/>
           </FloatParameterType>
@@ -207,7 +208,8 @@ fn checksum_operand_doc() -> String {
         <ParameterTypeSet>
           <IntegerParameterType name="U8" signed="false">
             <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
-          <FloatParameterType name="F"><IntegerDataEncoding sizeInBits="8">
+          <FloatParameterType name="F" sizeInBits="64">
+            <IntegerDataEncoding sizeInBits="8">
             <DefaultCalibrator><MathOperationCalibrator>
             <ThisParameterOperand/>
             <ParameterInstanceRefOperand parameterRef="S"/>
@@ -273,7 +275,8 @@ fn calibrated_y(operand: &str) -> String {
         <ParameterTypeSet>
           <IntegerParameterType name="U8" signed="false">
             <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
-          <FloatParameterType name="F"><IntegerDataEncoding sizeInBits="8">
+          <FloatParameterType name="F" sizeInBits="64">
+            <IntegerDataEncoding sizeInBits="8">
             <DefaultCalibrator><MathOperationCalibrator>{operand}
             <ValueOperand>4</ValueOperand><Operator>*</Operator>
             <ValueOperand>1</ValueOperand><Operator>+</Operator>

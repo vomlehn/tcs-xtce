@@ -1918,6 +1918,11 @@ pub struct Rules {
     /// minConformance samples in limits, judges the sample itself, as
     /// `context-held-alarm:alarm-state` asks (incomplete 34).
     pub held_contexts: bool,
+    /// Whether an alarm with contexts and no DefaultAlarm gives a sample
+    /// no level where none of its contexts' criteria hold, as
+    /// `context-none-active:no-level` asks (incomplete 42), the sample
+    /// recorded but not counted, rather than the level normal.
+    pub unmatched_no_level: bool,
     /// Whether a finite value too large for an IEEE 754 encoding is
     /// encoded as an infinity, as `float-overflow:ieee-overflow` asks,
     /// rather than refused as out of range (undefined 98).
@@ -1958,6 +1963,7 @@ impl Rules {
             most_severe_contexts: r.is("context-alarms", "most-severe"),
             fall_through_contexts: r.is("context-alarms", "fall-through"),
             held_contexts: r.is("context-held-alarm", "alarm-state"),
+            unmatched_no_level: r.is("context-none-active", "no-level"),
             ieee_overflow: r.is("float-overflow", "ieee-overflow"),
             float_result: r.is("undefined-arithmetic", "float-result"),
             // A store's setting, not the mission's: packing copies it.
@@ -6156,13 +6162,18 @@ impl Dec<'_, '_, '_> {
                     // Entries past the size fail, unless the size is only
                     // the least the container takes (size-overrun:
                     // entries-win).
-                    if self.r.position() > e && !f.floor {
+                    if self.r.position() > e && f.fit.bounds() {
                         return Err(at(self.plan, &f.container)(
                             PacketError::BadSize { field: F },
                         ));
                     }
-                    let p = e.saturating_sub(self.r.position());
-                    self.r.pad(p, F).map_err(at(self.plan, &f.container))?;
+                    // A check pads nothing (union-size:declared-size).
+                    if f.fit.pads() {
+                        let p = e.saturating_sub(self.r.position());
+                        self.r
+                            .pad(p, F)
+                            .map_err(at(self.plan, &f.container))?;
+                    }
                 }
                 Item::Verify(v) => {
                     self.verify(v.check.get(self.plan.recs()))?
@@ -7127,9 +7138,10 @@ pub(crate) fn chars_allowed(vt: &VType, s: &str) -> bool {
 }
 
 /// Holds a float value at single precision where its type asks it, as
-/// `--resolve-open float-type-size:type-size` reads a written sizeInBits
-/// of 32 (ambiguous 25), as decoding and encoding both do: rounded to the
-/// nearest 32-bit IEEE 754 value, ties to even.
+/// `--resolve-open float-type-size:type-size` reads a sizeInBits of 32,
+/// written or left to its default (ambiguous 25), as decoding and
+/// encoding both do: rounded to the nearest 32-bit IEEE 754 value, ties
+/// to even.
 ///
 /// # Arguments
 ///
@@ -9160,13 +9172,15 @@ impl Enc<'_, '_> {
                         .map_err(at(self.plan, &f.container))?;
                     let e = self.mark(f.start) + n as usize;
                     // As decoding does.
-                    if self.w.position() > e && !f.floor {
+                    if self.w.position() > e && f.fit.bounds() {
                         return Err(at(self.plan, &f.container)(
                             PacketError::BadSize { field: F },
                         ));
                     }
-                    let p = e.saturating_sub(self.w.position());
-                    self.w.zeros(p).map_err(at(self.plan, where_))?;
+                    if f.fit.pads() {
+                        let p = e.saturating_sub(self.w.position());
+                        self.w.zeros(p).map_err(at(self.plan, where_))?;
+                    }
                 }
                 // Only the first alternative of an ordered group whose
                 // criteria hold is there.

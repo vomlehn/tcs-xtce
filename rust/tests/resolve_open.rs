@@ -3524,10 +3524,11 @@ fn float_enc(bits: u32) -> String {
 
 #[test]
 fn float_type_size_refuses_only_where_the_readings_differ() {
-    // Ambiguous 25: reject refuses a written sizeInBits narrower than a
-    // float encoding, than an uncalibrated integer encoding's values
-    // beyond what the float holds exactly, or below 64 with a calibrator
-    // or for a number held as text.
+    // Ambiguous 25: reject refuses a sizeInBits narrower than a float
+    // encoding, than an uncalibrated integer encoding's values beyond
+    // what the float holds exactly, or below 64 with a calibrator or for
+    // a number held as text. A size left out is its default, 32, as
+    // though written (the user, 2026-12-23, suite Q339).
     let size = |n: u32| format!(r#" sizeInBits="{n}""#);
     let coded = |bits: u32, enc: &str| {
         format!(
@@ -3539,11 +3540,17 @@ fn float_type_size_refuses_only_where_the_readings_differ() {
         </StringDataEncoding>"#;
     let (s32, s64) = (size(32), size(64));
     let cases = [
-        // An unwritten size never counts: its default, 32, is a hint.
-        ("", float_enc(64), None),
-        ("", int_enc(64, false), None),
-        ("", int_enc(8, true), None),
-        ("", text.to_string(), None),
+        // An unwritten size is 32, as though written.
+        ("", float_enc(32), None),
+        ("", int_enc(24, false), None),
+        (
+            "",
+            float_enc(64),
+            Some("leaves sizeInBits to its default, 32,"),
+        ),
+        ("", int_enc(64, false), Some("a 64-bit unsigned integer")),
+        ("", int_enc(8, true), Some("and a calibrator")),
+        ("", text.to_string(), Some("held as text")),
         (&*s32, float_enc(32), None),
         (&*s64, float_enc(64), None),
         (&*s32, float_enc(64), Some("a 64-bit float encoding")),
@@ -3614,6 +3621,42 @@ fn float_type_size_refuses_only_where_the_readings_differ() {
     let got = refused(&float_type_command(), "float-type-size:reject");
     assert!(got.contains("a 64-bit float encoding"), "{got}");
     assert_default_rejects(&float_type_command(), "float-type-size");
+}
+
+#[test]
+fn float_type_size_left_out_is_32_in_the_run_time_codec() {
+    // Ambiguous 25, a float type that leaves sizeInBits to its default,
+    // 32, in a 64-bit encoding, as the suite's
+    // named-float-type-size-default has it: under type-size 0.1 is
+    // rounded to a 32-bit float's, decoding and encoding; under
+    // encoding-size it is kept.
+    let doc = float_type_doc("", &float_enc(64));
+    let f = ["/Sat/F".to_string()];
+    for (flags, tenth, want) in [
+        ("float-type-size:encoding-size", 0.1, "3fb999999999999a"),
+        (
+            "float-type-size:type-size",
+            0.10000000149011612,
+            "3fb99999a0000000",
+        ),
+    ] {
+        let m = runtime(&doc, flags);
+        let got = unpacked(&m, "/Sat/P", &unhex("3fb999999999999a"), &f, debug);
+        assert_eq!(got.unwrap(), [debug(&Datum::Float(tenth))], "{flags}");
+        let p = m.container(m.top(), "/Sat/P").unwrap();
+        let slot = m.parameter(m.top(), "/Sat/F").unwrap();
+        let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(8);
+        let mut store = m.store();
+        store.set(slot, Datum::Float(0.1)).unwrap();
+        let got = m.pack(p, &store, &mut out).unwrap();
+        assert_eq!(got, unhex(want), "{flags}");
+    }
+    let got = refused(&doc, "float-type-size:reject");
+    assert!(
+        got.contains("leaves sizeInBits to its default, 32,"),
+        "{got}"
+    );
+    assert_default_rejects(&doc, "float-type-size");
 }
 
 #[test]
@@ -3695,7 +3738,7 @@ fn a_wide_float_beyond_a_double_is_refused() {
     // A finite 128-bit IEEE value of 2 to the 1024th, beyond a double's
     // range, was decoded as an infinity; it is refused as out of range,
     // a limitation of holding doubles. An infinity in the packet is kept.
-    let doc = float_type_doc("", &float_enc(128));
+    let doc = float_type_doc(r#" sizeInBits="128""#, &float_enc(128));
     let zeros = "0".repeat(28);
     let (big, inf) = (format!("43ff{zeros}"), format!("7fff{zeros}"));
     let f = ["/Sat/F".to_string()];
@@ -7286,6 +7329,210 @@ fn a_disabled_context_whose_match_holds_gives_no_alarm() {
     assert!(why.contains("(contradictory 82)"), "{why}");
 }
 
+/// The ways of reading an alarm's contexts (contradictory 82) that
+/// [`context_none_active`]'s tests read each case with, with a reading of
+/// incomplete 42 added by [`none_flags`].
+const CONTEXT_MODES: [&str; 4] = [
+    "context-alarms:first-active",
+    "context-alarms:most-severe",
+    "context-alarms:fall-through",
+    "context-alarms:fall-through,context-held-alarm:alarm-state",
+];
+
+/// The `--resolve-open` values of a way of reading an alarm's contexts,
+/// with a reading of context-none-active and alarm-disabled:chosen, so
+/// that a disabled context applies only where its criteria hold.
+///
+/// # Arguments
+///
+/// * `mode`    - One of [`CONTEXT_MODES`].
+/// * `reading` - The reading of context-none-active.
+///
+/// # Returns
+///
+/// The value.
+fn none_flags(mode: &str, reading: &str) -> &'static str {
+    Box::leak(
+        format!("{mode},alarm-disabled:chosen,context-none-active:{reading}")
+            .into(),
+    )
+}
+
+/// Checks the level of X in each of a run of packets of a
+/// [`context_doc`] mission, each judged alone and monitored over the run,
+/// with the run-time codec, the generated Python and the generated C,
+/// run.
+///
+/// # Arguments
+///
+/// * `doc`     - The mission.
+/// * `flags`   - The resolutions.
+/// * `packets` - Each packet's M and X.
+/// * `alone`   - Each level judged alone: a name such as `NORMAL`, or
+///               `NONE` for no level.
+/// * `live`    - Each level as a monitor gives it.
+///
+/// # Panics
+///
+/// If any of them gives another level.
+fn assert_none_levels(
+    doc: &str,
+    flags: &'static str,
+    packets: &[[u8; 2]],
+    alone: &[&str],
+    live: &[&str],
+) {
+    let debug = |w: &[&str]| -> Vec<String> {
+        w.iter()
+            .map(|s| match *s {
+                "NONE" => "None".to_string(),
+                s => {
+                    let (a, b) = s.split_at(1);
+                    format!("Some({a}{})", b.to_lowercase())
+                }
+            })
+            .collect()
+    };
+    let m = runtime(doc, flags);
+    assert_eq!(context_levels(&m, packets, false), debug(alone), "{flags}");
+    assert_eq!(context_levels(&m, packets, true), debug(live), "{flags}");
+    let list: Vec<String> =
+        packets.iter().map(|[m, x]| format!("({m}, {x})")).collect();
+    let script = format!(
+        "def name(level):\n    return 'NONE' if level is None else \
+         level.name\nmon = sat.AlarmMonitor()\nfor t, (m, x) in \
+         enumerate(({},)):\n    p = sat.P.decode(bytes([m, x]))\n    \
+         (_, a), = p.alarms()\n    (_, b), = p.monitor(mon, float(t))\n    \
+         print(name(a), name(b))\n",
+        list.join(", ")
+    );
+    let want: Vec<String> = alone
+        .iter()
+        .zip(live)
+        .map(|(a, b)| format!("{a} {b}"))
+        .collect();
+    if let Some(got) = in_python(doc, flags, &script) {
+        assert_eq!(got, want, "{flags}");
+    }
+    let g = generated(doc, flags);
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    let rows: Vec<String> = packets
+        .iter()
+        .map(|[m, x]| format!("{{{m}, {x}}}"))
+        .collect();
+    let main = format!(
+        r#"static const char* name(int level) {{
+	static const char* const names[] = {{
+		"NORMAL", "WATCH", "WARNING", "DISTRESS", "CRITICAL", "SEVERE"
+	}};
+	return level < 0 ? "NONE" : names[level];
+}}
+
+int main(void) {{
+	static const sat_P ps[] = {{{}}};
+	sat_AlarmMonitor m;
+	sat_AlarmMonitor_init(&m);
+	for (size_t i = 0; i < sizeof ps / sizeof ps[0]; i++) {{
+		xtce_pk_alarm a[sat_P_ALARMS];
+		xtce_pk_alarm b[sat_P_ALARMS];
+		xtce_pk_error err;
+		size_t n = 0;
+		if (sat_P_alarms(&ps[i], a, &n, &err) != 0 || n != 1)
+			return 1;
+		n = 0;
+		if (sat_P_monitor(&ps[i], &m, (double)i, b, &n, &err) != 0
+				|| n != 1)
+			return 1;
+		printf("%s %s\n", name(a[0].level), name(b[0].level));
+	}}
+	return 0;
+}}
+"#,
+        rows.join(", ")
+    );
+    if let Some(out) = run_c(&cs, &main) {
+        let got: Vec<&str> = out.lines().collect();
+        assert_eq!(got, want, "{flags}");
+    }
+}
+
+#[test]
+fn context_none_active_reject_refuses_where_the_readings_differ() {
+    // Incomplete 42: a context alarm and no DefaultAlarm, where the
+    // context's criteria may fail, is refused by default, and taken by
+    // tcsxtce-0, which gave the level normal.
+    let one =
+        context_alarm("==", r#"minConformance="2""#, "WarningRange", 10, 20);
+    let doc = context_doc(&one, "");
+    let why = refused(&doc, "context-none-active:reject");
+    assert!(why.contains("(incomplete 42)"), "{why}");
+    assert!(why.contains("no DefaultAlarm"), "{why}");
+    let msg = "one of its other resolutions, normal, no-level";
+    assert!(why.contains(msg), "{why}");
+    assert_default_rejects(&doc, "context-none-active");
+    // Contexts that compare M with 1 by == and by != always match, so
+    // the readings agree; ranges that cover every value aren't found.
+    let not = one.clone() + &context_alarm("!=", "", "CriticalRange", 15, 30);
+    generated(&context_doc(&not, ""), "context-none-active:reject");
+    let ranges = context_alarm("&lt;", "", "WarningRange", 10, 20)
+        + &context_alarm("&gt;=", "", "CriticalRange", 15, 30);
+    let why = refused(&context_doc(&ranges, ""), "context-none-active:reject");
+    assert!(why.contains("(incomplete 42)"), "{why}");
+    // A DefaultAlarm applies where no context does, and under
+    // alarm-disabled:reached a disabled context stands for one.
+    generated(&context_doc(&one, WARN_0_5), "context-none-active:reject");
+    let off = context_alarm("==", r#"disabled="true""#, "WarningRange", 9, 9);
+    generated(
+        &context_doc(&off, ""),
+        "alarm-disabled:reached,context-none-active:reject",
+    );
+}
+
+#[test]
+fn context_none_active_readings() {
+    // Incomplete 42, under every reading of contradictory 82, in the
+    // run-time codec and the generated Python and C: a warning in the
+    // context, M == 1, whose minConformance is 2; a sample no context
+    // judges, M == 0; and two samples in the context's limits. Under
+    // normal the sample no context judges is normal, and clears the
+    // warning at once; under no-level it has no level and isn't
+    // counted, so the context's two samples in its limits clear it.
+    let one =
+        context_alarm("==", r#"minConformance="2""#, "WarningRange", 10, 20);
+    let doc = context_doc(&one, "");
+    let packets = [[1, 12], [0, 3], [1, 3], [1, 3]];
+    for mode in CONTEXT_MODES {
+        assert_none_levels(
+            &doc,
+            none_flags(mode, "normal"),
+            &packets,
+            &["WARNING", "NORMAL", "NORMAL", "NORMAL"],
+            &["WARNING", "NORMAL", "NORMAL", "NORMAL"],
+        );
+        assert_none_levels(
+            &doc,
+            none_flags(mode, "no-level"),
+            &packets,
+            &["WARNING", "NONE", "NORMAL", "NORMAL"],
+            &["WARNING", "NONE", "WARNING", "NORMAL"],
+        );
+    }
+    // A context whose criteria hold is in effect whatever it gives:
+    // under no-level, a disabled one, M == 1, gives no alarm, the level
+    // normal, and one that raises nothing, M == 2, normal too; only
+    // M == 0 meets no context.
+    let off = context_alarm("==", r#"disabled="true""#, "WarningRange", 9, 9)
+        + &context_alarm("==", "", "WarningRange", 10, 20)
+            .replace(r#"value="1""#, r#"value="2""#);
+    let doc = context_doc(&off, "");
+    let packets = [[1, 12], [2, 12], [2, 3], [0, 12]];
+    let want = ["NORMAL", "WARNING", "NORMAL", "NONE"];
+    for mode in CONTEXT_MODES {
+        let flags = none_flags(mode, "no-level");
+        assert_none_levels(&doc, flags, &packets, &want, &want);
+    }
+}
+
 #[test]
 fn under_most_severe_a_disabled_context_whose_match_holds_wins() {
     // A critical when M >= 1 and X is 0 to 30, and M == 1 disabled: in
@@ -9634,4 +9881,25 @@ print(sat.P(a={a}, b={b}, c=255).to_bytes().hex())
     generated(&bcd, "signed-encoding:keep-raw");
     // This version's default is keep-raw, as the user approved.
     assert_eq!(Resolutions::default().get("signed-encoding"), "keep-raw");
+}
+
+#[test]
+fn union_size() {
+    // Incomplete 41: reject is the default, and what the pin of tcs-xtce
+    // 0 gives, as tcs-xtce 0 refused such a size; declared-size is the
+    // one other reading. rust/tests/union_size.rs tries both on a
+    // mission.
+    let r = Resolutions::parse(Vec::<&str>::new()).unwrap();
+    assert_eq!(r.get("union-size"), "reject");
+    let r = Resolutions::parse(["all:tcsxtce-0"]).unwrap();
+    assert_eq!(r.get("union-size"), "reject");
+    let r = Resolutions::parse(["union-size:declared-size"]).unwrap();
+    assert_eq!(r.get("union-size"), "declared-size");
+    // The Green Book's words read alone, the entries only, isn't one.
+    let got = Resolutions::parse(["union-size:entries-only"]).unwrap_err();
+    let got = got.to_string();
+    assert!(
+        got.contains("its resolutions are reject, declared-size"),
+        "{got}"
+    );
 }

@@ -2456,7 +2456,7 @@ static void run_not_yet_encoded_raw(void)
 	static const char doc[] =
 		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
 		" name=\"Sat\"><TelemetryMetaData><ParameterTypeSet>"
-		"<FloatParameterType name=\"F\">"
+		"<FloatParameterType name=\"F\" sizeInBits=\"64\">"
 		"<IntegerDataEncoding sizeInBits=\"8\"><DefaultCalibrator>"
 		"<PolynomialCalibrator>"
 		"<Term coefficient=\"1\" exponent=\"0\"/>"

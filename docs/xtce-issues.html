@@ -1367,6 +1367,11 @@ number leads to the issue itself.</p>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-undefined-188">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#undefined-192">192</a></td>
+<td>A <tt class="docutils literal">ValidityCondition</tt> on a parameter no container holds</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-undefined-192">reading</a></td>
+</tr>
 </tbody>
 </table>
 <table border="1" class="docutils">
@@ -1551,10 +1556,35 @@ clear it</td>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-36">reading</a></td>
 </tr>
+<tr><td><a class="reference internal" href="#incomplete-37">37</a></td>
+<td>A negative <tt class="docutils literal">timeOut</tt> or <tt class="docutils literal">suspenseTime</tt></td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-37">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#incomplete-38">38</a></td>
+<td>A periodic trigger's rate that isn't a finite number above 0</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-38">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#incomplete-39">39</a></td>
+<td>A container's rate whose <tt class="docutils literal">minimumValue</tt> is above its <tt class="docutils literal">maximumValue</tt></td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-39">reading</a></td>
+</tr>
 <tr><td><a class="reference internal" href="#incomplete-40">40</a></td>
 <td>A <tt class="docutils literal">checkToLockGoodFrames</tt> of 0</td>
 <td>Containers and streams</td>
 <td><a class="reference external" href="tcs-xtce.html#reading-incomplete-40">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#incomplete-41">41</a></td>
+<td>A matched container's own size in a union of containers</td>
+<td>Containers and streams</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-41">reading</a></td>
+</tr>
+<tr><td><a class="reference internal" href="#incomplete-42">42</a></td>
+<td>Context alarms, no <tt class="docutils literal">DefaultAlarm</tt>, and no context in effect</td>
+<td>Alarms, algorithms and names</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-incomplete-42">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -2214,6 +2244,11 @@ normal</td>
 <td>Withdrawn; see <a class="reference internal" href="#undefined-169">undefined 169</a></td>
 <td>Types and encodings</td>
 <td>None</td>
+</tr>
+<tr><td><a class="reference internal" href="#contradictory-93">93</a></td>
+<td><tt class="docutils literal">verificationProgressPercentage</tt> with <tt class="docutils literal">queued</tt></td>
+<td>Commands</td>
+<td><a class="reference external" href="tcs-xtce.html#reading-contradictory-93">reading</a></td>
 </tr>
 </tbody>
 </table>
@@ -7883,6 +7918,53 @@ nothing on what follows.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-119">undefined 119 in the manual</a>.</p>
 </div>
+<div class="section" id="undefined-192-a-validitycondition-on-a-parameter-no-container-holds">
+<span id="undefined-192"></span><h3>Undefined 192: A <tt class="docutils literal">ValidityCondition</tt> on a parameter no container holds</h3>
+<p>A parameter's <tt class="docutils literal">ValidityCondition</tt>, in its <tt class="docutils literal">ParameterProperties</tt>,
+is a condition that must hold for the parameter to be valid. Any
+parameter may have one, among them a parameter that no container
+holds: one whose values come only from a command's
+<tt class="docutils literal">ParameterToSet</tt>, from a set made by the system using the
+document, or from its <tt class="docutils literal">initialValue</tt>. The Element Description
+speaks of the condition as one for the telemetry to be valid, and
+its example is of telemetry, a subsystem's status deciding whether
+another value means anything. Nothing says whether such a condition
+is judged for a value no packet brings, and if it is, when: at each
+set of the value, at each set and for the <tt class="docutils literal">initialValue</tt> too, once
+the system starts, or never, the values being neither valid nor
+invalid.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ParameterPropertiesType</tt> (line 1044), its
+<tt class="docutils literal">ValidityCondition</tt> (line 1054), whose annotation says only that
+the condition must be true for the parameter to be valid;
+<tt class="docutils literal">ParameterType</tt>'s <tt class="docutils literal">initialValue</tt> (line 1104);
+<tt class="docutils literal">ParameterToSetType</tt> (line 2253).</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, lines 1007, 1017, 1067 and 2189.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">ParameterPropertiesType</tt> (line 594), its
+<tt class="docutils literal">ValidityCondition</tt> (line 604); <tt class="docutils literal">ParameterToSetType</tt> (line 1381).</li>
+<li>660.1-G-2: 4.3.3.10, &quot;ValidityCondition Element&quot;, p. 4-128, which
+speaks of the conditions for telemetry to be valid, and says nothing
+of a value that comes from no packet.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Related: <a class="reference internal" href="#undefined-119">undefined 119</a>, what a condition that doesn't hold does;
+<a class="reference internal" href="#undefined-129">undefined 129</a>, a condition that reads a parameter with no value
+yet.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-192">undefined 192 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">validity-without-packet</span></tt>, with the resolutions <tt class="docutils literal">reject</tt>, the
+default, <tt class="docutils literal"><span class="pre">on-set</span></tt>, <tt class="docutils literal"><span class="pre">on-set-and-initial</span></tt> and <tt class="docutils literal">never</tt> (the user,
+2026-12-25). <tt class="docutils literal"><span class="pre">on-set</span></tt> and <tt class="docutils literal"><span class="pre">on-set-and-initial</span></tt> are refused as not
+implemented: judging a value as it is set is the work of the processor
+that sets it.</p>
+<p>Text to add, for a committee proposal: the annotation of
+<tt class="docutils literal">ParameterPropertiesType</tt>'s <tt class="docutils literal">ValidityCondition</tt> should say whether
+the condition is judged for a value that comes from no packet, a value
+set by a command or the parameter's <tt class="docutils literal">initialValue</tt>, and if so when.</p>
+</div>
 <div class="section" id="undefined-185-a-packet-s-alarms-and-validity-and-outputs-derived-from-it">
 <span id="undefined-185"></span><h3>Undefined 185: A packet's alarms and validity, and outputs derived from it</h3>
 <p>An algorithm whose trigger is the update of a packet's parameter
@@ -8681,6 +8763,67 @@ size are read and the entries after them read from bits inside them.</p>
 <span class="pre">size-overrun</span></tt>, with the resolutions <tt class="docutils literal">reject</tt>, the default,
 <tt class="docutils literal"><span class="pre">runtime-error</span></tt> and <tt class="docutils literal"><span class="pre">entries-win</span></tt>.</p>
 </div>
+<div class="section" id="incomplete-41-a-matched-container-s-own-size-in-a-union-of-containers">
+<span id="incomplete-41"></span><h3>Incomplete 41: A matched container's own size in a union of containers</h3>
+<p>Where a <tt class="docutils literal">ContainerRefEntry</tt> includes an abstract container and more
+than one of the containers derived from it match, the Element
+Description includes them all &quot;as a union&quot; (4.3.4.8.5.2 c)), one laid
+over the other from the same start, and defines the union as &quot;a block
+large enough to hold the largest EntryList among them&quot; (5.5). That
+gives the union's size through the derived containers' entries alone. A
+derived container may also give its own size, through its
+<tt class="docutils literal">BinaryEncoding</tt>/<tt class="docutils literal">SizeInBits</tt>, which the schema calls the number of
+bits the container occupies on the stream, and which the Element
+Description says affects a container's size (5.4.3). Where such a size
+is larger than the container's entries, nothing says whether the union
+takes it: the block is large enough to hold the largest <tt class="docutils literal">EntryList</tt>
+whether or not it also holds that size. The point decides where the
+union ends, and so where the entries after it are read. Whether XTCE's
+documents agree on including the union at all is <a class="reference internal" href="#contradictory-22">contradictory 22</a>.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed; 6.1.2.3, &quot;ContainerSet&quot;, and
+6.1.2.3.1, &quot;BaseContainer&quot; (pp. 8-9), describe containers and their
+inheritance without abstract containers, unions or a container's
+size.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ContainerType</tt>'s <tt class="docutils literal">BinaryEncoding</tt> (lines 472 to
+474), which may &quot;provide the size (when it can't be derived)&quot;;
+<tt class="docutils literal">ContainerBinaryDataEncodingType</tt>'s <tt class="docutils literal">SizeInBits</tt> (lines 3902 to
+3904), the &quot;Number of bits this container occupies on the stream&quot;,
+used to &quot;force&quot; the container's bit length; nothing on unions.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: <tt class="docutils literal">ContainerType</tt>'s <tt class="docutils literal">BinaryEncoding</tt> (lines 435 to
+437), with the same annotation, a <tt class="docutils literal">BinaryDataEncodingType</tt> whose
+<tt class="docutils literal">SizeInBits</tt> (lines 3702 to 3704) is the &quot;Number of bits this value
+occupies on the stream&quot;; nothing on unions.</li>
+<li>XTCE 1.1 specification: not addressed.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">ContainerType</tt>'s <tt class="docutils literal">BinaryEncoding</tt> (lines 312 to
+314), with the same annotation, a <tt class="docutils literal">BinaryDataEncodingType</tt> whose
+<tt class="docutils literal">SizeInBits</tt> (line 2289) is unannotated; nothing on unions.</li>
+<li>660.1-G-2: 4.3.4.8.5.2, &quot;Dynamic Container Matching&quot;, item c), p.
+4-143: where several derived containers match, &quot;all will be
+dynamically included as a union&quot;; 5.5, &quot;Dynamic Container Matching&quot;,
+p. 5-15: the union is &quot;a block large enough to hold the largest
+EntryList among them&quot;, &quot;one container overlays the other&quot;, with no
+word of a matched container's own <tt class="docutils literal">SizeInBits</tt>; 5.4.3, pp. 5-14 and
+5-15: &quot;Container size is affected by inheritance and
+BinaryEncoding/SizeInBits&quot;.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Other implementations: Yamcs 5.14.2 includes every derived container
+that matches, each read from the same bit, and goes on from the
+furthest bit any of them reached
+(<tt class="docutils literal">SequenceContainerProcessor.extract</tt>); a derived container's own
+<tt class="docutils literal">SizeInBits</tt> plays no part in where it goes on, so the union ends
+where the furthest entries do. For a container that a
+<tt class="docutils literal">ContainerRefEntry</tt> includes,
+<tt class="docutils literal">SequenceEntryProcessor.extractContainerEntry</tt> moves on by the
+<tt class="docutils literal">SizeInBits</tt> of the root of the included container's chain, where
+that has one, under any reading of this point.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-41">incomplete 41 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">union-size</span></tt>, with the resolutions <tt class="docutils literal">reject</tt>, the default, and
+<tt class="docutils literal"><span class="pre">declared-size</span></tt>.</p>
+</div>
 <div class="section" id="incomplete-21-where-a-message-s-matchcriteria-find-their-values">
 <span id="incomplete-21"></span><h3>Incomplete 21: Where a message's <tt class="docutils literal">MatchCriteria</tt> find their values</h3>
 <p>A <tt class="docutils literal">Message</tt> picks out its container by its <tt class="docutils literal">MatchCriteria</tt>, which
@@ -8909,6 +9052,48 @@ annotation line 1841, <tt class="docutils literal">checkToLockGoodFrames</tt> li
 <p>Related: <a class="reference internal" href="#ambiguous-10">ambiguous 10</a>, how Verify and Check count good markers.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-40">incomplete 40 in the manual</a>.</p>
 </div>
+<div class="section" id="incomplete-39-a-container-s-rate-whose-minimumvalue-is-above-its-maximumvalue">
+<span id="incomplete-39"></span><h3>Incomplete 39: A container's rate whose <tt class="docutils literal">minimumValue</tt> is above its <tt class="docutils literal">maximumValue</tt></h3>
+<p>A container's <tt class="docutils literal">DefaultRateInStream</tt>, and each <tt class="docutils literal">RateInStream</tt> of its
+<tt class="docutils literal">RateInStreamSet</tt>, gives the least and the most often the container is
+expected to appear, as <tt class="docutils literal">minimumValue</tt> and <tt class="docutils literal">maximumValue</tt>. The schema
+doesn't require the minimum to be no larger than the maximum, and the
+Element Description's own example gives <tt class="docutils literal"><span class="pre">minimumValue=&quot;1.5&quot;</span></tt> with
+<tt class="docutils literal"><span class="pre">maximumValue=&quot;0.5&quot;</span></tt> (<a class="reference internal" href="#contradictory-48">contradictory 48</a> lists it among its slips).
+Nothing says what such a pair means: every rate would be both too low and
+too high, so the bounds can't both be what was meant, and which of them
+is wrong can't be told.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.2.3, &quot;ContainerSet&quot;, p. 9, with nothing on
+a container's rates.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">ContainerType</tt> (line 459), its
+<tt class="docutils literal">DefaultRateInStream</tt> (line 470) and <tt class="docutils literal">RateInStreamSet</tt> (line 471);
+<tt class="docutils literal">RateInStreamType</tt> (line 794), its <tt class="docutils literal">minimumValue</tt> (line 803), &quot;The
+minimum rate for the specified basis for which this container should
+appear in the stream&quot;, and <tt class="docutils literal">maximumValue</tt> (line 808), &quot;The maximum
+rate&quot;, with no constraint between them;
+<tt class="docutils literal">RateInStreamWithStreamNameType</tt> (line 814), which extends it.</li>
+<li>XTCE 1.2 specification: the same, 6.1.2.3.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">ContainerType</tt> (line 422,
+<tt class="docutils literal">DefaultRateInStream</tt> line 433, <tt class="docutils literal">RateInStreamSet</tt> line 434),
+<tt class="docutils literal">RateInStreamType</tt> (line 757, <tt class="docutils literal">minimumValue</tt> line 766,
+<tt class="docutils literal">maximumValue</tt> line 771), <tt class="docutils literal">RateInStreamWithStreamNameType</tt> (line
+777).</li>
+<li>XTCE 1.1 specification: the same, 7.1.2.3, &quot;ContainerSet&quot;, p. 10.</li>
+<li>XTCE 1.1 schema: the same, <tt class="docutils literal">ContainerType</tt> (line 285,
+<tt class="docutils literal">DefaultRateInStream</tt> line 296, <tt class="docutils literal">RateInStreamSet</tt> line 297),
+<tt class="docutils literal">RateInStreamType</tt> (line 576, <tt class="docutils literal">minimumValue</tt> line 588,
+<tt class="docutils literal">maximumValue</tt> line 589).</li>
+<li>660.1-G-2: 4.3.4.5, &quot;DefaultRateInStream Element&quot;, p. 4-135: &quot;an
+expected receive data rate for the container&quot;, whose example has
+<tt class="docutils literal"><span class="pre">minimumValue=&quot;1.5&quot;</span></tt> and <tt class="docutils literal"><span class="pre">maximumValue=&quot;0.5&quot;</span></tt>.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Related: <a class="reference internal" href="#contradictory-48">contradictory 48</a>, the Element Description's slips;
+<a class="reference internal" href="#undefined-138">undefined 138</a>, what a <tt class="docutils literal">perContainerUpdate</tt> rate counts against.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-39">incomplete 39 in the manual</a>.</p>
+</div>
 <div class="section" id="incomplete-33-a-derived-container-s-or-meta-command-s-base-s-ancillarydata">
 <span id="incomplete-33"></span><h3>Incomplete 33: A derived container's or meta-command's base's AncillaryData</h3>
 <p>A container may derive from another through its <tt class="docutils literal">BaseContainer</tt>, and a
@@ -9047,22 +9232,26 @@ when it is reached, but each of those verifiers is optional, as is the
 <tt class="docutils literal">VerifierSet</tt> itself. The specification and the schemas say what each
 verifier checks, and nothing of when, or whether, a stage is reached
 that no verifier checks.</p>
-<p>The Element Description settles the point for a parameter to set only:
+<p>The Element Description speaks of the point for a parameter to set:
 where no <tt class="docutils literal">CompleteVerifier</tt> is given, the command is taken to have
 completed successfully, and &quot;The same would be true for any other
 specified setOnVerification value&quot;. It doesn't say when such a stage is
-reached; tcs-xtce takes it to be reached when the stage before it is, as
-nothing else marks it. For an alarm suspension it says only that a
+reached; <tt class="docutils literal">assumed</tt> takes it to be reached when the stage before it
+is, as nothing else marks it. For an alarm suspension it says only that a
 command with no verifiers at all is taken to have been released, which
 is the default stage and one no verifier checks. For an <tt class="docutils literal">Interlock</tt> it
 says nothing of a stage no verifier checks, even for a command with no
 verifiers at all; it says only that the <tt class="docutils literal">Interlock</tt> &quot;is tied to a
 verifier&quot; (4.4.5.3.5.5). tcs-xtce follows the Element Description, with
-no option, where it settles the point: for a parameter to set, and for
-an alarm suspension of a command with no verifiers at all. For an
-<tt class="docutils literal">Interlock</tt>, of a command with verifiers or without, and for an alarm
-suspension of a command with some verifiers, <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">stage-without-verifier</span></tt> chooses.</p>
+no option, where it settles the point: for a parameter to set of a
+command with no verifiers at all, which it takes to have completed, and
+so to have reached every stage from release, and for an alarm
+suspension of one, which it takes to have been released. For
+an <tt class="docutils literal">Interlock</tt>, of a command with verifiers or without, and for an
+alarm suspension or a parameter to set of a command with some
+verifiers, where the Element Description doesn't say when a stage with
+no verifier is reached, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier</span></tt>
+chooses (the user, 2026-12-27, for a parameter to set).</p>
 <p>A <tt class="docutils literal">failed</tt> stage where no <tt class="docutils literal">FailedVerifier</tt> is given isn't covered
 here: <tt class="docutils literal">failed</tt> isn't a step in the order the other stages follow, and
 a command reaches it in place of the stages after it. For a parameter to
@@ -9092,9 +9281,9 @@ example gives one of the stage it waits for.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-12">incomplete 12 in the manual</a>.</p>
-<p>Why no option for a parameter to set, and for a suspension of a command
-with no verifiers: the specification and the schemas leave the point
-open, and the Element Description settles it, so tcs-xtce follows it
+<p>Why no option for a parameter to set or a suspension of a command with
+no verifiers: the specification and the schemas leave the point open,
+and the Element Description settles it, so tcs-xtce follows it
 (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description settles a point</a>). Why
 an option for an <tt class="docutils literal">Interlock</tt> of a command with no verifiers, though
 the Element Description takes such a command to have been released: it
@@ -9102,12 +9291,19 @@ says so of an alarm suspension, not of an <tt class="docutils literal">Interlock
 to a verifier, and so leaves the point open; the default refuses it,
 and <tt class="docutils literal">assumed</tt> reads it by analogy with 4.4.5.3.7 and 4.4.5.3.8, the
 <tt class="docutils literal">Interlock</tt> released when the command is (the user, 2026-12-25). For
-an <tt class="docutils literal">Interlock</tt> or an alarm suspension of a command with some
-verifiers, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier</span></tt> chooses too.</p>
+an <tt class="docutils literal">Interlock</tt>, an alarm suspension or a parameter to set of a
+command with some verifiers, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier</span></tt>
+chooses too: for a parameter to set the Element Description takes the
+stage as completed but doesn't say when, and the XTCE 1.3 schema's
+annotation of <tt class="docutils literal">ParameterToSetType</tt> (line 2255), which has the
+parameter set &quot;after the command has been verified&quot;, doesn't say
+either.</p>
 <p>Text to add, for a committee proposal: the annotation of
 <tt class="docutils literal">InterlockType</tt>'s <tt class="docutils literal">verificationToWaitFor</tt> should say when an
 <tt class="docutils literal">Interlock</tt> is released whose stage no verifier of the command
-checks, and in particular for a command with no verifiers at all.</p>
+checks, and in particular for a command with no verifiers at all; that
+of <tt class="docutils literal">ParameterToSetType</tt>'s <tt class="docutils literal">setOnVerification</tt>, when a parameter is
+set whose stage no verifier of a command with other verifiers checks.</p>
 </div>
 <div class="section" id="incomplete-28-a-readonly-parameter-in-a-parametertoset">
 <span id="incomplete-28"></span><h3>Incomplete 28: A <tt class="docutils literal">readOnly</tt> parameter in a <tt class="docutils literal">ParameterToSet</tt></h3>
@@ -9155,6 +9351,47 @@ as the user decided (2026-12-25) that neither is reasonable: the XTCE
 1.3 schema's annotation of <tt class="docutils literal">readOnly</tt> (line 1077) makes such a
 parameter non-settable by anything that does not represent its data
 source, and a command's <tt class="docutils literal">ParameterToSet</tt> does not.</p>
+</div>
+<div class="section" id="incomplete-37-a-negative-timeout-or-suspensetime">
+<span id="incomplete-37"></span><h3>Incomplete 37: A negative <tt class="docutils literal">timeOut</tt> or <tt class="docutils literal">suspenseTime</tt></h3>
+<p>A <tt class="docutils literal">TransmissionConstraint</tt>'s <tt class="docutils literal">timeOut</tt> says how long the constraint
+holds a command back before it fails, and a
+<tt class="docutils literal">ParameterToSuspendAlarmsOn</tt>'s <tt class="docutils literal">suspenseTime</tt> how long a parameter's
+alarms are suspended. Both are <tt class="docutils literal">RelativeTimeType</tt>, a restriction of
+<tt class="docutils literal">xs:duration</tt>, which allows a sign: <tt class="docutils literal"><span class="pre">-PT5S</span></tt> is valid, and the type's
+own annotation gives <tt class="docutils literal"><span class="pre">-P120D</span></tt> as an example of a relative time. Nothing
+says what a negative time out or suspension would be: how long a command
+waits, or alarms stay suspended, for a length of time below zero.
+Treating one as zero would hide a slip in typing.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.3.2.4, &quot;TransmissionConstraintList&quot;, and
+6.1.3.2.6, &quot;ParametersToSuspendAlarmsSet&quot;, p. 15, with nothing on a
+negative time.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">TransmissionConstraintType</tt> (line 2365), its
+<tt class="docutils literal">timeOut</tt> (line 2378), annotated &quot;Pause during timeOut, fail when the
+timeout passes&quot;; <tt class="docutils literal">ParameterToSuspendAlarmsOnType</tt> (line 2288), its
+<tt class="docutils literal">suspenseTime</tt> (line 2294); <tt class="docutils literal">RelativeTimeType</tt> (line 5543), a
+restriction of <tt class="docutils literal">duration</tt>, whose annotation gives &quot;a duration of
+minus 120 days as: -P120D&quot;.</li>
+<li>XTCE 1.2 specification: the same, 6.1.3.2.4 and 6.1.3.2.6, p. 15.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">TransmissionConstraintType</tt> (line 2298,
+<tt class="docutils literal">timeOut</tt> line 2304), <tt class="docutils literal">ParameterToSuspendAlarmsOnType</tt> (line 2224,
+<tt class="docutils literal">suspenseTime</tt> line 2230), <tt class="docutils literal">RelativeTimeType</tt> (line 5188).</li>
+<li>XTCE 1.1 specification: the same, 7.1.3.2.4, &quot;TransmissionConstraintList&quot;,
+and 7.1.3.2.5, &quot;ParametersToSuspendAlarmsSet&quot;, p. 16.</li>
+<li>XTCE 1.1 schema: the same, <tt class="docutils literal">TransmissionConstraint</tt> (line 1017,
+<tt class="docutils literal">timeOut</tt> line 1024), <tt class="docutils literal">ParameterToSuspendAlarmsOn</tt> (line 1220,
+<tt class="docutils literal">suspenseTime</tt> line 1227), <tt class="docutils literal">RelativeTimeType</tt> (line 2907).</li>
+<li>660.1-G-2: 4.4.5.3.2, &quot;TransmissionConstraintList Element&quot;, p. 4-171:
+&quot;The timeOut attribute specifies the relative time the constraint is
+valid&quot;; 4.4.5.3.8, &quot;ParametersToSuspendAlarmsOnSet Element&quot;, p. 4-178,
+whose example has <tt class="docutils literal"><span class="pre">suspenseTime=&quot;PT30S&quot;</span></tt>; neither says what a
+negative one is.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Related: <a class="reference internal" href="#contradictory-65">contradictory 65</a>, what a constraint's <tt class="docutils literal">timeOut</tt> means.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-37">incomplete 37 in the manual</a>.</p>
 </div>
 </div>
 <div class="section" id="alarms-algorithms-and-names-1">
@@ -9281,6 +9518,64 @@ says only that the percentage change between samples is calculated.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-22">incomplete 22 in the manual</a>.</p>
+</div>
+<div class="section" id="incomplete-42-context-alarms-no-defaultalarm-and-no-context-in-effect">
+<span id="incomplete-42"></span><h3>Incomplete 42: Context alarms, no <tt class="docutils literal">DefaultAlarm</tt>, and no context in effect</h3>
+<p>A parameter type's alarm may have a <tt class="docutils literal">ContextAlarmList</tt> and no
+<tt class="docutils literal">DefaultAlarm</tt>, as both are optional. Where none of its contexts'
+<tt class="docutils literal">ContextMatch</tt> holds, the schema and the Green Book say only that the
+<tt class="docutils literal">DefaultAlarm</tt> then applies; with none, they say nothing of the value's
+alarm level. Two readings are reasonable: the value is in limits, its
+level normal, as no definition finds anything wrong; or it has no level
+at all, as no definition judges it, so that it neither raises an alarm
+nor counts towards clearing one. They differ wherever a sample meets no
+context, and, for a value monitored over its samples, in whether such a
+sample counts towards a definition's <tt class="docutils literal">minConformance</tt>.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: not addressed.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">IntegerParameterType</tt>'s <tt class="docutils literal">DefaultAlarm</tt> (line
+1002) and <tt class="docutils literal">ContextAlarmList</tt> (line 1007), both <tt class="docutils literal"><span class="pre">minOccurs=&quot;0&quot;</span></tt>,
+whose annotation (line 1009) has the <tt class="docutils literal">DefaultAlarm</tt>'s definitions
+&quot;remain in effect&quot; where no context is; the same of
+<tt class="docutils literal">FloatParameterType</tt> (lines 981, 986 and 988),
+<tt class="docutils literal">StringParameterType</tt> (lines 1226, 1231 and 1233) and
+<tt class="docutils literal">RelativeTimeParameterType</tt> (lines 1247, 1252 and 1254). The
+annotations of <tt class="docutils literal">BinaryParameterType</tt>'s (line 913),
+<tt class="docutils literal">BooleanParameterType</tt>'s (line 934) and
+<tt class="docutils literal">EnumeratedParameterType</tt>'s (line 955) <tt class="docutils literal">ContextAlarmList</tt> say
+when a context applies and nothing of when none does.</li>
+<li>XTCE 1.2 specification: not addressed.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">IntegerParameterType</tt> (lines 965, 970
+and 972), <tt class="docutils literal">FloatParameterType</tt> (lines 944, 949 and 951),
+<tt class="docutils literal">StringParameterType</tt> (lines 1189, 1194 and 1196) and
+<tt class="docutils literal">RelativeTimeParameterType</tt> (lines 1210, 1215 and 1217); the
+annotations of <tt class="docutils literal">BooleanParameterType</tt>'s (line 897) and
+<tt class="docutils literal">EnumeratedParameterType</tt>'s (line 918) <tt class="docutils literal">ContextAlarmList</tt> as in
+1.3.</li>
+<li>XTCE 1.1 specification: not addressed; Annex A reprints the schema.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">IntegerParameterType</tt>'s <tt class="docutils literal">DefaultAlarm</tt> (line
+767) and <tt class="docutils literal">ContextAlarmList</tt> (line 768), both optional, without an
+annotation; the other types' the same.</li>
+<li>660.1-G-2: 4.3.2.3.2, &quot;DefaultAlarm and ContextAlarmList&quot;, p. 4-46,
+has contexts take precedence over the <tt class="docutils literal">DefaultAlarm</tt>; 4.3.2.3.4,
+&quot;ContextAlarmList&quot;, p. 4-53, has the default &quot;considered next&quot; when
+no context is active. Neither says what applies where there is no
+default.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Other implementations: Yamcs 5.14.2 gives such a value no monitoring
+result (<tt class="docutils literal">ParameterAlarmChecker</tt>, which looks for a default only when
+no context matched and checks ranges only where it found a definition),
+and its alarm server then takes a value without a monitoring result as
+in limits (<tt class="docutils literal">AlarmServer.isOkNoAlarm</tt>), so it counts towards clearing
+an alarm already raised.</p>
+<p>Related: <a class="reference internal" href="#undefined-94">undefined 94</a>, the same question for context calibrators with
+no <tt class="docutils literal">DefaultCalibrator</tt>; <a class="reference internal" href="#contradictory-82">contradictory 82</a>, which of several
+contexts gives the level.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-42">incomplete 42 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">context-none-active</span></tt>, with the resolutions <tt class="docutils literal">reject</tt>, the default,
+<tt class="docutils literal">normal</tt> and <tt class="docutils literal"><span class="pre">no-level</span></tt>.</p>
 </div>
 <div class="section" id="incomplete-29-the-order-of-a-change-alarm-s-ranges-of-the-inside-form">
 <span id="incomplete-29"></span><h3>Incomplete 29: The order of a change alarm's ranges of the inside form</h3>
@@ -9416,6 +9711,38 @@ arise there.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-34">incomplete 34 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">context-held-alarm</span></tt>, with the resolutions <tt class="docutils literal">reject</tt>, the default,
 <tt class="docutils literal">sample</tt> and <tt class="docutils literal"><span class="pre">alarm-state</span></tt>.</p>
+</div>
+<div class="section" id="incomplete-38-a-periodic-trigger-s-rate-that-isn-t-a-finite-number-above-0">
+<span id="incomplete-38"></span><h3>Incomplete 38: A periodic trigger's rate that isn't a finite number above 0</h3>
+<p>An <tt class="docutils literal">OnPeriodicRateTrigger</tt> runs its algorithm every
+<tt class="docutils literal">fireRateInSeconds</tt> seconds. In XTCE 1.2 and 1.3 the attribute is an
+<tt class="docutils literal">xs:double</tt>, so that 0, a negative number, <tt class="docutils literal">NaN</tt> and <tt class="docutils literal">INF</tt> are all
+valid; in XTCE 1.1 it is an <tt class="docutils literal">xs:decimal</tt>, which allows 0 and negative
+numbers. Nothing gives any of them a meaning: a period of 0 would run
+the algorithm without end at one instant; a negative period, or
+<tt class="docutils literal">NaN</tt>, names no time at which to run it; and <tt class="docutils literal">INF</tt>, read as never
+running, would only restate an algorithm without the trigger.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.2.6.5, &quot;InputOutputTriggerAlgorithm&quot;,
+p. 11: triggers &quot;may be either periodic, or event based&quot;, with
+nothing on the period's value.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">OnPeriodicRateTriggerType</tt> (line 2691), its
+<tt class="docutils literal">fireRateInSeconds</tt> (line 2697), a <tt class="docutils literal">double</tt>, annotated &quot;The
+periodic rate in time in which this algorithm is triggered to
+evaluate&quot;; <tt class="docutils literal">TriggerSetType</tt> (line 2757).</li>
+<li>XTCE 1.2 specification: the same, 6.1.2.6.5, p. 11.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">OnPeriodicRateTriggerType</tt> (line 2548,
+<tt class="docutils literal">fireRateInSeconds</tt> line 2554), <tt class="docutils literal">TriggerSetType</tt> (line 2614).</li>
+<li>XTCE 1.1 specification: the same, 7.1.2.6.5,
+&quot;InputOutputTriggerAlgorithm&quot;, p. 13.</li>
+<li>XTCE 1.1 schema: <tt class="docutils literal">OnPeriodicRateTrigger</tt> (line 1650), its
+<tt class="docutils literal">fireRateInSeconds</tt> (line 1652), a <tt class="docutils literal">decimal</tt>.</li>
+<li>660.1-G-2: not addressed; its only <tt class="docutils literal">TriggerSet</tt>, in 5.11, &quot;Defining
+Pseudo-Parameters&quot;, p. 5-31, has an <tt class="docutils literal">OnParameterUpdateTrigger</tt>.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-38">incomplete 38 in the manual</a>.</p>
 </div>
 </div>
 </div>
@@ -9841,7 +10168,7 @@ tolerant one to hold every value the type can have: read so, the
 encoding, or the calibrator, decides, and the size can be passed over.
 The Element Description calls it the size the value is held in, which
 should be at least what the encoding needs: read so, the size is real.
-The readings differ wherever a written size is narrower than what the
+The readings differ wherever the size is narrower than what the
 type may have to hold. A 32-bit type with a 64-bit float encoding keeps
 1e300 under the first, and can't hold it under the second; with a
 32-bit integer encoding it keeps every integer under the first, and
@@ -12775,7 +13102,8 @@ but <tt class="docutils literal">StreamSegmentEntry</tt> is among them.</li>
 <li>p. 4-175 says of the verifiers &quot;Two have slight additions&quot;; in XTCE 1.2
 and 1.3 three do, <tt class="docutils literal">FailedVerifier</tt> having a <tt class="docutils literal">ReturnParmRef</tt>.</li>
 <li>4.3.4.5's <tt class="docutils literal">DefaultRateInStream</tt> example has <tt class="docutils literal"><span class="pre">minimumValue=&quot;1.5&quot;</span>
-<span class="pre">maximumValue=&quot;0.5&quot;</span></tt>, a minimum rate above its maximum.</li>
+<span class="pre">maximumValue=&quot;0.5&quot;</span></tt>, a minimum rate above its maximum; what a document
+with such a rate means is <a class="reference internal" href="#incomplete-39">incomplete 39</a>.</li>
 <li>3.3.1 points to Annex B &quot;for proper 'keys' enforced by the XTCE1.1
 standard&quot;; Annex B says its keys &quot;properly enforce XTCE1.2's &#64;name
 uniqueness policy&quot; and were &quot;updated from XTCE 1.1's version, which in
@@ -13411,6 +13739,46 @@ annotation (line 2244).</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-67">contradictory 67 in the manual</a>.</p>
+</div>
+<div class="section" id="contradictory-93-verificationprogresspercentage-with-queued">
+<span id="contradictory-93"></span><h3>Contradictory 93: <tt class="docutils literal">verificationProgressPercentage</tt> with <tt class="docutils literal">queued</tt></h3>
+<p>The schema says an <tt class="docutils literal">Interlock</tt>'s <tt class="docutils literal">verificationProgressPercentage</tt>
+&quot;Only applies when the verificationToWaitFor attribute is 'queued' or
+'executing'&quot;, so that it allows the percentage with <tt class="docutils literal">queued</tt>. But
+the only percentage of a command's progress the schema defines is the
+<tt class="docutils literal">ExecutionVerifier</tt>'s <tt class="docutils literal">PercentComplete</tt>, &quot;how far along the command
+has progressed&quot;, which belongs to the execution stage: a command still
+in the queue has no progress for a percentage to be measured against.</p>
+<p>Locations:</p>
+<ul class="simple">
+<li>XTCE 1.3 specification: 6.1.3.2.7, &quot;Interlock&quot;, p. 15: an Interlock
+blocks later commands &quot;until this telecommand has reached a certain
+stage&quot;, with nothing on a percentage.</li>
+<li>XTCE 1.3 schema: <tt class="docutils literal">InterlockType</tt> (line 2228), its
+<tt class="docutils literal">verificationToWaitFor</tt> (line 2237) and
+<tt class="docutils literal">verificationProgressPercentage</tt> (line 2242), with the annotation
+quoted; <tt class="docutils literal">ExecutionVerifierType</tt> (line 2204), whose annotation says
+its optional element &quot;indicates how far along the command has
+progressed&quot;, and its <tt class="docutils literal">PercentComplete</tt> (line 2211).</li>
+<li>XTCE 1.2 specification: the same, 6.1.3.2.7, p. 15.</li>
+<li>XTCE 1.2 schema: the same, <tt class="docutils literal">InterlockType</tt> (line 2164,
+<tt class="docutils literal">verificationToWaitFor</tt> line 2173, <tt class="docutils literal">verificationProgressPercentage</tt>
+line 2178), <tt class="docutils literal">ExecutionVerifierType</tt> (line 2140, <tt class="docutils literal">PercentComplete</tt>
+line 2147).</li>
+<li>XTCE 1.1 specification: the same, 7.1.3.2.6, &quot;Interlock&quot;, p. 16.</li>
+<li>XTCE 1.1 schema: the same, <tt class="docutils literal">Interlock</tt> (line 1064,
+<tt class="docutils literal">verificationToWaitFor</tt> line 1074, <tt class="docutils literal">verificationProgressPercentage</tt>
+line 1075), <tt class="docutils literal">ExecutionVerifier</tt> (line 1143, <tt class="docutils literal">PercentComplete</tt> line
+1151).</li>
+<li>660.1-G-2: 4.4.5.3.5.4, &quot;verificationProgressPercentage Attribute&quot;,
+p. 4-174: it &quot;prevents the next command from being sent until this
+percentage of verification has completed&quot;, with nothing on which
+verifier gives the percentage.</li>
+<li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
+</ul>
+<p>Related: <a class="reference internal" href="#contradictory-67">contradictory 67</a>, the percentage with a stage other than
+<tt class="docutils literal">queued</tt> or <tt class="docutils literal">executing</tt>.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-93">contradictory 93 in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-68-what-a-verifier-s-containerref-means">
 <span id="contradictory-68"></span><h3>Contradictory 68: What a verifier's <tt class="docutils literal">ContainerRef</tt> means</h3>

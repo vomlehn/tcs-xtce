@@ -343,7 +343,7 @@ const MISSIONS: &[(&[&str], Option<&str>)] = &[
         &["examples/housekeeping/housekeeping.xtce"],
         Some(
             "calibrated-rounding:half-up,boolean-value:boolean,\
-             unlisted-enum:runtime-error",
+             unlisted-enum:runtime-error,float-type-size:encoding-size",
         ),
     ),
     (

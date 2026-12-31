@@ -1337,7 +1337,8 @@ fn an_argument_that_isnt_usable_says_why_in_no_document() {
 const TWO_LINEAR_TERMS: &[u8] = b"<SpaceSystem \
     xmlns=\"http://www.omg.org/spec/XTCE/20250214\" name=\"Sat\">\
     <TelemetryMetaData><ParameterTypeSet>\
-    <FloatParameterType name=\"T\"><IntegerDataEncoding sizeInBits=\"8\">\
+    <FloatParameterType name=\"T\" sizeInBits=\"64\">\
+    <IntegerDataEncoding sizeInBits=\"8\">\
     <DefaultCalibrator><PolynomialCalibrator>\
     <Term coefficient=\"1\" exponent=\"1\"/>\
     <Term coefficient=\"2\" exponent=\"0\"/>\

@@ -36,7 +36,9 @@
     matches give several sets of fields. Encoding writes each match from
     the same start, and refuses the packet with ``BadOverlay`` where
     their bits differ, as the Green Book doesn't say which wins; bits a
-    match leaves unused count as zeros there. In the run-time codec, a
+    match leaves unused count as zeros there, all but its padding up to
+    a ``SizeInBits`` of its own, which follows the containers laid over
+    one another (`reading-incomplete-41`_). In the run-time codec, a
     parameter that two matches both hold has one value: decoding fails
     with ``BadOverlay`` where the two values decoded differ. The
     generated code keeps each as a field of its own.
@@ -56,7 +58,14 @@
     unsupported, as the Element Description speaks only of the "derived
     concrete child containers" and what such a one includes isn't
     decided yet; so are a repeated ``ContainerRefEntry`` to the abstract
-    container and a derived container with a ``BinaryEncoding`` (see
-    `Not implemented`_). Yamcs includes the first derived container that
-    matches, starting from the root of the included container's tree. No
-    public document includes an abstract container so.
+    container and a derived container with a ``BinaryEncoding`` with
+    checks or transform algorithms (see `Not implemented`_). A derived
+    container's own ``SizeInBits`` sizes it from the included
+    container's start under ``first``, and under ``overlay`` is
+    ``--resolve-open union-size``'s reading (`reading-incomplete-41`_).
+    Yamcs 5.14.2 includes every derived container that matches, as
+    ``overlay`` does, without comparing their bits: its
+    ``SequenceContainerProcessor.extract`` reads each from the same bit
+    and goes on from the furthest bit any of them reached, starting from
+    the root of the included container's tree. No public document
+    includes an abstract container so.

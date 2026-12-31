@@ -71,11 +71,13 @@ fn a_context_may_read_a_checksum_field() {
 /// The mission.
 fn read(text: &str) -> Mission {
     // The checksum field has values after it, so where its bits stop is
-    // read as up to it.
+    // read as up to it. A context alarm with no DefaultAlarm is normal
+    // where its context doesn't hold (incomplete 42).
     let r = Resolutions::parse([
         "range-form:outside,check-span:to-field,\
          custom-alarm-level:hook-level",
         "checksum-sum:octets",
+        "context-none-active:normal",
     ])
     .unwrap();
     let mut m =

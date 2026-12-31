@@ -1389,10 +1389,15 @@ impl<'a> Compiler<'a> {
         }
         let streams = self.link_streams(&compiled, &mut roots)?;
         for key in self.algorithms.keys().to_vec() {
+            let at = algorithm_at(self.algorithms.get(&key).unwrap().1);
             // XTCE allows "no dangling name references": an issue.
             if let Some(why) = self.trigger_error(&key) {
-                let at = algorithm_at(self.algorithms.get(&key).unwrap().1);
                 self.invalid.push(Issue::at(self.place(&key, at), why));
+            }
+            if let Err(e) = self.periodic_rates(&key) {
+                let e = self.locate(e, &key, at);
+                let m = self.caught(e)?;
+                roots.extend(m.into_issues());
             }
         }
         let mut blocks = Vec::new();
@@ -2651,6 +2656,10 @@ impl<'a> Compiler<'a> {
         if self.resolve.is("context-alarms", "reject") {
             self.reject_context_alarms(&contexts, default.is_some(), where_)?;
         }
+        if default.is_none() && self.resolve.is("context-none-active", "reject")
+        {
+            self.reject_unmatched(&contexts, where_)?;
+        }
         Ok(Alarm {
             path: a.path.clone(),
             default,
@@ -2659,6 +2668,47 @@ impl<'a> Compiler<'a> {
             key: String::new(),
             command: a.command,
         })
+    }
+
+    /// Refuses, under `--resolve-open context-none-active:reject`, an
+    /// alarm with no DefaultAlarm whose contexts' criteria may all fail to
+    /// hold, where XTCE doesn't say whether the value then has the level
+    /// normal or no level (incomplete 42). The contexts are known always
+    /// to match only as `always_matches` finds them; an alarm with no
+    /// contexts left has no definition at all, and is let through.
+    ///
+    /// # Arguments
+    ///
+    /// * `contexts` - The alarm's contexts, bound.
+    /// * `where_`   - Names the alarm, for messages.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming the flag, for an alarm the readings differ on.
+    fn reject_unmatched(
+        &self,
+        contexts: &[(AlarmContext, AlarmDef)],
+        where_: &str,
+    ) -> Result<()> {
+        let terms: Vec<&[Term]> = contexts
+            .iter()
+            .filter_map(|(c, _)| match c {
+                AlarmContext::Bound(t) => Some(t.as_slice()),
+                AlarmContext::Unbound(_) => None,
+            })
+            .collect();
+        if contexts.is_empty() || self.always_matches(&terms) {
+            return Ok(());
+        }
+        crate::resolve::rejected(
+            "context-none-active",
+            where_,
+            "it has context alarms and no DefaultAlarm, and none of the \
+             contexts' criteria may hold: XTCE doesn't say whether the \
+             value then has the level normal or no level at all \
+             (incomplete 42); give a DefaultAlarm, or contexts that compare \
+             one value with a constant by == and by !=",
+        )
     }
 
     /// Refuses, under `--resolve-open context-alarms:reject`, an alarm
@@ -2788,12 +2838,19 @@ impl<'a> Compiler<'a> {
     /// never meets these. Such a parameter's value is one set, or its
     /// initialValue (Q480), and whether its condition is judged again
     /// when a packet brings the parameter it reads is the same question.
+    /// Under `validity-without-packet:never` such a condition is never
+    /// judged, and so the question doesn't arise (the user, 2026-12-30,
+    /// Q-vwp-2): nothing is refused here. It is reached so only under
+    /// `on-set` and `on-set-and-initial`, which judge the condition but
+    /// aren't built yet; `reject` refuses the parameter before it.
     ///
     /// # Errors
     ///
     /// Unsupported, naming the flag and the parameter read.
     pub(crate) fn reject_unheld_reevaluation(&self) -> Result<()> {
-        if !self.resolve.is("alarm-reevaluation", "reject") {
+        if !self.resolve.is("alarm-reevaluation", "reject")
+            || self.resolve.is("validity-without-packet", "never")
+        {
             return Ok(());
         }
         for key in self.params.keys() {
@@ -3855,6 +3912,57 @@ impl<'a> Compiler<'a> {
         None
     }
 
+    /// Refuses an algorithm's OnPeriodicRateTrigger whose
+    /// fireRateInSeconds isn't a finite number above 0, under
+    /// `--resolve-open periodic-rate-value:reject`, its only resolution
+    /// (incomplete 38): the schema makes it an xs:double, so that 0, a
+    /// negative number, NaN and INF are valid, and nothing says when such
+    /// a period would run the algorithm.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The algorithm's key.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming `periodic-rate-value`, for the first such
+    /// trigger.
+    fn periodic_rates(&self, key: &[String]) -> Result<()> {
+        let (_, alg) = self.algorithms.get(key).unwrap();
+        let (what, triggers) = match alg {
+            x::AlgorithmSetChoice::CustomAlgorithm(c) => {
+                ("CustomAlgorithm", c.trigger_set.as_ref())
+            }
+            x::AlgorithmSetChoice::MathAlgorithm(m) => {
+                ("MathAlgorithm", Some(&m.math_operation.trigger_set))
+            }
+        };
+        for ch in triggers.iter().flat_map(|t| t.items.iter()) {
+            let x::TriggerSetChoice::OnPeriodicRateTrigger(t) = ch else {
+                continue;
+            };
+            let rate = t.fire_rate_in_seconds;
+            if rate.is_finite() && rate > 0.0 {
+                continue;
+            }
+            // Written as XML Schema writes a double, NaN and INF too.
+            let mut text = String::new();
+            tcsxtce::value::format_double(rate, &mut text);
+            return crate::resolve::rejected_only(
+                "periodic-rate-value",
+                &format!("{what} {}", qname(key)),
+                &format!(
+                    "its OnPeriodicRateTrigger has fireRateInSeconds \
+                     {text}, which the schema allows, as an xs:double, but \
+                     nothing in XTCE says when a period that isn't a finite \
+                     number above 0 runs the algorithm (incomplete 38); \
+                     give a number of seconds above 0"
+                ),
+            );
+        }
+        Ok(())
+    }
+
     /// Finds how a packet may trigger an algorithm, by each of its
     /// triggers, or, for a CustomAlgorithm without a TriggerSet, by its
     /// inputs.
@@ -4254,8 +4362,11 @@ impl<'a> Compiler<'a> {
                 qname(&key)
             );
             // One with a trigger that names nothing, an issue that
-            // compile refuses, is left out.
-            if self.trigger_error(&key).is_some() {
+            // compile refuses, is left out, as is one whose periodic
+            // trigger's rate is refused as unsupported.
+            if self.trigger_error(&key).is_some()
+                || self.periodic_rates(&key).is_err()
+            {
                 continue;
             }
             let hits = self.trigger_hits(alg, &path, &keys, &chain, &nkey)?;

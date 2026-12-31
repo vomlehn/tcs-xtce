@@ -9,26 +9,41 @@
     none of these stages: it reports each as written, and this is how a
     commanding system that uses its data is to read them.
 
-    For a ``ParameterToSet``, tcs-xtce follows the Element Description
-    (4.4.5.3.7, p. 4-178), which says that a command with no verifier of
-    the stage a parameter is set at is taken to have reached it, and
-    refuses nothing. Why no option: the specification and the schemas
-    leave the point open, and the Element Description settles it, as
-    `Where the Element Description settles a point`_ says.
+    For a ``ParameterToSet`` on a meta-command with no verifiers at all,
+    its bases' included, tcs-xtce follows the Element Description
+    (4.4.5.3.7, p. 4-178), which takes such a command to have completed
+    successfully, and refuses nothing. Why no option: the specification
+    and the schemas leave the point open, and the Element Description
+    settles it, as `Where the Element Description settles a point`_
+    says.
 
-    For an ``Interlock`` and an alarm suspension, which the Element
-    Description doesn't settle, ``--resolve-open stage-without-verifier``
-    chooses: ``reject``, the default, refuses a meta-command whose
-    ``Interlock`` (its own or its nearest base's) waits for such a
-    stage, or one of whose alarm suspensions starts at one; ``assumed``
-    reads the stage as a parameter to set's is read, and reports it as
-    given. ``tcsxtce-0`` takes ``assumed``. A suspension at
-    ``release``, the default, is never refused, and nor is one, or an
-    ``Interlock``, at ``failed``. Nor is an alarm suspension of a
-    meta-command with no verifiers at all, its bases' included: the
-    Element Description (4.4.5.3.8, p. 4-179) takes such a command to
-    have been released, and tcs-xtce follows it with no option, its
-    suspensions starting at its release.
+    For a ``ParameterToSet`` on a meta-command with some verifiers, an
+    ``Interlock`` and an alarm suspension, which the Element Description
+    doesn't settle, ``--resolve-open stage-without-verifier`` chooses:
+    ``reject``, the default, refuses a meta-command whose ``Interlock``
+    (its own or its nearest base's) waits for such a stage, one of whose
+    alarm suspensions starts at one, or one with verifiers whose
+    ``ParameterToSet`` (its own or a base's) has a
+    ``setOnVerification`` naming one; ``assumed`` takes the stage as
+    reached when the stage before it is, and reports it as given.
+    ``tcsxtce-0`` takes ``assumed``. The Element Description takes such
+    a stage as completed for a parameter to set (4.4.5.3.7), but doesn't
+    say when, which the XTCE 1.3 schema's "after the command has been
+    verified" (``ParameterToSetType``'s annotation, line 2255) doesn't
+    settle either, and so the parameter to set on a command with
+    verifiers is the point's too (the user, 2026-12-27, Q-180-1). A suspension or a
+    parameter to set at ``release``, the default for a suspension, is
+    never refused, and nor is one, or an ``Interlock``, at ``failed``,
+    which `reading-undefined-154`_ and `reading-undefined-155`_ cover
+    for a parameter to set. Nor is an alarm suspension of a meta-command
+    with no verifiers at all, its bases' included: the Element
+    Description (4.4.5.3.8, p. 4-179) takes such a command to have been
+    released, and tcs-xtce follows it with no option, its suspensions
+    starting at its release. A ``ParameterToSet`` at a stage whose
+    every verifier has an ``ArgumentRestrictionList`` is read as before,
+    the stage taken as reached as those verifiers say: neither
+    ``verifier-restricted`` nor ``restricted-stage-empty`` speaks of a
+    parameter to set at a stage other than ``failed``.
 
     The ``Interlock`` of a meta-command with no verifiers at all, waiting
     for a stage after ``release`` (``complete`` unless

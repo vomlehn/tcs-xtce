@@ -125,6 +125,21 @@ pub const NOT_IMPLEMENTED: &[(&str, &str, &str)] = &[
         "running an algorithm only when a value differs from the last needs \
          that value from an earlier packet",
     ),
+    (
+        "validity-without-packet",
+        "on-set",
+        "judging the ValidityCondition of a value no packet gives, as it \
+         is set, is the work of the processor that sets it: the run-time \
+         codec judges only what a packet gives",
+    ),
+    (
+        "validity-without-packet",
+        "on-set-and-initial",
+        "judging the ValidityCondition of a value no packet gives, as it \
+         is set and for its initialValue at processor start, is the work \
+         of a processor: the run-time codec judges only what a packet \
+         gives",
+    ),
 ];
 
 /// Finds why tcs-xtce refuses one of an issue's resolutions as not
@@ -995,6 +1010,17 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "raw", "runtime-error"],
         &["raw"],
     ),
+    // An alarm with context alarms and no DefaultAlarm, where none of the
+    // contexts' criteria hold (incomplete 42): refused unless the
+    // contexts always match; the level normal, as tcs-xtce 0 gave it; or
+    // no level, the sample neither counted nor raising nor clearing an
+    // alarm, as Yamcs 5.14.2's ParameterAlarmChecker gives no monitoring
+    // result.
+    was(
+        "context-none-active",
+        &["reject", "normal", "no-level"],
+        &["normal"],
+    ),
     // A context's run of alarm samples while another context applies
     // (undefined 89), which arises only under a count of each context's
     // samples apart, alarm-context-count:count-per-context, not built
@@ -1205,12 +1231,12 @@ pub const ISSUES: &[Issue] = &[
     // refused, or taken as the Green Book, which lists every size for
     // every format, allows.
     issue("float-size", &["reject", "any-listed-size"]),
-    // A float type's written sizeInBits narrower than what it may have to
-    // hold (ambiguous 25), which the schema calls a hint and the Element
-    // Description says should be at least the encoding's size: refused
-    // where the readings differ; the encoding or calibration deciding, as
-    // tcs-xtce 0 read it; or the written size real, values rounded to it
-    // and one beyond its range refused.
+    // A float type's sizeInBits, written or left to its default of 32,
+    // narrower than what it may have to hold (ambiguous 25), which the
+    // schema calls a hint and the Element Description says should be at
+    // least the encoding's size: refused where the readings differ; the
+    // encoding or calibration deciding, as tcs-xtce 0 read it; or the
+    // size real, values rounded to it and one beyond its range refused.
     was(
         "float-type-size",
         &["reject", "encoding-size", "type-size"],
@@ -1311,6 +1337,13 @@ pub const ISSUES: &[Issue] = &[
     // which XTCE 1.2 allows and XTCE 1.3, "base 10 form", doesn't:
     // refused, or read in the prefix's base, as tcs-xtce 0 read it.
     was("integer-prefix", &["reject", "prefixed"], &["prefixed"]),
+    // An Interlock's verificationProgressPercentage with
+    // verificationToWaitFor queued (contradictory 93), which the schema
+    // allows though a percentage complete is the ExecutionVerifier's alone:
+    // refused, the only reading, as a queued command has no progress to
+    // measure (the user, 2026-12-22, suite Q98). tcs-xtce 0 took it as
+    // given, which no reading gives, so tcsxtce-0 refuses it too.
+    issue("interlock-progress-queued", &["reject"]),
     // Which SpaceSystem an inherited Interlock without scopeToSpaceSystem
     // holds back (undefined 58): refused where the base is in another
     // SpaceSystem, or the base's or the derived command's.
@@ -1442,6 +1475,12 @@ pub const ISSUES: &[Issue] = &[
         &["permissive"],
     ),
     was("name-scope", &["reject", "upward", "local"], &["upward"]),
+    // A negative TransmissionConstraint timeOut or
+    // ParameterToSuspendAlarmsOn suspenseTime (incomplete 37), which
+    // xs:duration allows and nothing gives a meaning: refused, the only
+    // reading (the user, 2026-12-22, suite Q160). tcs-xtce 0 took it as
+    // given, which no reading gives, so tcsxtce-0 refuses it too.
+    issue("negative-duration", &["reject"]),
     issue("negative-size", &["reject", "rest-of-packet"]),
     // A NextContainer in a SequenceContainer's RestrictionCriteria
     // (contradictory 18), which leaves unsaid which packet must follow and
@@ -1721,6 +1760,12 @@ pub const ISSUES: &[Issue] = &[
         &["reject", "error", "no-alarm", "infinite"],
         &["error"],
     ),
+    // An OnPeriodicRateTrigger whose fireRateInSeconds is 0, negative,
+    // NaN or INF (incomplete 38), which xs:double allows and nothing gives
+    // a meaning: refused, the only reading (the user, 2026-12-22, suite
+    // Q141). tcs-xtce 0 ignored periodic triggers, which no reading gives,
+    // so tcsxtce-0 refuses it too.
+    issue("periodic-rate-value", &["reject"]),
     // Two or more of a PolynomialCalibrator's Terms with one exponent
     // (contradictory 86): refused; accumulated, every one counted so that
     // their coefficients add, as tcs-xtce 0 and space_packet_parser read
@@ -1736,6 +1781,13 @@ pub const ISSUES: &[Issue] = &[
     // warning, as tcs-xtce 0 read it.
     was("progress-stage", &["reject", "as-given"], &["as-given"]),
     was("range-form", &["reject", "outside", "inside"], &["outside"]),
+    // A container's DefaultRateInStream or RateInStream whose
+    // minimumValue is above its maximumValue (incomplete 39), as the
+    // Element Description's own example has: refused, the only reading, as
+    // every rate would be both too low and too high (the user, 2026-12-22,
+    // suite Q202). tcs-xtce 0 ignored the rates, which no reading gives,
+    // so tcsxtce-0 refuses it too.
+    issue("rate-bounds-order", &["reject"]),
     // A comparison of the raw value of a parameter whose type has no data
     // encoding (incomplete 31): refused, or its calibrated value compared
     // as its raw value, since without an encoding nothing converts it.
@@ -1991,9 +2043,12 @@ pub const ISSUES: &[Issue] = &[
     // or whose operator finds too few operands, is invalid.
     issue("stack-result", &["reject", "top"]),
     // An Interlock or an alarm suspension waiting for a stage no verifier
-    // of the meta-command checks (incomplete 12): refused, or the stage
-    // taken as reached when the stage before it is, as the Element
-    // Description has it for a parameter to set, as tcs-xtce 0 took it.
+    // of the meta-command checks, or a parameter to set at one on a
+    // meta-command with some verifiers (incomplete 12; the user,
+    // 2026-12-27, Q-180-1): refused, or the stage taken as reached when
+    // the stage before it is, as tcs-xtce 0 took it, by analogy with the
+    // Element Description, which takes it as completed for a parameter to
+    // set but doesn't say when.
     was(
         "stage-without-verifier",
         &["reject", "assumed"],
@@ -2180,6 +2235,13 @@ pub const ISSUES: &[Issue] = &[
         &["runtime-error", "float-result"],
         &["float-result"],
     ),
+    // Under dynamic-match:overlay, a matched derived container that gives
+    // its own BinaryEncoding/SizeInBits, which 660.1-G-2 5.5 leaves out of
+    // the overlay's extent, given by the largest EntryList (incomplete 41;
+    // the user, 2026-12-22, Q214 D4, and 2026-12-30): refused, or each
+    // match's extent its own size where it gives one, from the included
+    // container's start, the overlay ending at the furthest.
+    issue("union-size", &["reject", "declared-size"]),
     // A Unit whose text has XML white space at either end, which XTCE
     // leaves unsaid whether the unit includes (the user, 2026-12-24,
     // Q396): refused, its text kept as written, or trimmed at both ends.
@@ -2300,6 +2362,18 @@ pub const ISSUES: &[Issue] = &[
             "withhold-calibration",
         ],
         &["no-alarm"],
+    ),
+    // A ValidityCondition on a parameter that no container holds, whose
+    // values come only from a command's ParameterToSet, an application's
+    // set or its initialValue (undefined 192; the user, 2026-12-25, Q472
+    // and Q480): refused; judged at each set; judged at each set and for
+    // its initialValue once, at processor start; or never judged, as
+    // tcs-xtce 0 read it, judging only what a packet gives. Only reject
+    // and never are implemented: the other two are a processor's.
+    was(
+        "validity-without-packet",
+        &["reject", "on-set", "on-set-and-initial", "never"],
+        &["never"],
     ),
     // An AutoInvert in a VariableFrameStream's SyncStrategy (undefined
     // 186; the user, Q-349-1): XTCE counts badFramesToAutoInvert in
@@ -4038,6 +4112,7 @@ mod tests {
         ("constraint-sense", "send-when-true"),
         ("context-alarms", "first-active"),
         ("context-no-match", "raw"),
+        ("context-none-active", "normal"),
         ("crc-direction", "cancel"),
         ("crc-init", "direct-register"),
         ("custom-alarm-level", "hook-level"),
@@ -4124,6 +4199,7 @@ mod tests {
         ("valid-range-domain", "calibrated"),
         ("valid-range-inheritance", "override"),
         ("validity-effect", "no-alarm"),
+        ("validity-without-packet", "never"),
     ];
 
     #[test]

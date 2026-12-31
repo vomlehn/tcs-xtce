@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use super::types::item_bits;
 use crate::model::Records;
 use crate::model::{
-    copy_parts, invalid, unsupported, Choice, Count, DynSize, Encoding, Item,
-    Order, Result, Span, Term, VType,
+    copy_parts, invalid, unsupported, Choice, Count, DynSize, Encoding, Fit,
+    Item, Order, Result, Span, Term, VType,
 };
 
 /// Finds the bits a value of a type always occupies.
@@ -116,8 +116,14 @@ pub(crate) fn static_end(
                 };
                 let end = marks.get(&f.start)? + size;
                 // A size that entries may run past is the least the
-                // container takes (size-overrun:entries-win).
-                pos = if f.floor { pos.max(end) } else { end };
+                // container takes (size-overrun:entries-win); one that
+                // only checks them moves nothing (union-size:
+                // declared-size).
+                pos = match f.fit {
+                    Fit::Exact => end,
+                    Fit::Floor => pos.max(end),
+                    Fit::Check => pos,
+                };
             }
             Item::Seek(s) => {
                 if s.varies() {
@@ -408,10 +414,13 @@ fn walk_bounds(
                         None => st.pos,
                     } + s.offset.max_total();
                 }
-                Item::Fill(f) => {
+                Item::Fill(f) if f.fit.pads() => {
                     let m = st.marks.get(&f.start).copied().unwrap_or(0);
                     st.pos = st.pos.max(m + f.max_size());
                 }
+                // A check of the size moves nothing (union-size:
+                // declared-size).
+                Item::Fill(_) => {}
                 Item::Mark(m) => {
                     st.marks.insert(m.id, st.pos);
                 }
@@ -1667,6 +1676,9 @@ pub(crate) fn may_overlap(items: &[Item], recs: &Records) -> Option<Overlap> {
                     st.at_end = true;
                     go(st, None);
                 }
+                // A check of a size moves nothing (union-size:
+                // declared-size).
+                Item::Fill(f) if !f.fit.pads() => {}
                 Item::Fill(_) | Item::Transform(_) => {
                     st.at_end = true;
                     go(st, None);
@@ -1767,6 +1779,9 @@ fn walk_aligned(
                 };
                 mix.moved(pos);
             }
+            // A check of a size moves nothing (union-size:
+            // declared-size).
+            Item::Fill(f) if !f.fit.pads() => {}
             Item::Fill(f) => {
                 let base = marks.get(&f.start).copied().flatten();
                 let end = match (base, &f.size) {
@@ -1777,7 +1792,11 @@ fn walk_aligned(
                 };
                 // Where entries may run past the size, the container ends
                 // at the size or after them: known only where both agree.
-                pos = if f.floor && end != pos { None } else { end };
+                pos = if f.fit == Fit::Floor && end != pos {
+                    None
+                } else {
+                    end
+                };
                 mix.moved(pos);
             }
             Item::Value(v) => {

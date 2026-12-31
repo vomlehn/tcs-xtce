@@ -16,8 +16,11 @@
     symmetric about zero is refused as unsupported, as nothing says what
     the absolute value of such a range is; ranges with bounds of 0 or
     more, as the schema's annotation sets them with ``maxInclusive``, are
-    compared as given. ``ChangePerSecondAlarmRanges``, whose type says
-    nothing of absolute values, compares the signed change.
+    compared as given. A time's ``ChangePerSecondAlarmRanges``, whose
+    type says nothing of absolute values, bounds a change in seconds a
+    second, and is read the same way under each resolution, as a
+    ``ChangeAlarmRanges`` is (the user, 2026-12-23): refused, compared
+    signed, or compared as an absolute value.
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open change-sign:reject``); the reading above
