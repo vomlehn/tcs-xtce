@@ -562,7 +562,7 @@ fail; each says how to get the old behaviour back where there is a way.
   issue lists, and the demo mission's `--resolve-open` readings are one
   file per issue in `tests/mission/demo-resolve-open/`, so branches that
   each add an issue or a reading no longer edit the same lines.
-  ([#PRNUM](https://github.com/vomlehn/tcs-xtce/pull/PRNUM))
+  ([#374](https://github.com/vomlehn/tcs-xtce/pull/374))
 
 - The current value table (CVT) of the run-time codec, the first part
   of `docs/cvt-design.rst`: `Mission::cvt` makes a `Cvt`, an entry for
