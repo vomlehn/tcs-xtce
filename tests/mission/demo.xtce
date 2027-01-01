@@ -5714,7 +5714,9 @@
         </CommandContainer>
       </MetaCommand>
       <!-- Includes Trailer, from the CommandContainerSet, and is padded
-           to 16 bytes. -->
+           to 16 bytes: its SizeInBits, 72, counts its own entries, after
+           the 7 bytes of CCSDSCommandContainer's, as a derived
+           container's size does (660.1-G-2, 9.3.2.5). -->
       <MetaCommand name="Stamp">
         <BaseMetaCommand metaCommandRef="CCSDSCommand">
           <ArgumentAssignmentList>
@@ -5727,7 +5729,7 @@
         </ArgumentList>
         <CommandContainer name="StampContainer">
           <BinaryEncoding>
-            <SizeInBits><FixedValue>128</FixedValue></SizeInBits>
+            <SizeInBits><FixedValue>72</FixedValue></SizeInBits>
           </BinaryEncoding>
           <EntryList>
             <ArgumentRefEntry argumentRef="Count"/>
@@ -5956,10 +5958,13 @@
           <ParameterRefEntry parameterRef="TrailerKind"/>
         </EntryList>
       </CommandContainer>
-      <!-- 32 bits: TrailerKind, which must be 7, TrailerTag and a pad. -->
+      <!-- 32 bits: TrailerKind, which must be 7, TrailerTag and a pad;
+           its SizeInBits, 24, counts its own entries, TrailerTag and the
+           pad, as a derived container's size does (660.1-G-2,
+           9.3.2.5). -->
       <CommandContainer name="Trailer">
         <BinaryEncoding>
-          <SizeInBits><FixedValue>32</FixedValue></SizeInBits>
+          <SizeInBits><FixedValue>24</FixedValue></SizeInBits>
         </BinaryEncoding>
         <EntryList>
           <ParameterRefEntry parameterRef="TrailerTag"/>

@@ -2,10 +2,11 @@
 //! container, laid over the others (contradictory 22), that gives its own
 //! BinaryEncoding/SizeInBits, on `tests/mission/union-size.xtce`, as the
 //! user decided it on 2026-12-30. Each match's extent is its own size,
-//! from the included container's start, where it gives one, and how far
-//! its entries reach otherwise; where its entries may run past its size,
-//! that holds only under `declared-size`, and under `reject`, the
-//! default, the mission is refused, naming `declared-size`;
+//! counting its own entries from where they start after the included
+//! container's (ambiguous 9), where it gives one, and how far its entries
+//! reach otherwise; where its entries may run past its size, that holds
+//! only under `declared-size`, and under `reject`, the default, the
+//! mission is refused, naming `declared-size`;
 //! the overlay ends at the furthest. Its padding follows the overlay, so
 //! it lies under no other match's fields: encoding doesn't refuse them
 //! with BadOverlay and decoding doesn't check them as padding, while
@@ -52,7 +53,7 @@ type Case = (&'static str, &'static str, [Option<u8>; 6], &'static str);
 const CASES: [Case; 7] = [
     // The question's packet: k is 1, so BodyA and BodyB both match; a
     // and b share a byte, c lies in BodyA's padding, and tail follows
-    // BodyA's 32 bits.
+    // BodyA's 24 bits, after k.
     (
         "Outer",
         "00010a0b000c",
@@ -80,26 +81,26 @@ const CASES: [Case; 7] = [
         [Some(0), Some(1), Some(10), Some(11), Some(11), Some(12)],
         "0 1 10 10 11 12 BadOverlay",
     ),
-    // GA's size, from n, is 32 bits: gc lies in its padding.
+    // GA's size, from n, is 24 bits after gk: gc lies in its padding.
     (
         "Given",
-        "2001aabb000c",
-        [Some(32), Some(1), Some(170), Some(170), Some(187), Some(12)],
-        "32 1 170 170 187 12 2001aabb000c",
+        "1801aabb000c",
+        [Some(24), Some(1), Some(170), Some(170), Some(187), Some(12)],
+        "24 1 170 170 187 12 1801aabb000c",
     ),
-    // GA's size is 16 bits, its entries' own: GB's 24 bits are the
+    // GA's size is 8 bits, its own entry's: GB's 24 bits are the
     // furthest.
-    (
-        "Given",
-        "1001aabb0c",
-        [Some(16), Some(1), Some(170), Some(170), Some(187), Some(12)],
-        "16 1 170 170 187 12 1001aabb0c",
-    ),
-    // GA's size is 8 bits, less than its entries' 16.
     (
         "Given",
         "0801aabb0c",
         [Some(8), Some(1), Some(170), Some(170), Some(187), Some(12)],
+        "8 1 170 170 187 12 0801aabb0c",
+    ),
+    // GA's size is 0 bits, less than its own entry's 8.
+    (
+        "Given",
+        "0001aabb0c",
+        [Some(0), Some(1), Some(170), Some(170), Some(187), Some(12)],
         "BadSize BadSize",
     ),
 ];
@@ -403,16 +404,16 @@ int main(void)
 	sat_Outer o1 = {0, 1, true, 10, true, 10, true, 11, 12};
 	sat_Outer o2 = {0, 2, false, 0, true, 10, true, 11, 12};
 	sat_Outer o4 = {0, 1, true, 10, true, 11, true, 11, 12};
-	sat_Given g32 = {32, 1, true, 170, true, 170, true, 187, 12};
-	sat_Given g16 = {16, 1, true, 170, true, 170, true, 187, 12};
+	sat_Given g24 = {24, 1, true, 170, true, 170, true, 187, 12};
 	sat_Given g8 = {8, 1, true, 170, true, 170, true, 187, 12};
+	sat_Given g0 = {0, 1, true, 170, true, 170, true, 187, 12};
 	outer("00010a0b000c", &o1);
 	outer("00020a0b0c", &o2);
 	outer("00010a0b070c", &o1);
 	outer("00010a0b000c", &o4);
-	given("2001aabb000c", &g32);
-	given("1001aabb0c", &g16);
+	given("1801aabb000c", &g24);
 	given("0801aabb0c", &g8);
+	given("0001aabb0c", &g0);
 	return 0;
 }
 "#;

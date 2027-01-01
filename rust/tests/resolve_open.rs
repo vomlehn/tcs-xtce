@@ -2834,7 +2834,9 @@ fn command_container_extend_is_refused() {
 #[test]
 fn container_size_is_inherited() {
     // The Element Description's Table 4-19: Kid, without a
-    // BinaryEncoding, gets Hdr's 32 bits, which size the whole packet.
+    // BinaryEncoding, gets Hdr's 32 bits; what they measure is
+    // --resolve-open inherited-size's (ambiguous 9; the user, 2027-01-01,
+    // Q-dp-6), here tcs-xtce 0's whole-packet, sizing the whole packet.
     let doc = |abstract_: &str| {
         mission(
             &format!(
@@ -2859,15 +2861,25 @@ fn container_size_is_inherited() {
     let script = r#"print(sat.Kid(x=0xAA).to_bytes().hex())
 print(sat.Kid.decode(bytes.fromhex("01aa0000")).x)
 "#;
-    if let Some(got) = in_python(&doc("true"), "", script) {
-        assert_eq!(got, ["01aa0000", "170"]);
+    // A concrete Hdr is a packet of its own 32 bits under each reading.
+    for abstract_ in ["true", "false"] {
+        if let Some(got) = in_python(&doc(abstract_), "", script) {
+            assert_eq!(got, ["01aa0000", "170"], "{abstract_}");
+        }
+        let got = refused(&doc(abstract_), "inherited-size:reject");
+        assert!(got.contains("inherited-size:reject rejects it"), "{got}");
     }
-    // A concrete Hdr would be a packet of 32 bits too, as would Kid.
-    let got = refused(&doc("false"), "");
-    assert!(
-        got.contains("a SizeInBits on a concrete container"),
-        "{got}"
-    );
+    // inherit-literally pads Kid's own X to 32 bits after Hdr's I;
+    // not-inherited leaves Kid unsized.
+    let script = r#"print(sat.Kid(x=0xAA).to_bytes().hex())"#;
+    for (flags, want) in [
+        ("inherited-size:inherit-literally", "01aa000000"),
+        ("inherited-size:not-inherited", "01aa"),
+    ] {
+        if let Some(got) = in_python(&doc("true"), flags, script) {
+            assert_eq!(got, [want], "{flags}");
+        }
+    }
 }
 
 #[test]

@@ -921,8 +921,9 @@ static void computed_check(void) {
 	      == XTCE_PK_BAD_CHECKSUM);
 }
 
-/** Checks inherited-size:shared: Hdr's 32 bits size its own packet and
- * Kid's, and decoding Hdr picks whichever matches. */
+/** Checks that Hdr's 32 bits size its own packet and, under
+ * inherited-size:whole-packet, the whole of Kid's, which has no size of
+ * its own, and that decoding Hdr picks whichever matches. */
 static void shared_size(void) {
 	static const uint8_t hdr[] = {2, 0, 0, 0};
 	static const uint8_t kid[] = {1, 0xaa, 0, 0};

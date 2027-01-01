@@ -660,7 +660,9 @@ fn reflect_data_counts_without_a_written_direction() {
 
 #[test]
 fn a_base_size_is_shared_with_derived_packets() {
-    // inherited-size:shared: Hdr's 32 bits size its own packet and Kid's.
+    // Hdr's 32 bits size its own packet, and, under
+    // inherited-size:whole-packet, the whole of Kid's, which has no size
+    // of its own.
     let hdr = Hdr { hdr_i: 2 };
     assert_eq!(hdr.to_bytes().unwrap(), [2, 0, 0, 0]);
     let kid = Kid { kid_x: 0xaa };

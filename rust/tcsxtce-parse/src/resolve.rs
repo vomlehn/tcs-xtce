@@ -286,6 +286,31 @@ pub const ISSUES: &[Issue] = include!(concat!(env!("OUT_DIR"), "/issues.rs"));
 /// The prefix of a resolution that pins an issue to a tcs-xtce version.
 const PIN: &str = "tcsxtce-";
 
+/// Resolutions an issue once had, or the manual once named as planned,
+/// that it no longer takes, as `(tag, resolution, what replaces it)`: a
+/// `--resolve-open` that gives one is refused, naming what to give
+/// instead, as well as the resolutions the issue has.
+const RETIRED: &[(&str, &str, &str)] = &[
+    (
+        "inherited-size",
+        "own-packet",
+        "a concrete container's SizeInBits now sizes its own packet, and \
+         inherited-size:not-inherited keeps it from the packets of the \
+         containers derived from it (the user's decision Q-dp-6, \
+         2027-01-01)",
+    ),
+    (
+        "inherited-size",
+        "shared",
+        "a concrete container's SizeInBits now sizes its own packet under \
+         every resolution, and inherited-size:whole-packet reads what \
+         shared read of the packets of the containers derived from it: \
+         the size counts all of such a packet, its bases' entries too \
+         (the user's decisions Q-dp-4, 2026-12-31, and Q-dp-6, \
+         2027-01-01)",
+    ),
+];
+
 /// A departure from a clear statement of XTCE or the Element Description
 /// that another implementation makes, which `--match-implementation`
 /// copies on request.
@@ -1324,6 +1349,16 @@ impl Resolutions {
         }
         let is = &ISSUES[i];
         let Some(r) = is.resolutions.iter().find(|r| **r == resolution) else {
+            if let Some((_, _, why)) = RETIRED
+                .iter()
+                .find(|(t, r, _)| *t == issue && *r == resolution)
+            {
+                return Err(invalid(format!(
+                    "{issue} no longer has the resolution '{resolution}': \
+                     {why}; its resolutions are {}, and {PIN}<major>",
+                    is.resolutions.join(", ")
+                )));
+            }
             return Err(invalid(format!(
                 "{issue} has no resolution '{resolution}'; its resolutions \
                  are {}, and {PIN}<major>",
@@ -1881,12 +1916,11 @@ mod tests {
 
     /// Readings the manual names as not implemented yet: each
     /// `tag:reading`, which its "Not implemented" list describes.
-    const PLANNED: [&str; 7] = [
+    const PLANNED: [&str; 6] = [
         "alarm-context-count:count-per-context",
         "check-span:zero-field",
         "forward-condition:history",
         "idle-pattern:fill-gaps",
-        "inherited-size:own-packet",
         "set-on-failed:any-failure",
         "verifier-restricted:per-values",
     ];
@@ -2159,14 +2193,34 @@ mod tests {
     }
 
     #[test]
+    fn retired_resolutions_are_refused_naming_what_replaces_them() {
+        for (tag, reading, _) in RETIRED {
+            let issue = ISSUES.iter().find(|i| i.tag == *tag).unwrap();
+            assert!(!issue.resolutions.contains(reading), "{tag}:{reading}");
+        }
+        let Err(e) = Resolutions::parse(["inherited-size:shared"]) else {
+            panic!("inherited-size:shared was taken");
+        };
+        let m = e.to_string();
+        assert!(m.contains("no longer has the resolution 'shared'"), "{m}");
+        assert!(m.contains("inherited-size:whole-packet reads"), "{m}");
+        assert!(m.contains("inherit-literally, not-inherited"), "{m}");
+        let Err(e) = Resolutions::parse(["inherited-size:own-packet"]) else {
+            panic!("inherited-size:own-packet was taken");
+        };
+        let m = e.to_string();
+        assert!(m.contains("inherited-size:not-inherited keeps"), "{m}");
+    }
+
+    #[test]
     fn rejections_name_what_relaxes_them() {
         let m = rejection("overlap", "P", "it overlaps");
         assert!(m.contains("--resolve-open overlap:reject rejects it"));
         assert!(m.contains("overwrite, runtime-error"), "{m}");
         assert!(m.ends_with("overlap:tcsxtce-0 or all:tcsxtce-0"), "{m}");
         assert!(m.contains("tcs-xtce 0 took by default, overwrite"), "{m}");
-        let m = rejection("inherited-size", "P", "it has a size");
-        assert!(m.contains("its other resolution, shared"), "{m}");
+        let m = rejection("union-size", "P", "it has a size");
+        assert!(m.contains("its other resolution, declared-size"), "{m}");
         assert!(!m.contains("tcsxtce-0"), "{m}");
         let m = rejection_as("absent-compare", "P", "it may be absent", true);
         assert!(m.contains("absent-compare:tcsxtce-0 rejects it"), "{m}");

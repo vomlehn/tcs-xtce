@@ -351,7 +351,9 @@ fn restriction_criteria_in_commanding_fix_their_values() {
 
 #[test]
 fn a_base_containers_size_sizes_the_packet() {
-    // Table 4-19: Kid gets Hdr's 32 bits, for the whole packet.
+    // Table 4-19: Kid gets Hdr's 32 bits, for the whole packet under
+    // --resolve-open inherited-size:whole-packet, tcs-xtce 0's reading
+    // (ambiguous 9).
     let doc = |abstract_: &str| {
         format!(
             r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
@@ -386,8 +388,18 @@ fn a_base_containers_size_sizes_the_packet() {
     let kid = m.container(m.top(), "/Sat/Kid").unwrap();
     let mut out = Buffer::with_capacity(16);
     assert_eq!(m.pack(kid, &store, &mut out).unwrap(), &[0x01, 0xaa, 0, 0]);
-    assert!(refusal(&doc("false"), "")
-        .contains("a SizeInBits on a concrete container"));
+    // What the size Kid inherits counts is refused by default, whether
+    // Hdr is abstract or concrete.
+    for abstract_ in ["true", "false"] {
+        assert!(refusal(&doc(abstract_), "inherited-size:reject")
+            .contains("inherited-size:reject rejects it"));
+    }
+    // Hdr's concrete packet is its own size.
+    let m = read(&doc("false"), "");
+    let hdr = m.container(m.top(), "/Sat/Hdr").unwrap();
+    let mut scratch = m.scratch();
+    let got = m.unpack(hdr, &[0x02, 0, 0, 0], &mut scratch).unwrap();
+    assert_eq!(m.path_of_node(got), "/Sat/Hdr");
 }
 
 /// A mission whose root Sat has parameter X, of type U8, and whose

@@ -5887,9 +5887,8 @@ pub struct Node {
     /// Its own items.
     pub items: Vec<Item>,
     /// The items read and written only when it is the packet, after its
-    /// children have been tried: the padding up to the SizeInBits that
-    /// its packet shares with those of the containers derived from it,
-    /// under `--resolve-open inherited-size:shared` (ambiguous 9).
+    /// children have been tried: the padding up to its SizeInBits, for
+    /// a concrete container that others derive from (ambiguous 9).
     pub own_items: Vec<Item>,
     /// The nodes that inherit from it.
     pub children: Vec<Shared<Node>>,

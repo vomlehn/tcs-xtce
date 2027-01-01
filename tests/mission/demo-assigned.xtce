@@ -90,8 +90,8 @@
      them on the value the check computes, once it is verified or written.
 
      Hdr is a concrete container with a SizeInBits of 32 that Kid derives
-     from, which the resolution inherited-size:shared (also in the
-     Makefile) reads as a size both share. Summed repeats Rec, whose
+     from, which the resolution inherited-size:whole-packet (also in the
+     Makefile) reads as the size of Kid's whole packet too. Summed repeats Rec, whose
      ErrorDetectCorrect the resolution repeated-check:each-copy (also in
      the Makefile) reads as a check of each copy. FlipSummed repeats
      FlipRec the same way: each copy is FlLen bytes on the wire, which

@@ -19,8 +19,8 @@ use super::criteria::{
     INCLUDE_OUTSIDE,
 };
 use super::layout::{
-    check_aligned, copy_alignment, fixed_bits, max_bits, max_extent, measure,
-    span_of, static_end,
+    check_aligned, copy_alignment, fixed_bits, max_bits, max_extent_from,
+    measure, span_of, static_end, static_end_from,
 };
 use super::types::{dyn_least, dyn_units, int_bounds, IntValue, IntValueRef};
 use super::{qname, AlgorithmDef, Bin, Compiler, Included, Table};
@@ -89,17 +89,71 @@ struct SizeFit {
     holds: bool,
 }
 
+/// The tag of the point a SizeInBits a derived container inherits is
+/// (ambiguous 9), for `--resolve-open`.
+const INHERITED_SIZE: &str = "inherited-size";
+
+/// The SizeInBits that sizes a container, as [`Compiler::sizing`] finds
+/// it, and what it counts.
+pub(crate) struct Sizing<'a> {
+    /// The BinaryEncoding that has it, if any: the container's own, or
+    /// the one it inherits.
+    pub(crate) be: Bin<'a>,
+    /// The key of the SpaceSystem that BinaryEncoding is written in.
+    pub(crate) path: Key,
+    /// Whether the size counts the container's own entries only, from
+    /// the Mark at their start, rather than all of it, its bases'
+    /// entries too.
+    pub(crate) own: bool,
+}
+
+/// Where a container's SizeInBits is measured: its items start at one
+/// Mark, and the size counts from another, the same one, or, for a
+/// derived container, the one at the start of its own entries, as its
+/// size counts its own entries only (the user's decision Q-dp-4,
+/// 2026-12-31: 660.1-G-2, 9.3.2.5, p. 9-7, and Annex A, p. A-3).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Measure {
+    /// The id of the Mark the items start at.
+    pub(crate) start: i64,
+    /// The id of the Mark the size counts from: `start`, or one among the
+    /// items.
+    pub(crate) from: i64,
+}
+
+impl Measure {
+    /// Measures a container's size from a Mark among its items.
+    ///
+    /// # Arguments
+    ///
+    /// * `start` - The id of the Mark the items start at.
+    /// * `own`   - The id of the Mark its size counts from, or `None` for
+    ///             `start`.
+    ///
+    /// # Returns
+    ///
+    /// The measure.
+    pub(crate) fn from(start: i64, own: Option<i64>) -> Self {
+        Measure {
+            start,
+            from: own.unwrap_or(start),
+        }
+    }
+}
+
 /// Makes the Fills that size a derived container laid over others
 /// (incomplete 41). Its padding mustn't lie under another's fields, which
 /// encoding would refuse with BadOverlay and decoding check as padding, so
 /// its own items only check that its entries don't run past its size,
 /// where they may, and the padding follows the overlay, up to the size
-/// from the included container's start where the overlay ends before it.
+/// from the start of its own entries, after the included container's,
+/// where the overlay ends before it, as its size counts its own entries
+/// only (the user's decision Q-dp-4, 2026-12-31).
 ///
 /// # Arguments
 ///
 /// * `sf`     - The size, as [`Compiler::container_size`] finds it.
-/// * `m`      - The id of the Mark at the included container's start.
+/// * `m`      - The id of the Mark at the start of its own entries.
 /// * `where_` - What includes it, for error messages.
 ///
 /// # Returns
@@ -165,6 +219,21 @@ type Covering<'a> = (Bin<'a>, Key, String);
 /// Whether it has.
 pub(crate) fn has_transform(be: Bin<'_>) -> bool {
     be.is_some_and(|b| container_transform(b).is_some())
+}
+
+/// Says whether a container's BinaryEncoding gives it a SizeInBits that
+/// sizes its entries: one with no transform algorithms, whose SizeInBits
+/// is the transformed size.
+///
+/// # Arguments
+///
+/// * `be` - The BinaryEncoding, if any.
+///
+/// # Returns
+///
+/// Whether it does.
+pub(crate) fn be_sizes(be: Bin<'_>) -> bool {
+    be.is_some_and(|b| b.size_in_bits.is_some()) && !has_transform(be)
 }
 
 /// Says whether the bases in a container's chain declare at least one
@@ -552,7 +621,25 @@ impl<'a> Compiler<'a> {
     /// That BinaryEncoding, if any, and the key of the SpaceSystem of the
     /// container that has it.
     pub(crate) fn sized(&self, key: &Key) -> (Bin<'a>, Key) {
-        let table = self.container_table(false);
+        self.sized_in(key, false)
+    }
+
+    /// Gives the BinaryEncoding that sizes a container, as
+    /// [`Compiler::sized`] does, from telemetry's containers or those a
+    /// command may include.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The container's key.
+    /// * `tc`  - Whether it is one a command may include, in
+    ///           `tc_containers`, rather than telemetry's.
+    ///
+    /// # Returns
+    ///
+    /// That BinaryEncoding, if any, and the key of the SpaceSystem of the
+    /// container that has it.
+    fn sized_in(&self, key: &Key, tc: bool) -> (Bin<'a>, Key) {
+        let table = self.container_table(tc);
         let (mut path, mut sc) = table.get(key).unwrap().clone();
         let mut seen = vec![key.clone()];
         while sc.binary_encoding.is_none() {
@@ -569,6 +656,99 @@ impl<'a> Compiler<'a> {
             seen.push(k);
         }
         (sc.binary_encoding.as_ref(), path)
+    }
+
+    /// Finds the SizeInBits that sizes a container, and what it counts. A
+    /// container's own SizeInBits counts its own entries only, not those
+    /// it inherits from its bases (the user's decision Q-dp-4,
+    /// 2026-12-31, on 660.1-G-2, 9.3.2.5, p. 9-7, and Annex A, p. A-3,
+    /// whose `PWHTMRPacket` has a size of its own entries alone), which
+    /// for a container with no base is all of it. A derived container
+    /// without one of its own whose base has one (the Element
+    /// Description's Table 4-19, p. 4-153: "child gets parent's content
+    /// if specified", quoted) is read as `--resolve-open inherited-size`
+    /// says (ambiguous 9): refused under `reject`; under
+    /// `inherit-literally` the size counts its own entries, as its own
+    /// would; under `not-inherited` it has none; under `whole-packet`,
+    /// which tcs-xtce 0 read, the size counts all of it, its bases'
+    /// entries too. A BinaryEncoding without a SizeInBits, or with
+    /// transform algorithms, whose SizeInBits is the transformed size,
+    /// sizes nothing here.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`    - The container's key.
+    /// * `tc`     - Whether it is one a command may include, in
+    ///              `tc_containers`, rather than telemetry's.
+    /// * `where_` - What it is, for the refusal.
+    ///
+    /// # Returns
+    ///
+    /// The BinaryEncoding, the key of the SpaceSystem it is written in,
+    /// and whether its size counts the container's own entries only.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, where `inherited-size:reject` refuses an inherited
+    /// size.
+    pub(crate) fn sizing(
+        &self,
+        key: &Key,
+        tc: bool,
+        where_: &str,
+    ) -> Result<Sizing<'a>> {
+        let (path, sc) = self.container_table(tc).get(key).unwrap().clone();
+        let derived = sc.base_container.is_some();
+        if let Some(be) = &sc.binary_encoding {
+            let sizes = be.size_in_bits.is_some() && !has_transform(Some(be));
+            return Ok(Sizing {
+                be: Some(be),
+                path,
+                own: derived && sizes,
+            });
+        }
+        let (be, bpath) = self.sized_in(key, tc);
+        let sizes =
+            be.is_some_and(|b| b.size_in_bits.is_some()) && !has_transform(be);
+        if !derived || !sizes {
+            return Ok(Sizing {
+                be,
+                path: bpath,
+                own: false,
+            });
+        }
+        let reading = self.resolve.get(INHERITED_SIZE);
+        Ok(match reading {
+            "inherit-literally" => Sizing {
+                be,
+                path: bpath,
+                own: true,
+            },
+            "not-inherited" => Sizing {
+                be: None,
+                path,
+                own: false,
+            },
+            "whole-packet" => Sizing {
+                be,
+                path: bpath,
+                own: false,
+            },
+            _ => {
+                return crate::resolve::rejected(
+                    INHERITED_SIZE,
+                    where_,
+                    "it has no SizeInBits of its own, and a container it \
+                     derives from has one, which the Element \
+                     Description's Table 4-19 (p. 4-153) gives it; a \
+                     derived container's own SizeInBits counts its own \
+                     entries only (660.1-G-2, 9.3.2.5), and nothing says \
+                     whether an inherited one counts its own entries too, \
+                     sizes nothing, or counts the whole packet, its \
+                     bases' entries too (ambiguous 9)",
+                );
+            }
+        })
     }
 
     /// Says whether `--resolve-open packet-data-source:reject` (undefined
@@ -1185,18 +1365,63 @@ impl<'a> Compiler<'a> {
         self.candidates.as_ref().unwrap()
     }
 
+    /// Makes the id of a Mark for the start of a packet's container's own
+    /// entries, where its SizeInBits counts those only, as
+    /// [`Compiler::sizing`] finds: a derived container with a size of
+    /// its own, or one that is a packet and inherits its base's under
+    /// `--resolve-open inherited-size:inherit-literally`.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`    - The container's key.
+    /// * `sc`     - The XTCE container.
+    /// * `node`   - Its node.
+    /// * `where_` - What it is, for the refusal.
+    ///
+    /// # Returns
+    ///
+    /// The Mark's id, or `None` where the size, if any, counts all of it.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, where `inherited-size:reject` refuses an inherited
+    /// size.
+    fn own_mark(
+        &mut self,
+        key: &Key,
+        sc: &x::SequenceContainerType,
+        node: &Shared<Node>,
+        where_: &str,
+    ) -> Result<Option<i64>> {
+        if sc.base_container.is_none() {
+            return Ok(None);
+        }
+        let own_size = sc
+            .binary_encoding
+            .as_ref()
+            .is_some_and(|b| b.size_in_bits.is_some());
+        // An abstract container others derive from is never a packet: a
+        // size it inherits sizes theirs, not it.
+        let packet = !(node.get(&self.recs).abstract_
+            && self.derived_keys().contains(key));
+        let own = own_size || (packet && self.sizing(key, false, where_)?.own);
+        Ok(own.then(|| self.next_id()))
+    }
+
     /// Makes the padding that makes a packet of a container occupy the
-    /// SizeInBits that sizes it (see `sized`), which covers the whole
-    /// packet, its base containers' entries too. A container that others
-    /// derive from has none of its own, as its size is theirs: an abstract
-    /// one is never a packet, and a concrete one with a size is refused,
-    /// or, under `--resolve-open inherited-size:shared`, padded only when
-    /// it is the packet (its `own_items`).
+    /// SizeInBits that sizes it, as [`Compiler::sizing`] finds it: from
+    /// the packet's start, or from the Mark at the start of its own
+    /// entries where the size counts those only. A container that others
+    /// derive from has its padding only when it is the packet (its
+    /// `own_items`), after those derived from it have been tried; an
+    /// abstract one, never a packet, has none.
     ///
     /// # Arguments
     ///
     /// * `key`    - The container's key.
     /// * `node`   - Its node, with its entries' items.
+    /// * `own`    - The id of the Mark at the start of its own entries,
+    ///              where its size counts those only.
     /// * `where_` - What it is, for error messages.
     /// * `scope`  - The values decoded before its end.
     ///
@@ -1206,41 +1431,30 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if a concrete container that others derive from has a
-    /// size and `inherited-size:reject` refuses it; Invalid, if the
-    /// entries don't fit the size.
+    /// Unsupported, where `inherited-size:reject` refuses an inherited
+    /// size; Invalid, if the entries don't fit the size.
     fn packet_pad(
         &mut self,
         key: &Key,
         node: &Shared<Node>,
+        own: Option<i64>,
         where_: &str,
         scope: &[Shared<Local>],
     ) -> Result<Vec<Item>> {
-        let (be, path) = self.sized(key);
-        if !self.derived_keys().contains(key) {
-            let all = node.all_items(&self.recs);
-            return self.size_pad(be, &all, 0, where_, where_, scope, &path);
+        let derived_from = self.derived_keys().contains(key);
+        if derived_from && node.get(&self.recs).abstract_ {
+            return Ok(Vec::new());
         }
-        if !node.get(&self.recs).abstract_
-            && be.is_some_and(|b| b.size_in_bits.is_some())
-        {
-            if self.resolve.is("inherited-size", "reject") {
-                return crate::resolve::rejected(
-                    "inherited-size",
-                    where_,
-                    "a SizeInBits on a concrete container that others \
-                     derive from, which the Element Description's Table \
-                     4-19 gives their packets too, and which may size its \
-                     own packet alone (ambiguous 9)",
-                );
-            }
-            // Its packet and theirs share the size: its own padding is
-            // there only when it is the packet.
-            let all = node.all_items(&self.recs);
-            let own =
-                self.size_pad(be, &all, 0, where_, where_, scope, &path)?;
-            node.get_mut(&mut self.recs).own_items = own;
+        let sz = self.sizing(key, false, where_)?;
+        let all = node.all_items(&self.recs);
+        let at = Measure::from(0, own.filter(|_| sz.own));
+        let pad =
+            self.size_pad(sz.be, &all, at, where_, where_, scope, &sz.path)?;
+        if !derived_from {
+            return Ok(pad);
         }
+        // Its padding is there only when it is the packet.
+        node.get_mut(&mut self.recs).own_items = pad;
         Ok(Vec::new())
     }
 
@@ -1382,46 +1596,71 @@ impl<'a> Compiler<'a> {
     }
 
     /// Gives the BinaryEncoding whose SizeInBits places a container's
-    /// entries located from its end, and the key of the SpaceSystem that
-    /// encoding is written in. A packet's own container without a
-    /// BinaryEncoding has its base's, as the Element Description's Table
-    /// 4-19 says and as [`Compiler::packet_pad`] pads the packet to it
-    /// (see ambiguous 9), so its end is that size from the packet's
-    /// start. A container that others derive from, an included one, or
-    /// one whose own entries a transform takes keeps its own, which is
+    /// entries located from its end, the key of the SpaceSystem that
+    /// encoding is written in, and the Mark the end is measured from. A
+    /// derived container's own SizeInBits counts its own entries only
+    /// (the user's decision Q-dp-4, 2026-12-31), so its end is that size
+    /// from the start of its own entries (Q-dp-6, 2027-01-01). A packet's
+    /// own container without a BinaryEncoding has the size
+    /// [`Compiler::sizing`] finds, read as `--resolve-open inherited-size`
+    /// says (ambiguous 9): under `whole-packet` its end is that size from
+    /// the packet's start, under `inherit-literally` from the start of
+    /// its own entries, and under `not-inherited` it has none. A
+    /// container that others derive from, an included one, or one whose
+    /// own entries a transform takes otherwise keeps its own, which is
     /// none here.
     ///
     /// # Arguments
     ///
-    /// * `sc`    - The XTCE container.
-    /// * `path`  - The key of the SpaceSystem it is defined in.
-    /// * `stack` - The keys of the containers being compiled, the
-    ///             outermost first and this one's last.
-    /// * `start` - The id of the Mark at the container's start; 0 is the
-    ///             packet's start.
+    /// * `sc`     - The XTCE container.
+    /// * `path`   - The key of the SpaceSystem it is defined in.
+    /// * `stack`  - The keys of the containers being compiled, the
+    ///              outermost first and this one's last.
+    /// * `start`  - The id of the Mark at the container's start; 0 is the
+    ///              packet's start.
+    /// * `own`    - The id of the Mark at the start of its own entries,
+    ///              where its size counts those only.
+    /// * `where_` - What it is, for the refusal.
     ///
     /// # Returns
     ///
-    /// The BinaryEncoding, if any, and the SpaceSystem's key.
+    /// The BinaryEncoding, if any, the SpaceSystem's key, and the id of
+    /// the Mark its end is measured from.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, where `inherited-size:reject` refuses an inherited
+    /// size.
     fn end_sized(
         &mut self,
         sc: &'a x::SequenceContainerType,
         path: &Key,
         stack: &[Key],
         start: i64,
-    ) -> (Bin<'a>, Key) {
-        let own = (sc.binary_encoding.as_ref(), path.clone());
+        own: Option<i64>,
+        where_: &str,
+    ) -> Result<(Bin<'a>, Key, i64)> {
+        let own_be = sc.binary_encoding.as_ref();
+        let sizes = own_be.is_some_and(|b| b.size_in_bits.is_some())
+            && !has_transform(own_be);
+        if let (true, true, Some(o)) = (sizes, sc.base_container.is_some(), own)
+        {
+            return Ok((own_be, path.clone(), o));
+        }
+        let mine = (own_be, path.clone(), start);
         let [key] = stack else {
-            return own;
+            return Ok(mine);
         };
-        if own.0.is_some()
+        if own_be.is_some()
             || start != 0
             || sc.base_container.is_none()
             || self.derived_keys().contains(key)
         {
-            return own;
+            return Ok(mine);
         }
-        self.sized(key)
+        let sz = self.sizing(key, false, where_)?;
+        let from = if sz.own { own.unwrap_or(start) } else { start };
+        Ok((sz.be, sz.path, from))
     }
 
     /// Compiles a container's entries into items.
@@ -1433,6 +1672,10 @@ impl<'a> Compiler<'a> {
     /// * `stack`       - The keys of the containers being compiled, the
     ///                   outermost first and this one's last.
     /// * `start`       - The id of the Mark at the container's start.
+    /// * `own`         - The id of the Mark the caller puts at the start
+    ///                   of its own entries, where its SizeInBits counts
+    ///                   those only (see [`Compiler::sizing`]), from
+    ///                   which its end is measured.
     /// * `scope`       - The values read so far; grows as entries are added.
     /// * `conditional` - Whether the container is inside an IncludeCondition.
     ///
@@ -1444,12 +1687,14 @@ impl<'a> Compiler<'a> {
     ///
     /// Unsupported, if an entry uses something not supported; Cycle, if a
     /// container includes itself.
+    #[allow(clippy::too_many_arguments)] // a container and its context
     pub(crate) fn tm_items(
         &mut self,
         sc: &'a x::SequenceContainerType,
         path: &Key,
         stack: &[Key],
         start: i64,
+        own: Option<i64>,
         scope: &mut Vec<Shared<Local>>,
         conditional: bool,
     ) -> Result<Vec<Item>> {
@@ -1468,7 +1713,8 @@ impl<'a> Compiler<'a> {
         )?;
         self.check_rate_streams(sc.rate_in_stream_set.as_ref(), path, &where_)?;
         self.check_locations(sc.binary_encoding.as_ref(), &where_)?;
-        let (be, end_path) = self.end_sized(sc, path, stack, start);
+        let (be, end_path, end) =
+            self.end_sized(sc, path, stack, start, own, &where_)?;
         let cs: Vec<(SegRef<'a>, SegCond)> = sc
             .entry_list
             .items
@@ -1530,6 +1776,7 @@ impl<'a> Compiler<'a> {
             let loc = self.location(
                 en.loc.map(LocRef::P),
                 start,
+                end,
                 path,
                 scope,
                 &where_,
@@ -1823,9 +2070,15 @@ impl<'a> Compiler<'a> {
         if own {
             self.base_checks_into_own(&chain, &what)?;
         }
+        // The size that sizes it, and what that counts (the user's
+        // decisions Q-dp-4, 2026-12-31, and Q-dp-6, 2027-01-01).
+        let sz = self.sizing(&ckey, false, &what)?;
+        if dynamic {
+            self.dynamic_sizing(&ckey, sz.be, &what)?;
+        }
         // The bases whose ErrorDetectCorrect checks cover the container
         // from its start, as a base's cover a packet extending it.
-        let (items, covering) = self.chain_items(
+        let (items, covering, own_mark) = self.chain_items(
             &chain,
             stack,
             m,
@@ -1835,6 +2088,7 @@ impl<'a> Compiler<'a> {
             false,
             false,
             own,
+            sz.own,
         )?;
         inner.extend(items);
         if dynamic {
@@ -1844,9 +2098,9 @@ impl<'a> Compiler<'a> {
                 self.derived_arms(&ckey, &st, &inner, m, scope, where_)?;
             inner.extend(arms);
         }
-        let (sbe, spath) = self.sized(&ckey);
+        let at = Measure::from(m, own_mark);
         let pad =
-            self.size_pad(sbe, &inner, m, where_, &what, scope, &spath)?;
+            self.size_pad(sz.be, &inner, at, where_, &what, scope, &sz.path)?;
         inner.extend(pad);
         // The bases' checks end where the container ends: inside its
         // transform, if it covers the whole container, which then makes
@@ -1901,10 +2155,12 @@ impl<'a> Compiler<'a> {
     /// derive from in turn, is refused, as what that includes isn't yet
     /// decided.
     ///
-    /// A derived container's own BinaryEncoding's SizeInBits is each
-    /// one's extent, measured so too,
-    /// its entries only checked against it in its own items, and the
-    /// padding up to it put after the group, where no other's fields
+    /// A derived container's own BinaryEncoding's SizeInBits, which counts
+    /// its own entries only, from where the included container's entries
+    /// end (the user's decision Q-dp-4, 2026-12-31), is each one's extent,
+    /// measured so too, its entries only checked against it in its own
+    /// items, and the padding up to it put after the group, where no
+    /// other's fields
     /// are (see [`overlay_fills`]), as the schema says a container's
     /// SizeInBits is the bits it occupies (incomplete 41). Where its
     /// entries may run past the size, that holds only under
@@ -1916,8 +2172,8 @@ impl<'a> Compiler<'a> {
     /// * `stack`  - The keys of the containers being compiled, `base`'s
     ///              last.
     /// * `head`   - The items of the included container before the derived
-    ///              ones, from the Mark at its start: what a derived
-    ///              container's size covers before its own entries.
+    ///              ones, from the Mark at its start, which place the
+    ///              start of the derived containers' own entries.
     /// * `m`      - The id of the Mark at the included container's start.
     /// * `scope`  - The values read so far; grows.
     /// * `where_` - What includes it, for error messages.
@@ -1962,7 +2218,20 @@ impl<'a> Compiler<'a> {
         // Each one's criteria see only the values before them all, which
         // are there whichever are taken.
         let before = scope.clone();
-        let mut out = Vec::new();
+        // Each one's own entries start where the included container's
+        // end, where this Mark is, if any has a size of its own: that
+        // counts its own entries only, from here (the user's decision
+        // Q-dp-4, 2026-12-31).
+        let sized = kids.iter().any(|(_, _, kc)| {
+            kc.binary_encoding
+                .as_ref()
+                .is_some_and(|b| b.size_in_bits.is_some())
+        });
+        let own = sized.then(|| self.next_id());
+        let mut out: Vec<Item> =
+            own.map(|id| Item::Mark(Mark { id })).into_iter().collect();
+        let mut head = head.to_vec();
+        head.extend(out.iter().cloned());
         // The criteria of each taken whose size is its own, and the padding
         // up to that size, after them all.
         let mut after = Vec::new();
@@ -2004,12 +2273,14 @@ impl<'a> Compiler<'a> {
             };
             let mut st = stack.to_vec();
             st.push(k.clone());
-            let mut items = self.tm_items(kc, &kp, &st, m, scope, true)?;
-            // Its own size, from the included container's start.
+            let mut items = self.tm_items(kc, &kp, &st, m, own, scope, true)?;
+            // Its own size, from the start of its own entries.
             let what = format!("{where_}: container {}", qname(&k));
-            let mut all = head.to_vec();
+            let mut all = head.clone();
             all.extend(items.iter().cloned());
-            let sized = self.container_size(kbe, &all, m, &what, scope, &kp)?;
+            let at = Measure::from(m, own);
+            let sized =
+                self.container_size(kbe, &all, at, &what, scope, &kp)?;
             if let Some(sf) = sized {
                 if !sf.holds && self.resolve.is(UNION_SIZE, "reject") {
                     return crate::resolve::rejected(
@@ -2028,7 +2299,7 @@ impl<'a> Compiler<'a> {
                         ),
                     );
                 }
-                let (check, pad) = overlay_fills(sf, m, where_);
+                let (check, pad) = overlay_fills(sf, at.from, where_);
                 items.extend(check.map(Item::Fill));
                 after.push((criteria.clone(), pad));
             }
@@ -2062,6 +2333,66 @@ impl<'a> Compiler<'a> {
             }));
         }
         Ok(out)
+    }
+
+    /// Reads the SizeInBits of an abstract container included with those
+    /// derived from it, which those without a size of their own inherit
+    /// (the Element Description's Table 4-19, p. 4-153), as
+    /// `--resolve-open inherited-size` says (ambiguous 9): refused under
+    /// `reject`; under `whole-packet`, which tcs-xtce 0 read, it sizes the
+    /// included container, the derived one taken included. Under
+    /// `inherit-literally` and `not-inherited` such a size is refused as
+    /// not built yet: the size would then count a derived container's own
+    /// entries, or nothing, where one is taken, and the abstract
+    /// container's own entries only where none is.
+    ///
+    /// # Arguments
+    ///
+    /// * `base`   - The abstract container's key.
+    /// * `be`     - The BinaryEncoding that sizes it, as
+    ///              [`Compiler::sizing`] finds it.
+    /// * `what`   - What it is, for the refusals.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, as above.
+    fn dynamic_sizing(
+        &self,
+        base: &Key,
+        be: Bin<'_>,
+        what: &str,
+    ) -> Result<()> {
+        if !be.is_some_and(|b| b.size_in_bits.is_some()) || has_transform(be) {
+            return Ok(());
+        }
+        let reading = self.resolve.get(INHERITED_SIZE);
+        match reading {
+            "whole-packet" => Ok(()),
+            "reject" => crate::resolve::rejected(
+                INHERITED_SIZE,
+                what,
+                &format!(
+                    "abstract container {} has a SizeInBits, which the \
+                     Element Description's Table 4-19 (p. 4-153) gives \
+                     the containers derived from it that it includes; a \
+                     derived container's own SizeInBits counts its own \
+                     entries only (660.1-G-2, 9.3.2.5), and nothing says \
+                     whether an inherited one counts its own entries too, \
+                     sizes nothing, or counts the whole container, the \
+                     abstract one's entries too (ambiguous 9)",
+                    qname(base)
+                ),
+            ),
+            _ => unsupported(format!(
+                "{what}: abstract container {}, included with the \
+                 containers derived from it, has a SizeInBits, which \
+                 \x02--resolve-open inherited-size:{reading} doesn't yet \
+                 read for an included container: give \
+                 inherited-size:whole-packet, or give the size to each \
+                 derived container instead",
+                qname(base)
+            )),
+        }
     }
 
     /// Refuses the BinaryEncoding of a container derived from an included
@@ -2143,12 +2474,19 @@ impl<'a> Compiler<'a> {
     ///                   (`--resolve-open derived-transform-span:own-entries`,
     ///                   undefined 160), rather than being applied by its
     ///                   caller to the whole container.
+    /// * `sized_last`  - Whether the size that sizes the container, as
+    ///                   [`Compiler::sizing`] finds it, counts its own
+    ///                   entries only.
     ///
     /// # Returns
     ///
-    /// The items, and the ErrorDetectCorrect of each container of the
-    /// chain whose checks cover the container: its BinaryEncoding, the key
-    /// of its SpaceSystem and its qualified name.
+    /// The items; the ErrorDetectCorrect of each container of the chain
+    /// whose checks cover the container: its BinaryEncoding, the key of
+    /// its SpaceSystem and its qualified name; and the id of the Mark at
+    /// the start of the container's own entries, where `sized_last` says
+    /// its size counts those only. A base's own SizeInBits, which counts
+    /// its own entries only (the user's decision Q-dp-4, 2026-12-31),
+    /// gets a Mark at their start too, from which its end is measured.
     ///
     /// # Errors
     ///
@@ -2167,9 +2505,11 @@ impl<'a> Compiler<'a> {
         tc: bool,
         cover_last: bool,
         own_last: bool,
-    ) -> Result<(Vec<Item>, Vec<Covering<'a>>)> {
+        sized_last: bool,
+    ) -> Result<(Vec<Item>, Vec<Covering<'a>>, Option<i64>)> {
         let mut items = Vec::new();
         let mut covering: Vec<Covering<'a>> = Vec::new();
+        let mut last_mark = None;
         for (i, (kp, kc, kkey)) in chain.iter().enumerate() {
             let kbe = kc.binary_encoding.as_ref();
             let base = i + 1 < chain.len();
@@ -2202,6 +2542,7 @@ impl<'a> Compiler<'a> {
                     kp,
                     &st,
                     mk,
+                    Some(mk),
                     scope,
                     conditional,
                 )?);
@@ -2217,11 +2558,26 @@ impl<'a> Compiler<'a> {
                     &outer,
                 )?);
             } else {
+                // Its own size counts its own entries only, from a Mark
+                // at their start (Q-dp-4), as does an inherited one that
+                // `sized_last` says does.
+                let own_size = i > 0
+                    && kbe.is_some_and(|b| b.size_in_bits.is_some())
+                    && !has_transform(kbe);
+                let own = (own_size || (!base && sized_last && i > 0))
+                    .then(|| self.next_id());
+                if let Some(id) = own {
+                    items.push(Item::Mark(Mark { id }));
+                }
+                if !base {
+                    last_mark = own;
+                }
                 items.extend(self.tm_items(
                     kc,
                     kp,
                     &st,
                     m,
+                    own,
                     scope,
                     conditional,
                 )?);
@@ -2266,7 +2622,7 @@ impl<'a> Compiler<'a> {
                 }));
             }
         }
-        Ok((items, covering))
+        Ok((items, covering, last_mark))
     }
 
     /// Compiles the ErrorDetectCorrect checks of a container included once,
@@ -3852,7 +4208,7 @@ impl<'a> Compiler<'a> {
     ///
     /// * `be`     - The XTCE container's BinaryEncoding.
     /// * `items`  - Its entries' items.
-    /// * `start`  - The id of the Mark at its start.
+    /// * `at`     - Where they start, and where its size counts from.
     /// * `where_` - What it is, for error messages.
     /// * `scope`  - As [`Compiler::size_pad`]'s.
     /// * `path`   - The key of the SpaceSystem it is defined in.
@@ -3868,7 +4224,7 @@ impl<'a> Compiler<'a> {
         &mut self,
         be: Bin<'_>,
         items: &[Item],
-        start: i64,
+        at: Measure,
         where_: &str,
         scope: &[Shared<Local>],
         path: &Key,
@@ -3876,7 +4232,7 @@ impl<'a> Compiler<'a> {
         if self.resolve.departs("container-size").is_some() {
             return Ok(Vec::new());
         }
-        self.size_pad(be, items, start, where_, where_, scope, path)
+        self.size_pad(be, items, at, where_, where_, scope, path)
     }
 
     /// Makes the padding that makes a container with a BinaryEncoding
@@ -3888,7 +4244,7 @@ impl<'a> Compiler<'a> {
     ///
     /// * `be`     - The XTCE container's BinaryEncoding.
     /// * `items`  - Its entries' items.
-    /// * `start`  - The id of the Mark at its start.
+    /// * `at`     - Where they start, and where its size counts from.
     /// * `where_` - What it is in, for error messages at run time.
     /// * `named`  - What it is, for refusals.
     /// * `scope`  - The values decoded before its end.
@@ -3907,14 +4263,13 @@ impl<'a> Compiler<'a> {
         &mut self,
         be: Bin<'_>,
         items: &[Item],
-        start: i64,
+        at: Measure,
         where_: &str,
         named: &str,
         scope: &[Shared<Local>],
         path: &Key,
     ) -> Result<Vec<Item>> {
-        let sized =
-            self.container_size(be, items, start, named, scope, path)?;
+        let sized = self.container_size(be, items, at, named, scope, path)?;
         let Some(SizeFit { size, fixed, .. }) = sized else {
             return Ok(Vec::new());
         };
@@ -3922,7 +4277,7 @@ impl<'a> Compiler<'a> {
             // Where the entries end varies, or the size: pad up to the
             // size at run time.
             return Ok(vec![Item::Fill(Fill {
-                start,
+                start: at.from,
                 size,
                 container: where_.into(),
                 fit: Fit::Exact,
@@ -3958,7 +4313,7 @@ impl<'a> Compiler<'a> {
     ///
     /// * `be`    - The XTCE container's BinaryEncoding.
     /// * `items` - Its entries' items.
-    /// * `start` - The id of the Mark at its start.
+    /// * `at`    - Where they start, and where its size counts from.
     /// * `named` - What it is, for refusals.
     /// * `scope` - The values decoded before its end.
     /// * `path`  - The key of the SpaceSystem it is defined in.
@@ -3976,7 +4331,7 @@ impl<'a> Compiler<'a> {
         &mut self,
         be: Bin<'_>,
         items: &[Item],
-        start: i64,
+        at: Measure,
         named: &str,
         scope: &[Shared<Local>],
         path: &Key,
@@ -3999,11 +4354,11 @@ impl<'a> Compiler<'a> {
             "container SizeInBits",
             named,
         )?;
-        let fixed = static_end(items, start, &self.recs);
+        let fixed = static_end_from(items, at.start, at.from, &self.recs);
         // The furthest bit the entries may reach.
         let most = match fixed {
             Some((_, extent)) => extent,
-            None => max_extent(items, start, &self.recs),
+            None => max_extent_from(items, at.start, at.from, &self.recs),
         };
         let (size, least) = match size {
             IntValue::Dyn(d) => {
@@ -4298,8 +4653,9 @@ impl<'a> Compiler<'a> {
         }
         // The ErrorDetectCorrect of each container of the chain whose
         // entries aren't transformed on their own, which covers the copy.
-        let (mut items, mut covering) = self.chain_items(
-            &chain, stack, m, &mut scope, &what, false, tc, true, own,
+        let sz = self.sizing(ckey, tc, &what)?;
+        let (mut items, mut covering, own_mark) = self.chain_items(
+            &chain, stack, m, &mut scope, &what, false, tc, true, own, sz.own,
         )?;
         // A copy transformed as a whole.
         let transformed = has_transform(be) && !own;
@@ -4314,8 +4670,9 @@ impl<'a> Compiler<'a> {
         if !transformed {
             // A size that varies, or with entries whose size varies, is a
             // Fill, which pads each copy up to it.
-            let pad =
-                self.size_pad(be, &items, m, where_, &what, &scope, &cpath)?;
+            let at = Measure::from(m, own_mark);
+            let pad = self
+                .size_pad(sz.be, &items, at, where_, &what, &scope, &sz.path)?;
             items.extend(pad);
         }
         let inside = self.included_checks.split_off(pending);
@@ -5762,6 +6119,7 @@ impl<'a> Compiler<'a> {
                 path,
                 std::slice::from_ref(key),
                 m,
+                Some(m),
                 &mut scope,
                 false,
             )?);
@@ -5770,16 +6128,23 @@ impl<'a> Compiler<'a> {
             )?;
             node.get_mut(&mut self.recs).items = wrapped;
         } else {
-            let items = self.tm_items(
+            // A Mark at the start of its own entries, where its size
+            // counts those only (the user's decisions Q-dp-4, 2026-12-31,
+            // and Q-dp-6, 2027-01-01).
+            let own = self.own_mark(key, sc, node, &where_)?;
+            let mut items: Vec<Item> =
+                own.map(|id| Item::Mark(Mark { id })).into_iter().collect();
+            items.extend(self.tm_items(
                 sc,
                 path,
                 std::slice::from_ref(key),
                 0,
+                own,
                 &mut scope,
                 false,
-            )?;
+            )?);
             node.get_mut(&mut self.recs).items = items;
-            let pad = self.packet_pad(key, node, &where_, &scope)?;
+            let pad = self.packet_pad(key, node, own, &where_, &scope)?;
             node.get_mut(&mut self.recs).items.extend(pad);
         }
         if let Some(rc) = deferred {

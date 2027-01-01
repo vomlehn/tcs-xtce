@@ -15,8 +15,8 @@ use super::bind::{dims_a, dims_p, LocRef, RepeatRef};
 use super::checks::edc_items;
 use super::container_segments::SegCond;
 use super::containers::{
-    check_tail, has_transform, holds_entries, included_sized, inherits_entries,
-    EndSized, Indirect, SegRef, Segs,
+    be_sizes, check_tail, has_transform, holds_entries, included_sized,
+    inherits_entries, EndSized, Indirect, Measure, SegRef, Segs,
 };
 use super::criteria::BoolForm;
 use super::criteria::{
@@ -2168,6 +2168,7 @@ impl<'a> Compiler<'a> {
                     &where_,
                     &mut values,
                     m,
+                    m,
                     &[],
                 )?);
                 self.number_after_bases(&values, from);
@@ -2178,6 +2179,16 @@ impl<'a> Compiler<'a> {
                 prefix.extend(wrapped);
                 node.get_mut(&mut self.recs).items = prefix;
             } else {
+                // A size of its own counts its own entries only, not
+                // those it extends (the user's decision Q-dp-4,
+                // 2026-12-31, on 660.1-G-2, 9.3.2.5, p. 9-7, whose
+                // PWHTMRPacket is such a command): from a Mark at their
+                // start, from which its end is measured too.
+                let own_mark = (inherits && be_sizes(be)).then(|| {
+                    let id = self.next_id();
+                    prefix.push(Item::Mark(Mark { id }));
+                    id
+                });
                 let own = self.tc_items(
                     &entries,
                     be,
@@ -2186,16 +2197,16 @@ impl<'a> Compiler<'a> {
                     &where_,
                     &mut values,
                     0,
+                    own_mark.unwrap_or(0),
                     &[],
                 )?;
                 self.number_after_bases(&values, from);
                 prefix.extend(own);
                 node.get_mut(&mut self.recs).items = prefix;
-                // A size covers the whole command, base containers'
-                // entries too.
                 let all = node.all_items(&self.recs);
+                let at = Measure::from(0, own_mark);
                 let pad =
-                    self.tc_size_pad(be, &all, 0, &where_, &values, path)?;
+                    self.tc_size_pad(be, &all, at, &where_, &values, path)?;
                 node.get_mut(&mut self.recs).items.extend(pad);
             }
         }
@@ -3404,6 +3415,10 @@ impl<'a> Compiler<'a> {
     /// * `values`  - The values encoded so far (base meta-commands first);
     ///               grows as entries are added.
     /// * `start`   - The id of the Mark at the container's start.
+    /// * `end`     - The id of the Mark its end is measured from: `start`,
+    ///               or, where its SizeInBits counts its own entries only
+    ///               (the user's decision Q-dp-4, 2026-12-31), the one at
+    ///               their start.
     /// * `stack`   - The keys of the containers being included (a
     ///               meta-command's after `meta-command`), to find ones
     ///               that include themselves.
@@ -3426,6 +3441,7 @@ impl<'a> Compiler<'a> {
         where_: &str,
         values: &mut Vec<Shared<Local>>,
         start: i64,
+        end: i64,
         stack: &[Key],
     ) -> Result<Vec<Item>> {
         let ak = |n: &str| arg_key_of(scope, n, where_);
@@ -3526,8 +3542,8 @@ impl<'a> Compiler<'a> {
                         || self.unplaced.iter().any(|u| u.local.same(&l))
                 })
             });
-            let loc =
-                self.location(en.loc, start, path, values, where_, arg_key)?;
+            let loc = self
+                .location(en.loc, start, end, path, values, where_, arg_key)?;
             let mut out = loc;
             let at_end = matches!(out.last(), Some(Item::EndSeek(_)));
             if at_end && matches!(en.kind, Kind::Container { .. }) {
@@ -3843,6 +3859,10 @@ impl<'a> Compiler<'a> {
         // own entries only, as one a command extends always does
         // (undefined 160).
         let own = self.own_transform(be, inherits, false, !base, &what)?;
+        // The size that sizes it, and what that counts (the user's
+        // decisions Q-dp-4, 2026-12-31, and Q-dp-6, 2027-01-01).
+        let sz = self.sizing(ckey, true, &what)?;
+        let mut own_mark = None;
         for (i, (kpath, c, key)) in chain.iter().enumerate() {
             let kbe = c.binary_encoding.as_ref();
             self.check_locations(
@@ -3867,13 +3887,29 @@ impl<'a> Compiler<'a> {
             let mut st = stack.to_vec();
             st.push(key.clone());
             let entries = tm_entries(c);
-            if own && i + 1 == chain.len() {
+            let last = i + 1 == chain.len();
+            if own && last {
                 inner.extend(self.own_entries_transformed(
                     &entries, kbe, scope, kpath, where_, values, &st, key,
                 )?);
             } else {
+                // A size of its own counts its own entries only (the
+                // user's decision Q-dp-4, 2026-12-31), as does an
+                // inherited one under inherited-size:inherit-literally:
+                // from a Mark at their start.
+                let mark = i > 0 && (be_sizes(kbe) || (last && sz.own));
+                let end = if mark {
+                    let id = self.next_id();
+                    inner.push(Item::Mark(Mark { id }));
+                    if last {
+                        own_mark = Some(id);
+                    }
+                    id
+                } else {
+                    m
+                };
                 inner.extend(self.tc_items(
-                    &entries, kbe, scope, kpath, where_, values, m, &st,
+                    &entries, kbe, scope, kpath, where_, values, m, end, &st,
                 )?);
             }
             let rc = c
@@ -3893,10 +3929,19 @@ impl<'a> Compiler<'a> {
                 in_commands,
             )?);
         }
+        if be.is_none() {
+            // A size it inherits, under inherited-size:inherit-literally
+            // or whole-packet (ambiguous 9).
+            let at = Measure::from(m, own_mark);
+            let pad =
+                self.tc_size_pad(sz.be, &inner, at, where_, values, &sz.path)?;
+            inner.extend(pad);
+        }
         let mut out = self.pad_and_wrap(
             if own { None } else { be },
             inner,
             m,
+            own_mark,
             where_,
             values,
             &cpath,
@@ -4001,6 +4046,35 @@ impl<'a> Compiler<'a> {
         )
     }
 
+    /// Puts a Mark at the start of a command container's own entries,
+    /// where its own SizeInBits counts those only, not those it extends
+    /// (the user's decision Q-dp-4, 2026-12-31, on 660.1-G-2, 9.3.2.5,
+    /// p. 9-7).
+    ///
+    /// # Arguments
+    ///
+    /// * `inherits` - Whether it extends entries.
+    /// * `be`       - Its BinaryEncoding.
+    /// * `inner`    - Its items so far, those it extends; the Mark is put
+    ///                after them.
+    ///
+    /// # Returns
+    ///
+    /// The Mark's id, or `None` where there is none.
+    fn own_tc_mark(
+        &mut self,
+        inherits: bool,
+        be: Bin<'a>,
+        inner: &mut Vec<Item>,
+    ) -> Option<i64> {
+        if !inherits || !be_sizes(be) {
+            return None;
+        }
+        let id = self.next_id();
+        inner.push(Item::Mark(Mark { id }));
+        Some(id)
+    }
+
     /// Finishes a container a command includes or extends: a Mark at its
     /// start, its items, padding up to its size, and all of it in a
     /// Transform if it has transform algorithms.
@@ -4010,6 +4084,9 @@ impl<'a> Compiler<'a> {
     /// * `be`     - The container's BinaryEncoding.
     /// * `inner`  - Its items.
     /// * `m`      - The id of the Mark at its start.
+    /// * `own`    - The id of the Mark at the start of its own entries,
+    ///              among `inner`, where its size counts those only (the
+    ///              user's decision Q-dp-4, 2026-12-31).
     /// * `where_` - What the command is, for error messages.
     /// * `values` - The values encoded by its end.
     /// * `path`   - The key of the SpaceSystem it is in.
@@ -4030,6 +4107,7 @@ impl<'a> Compiler<'a> {
         be: Bin<'a>,
         inner: Vec<Item>,
         m: i64,
+        own: Option<i64>,
         where_: &str,
         values: &[Shared<Local>],
         path: &Key,
@@ -4037,7 +4115,8 @@ impl<'a> Compiler<'a> {
         start: usize,
         ak: &dyn Fn(&str) -> Result<String>,
     ) -> Result<Vec<Item>> {
-        let pad = self.tc_size_pad(be, &inner, m, where_, values, path)?;
+        let at = Measure::from(m, own);
+        let pad = self.tc_size_pad(be, &inner, at, where_, values, path)?;
         let mut items = vec![Item::Mark(Mark { id: m })];
         items.extend(inner);
         items.extend(pad);
@@ -4094,9 +4173,9 @@ impl<'a> Compiler<'a> {
         let mk = self.next_id();
         let at = values.len();
         let mut mine = vec![Item::Mark(Mark { id: mk })];
-        mine.extend(
-            self.tc_items(entries, be, scope, path, where_, values, mk, stack)?,
-        );
+        mine.extend(self.tc_items(
+            entries, be, scope, path, where_, values, mk, mk, stack,
+        )?);
         let before = &values[..at];
         self.wrap_transform(
             be,
@@ -4485,13 +4564,23 @@ impl<'a> Compiler<'a> {
         let own = self.own_transform(be, inherits, false, assign, &what)?;
         let entries = tc_entries(cc);
         let mid = values.len();
+        let mut own_mark = None;
         if own {
             inner.extend(self.own_entries_transformed(
                 &entries, be, &scope, &path, where_, values, &stack, key,
             )?);
         } else {
+            own_mark = self.own_tc_mark(inherits, be, &mut inner);
             inner.extend(self.tc_items(
-                &entries, be, &scope, &path, where_, values, m, &stack,
+                &entries,
+                be,
+                &scope,
+                &path,
+                where_,
+                values,
+                m,
+                own_mark.unwrap_or(m),
+                &stack,
             )?);
         }
         inner.extend(assignment_require(
@@ -4510,6 +4599,7 @@ impl<'a> Compiler<'a> {
             if own { None } else { be },
             inner,
             m,
+            own_mark,
             where_,
             values,
             &path,

@@ -103,6 +103,32 @@ pub(crate) fn static_end(
     start: i64,
     recs: &Records,
 ) -> Option<(i64, i64)> {
+    static_end_from(items, start, start, recs)
+}
+
+/// Finds where a list of items ends, when that doesn't depend on the
+/// data, measured from a Mark among them: the one at the start of a
+/// derived container's own entries, which its SizeInBits counts (the
+/// user's decision Q-dp-4, 2026-12-31).
+///
+/// # Arguments
+///
+/// * `items` - The items.
+/// * `start` - The id of the Mark they start at.
+/// * `from`  - The id of the Mark to measure from: `start`, or one among
+///             them.
+/// * `recs`  - The records of the model.
+///
+/// # Returns
+///
+/// (position, furthest bit) after them, in bits from `from`, or `None`
+/// when they depend on the data or `from` isn't among them.
+pub(crate) fn static_end_from(
+    items: &[Item],
+    start: i64,
+    from: i64,
+    recs: &Records,
+) -> Option<(i64, i64)> {
     let (mut pos, mut extent) = (0i64, 0i64);
     let mut marks: HashMap<i64, i64> = HashMap::from([(start, 0)]);
     for it in items {
@@ -152,7 +178,8 @@ pub(crate) fn static_end(
         }
         extent = extent.max(pos);
     }
-    Some((pos, extent))
+    let base = *marks.get(&from)?;
+    Some((pos - base, extent - base))
 }
 
 /// Gives the criteria of a conditional block and the blocks inside it.
@@ -327,32 +354,45 @@ pub(crate) fn measure(
     start: i64,
     recs: &Records,
 ) -> (i64, i64) {
-    walk_bounds(items, start, recs, true)
+    walk_bounds(items, start, start, recs, true)
 }
 
 /// Bounds the furthest bit a list of items reaches: the most bits they
-/// may occupy, not counting what encoding uses while transforming data.
+/// may occupy, not counting what encoding uses while transforming data,
+/// from a Mark: the one they start at, or one among them, such as the one
+/// at the start of a derived container's own entries, which its
+/// SizeInBits counts (the user's decision Q-dp-4, 2026-12-31).
 ///
 /// # Arguments
 ///
 /// * `items` - The items.
-/// * `start` - The id of the Mark they are measured from.
+/// * `start` - The id of the Mark they start at.
+/// * `from`  - The id of the Mark to measure from: `start`, or one among
+///             them.
 /// * `recs`  - The records of the model.
 ///
 /// # Returns
 ///
-/// The furthest bit, in bits from the Mark.
-pub(crate) fn max_extent(items: &[Item], start: i64, recs: &Records) -> i64 {
-    walk_bounds(items, start, recs, false).1
+/// The furthest bit, in bits from `from`, where the most its items before
+/// may take puts it.
+pub(crate) fn max_extent_from(
+    items: &[Item],
+    start: i64,
+    from: i64,
+    recs: &Records,
+) -> i64 {
+    walk_bounds(items, start, from, recs, false).1
 }
 
 /// Bounds where a list of items ends and the furthest bit it reaches, as
-/// [`measure`] and [`max_extent`] give them.
+/// [`measure`] and [`max_extent_from`] give them.
 ///
 /// # Arguments
 ///
 /// * `items` - The items.
-/// * `start` - The id of the Mark they are measured from.
+/// * `start` - The id of the Mark they start at.
+/// * `from`  - The id of the Mark to measure from: `start`, or one among
+///             them.
 /// * `recs`  - The records of the model.
 /// * `work`  - Whether the bits encoding uses while transforming data
 ///             count as reached.
@@ -360,10 +400,11 @@ pub(crate) fn max_extent(items: &[Item], start: i64, recs: &Records) -> i64 {
 /// # Returns
 ///
 /// The furthest position after them, and the furthest bit, in bits from
-/// the Mark.
+/// the Mark `from`.
 fn walk_bounds(
     items: &[Item],
     start: i64,
+    from: i64,
     recs: &Records,
     work: bool,
 ) -> (i64, i64) {
@@ -440,7 +481,8 @@ fn walk_bounds(
         work,
     };
     run(&mut st, &alternatives(items), recs);
-    (st.pos, st.extent)
+    let base = st.marks.get(&from).copied().unwrap_or(0);
+    (st.pos - base, st.extent - base)
 }
 
 /// Bounds the bytes that encoding saves while it lays an alternative over the

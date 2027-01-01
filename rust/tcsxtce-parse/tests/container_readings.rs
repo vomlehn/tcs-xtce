@@ -84,52 +84,165 @@ fn sized(bits: i64) -> String {
 
 // --- L15: a container's SizeInBits ---------------------------------------
 
+/// Hdr, a concrete container of A, and Kid, derived from it where A is
+/// 1, of C, each with the BinaryEncoding given.
+///
+/// # Arguments
+///
+/// * `hdr` - Hdr's BinaryEncoding, or nothing for none.
+/// * `kid` - Kid's BinaryEncoding, or nothing for none.
+/// * `loc` - C's LocationInContainerInBits, or nothing for none.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn hdr_kid(hdr: &str, kid: &str, loc: &str) -> String {
+    telemetry(
+        "",
+        &format!(
+            r#"<SequenceContainer name="Hdr">{hdr}<EntryList>
+              <ParameterRefEntry parameterRef="A"/></EntryList>
+            </SequenceContainer>
+            <SequenceContainer name="Kid">{kid}<EntryList>
+              <ParameterRefEntry parameterRef="C">{loc}</ParameterRefEntry>
+              </EntryList>
+              <BaseContainer containerRef="Hdr"><RestrictionCriteria>
+                <Comparison parameterRef="A" value="1"/>
+              </RestrictionCriteria></BaseContainer></SequenceContainer>"#
+        ),
+    )
+}
+
 /// Hdr, a concrete container of A and 32 bits, and Kid, derived from it
-/// when A is 1, of C.
+/// where A is 1, of C, with no size of its own.
 ///
 /// # Returns
 ///
 /// The XTCE document.
 fn inherited() -> String {
-    telemetry(
-        "",
-        &format!(
-            r#"<SequenceContainer name="Hdr">{}<EntryList>
-              <ParameterRefEntry parameterRef="A"/></EntryList>
-            </SequenceContainer>
-            <SequenceContainer name="Kid"><EntryList>
-              <ParameterRefEntry parameterRef="C"/></EntryList>
-              <BaseContainer containerRef="Hdr"><RestrictionCriteria>
-                <Comparison parameterRef="A" value="1"/>
-              </RestrictionCriteria></BaseContainer></SequenceContainer>"#,
-            sized(32)
-        ),
-    )
+    hdr_kid(&sized(32), "", "")
+}
+
+/// C's location: its last bit at Kid's containerEnd.
+const AT_END: &str = r#"<LocationInContainerInBits
+    referenceLocation="containerEnd"><FixedValue>0</FixedValue>
+    </LocationInContainerInBits>"#;
+
+#[test]
+fn a_derived_containers_own_size_counts_its_own_entries() {
+    // Q-dp-4 (660.1-G-2, 9.3.2.5): Kid's 32 bits are C and 24 bits of
+    // padding, after Hdr's A, under every reading of inherited-size.
+    for flags in ["inherited-size:reject", "inherited-size:whole-packet"] {
+        let m = runtime(&hdr_kid("", &sized(32), ""), flags);
+        let kid = [1, 0xaa, 0, 0, 0];
+        assert_eq!(round_trip(&m, "/Sat/Kid", false, &kid).unwrap(), kid);
+        // The whole packet of 32 bits is too short for it.
+        assert!(round_trip(&m, "/Sat/Kid", false, &[1, 0xaa, 0, 0]).is_err());
+    }
 }
 
 #[test]
-fn a_size_on_a_concrete_base_is_rejected_by_default() {
-    // Ambiguous 9: whether Hdr's own packet takes the size alone.
+fn a_derived_containers_own_size_places_its_container_end() {
+    // Q-dp-6: Kid's containerEnd is the end of its own entries' span,
+    // 32 bits after Hdr's A: C is its last byte.
+    let m = runtime(&hdr_kid("", &sized(32), AT_END), "inherited-size:reject");
+    let kid = [1, 0, 0, 0, 0xaa];
+    assert_eq!(round_trip(&m, "/Sat/Kid", false, &kid).unwrap(), kid);
+}
+
+#[test]
+fn a_concrete_bases_own_size_sizes_its_own_packet() {
+    // Hdr's size counts its own entries: its packet is 32 bits under
+    // every reading, no derived container matching.
+    for flags in [
+        "inherited-size:inherit-literally",
+        "inherited-size:not-inherited",
+        "inherited-size:whole-packet",
+    ] {
+        let m = runtime(&inherited(), flags);
+        let hdr = [2, 0, 0, 0];
+        assert_eq!(round_trip(&m, "/Sat/Hdr", false, &hdr).unwrap(), hdr);
+        // Too short for the size: Hdr's packet is 4 bytes, not 1.
+        assert!(round_trip(&m, "/Sat/Hdr", false, &[2]).is_err(), "{flags}");
+    }
+}
+
+#[test]
+fn an_inherited_size_is_rejected_by_default() {
+    // Ambiguous 9: what Hdr's size, which Table 4-19 gives Kid, counts.
     assert_rejected(&inherited(), "inherited-size:reject");
-    let got = resolved(&inherited(), "").unwrap_err();
+    let got = resolved(&inherited(), "inherited-size:reject").unwrap_err();
+    assert!(got.contains("container /Sat/Kid"), "{got}");
     assert!(got.contains("(ambiguous 9)"), "{got}");
     assert!(got.contains("unsupported"), "{got}");
-    assert!(got.contains("other resolution, shared"), "{got}");
+    for reading in ["inherit-literally", "not-inherited", "whole-packet"] {
+        assert!(got.contains(reading), "{got}");
+    }
+    // A size of Kid's own is no inherited size.
+    let own = hdr_kid(&sized(32), &sized(16), "");
+    assert!(resolved(&own, "inherited-size:reject").is_ok());
 }
 
 #[test]
-fn a_shared_size_pads_the_base_and_derived_packets() {
-    let m = runtime(&inherited(), "inherited-size:shared");
-    assert_eq!(
-        round_trip(&m, "/Sat/Hdr", false, &[2, 0, 0, 0]).unwrap(),
-        [2, 0, 0, 0]
-    );
-    assert_eq!(
-        round_trip(&m, "/Sat/Kid", false, &[1, 0xaa, 0, 0]).unwrap(),
-        [1, 0xaa, 0, 0]
-    );
-    // Too short for the size: Hdr's packet is 4 bytes, not 1.
-    assert!(round_trip(&m, "/Sat/Hdr", false, &[2]).is_err());
+fn an_inherited_size_counting_the_whole_packet() {
+    // whole-packet, tcs-xtce 0's reading: Kid's packet, Hdr's A too, is
+    // 32 bits, its containerEnd 32 bits from the packet's start.
+    let m = runtime(&inherited(), "inherited-size:whole-packet");
+    let kid = [1, 0xaa, 0, 0];
+    assert_eq!(round_trip(&m, "/Sat/Kid", false, &kid).unwrap(), kid);
+    let flags = "inherited-size:whole-packet";
+    let m = runtime(&hdr_kid(&sized(32), "", AT_END), flags);
+    let kid = [1, 0, 0, 0xaa];
+    assert_eq!(round_trip(&m, "/Sat/Kid", false, &kid).unwrap(), kid);
+}
+
+#[test]
+fn an_inherited_size_counting_the_own_entries() {
+    // inherit-literally: Hdr's 32 bits count Kid's own entries, as a
+    // size of its own would, and place its containerEnd so.
+    let flags = "inherited-size:inherit-literally";
+    let m = runtime(&inherited(), flags);
+    let kid = [1, 0xaa, 0, 0, 0];
+    assert_eq!(round_trip(&m, "/Sat/Kid", false, &kid).unwrap(), kid);
+    let m = runtime(&hdr_kid(&sized(32), "", AT_END), flags);
+    let kid = [1, 0, 0, 0, 0xaa];
+    assert_eq!(round_trip(&m, "/Sat/Kid", false, &kid).unwrap(), kid);
+}
+
+#[test]
+fn an_inherited_size_not_inherited() {
+    // not-inherited: Kid has no size, its packet A and C alone.
+    let m = runtime(&inherited(), "inherited-size:not-inherited");
+    let kid = [1, 0xaa];
+    assert_eq!(round_trip(&m, "/Sat/Kid", false, &kid).unwrap(), kid);
+}
+
+#[test]
+fn an_abstract_included_containers_inherited_size() {
+    // Base, abstract and included with X and Y, has a size that they
+    // inherit: refused by default, read under whole-packet, and not yet
+    // under the other readings, each refusal naming what relaxes it.
+    let doc = matched_sized(&sized(32), "");
+    let flags = "inherited-size:reject";
+    let got = resolved(&doc, flags).unwrap_err();
+    assert!(got.contains("inherited-size:reject rejects it"), "{got}");
+    assert!(got.contains("abstract container /Sat/Base"), "{got}");
+    for reading in ["inherit-literally", "not-inherited"] {
+        let flags = if reading == "not-inherited" {
+            "inherited-size:not-inherited"
+        } else {
+            "inherited-size:inherit-literally"
+        };
+        let got = resolved(&doc, flags).unwrap_err();
+        assert!(got.contains("doesn't yet"), "{got}");
+        assert!(got.contains("inherited-size:whole-packet"), "{got}");
+        assert!(got.contains(reading), "{got}");
+    }
+    let flags = "inherited-size:whole-packet";
+    let m = runtime(&doc, flags);
+    // C, then N, X's A and 16 bits of padding to Base's 32, then S.
+    let data = [9, 1, 0xaa, 0, 0, 0x0c];
+    assert_eq!(round_trip(&m, "/Sat/U", false, &data).unwrap(), data);
 }
 
 #[test]
@@ -219,12 +332,13 @@ fn matched_sized(base_size: &str, x_size: &str) -> String {
 
 #[test]
 fn a_matched_container_size_varies_with_a_value() {
-    // X's size from C: padding up to it found at run time.
+    // X's size from C, counting its own A: padding up to it found at run
+    // time.
     let size = "<BinaryEncoding><SizeInBits><DynamicValue>\
         <ParameterInstanceRef parameterRef=\"C\"/></DynamicValue>\
         </SizeInBits></BinaryEncoding>";
     let m = runtime(&matched_sized("", size), "union-size:declared-size");
-    for data in [vec![24, 1, 0xaa, 0, 7], vec![16, 1, 0xaa, 7]] {
+    for data in [vec![24, 1, 0xaa, 0, 0, 7], vec![8, 1, 0xaa, 7]] {
         assert_eq!(round_trip(&m, "/Sat/U", false, &data).unwrap(), data);
     }
 }
@@ -313,11 +427,12 @@ fn a_matched_container_size_its_entries_may_run_past_is_rejected() {
 
 #[test]
 fn a_matched_container_size_extends_the_overlay() {
-    // X takes 40 bits from Base's start, more than its entries reach, by
-    // this version's defaults, which used to refuse it, given how its
-    // padding is read (undefined 6), and tcs-xtce 0's (incomplete 41);
-    // Y, laid over it, 32 bits (N, A, W): where N is 1, both match, X's
-    // padding follows Y's W, and S follows the furthest.
+    // X takes 40 bits from the start of its own entries, after Base's N
+    // (Q-dp-4), more than its entries reach, by this version's defaults,
+    // which used to refuse it, given how its padding is read (undefined
+    // 6), and tcs-xtce 0's (incomplete 41); Y, laid over it, 24 bits (A,
+    // W): where N is 1, both match, X's padding follows Y's W, and S
+    // follows the furthest.
     assert_eq!(
         try_compile_with(
             &[&union_sized(&sized(40))],
@@ -331,8 +446,8 @@ fn a_matched_container_size_extends_the_overlay() {
     let u = m.container(m.top(), "/Sat/U").unwrap();
     let s = m.parameter(m.top(), "/Sat/S").unwrap();
     for (data, want) in [
-        (vec![9, 1, 0x0a, 0x0b, 0x00, 0, 0x0c], 0x0c),
-        (vec![9, 1, 0x0a, 0x0b, 0x0d, 0, 0x0c], 0x0c),
+        (vec![9, 1, 0x0a, 0x0b, 0x00, 0, 0, 0x0c], 0x0c),
+        (vec![9, 1, 0x0a, 0x0b, 0x0d, 0, 0, 0x0c], 0x0c),
         (vec![9, 2, 0x0a, 0x0b, 0x0d, 0x0e], 0x0e),
     ] {
         let mut scratch = m.scratch();

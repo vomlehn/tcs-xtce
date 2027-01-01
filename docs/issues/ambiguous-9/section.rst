@@ -39,10 +39,30 @@ Locations:
   element, then the two values should match."; 4.3.4.9.5.2, "Inheritance
   Rules", Table 4-19, "Container Inheritance Rules", p. 4-153: the row
   "BinaryEncoding/SizeInContainer", "otherwise, child gets parent's content
-  if specified". Also 9.3.2.5, "MetaCommand", p. 9-7: the example's
-  ``PWHTMRPacket`` has a ``SizeInBits`` of 32, its own entries' alone,
-  without the header it extends.
+  if specified". Also 9.3.2.5, "MetaCommand", p. 9-7, and Annex A, p.
+  A-3: the example's ``PWHTMRPacket`` has a ``SizeInBits`` of 32, its
+  own entries' alone, without the header it extends; Table 9-2, p. 9-5,
+  gives the data field's length as 4 bytes.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+The Element Description's example of a command, 9.3.2.5, p. 9-7 (again
+in Annex A, p. A-3), settles the first question: its ``PWHTMRPacket``,
+whose ``BaseContainer`` is ``Header``, has a ``SizeInBits`` of 32, the
+8, 8 and 16 bits of its own three entries, without the header; Table 9-2
+(p. 9-5) gives the data field's length as 4 bytes. A derived
+container's own size counts its own entries only, and tcs-xtce follows
+it with no option (the user, 2026-12-31, Q-dp-4). The
+``LocationInContainerInBits`` annotations (XTCE 1.3 schema lines 679
+and 716) still count a derived container's bit 0 from the start of the
+entries it inherits, so its ``containerStart`` is the packet's start,
+while its ``containerEnd``, which its size places, is the end of its
+own entries' span: their start plus its size (the user, 2027-01-01,
+Q-dp-6). What a size the Table 4-19 rule gives a derived container
+without one of its own counts is still open: its own entries too, as
+its own size would; nothing, the rule giving the encoding but not a
+measure for it; or the whole packet, its bases' entries too. A
+concrete base container's size sizes its own packet, which is its own
+entries, under each.
 
 What a packet is whose entries take more bits than the size is
 `incomplete 36`_.

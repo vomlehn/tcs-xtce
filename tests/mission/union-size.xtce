@@ -11,18 +11,21 @@
 
      Outer is the example of the question the user decided on 2026-12-30:
      h, then abstract container Body, holding k, then tail. BodyA, derived
-     from Body where k is 1, holds a and is 32 bits from Body's start;
-     BodyB, where k is greater than 0, holds b and c and has no size of
-     its own. Where k is 1 both match: a and b share a byte, c follows,
-     and BodyA's size, 32 bits, is further than BodyB's entries reach, 24
-     bits, so tail is read from the sixth byte. Where k is 2, only BodyB
-     matches, and tail follows c.
+     from Body where k is 1, holds a, and its size, 24 bits, counts its
+     own entries, which start after k, as a derived container's size
+     does (ambiguous 9; 660.1-G-2, 9.3.2.5): BodyA reaches 32 bits from
+     Body's start. BodyB, where k is greater than 0, holds b and c and
+     has no size of its own. Where k is 1 both match: a and b share a
+     byte, c follows, and BodyA's 32 bits from Body's start are further
+     than BodyB's entries reach, 24 bits, so tail is read from the sixth
+     byte. Where k is 2, only BodyB matches, and tail follows c.
 
      Given is the same with a size from a value: n, then abstract
      container GBody, holding gk, then gtail. GA, where gk is 1, holds ga
-     and is n bits from GBody's start; GB, where gk is greater than 0,
-     holds gb and gc. Where n is less than the 16 bits of GA's entries,
-     decoding and encoding fail with BadSize. -->
+     and is n bits from where its own entries start, after gk; GB, where
+     gk is greater than 0, holds gb and gc. Where n is less than the 8
+     bits of GA's own entries, decoding and encoding fail with
+     BadSize. -->
 <xtce:SpaceSystem name="Demo"
     xmlns:xtce="http://www.omg.org/spec/XTCE/20250214">
   <xtce:TelemetryMetaData>
@@ -61,7 +64,7 @@
       <xtce:SequenceContainer name="BodyA">
         <xtce:BinaryEncoding>
           <xtce:SizeInBits>
-            <xtce:FixedValue>32</xtce:FixedValue>
+            <xtce:FixedValue>24</xtce:FixedValue>
           </xtce:SizeInBits>
         </xtce:BinaryEncoding>
         <xtce:EntryList>

@@ -7,7 +7,8 @@
     (`incomplete 41`_).
 * -
   - ``declared-size``
-  - Its size is its extent there too, from the start of the container
-    that includes the abstract one, as where the size always holds its
+  - Its size is its extent there too, counting its own entries from
+    where they start after the abstract container's
+    (`reading-ambiguous-9`_), as where the size always holds its
     entries; entries that run past it are read as ``size-overrun``
     says.

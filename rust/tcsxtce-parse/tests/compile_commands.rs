@@ -119,8 +119,10 @@ fn extends_shared() {
     assert_eq!(local_names(&m, n), ["T", "X"]);
     assert_eq!(fixed_values(&m, n), [("K".to_string(), int(3))]);
     assert!(n.items.iter().any(|it| matches!(it, Item::Require(_))));
-    // Padded up to the container's 40 bits.
-    assert_eq!(n.max_bytes, 5);
+    // Its own X padded up to its 40 bits, which count its own entries
+    // only, after Body's K and T (the user's decision Q-dp-4,
+    // 2026-12-31; 660.1-G-2, 9.3.2.5, p. 9-7).
+    assert_eq!(n.max_bytes, 7);
     assert!(
         matches!(n.items.last(), Some(Item::Pad(_))),
         "{:?}",

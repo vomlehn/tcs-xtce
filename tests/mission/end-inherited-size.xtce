@@ -3,9 +3,11 @@
      container's BinaryEncoding gives. The schema's SequenceContainerType
      makes a derived container's entries follow its base's in one entry
      list, and the Element Description's Table 4-19 gives a container
-     without a BinaryEncoding its base's (ambiguous 9), so the end of
-     Tail and of Seg is 32 bits from the packet's start, and an entry
-     located from it is a place from the start, with entries after it.
+     without a BinaryEncoding its base's; what that size measures is
+     open (ambiguous 9), and read with inherited-size:whole-packet it
+     counts the whole packet, so the end of Tail and of Seg is 32 bits
+     from the packet's start, and an entry located from it is a place
+     from the start, with entries after it.
      The Makefile generates its Rust; rust/tests/end_inherited_size.rs
      tests the Rust, generates its C and Python and reads it into the
      run-time codec itself.

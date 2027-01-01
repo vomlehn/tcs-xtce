@@ -1213,6 +1213,22 @@ how to get the old behaviour back where there is a way.
   does; the manual's table of departures says where Yamcs differs.
   Without it a document that uses `-1` is refused whole, where
   `--skip-unsupported` used to skip only the packets that use it.
+- A derived container's `SizeInBits` counts its own entries only, not
+  those it inherits, as the Element Description's example has it
+  (ambiguous 9, in [the issues document][issues]; CCSDS 660.1-G-2,
+  9.3.2.5 and Annex A; the user's decision, 2026-12-31), with no
+  option; 0.8.1 counted the whole packet. Its `containerEnd` is the end
+  of its own entries' span.
+- `--resolve-open inherited-size` now asks what a size a derived
+  container inherits from its base (Table 4-19) measures: `reject`, the
+  default, refuses it; `inherit-literally` counts the derived
+  container's own entries; `not-inherited` leaves it unsized; and
+  `whole-packet`, which `tcsxtce-0` takes, counts the whole packet, as
+  0.8.1 did (the user's decision, 2027-01-01). Its old readings
+  `own-packet` and `shared` give an error naming the new ones. A size
+  is now inherited by a repeated copy of a container and by a
+  container a command includes as well, where 0.8.1 didn't inherit
+  it.
 - A `ParameterToSet` at `complete`, given or by default, on a
   meta-command with verifiers but no `CompleteVerifier` is no longer
   refused under `--resolve-open stage-without-verifier:reject`: the

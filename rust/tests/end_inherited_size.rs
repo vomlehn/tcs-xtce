@@ -1,18 +1,20 @@
 //! Tests of entries located from the end of a packet whose size its base
 //! container's BinaryEncoding gives, on
 //! `tests/mission/end-inherited-size.xtce`. A container without a
-//! BinaryEncoding has its base's (the Element Description's Table 4-19,
-//! ambiguous 9), and its entries follow its base's in one entry list (the
-//! schema's SequenceContainerType), so the packet's end is that size from
-//! its start, and an entry located from the end is a place from the
-//! start, which entries may follow. tcs-xtce took such a packet for one
-//! whose size varies and refused it ("an entry located from the end of a
-//! packet whose size varies is not its last"), under `--resolve-open
-//! end-not-last:fit` too. Tail's Mid, a parameter, and Seg's 8 bits of
-//! the stream Video, a StreamSegmentEntry, are each located 8 bits before
-//! the end, with Ck after them; each packet is tried in the generated
-//! Rust, which the Makefile generates, and in the generated C and Python
-//! and the run-time codec, made here.
+//! BinaryEncoding has its base's (the Element Description's Table 4-19),
+//! which, read with `--resolve-open inherited-size:whole-packet`
+//! (ambiguous 9), counts the whole packet, and its entries follow its
+//! base's in one entry list (the schema's SequenceContainerType), so the
+//! packet's end is that size from its start, and an entry located from
+//! the end is a place from the start, which entries may follow. tcs-xtce
+//! took such a packet for one whose size varies and refused it ("an
+//! entry located from the end of a packet whose size varies is not its
+//! last"), under `--resolve-open end-not-last:fit` too. Tail's Mid, a
+//! parameter, and Seg's 8 bits of the stream Video, a
+//! StreamSegmentEntry, are each located 8 bits before the end, with Ck
+//! after them; each packet is tried in the generated Rust, which the
+//! Makefile generates, and in the generated C and Python and the
+//! run-time codec, made here.
 
 #[path = "../tcsxtce-parse/tests/xtce/mod.rs"]
 mod xtce;
@@ -20,7 +22,9 @@ mod xtce;
 mod support;
 
 /// The mission's Rust, generated with this version's defaults but for
-/// `--resolve-open flag-pattern:hdlc`, which the stream Video needs.
+/// `--resolve-open flag-pattern:hdlc`, which the stream Video needs, and
+/// `inherited-size:whole-packet`, which has Tail's and Seg's inherited
+/// size count the whole packet (ambiguous 9).
 #[path = "mission/end_inherited_size.rs"]
 mod gen;
 
@@ -38,11 +42,15 @@ const TAIL: [u8; 4] = [1, 7, 0xaa, 0x21];
 const SEG: [u8; 4] = [2, 7, 0xbb, 0x21];
 
 /// The readings tried, each with `flag-pattern:hdlc`, which the stream
-/// Video needs: this version's defaults, and `end-not-last:fit`, which
-/// lets entries follow one located from the end of a packet whose size
-/// varies, and must change nothing where the size is fixed.
-const READINGS: [&str; 2] =
-    ["flag-pattern:hdlc", "flag-pattern:hdlc,end-not-last:fit"];
+/// Video needs, and `inherited-size:whole-packet`, which has the size
+/// Tail and Seg inherit count the whole packet (ambiguous 9): this
+/// version's defaults, and `end-not-last:fit`, which lets entries follow
+/// one located from the end of a packet whose size varies, and must
+/// change nothing where the size is fixed.
+const READINGS: [&str; 2] = [
+    "flag-pattern:hdlc,inherited-size:whole-packet",
+    "flag-pattern:hdlc,inherited-size:whole-packet,end-not-last:fit",
+];
 
 /// Reads the mission.
 ///

@@ -4993,21 +4993,26 @@ Containers
    So is each copy of a repeated container, by its own entries, whose
    size may vary from copy to copy. Entries that overlap (see
    `reading-undefined-8`_) don't change where the size is measured
-   from: the container's start, and the padding follows the furthest
-   bit they reach, leaving the bits of an earlier entry that a later one
-   didn't overwrite as they are.
-   A container without a ``BinaryEncoding`` has its base container's, as
-   the Element Description's Table 4-19 says ("otherwise, child gets
-   parent's content if specified"), so a base's ``SizeInBits`` sizes the
-   whole packet of each container derived from it, not the base's own
-   entries. An abstract base container is never a packet itself; a
-   concrete one with a ``SizeInBits`` that others derive from is
-   refused by default, as its own packet would share the size with
-   theirs (`reading-ambiguous-9`_). Under ``--resolve-open
-   inherited-size:shared`` they share it: its own packet is padded to
-   it when no derived container matches, and each derived packet is
-   padded to it too, its entries read against it as ``--resolve-open
-   size-overrun`` says (`reading-incomplete-36`_).
+   from, and the padding follows the furthest bit they reach, leaving
+   the bits of an earlier entry that a later one didn't overwrite as
+   they are.
+   A derived container's own ``SizeInBits`` counts its own entries only,
+   not those it inherits, as the Element Description's example of a
+   command has it (9.3.2.5, p. 9-7): the size is measured from the start
+   of its own entries, where its ``containerEnd`` is measured from too,
+   its ``containerStart`` still being the start of the packet, or of the
+   included container (`reading-ambiguous-9`_). A container with no base
+   counts all its entries. A derived container without a
+   ``BinaryEncoding`` has its base container's, as the Element
+   Description's Table 4-19 says ("otherwise, child gets parent's
+   content if specified"), and what that size counts is refused by
+   default; ``--resolve-open inherited-size`` reads it: as its own
+   entries' (``inherit-literally``), as nothing (``not-inherited``), or
+   as the whole packet, the bases' entries too (``whole-packet``, which
+   tcs-xtce 0 read). A concrete container that others derive from is
+   padded to its own size when it is the packet, no derived container
+   matching. Entries that may run past a size are read as
+   ``--resolve-open size-overrun`` says (`reading-incomplete-36`_).
 
 Error detection
    The ``ErrorDetectCorrect`` of a container's ``BinaryEncoding`` (of a
@@ -5591,7 +5596,9 @@ Commands
    command, or an
    included container, as in telemetry. The demo's ``Stamp`` includes
    ``Trailer``, which extends ``TrailerBase`` with a ``TrailerKind`` of
-   7, which encoding writes, and is padded to 16 bytes. A repeated container
+   7, which encoding writes, and is padded to 16 bytes, its
+   ``SizeInBits`` of 72 counting its own entries, after the 7 bytes its
+   base gives (`reading-ambiguous-9`_). A repeated container
    is an array of aggregates, as in telemetry: the demo's ``Pairs`` sends
    ``PairCount`` copies of ``Pair``.
 
@@ -7208,16 +7215,14 @@ Medium priority
      include-condition-outside-packet:yamcs`` reads a telemetry entry's
      ``IncludeCondition`` as Yamcs does instead. Evidence: none; core;
      cost: medium.
-   * ``--resolve-open inherited-size:own-packet``, a reading of
-     `ambiguous 9`_: a concrete base container's ``SizeInBits`` gives its
-     own packet alone, padded to it when no derived container matches,
-     and each derived container's packet takes the size of its entries.
-     It sits uneasily with the Element Description's Table 4-19 (p.
-     4-153), under which a derived container without a ``BinaryEncoding``
-     "gets parent's content if specified", the base's size; under
-     ``own-packet`` it would not. Until then, ``inherited-size:reject``
-     refuses such a container and ``shared`` shares the size. Evidence:
-     none; core; cost: small.
+   * ``--resolve-open inherited-size:inherit-literally`` and
+     ``not-inherited`` (`ambiguous 9`_) for an abstract container with a
+     ``SizeInBits`` that a ``ContainerRefEntry`` includes with the
+     containers derived from it (`reading-contradictory-22`_): the size
+     would count the own entries of the derived container taken, or
+     nothing, and the abstract container's own entries only where none
+     is. Both refuse such a container as not built yet, and
+     ``whole-packet`` reads it. Evidence: none; core; cost: small.
    * Readings of what a ``NumberFormat`` shows where tcs-xtce has none
      yet (see `Showing values as text: NumberFormat`_): a fraction,
      thousands grouping, or scientific or engineering notation in a

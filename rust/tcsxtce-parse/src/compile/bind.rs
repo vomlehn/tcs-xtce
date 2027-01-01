@@ -281,6 +281,10 @@ impl Compiler<'_> {
     ///
     /// * `loc`     - The entry's LocationInContainerInBits, or `None`.
     /// * `start`   - The id of the Mark at its container's start.
+    /// * `end`     - The id of the Mark its container's end is measured
+    ///               from: `start`, or, where its SizeInBits counts its
+    ///               own entries only, the one at their start (the
+    ///               user's decision Q-dp-6, 2027-01-01).
     /// * `path`    - The key of the SpaceSystem the container is in.
     /// * `scope`   - The Locals decoded before the entry.
     /// * `where_`  - What the container is, for error messages.
@@ -294,10 +298,12 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Unsupported, if the location is of an unsupported form.
+    #[allow(clippy::too_many_arguments)] // an entry and its container's
     pub(crate) fn location(
         &mut self,
         loc: Option<LocRef<'_>>,
         start: i64,
+        end: i64,
         path: &Key,
         scope: &[Shared<Local>],
         where_: &str,
@@ -404,9 +410,10 @@ impl Compiler<'_> {
                 Count::Int(0) => Vec::new(),
                 off => vec![seek(None, off)],
             }),
-            "containerEnd" => {
-                Ok(vec![Item::EndSeek(EndSeek { start, offset: off })])
-            }
+            "containerEnd" => Ok(vec![Item::EndSeek(EndSeek {
+                start: end,
+                offset: off,
+            })]),
             _ => Ok(vec![Item::NextSeek(NextSeek {
                 offset: off,
                 skipped: Vec::new(),
