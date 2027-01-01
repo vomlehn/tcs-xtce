@@ -16,7 +16,7 @@ use tcsxtce_parse::dynxtce::{
     Algorithm, Datum, Mission, Resolutions, RunError,
 };
 use xtce::{
-    assert_invalid, assert_reject_only, assert_rejected, assert_unsupported,
+    assert_invalid, assert_no_reading, assert_rejected, assert_unsupported,
     command, compile, mission, resolved,
 };
 
@@ -330,7 +330,7 @@ fn on_a_parameter_types_transforms() {
         );
         // Undefined 85: refused, with no reading.
         let got = resolved(&transformed(time, AFTER_B, ""), "").unwrap_err();
-        assert_reject_only(&got, "hook-input-order");
+        assert_no_reading(&got, "hook-input-order");
     }
 }
 
@@ -493,7 +493,7 @@ fn on_a_streams_algorithms() {
     for doc in [streams(INPUTS, ""), streams("", INPUTS)] {
         let got = resolved(&doc, "").unwrap_err();
         assert!(got.contains("(undefined 85)"), "{got}");
-        assert_reject_only(&got, "hook-input-order");
+        assert_no_reading(&got, "hook-input-order");
     }
 }
 

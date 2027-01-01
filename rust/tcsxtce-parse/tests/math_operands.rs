@@ -395,4 +395,14 @@ fn an_operand_decoded_after_the_value_is_an_input_with_no_value_yet() {
     assert_unsupported(&text, "hook-input-order:reject rejects it");
     let m = xtce::unsupported(&text);
     assert!(!m.contains("IncludeCondition") && !m.contains("79"), "{m}");
+    // previous-value, the schema's "last received/assigned value", is
+    // offered but not built yet: giving it says so.
+    let e = tcsxtce_parse::dynxtce::Resolutions::parse([
+        "hook-input-order:previous-value",
+    ])
+    .err()
+    .expect("previous-value isn't built yet")
+    .to_string();
+    assert!(e.contains("is not implemented yet"), "{e}");
+    assert!(e.contains("current value table"), "{e}");
 }

@@ -1868,8 +1868,9 @@ impl Compiler<'_> {
     /// Refuses a MathOperationCalibrator's ParameterInstanceRefOperand
     /// naming a parameter the packet decodes after the value calibrated,
     /// which has no value yet when the calibrator runs (undefined 85),
-    /// under `--resolve-open hook-input-order:reject`, its only
-    /// resolution.
+    /// under `--resolve-open hook-input-order:reject`; `previous-value`,
+    /// which would read the value a packet before gave it, isn't built
+    /// yet.
     ///
     /// # Arguments
     ///
@@ -1896,7 +1897,7 @@ impl Compiler<'_> {
         {
             return Ok(());
         }
-        crate::resolve::rejected_only(
+        crate::resolve::rejected(
             "hook-input-order",
             where_,
             &format!(

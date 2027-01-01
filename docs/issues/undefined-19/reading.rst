@@ -31,7 +31,13 @@
     spells, read as the calibrated value is, which no calibrator changes,
     as a string encoding has none; the comparison's value is then read as
     the calibrated value's is. It is tcs-xtce's own reading: no document
-    says what that raw value is. ``ChangePerSecondAlarmRanges`` on a time held as text is
+    says what that raw value is. ``raw-text:text``, which would take the
+    raw value as the text the number was read from and compare the
+    comparison's value with it as text, isn't built yet: the codecs keep
+    the number, not its text. It is the Green Book's reading: a raw
+    comparison's value is converted to the data type of the
+    ``DataEncoding``, here a string (660.1-G-2, 3.4.3.2.6 a)1), p. 3-8).
+    ``ChangePerSecondAlarmRanges`` on a time held as text is
     refused as unsupported too (``--resolve-open change-rate-text:reject``,
     its only resolution): a reading would cost too much, as it would take
     reading a text time format into seconds, and XTCE names none.

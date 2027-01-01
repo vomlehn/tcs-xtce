@@ -1898,7 +1898,8 @@ fn rules_up_12_13(
     // TerminationChar.  With both, 1.2 says the terminator has no
     // function, so it goes; with neither, 1.2 doesn't say whether the
     // string ends at a 00 terminator or fills its size
-    // (v12-variable-string).
+    // (v12-variable-string).  fills-size, the Green Book's reading, can't
+    // be written in 1.3, so it isn't built yet and is never chosen here.
     if e.local() == "Variable" {
         let has_lead = child_index(e, "LeadingSize").is_some();
         let has_term = child_index(e, "TerminationChar").is_some();
@@ -1915,7 +1916,7 @@ fn rules_up_12_13(
                         fills its size";
             if cx
                 .point("v12-variable-string", e.id, &here, what, out)
-                .is_some()
+                .is_some_and(|r| r == "terminator-00")
             {
                 let mut t = sibling(e, "TerminationChar", 0);
                 t.empty = false;

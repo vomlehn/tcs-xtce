@@ -1153,8 +1153,8 @@ fn stream_inputs(
             x::InputSetChoice::InputParameterInstanceRef(p) => {
                 // A parameter is decoded from a packet after the stream's
                 // hook runs, so it has no value yet (undefined 85):
-                // refused, the only reading.
-                return crate::resolve::rejected(
+                // refused, with no reading.
+                return crate::resolve::rejected_only(
                     "hook-input-order",
                     where_,
                     &format!(

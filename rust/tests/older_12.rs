@@ -265,6 +265,24 @@ fn a_1_2_string_with_no_end_ends_at_00_under_terminator_00() {
 }
 
 #[test]
+fn a_1_2_string_filling_its_size_is_not_built() {
+    // fills-size, the Element Description's reading (4.3.2.2.5.5.7), is
+    // offered, but XTCE 1.3 can't say it (undefined 166).
+    let (status, _, err) = cli(
+        &doc(NS12, &string(BY_COUNT, "")),
+        &[
+            "--dump-containers",
+            "--resolve-open",
+            "v12-variable-string:fills-size",
+        ],
+    );
+    assert_ne!(status, 0, "{err}");
+    assert!(err.contains("v12-variable-string:fills-size"), "{err}");
+    assert!(err.contains("is not implemented yet"), "{err}");
+    assert!(err.contains("undefined 166"), "{err}");
+}
+
+#[test]
 fn a_1_2_string_with_both_ends_reads_by_its_leading_size() {
     // 1.2 says the terminator has no function beside a size tag, so
     // reject reads it.

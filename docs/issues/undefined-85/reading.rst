@@ -9,7 +9,15 @@
     packets the stream carries are decoded, and a
     ``MathOperationCalibrator``'s ``ParameterInstanceRefOperand`` naming
     a value the packet decodes after the one calibrated (``--resolve-open
-    hook-input-order:reject``, its only resolution). No reading is
+    hook-input-order:reject``). For the algorithms' inputs no reading is
     reasonable, as such an input has no value yet when the algorithm
     runs. Give an input decoded before the algorithm runs, or a
-    ``Constant``.
+    ``Constant``. For the operand the schema offers one:
+    ``ParameterInstanceRefOperand`` references "the last
+    received/assigned value" of the parameter (XTCE 1.3 schema, line
+    2876; XTCE 1.2 line 2733), which, for a value this packet has yet to
+    decode, is the one a packet before gave it.
+    ``hook-input-order:previous-value``, which would read it so from the
+    current value table, isn't built yet: the run-time codec's
+    calibrators don't read the table, and the generated codecs keep
+    none.

@@ -317,6 +317,8 @@ Open points (category iii), 1.2-1.3
    text says the terminator has no function, so that case is category ii: the
    size tag decides. With neither, an open point, reject by default, offering
    terminator-00 and whole-allocation. (the user, 2026-12-17)
+   whole-allocation is offered as fills-size (the user, 2026-12-31), not
+   built yet, as XTCE 1.3 can't say it.
 
    Related issue: `contradictory 7 <xtce-issues.html#contradictory-7>`__ (both
    present); compare `contradictory 73 <xtce-issues.html#contradictory-73>`__.

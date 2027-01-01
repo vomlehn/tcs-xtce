@@ -734,6 +734,40 @@ how to get the old behaviour back where there is a way.
 
 ### Added
 
+- `--resolve-open multi-range-outside:normal` (undefined 43) reads a value
+  that no range of an `AlarmMultiRanges` covers as normal, as the
+  schema's picture of the inside form draws it (XTCE 1.3 schema, line
+  6162, "+normal").
+- `--resolve-open crc-direction:reflect-both` (undefined 51) reads a
+  CRC's `direction="leastSignificantBitFirst"` as the usual reflected
+  CRC, reflecting both the data and the remainder. `crc-direction:reject`,
+  the default, now also refuses `leastSignificantBitFirst` alone on a
+  CRC of 2 bits or more, where `reflect-both` differs from the other
+  readings; give `crc-direction:cancel`, its `tcsxtce-0` reading, to
+  read it as before.
+- `--resolve-open time-zone:epoch-scale` (undefined 17) reads a date and
+  time without a zone, for a time counted from the TAI, GPS or J2000
+  epoch, as a time of the epoch's own scale, with no leap seconds.
+- `--resolve-open compare-kinds:numeric` (undefined 79) compares an
+  integer with a float exactly, in the run-time codec and generated
+  Rust and C (Python compares so already), and two integers of
+  different types as their values. `compare-kinds:reject`, the default,
+  now also refuses two integers of different types, which tcs-xtce
+  compared with no option; `compare-kinds:tcsxtce-0` and
+  `all:tcsxtce-0` give `numeric`.
+- `--resolve-open sync-check:within-frames` (ambiguous 10): Check goes
+  back to Lock at one good marker within `checkToLockGoodFrames` frames,
+  as the schema's annotation words it, in the run-time codec and
+  generated Rust, C and Python. The runtimes' stream specs, `FrameSpec`
+  in Rust, `xtce_pk_frame_spec` in C and `FrameSync` in Python, gain
+  `check_within` for the reading; in C it follows `check_relock`, so a
+  spec written with positional initializers needs it. The synchronizer's
+  state, `FrameState` in Rust and `xtce_pk_frame_sync` in C, gains
+  `missed`, after `fails`.
+- Readings offered but not built yet, each refused as not implemented
+  yet when given: `v12-variable-string:fills-size` (undefined 166),
+  `size-absent:last-value` (undefined 72), `raw-text:text` (undefined
+  19) and `hook-input-order:previous-value` (undefined 85).
 - `--resolve-open modulo-sign:euclidean` (contradictory 30) reads `%` as
   the Euclidean remainder, never below zero, the pair of the schema's
   `div` ("Euclidean division quotient"): `-7 % -3` is 2. It runs in the

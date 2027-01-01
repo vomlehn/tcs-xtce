@@ -325,6 +325,23 @@ pub fn assert_reject_only(got: &str, tag: &str) {
         .find(|i| i.tag == tag)
         .unwrap_or_else(|| panic!("no issue {tag}"));
     assert_eq!(issue.resolutions, ["reject"], "{tag}");
+    assert_no_reading(got, tag);
+}
+
+/// Checks that a refusal of a construct tcs-xtce has no reading of names
+/// the `--resolve-open` flag it is under, and says that tcs-xtce has no
+/// reading of it, where the point's other resolutions read other
+/// constructs.
+///
+/// # Arguments
+///
+/// * `got` - The refusal's message.
+/// * `tag` - The issue's tag.
+///
+/// # Panics
+///
+/// If the message doesn't say so.
+pub fn assert_no_reading(got: &str, tag: &str) {
     assert!(
         got.contains(&format!("--resolve-open {tag}:reject rejects it"))
             && got.contains("tcs-xtce has no reading of it"),

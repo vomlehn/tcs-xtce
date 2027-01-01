@@ -6971,8 +6971,8 @@ impl Compiler<'_> {
             let Some((local, _)) = found else {
                 if !r.arg && self.ahead.contains(&pkey) {
                     // An input decoded after the hook runs has no value
-                    // yet (undefined 85): refused, the only reading.
-                    return crate::resolve::rejected(
+                    // yet (undefined 85): refused, with no reading.
+                    return crate::resolve::rejected_only(
                         "hook-input-order",
                         where_,
                         &format!(

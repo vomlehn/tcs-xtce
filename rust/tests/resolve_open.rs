@@ -5685,7 +5685,9 @@ fn the_raw_value_of_a_number_held_as_text_is_refused() {
     assert!(got.contains("a number held as text"), "{got}");
     assert!(got.contains("(undefined 19)"), "{got}");
     assert!(got.contains("--resolve-open raw-text:reject"), "{got}");
-    assert!(got.contains("its other resolution, number"), "{got}");
+    assert!(got.contains("--resolve-open raw-text:number"), "{got}");
+    // text, offered but not built yet, is not named.
+    assert!(!got.contains("raw-text:text"), "{got}");
 }
 
 #[test]
@@ -8998,6 +9000,31 @@ print(sat.P(x=3).to_bytes().hex())
     // Under base-type-merge:replace-or-merge the issue doesn't arise.
     generated(&doc, "base-type-merge:replace-or-merge");
     generated(&bare, "base-type-merge:replace-or-merge");
+}
+
+#[test]
+fn readings_offered_but_not_built() {
+    // Readings the texts support that need a codec to keep what it
+    // doesn't yet: each is refused as not implemented yet, naming its
+    // issue and what it needs.
+    let cases = [
+        (
+            "size-absent:last-value",
+            "undefined 72",
+            "current value table",
+        ),
+        ("raw-text:text", "undefined 19", "keep the text"),
+        (
+            "hook-input-order:previous-value",
+            "undefined 85",
+            "current value table",
+        ),
+    ];
+    for (r, issue, needs) in cases {
+        let got = Resolutions::parse([r]).unwrap_err().to_string();
+        assert!(got.contains("is not implemented yet"), "{r}: {got}");
+        assert!(got.contains(issue) && got.contains(needs), "{r}: {got}");
+    }
 }
 
 #[test]
