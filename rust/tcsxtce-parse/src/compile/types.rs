@@ -2659,7 +2659,10 @@ impl Compiler<'_> {
         }
         let mut out = out?;
         // Contradictory 81: an argument type's ValidRanges override its
-        // base type's, come before them, or are bounded by them.
+        // base type's, or come before them. Bounding them by the base
+        // type's is no reading: XTCE 1.2 and 1.3 have an argument's ranges
+        // "define the universe of valid values" for it (XTCE 1.3 schema,
+        // line 3804).
         let ranges = self.resolve.get("valid-range-inheritance");
         if ranges != "override" {
             let mut merged = out.clone();
@@ -2671,16 +2674,15 @@ impl Compiler<'_> {
                         &format!(
                             "both it and its baseType {} have a \
                              ValidRangeSet, whose ranges replace the base \
-                             type's by one reading, come before them by \
-                             another and are bounded by them by a third \
-                             (contradictory 81)",
+                             type's by one reading and come before them by \
+                             another (contradictory 81)",
                             qname(&bkey)
                         ),
                     );
                 }
                 // Contradictory 81 with 9: prepending ranges on raw values
-                // to ranges on calibrated ones, or bounding one by the
-                // other, means nothing, whichever base-type-merge reading
+                // to ranges on calibrated ones means nothing, whichever
+                // base-type-merge reading
                 // gives the type's validRangeAppliesToCalibrated: the
                 // merged set applies to one kind of value only.
                 let domain = |x: &XType| {
@@ -2696,16 +2698,12 @@ impl Compiler<'_> {
                             "raw"
                         }
                     };
-                    let what = if ranges == "intersect" {
-                        "bounds its ranges by its base type's"
-                    } else {
-                        "puts its ranges before its base type's in one set"
-                    };
                     return unsupported(format!(
                         "{where_}: its ValidRangeSet applies to {} values \
                          and its baseType {}'s to {} values, so \
                          --resolve-open valid-range-inheritance:{ranges}, \
-                         which {what}, would check ranges of one kind of \
+                         which puts its ranges before its base type's in one \
+                         set, would check ranges of one kind of \
                          value against the other kind; give both \
                          ValidRangeSets the same \
                          validRangeAppliesToCalibrated, or give \
@@ -2715,25 +2713,6 @@ impl Compiler<'_> {
                         qname(&bkey),
                         kind(base_cal)
                     ));
-                }
-                if ranges == "intersect" {
-                    merged = out.clone();
-                    let left = super::inherit::intersect_valid_ranges(
-                        &t,
-                        &base,
-                        &mut merged,
-                    );
-                    if !left {
-                        return invalid(format!(
-                            "{where_}: none of its ValidRangeSet's ranges \
-                             overlaps any of its baseType {}'s, so under \
-                             \x02--resolve-open \
-                             valid-range-inheritance:intersect, which bounds \
-                             its ranges by its base type's, no value would be \
-                             valid; widen a range so that the two overlap",
-                            qname(&bkey)
-                        ));
-                    }
                 }
                 out = merged;
             }

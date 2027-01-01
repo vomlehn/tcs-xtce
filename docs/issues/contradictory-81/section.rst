@@ -54,5 +54,11 @@ Locations:
   child gets the parent's content if it is not specified."
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
+Partly settled: the XTCE 1.1 reading, that an argument type's ranges
+further bound its base type's, is none in 1.2 and 1.3, whose argument
+ranges "define the universe of valid values" (XTCE 1.3 schema, line
+3804). Whether they replace the base type's ranges or come before them
+stays open.
+
 tcs-xtce's reading: `contradictory 81 in the manual
 <tcs-xtce.html#reading-contradictory-81>`__.

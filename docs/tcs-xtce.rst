@@ -4114,9 +4114,9 @@ Parameter and argument types
    type's ``Encoding`` is likewise its base type's. ``--resolve-open
    base-type-merge:replace-or-merge`` inherits as Yamcs does instead (see
    `Resolving open issues: --resolve-open`_). An integer or float argument
-   type's ``ValidRangeSet``, where its base type has one too, replaces it, comes
-   before it or is bounded by it as ``--resolve-open
-   valid-range-inheritance`` says (see `reading-contradictory-81`_).
+   type's ``ValidRangeSet``, where its base type has one too, replaces it
+   or comes before it as ``--resolve-open valid-range-inheritance``
+   says (see `reading-contradictory-81`_).
 
    An enumeration's labels may not share a value: XTCE says its
    "values cannot be duplicated" and must not "overlap in the mappings",

@@ -10,27 +10,30 @@
     ``valid-range-inheritance:prepend`` its ranges come before its base
     type's, and a value is valid in any of them, as the same 4.4.4.2 says
     of the ``ValidRangeSet``: "Child items are to be prefixed to any
-    parent content". Under ``valid-range-inheritance:intersect`` its
-    ranges further bound its base type's, as the XTCE 1.1 schema's
-    annotation of an argument type's ``ValidRangeSet`` says, "Used to
-    further bound argument values inside the ValidRange for the overall
-    Data Type" (XTCE 1.1 schema, lines 903 and 925): a value is valid
-    where it lies in one of the type's ranges and in one of its base
-    type's, and a type none of whose ranges overlaps any of its base
-    type's is refused as invalid, as no value would be valid. The XTCE
-    1.3 schema says nothing of it. A ``ValidRangeSet`` with no ranges
+    parent content". A ``ValidRangeSet`` with no ranges
     isn't valid XTCE, as the schema requires at least one ``ValidRange``
     in it, and is refused when the document is read. Its
     ``validRangeAppliesToCalibrated`` is as ``--resolve-open
     base-type-merge`` reads it (see `reading-contradictory-9`_): its base
     type's under ``table-rules``, its own under ``replace-or-merge``.
-    Under ``prepend`` and ``intersect``, a type whose ranges apply to
-    calibrated values where its base type's apply to raw ones, or the
-    other way, is refused as unsupported under either reading: the ranges
-    they give apply to one kind of value only, so one set's ranges would
-    be checked against the other kind of value, and bounding ranges of one
-    kind of value by ranges of the other means nothing. Give both the same
+    Under ``prepend``, a type whose ranges apply to calibrated values
+    where its base type's apply to raw ones, or the other way, is refused
+    as unsupported under either reading: the set it gives applies to one
+    kind of value only, so one set's ranges would be checked against the
+    other kind of value. Give both the same
     ``validRangeAppliesToCalibrated``, or the resolution ``override``.
+
+    Bounding the type's ranges by its base type's is no reading. The
+    XTCE 1.1 schema's annotation of an argument type's ``ValidRangeSet``
+    had it, but it spoke of the argument type's own ``ValidRange``, which
+    1.2 and 1.3 argument types don't have (XTCE 1.3 schema,
+    ``ArgumentIntegerDataType``, line 3592), and 1.2 and 1.3 give an
+    argument's ranges as the ones that "define the universe of valid
+    values" for it (XTCE 1.3 schema, line 3804; XTCE 1.2 schema, lines
+    3626 and 3643), with a base type's attributes ones that "may be
+    redefined" (XTCE 1.3 schema, line 3285; XTCE 1.2 schema, line 3088).
+    Earlier versions offered it as the reading ``intersect``, which is
+    gone, and giving it is an error.
 
     By default tcs-xtce refuses as unsupported an argument type that has
     a ``ValidRangeSet`` where its base type has one with ranges, the case

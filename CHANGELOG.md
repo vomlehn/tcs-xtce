@@ -806,6 +806,11 @@ how to get the old behaviour back where there is a way.
   issues document][issues]): `maximumIntegerDigits` is an upper bound,
   which showing every digit would pass. `reject` and `value-error`
   stay.
+- `valid-range-inheritance:intersect` is gone (contradictory 81, in
+  [the issues document][issues]): XTCE 1.2 and 1.3 have an argument's
+  ranges define the universe of its valid values, and the XTCE 1.1
+  annotation it came from spoke of a `ValidRange` 1.2 and 1.3 argument
+  types don't have. `reject`, `override` and `prepend` stay.
 
 ### Added
 
