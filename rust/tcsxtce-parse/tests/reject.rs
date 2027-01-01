@@ -572,7 +572,10 @@ fn an_enumerations_value_is_refused_unless_it_is_a_label() {
         };
         for bad in ["1", "6"] {
             let got = read(bad).unwrap_err();
-            assert!(got.contains("is not a label of type"), "{bad}: {got}");
+            assert!(
+                got.contains("names no label of enumerated type"),
+                "{bad}: {got}"
+            );
         }
         for fine in ["5", "7", "ON"] {
             assert_eq!(read(fine), Ok(()), "{fine}");

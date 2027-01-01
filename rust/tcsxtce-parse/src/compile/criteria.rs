@@ -1616,8 +1616,9 @@ fn from_hex(s: &str) -> Option<Vec<u8>> {
 /// # Errors
 ///
 /// Unsupported, if the value isn't in its type's form, is outside what its
-/// encoding holds or its ValidRange, or the type is an array or aggregate;
-/// and, under `--resolve-open double-overflow:reject`, the default, if
+/// encoding holds or its ValidRange, or the type is an array or aggregate,
+/// or it is of an enumerated type and names none of its labels; and,
+/// under `--resolve-open double-overflow:reject`, the default, if
 /// it is a float too large for a double.
 pub fn literal(
     vt: &VType,
@@ -1678,15 +1679,13 @@ pub fn literal(
             // A label, as the schema gives an enumeration's value in every
             // place one is written, though one of the Element
             // Description's examples writes a number (contradictory 10).
+            // Here, where only the schema's documentation says so, a
+            // value that is no label is refused as unsupported; an
+            // initialValue, where an appinfo makes it a rule, is refused
+            // as invalid before it reaches here (see [`scalar_initial`]).
             match vt.labels.iter().find(|l| l.label == s) {
                 Some(l) => Ok(Lit::Int(l.value.into())),
-                None => invalid(format!(
-                    "{where_}: value {} is not a label of type {}, and XTCE \
-                     gives an enumeration's value as one of its labels \
-                     (contradictory 10); write the label",
-                    repr(text),
-                    vt.key
-                )),
+                None => unsupported(not_a_label(vt, text, where_)),
             }
         }
         "bool" => {
@@ -2281,6 +2280,45 @@ pub(crate) fn code_points_text(lo: i64, hi: i64) -> String {
     }
 }
 
+/// Words the refusal of a value of an enumerated type that names none of
+/// its labels, such as a number (contradictory 10): XTCE gives such a
+/// value as one of the type's labels.
+///
+/// # Arguments
+///
+/// * `vt`     - The enumerated type.
+/// * `text`   - The value, as written.
+/// * `where_` - Where it is written.
+///
+/// # Returns
+///
+/// The message: what was found and where, that it names no label of the
+/// type, and the label to write: the one whose value the text spells,
+/// if there is one, or else the type's first.
+pub(crate) fn not_a_label(vt: &VType, text: &str, where_: &str) -> String {
+    let s = tcsxtce::numtext::xml_trim(text);
+    let spelled = s.parse::<i64>().ok().and_then(|n| {
+        vt.labels.iter().find(|l| l.value <= n && n <= l.max_value)
+    });
+    let fix = match (spelled, vt.labels.first()) {
+        (Some(l), _) => format!(
+            "; to give the value {s}, write its label {}",
+            repr(&l.label)
+        ),
+        (None, Some(l)) => {
+            format!("; write one of its labels, such as {}", repr(&l.label))
+        }
+        (None, None) => String::new(),
+    };
+    format!(
+        "{where_}: value {} names no label of enumerated type {}, and XTCE \
+         gives a value of an enumerated type as one of its labels, never \
+         as a number (contradictory 10){fix}",
+        repr(text),
+        vt.key
+    )
+}
+
 /// Reads an initialValue, the value a field starts with, in the forms
 /// `literal` reads. A string may have C's escapes, as XTCE says, and must
 /// fit its field; binary data is fitted to its fixed size, its extra bits
@@ -2304,10 +2342,10 @@ pub(crate) fn code_points_text(lo: i64, hi: i64) -> String {
 /// # Errors
 ///
 /// Unsupported, if it isn't a valid value of the type, or it is of
-/// transformed binary data; Invalid, if it is of binary data whose size
-/// another value gives, as `--resolve-open initial-binary-size:reject`
-/// says; and as [`super::json::compound_initial`]'s for an array or an
-/// aggregate.
+/// transformed binary data; Invalid, if it is of an enumerated type and
+/// names none of its labels, or of binary data whose size another value
+/// gives, as `--resolve-open initial-binary-size:reject` says; and as
+/// [`super::json::compound_initial`]'s for an array or an aggregate.
 pub(crate) fn initial(
     vt: &VType,
     value: InitialValue<'_>,
@@ -2404,6 +2442,20 @@ pub(crate) fn scalar_initial(
         InitialValue::Int(v) => v.to_string(),
         InitialValue::Text(t) => t.to_string(),
     };
+    // An initialValue of an enumerated type is one of its labels, which
+    // the schema's appinfo makes a rule of validity: on a Parameter's and
+    // an Argument's initialValue, "The value type must match" its type
+    // (XTCE 1.3 schema, lines 1107 and 1692), on an aggregate Member's
+    // the same (line 3681), and on an EnumeratedDataType's, "Label must
+    // be in the enumeration list to be valid" (lines 3490 and 3513).
+    if vt.kind == "enum"
+        && !vt
+            .labels
+            .iter()
+            .any(|l| l.label == tcsxtce::numtext::xml_trim(&text))
+    {
+        return invalid(not_a_label(vt, &text, here));
+    }
     if vt.kind == "string" {
         let charset = match &vt.enc {
             Encoding::String(e) => e.charset.as_str(),

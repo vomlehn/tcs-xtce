@@ -986,7 +986,14 @@ how to get the old behaviour back where there is a way.
     `minOccurs="0"` allows.
   - `enum-number` (contradictory 10): an enumeration's value is one of
     its labels; a number that is no label is refused, where the pin
-    `label-first` took it as a value, and `value-first` is gone.
+    `label-first` took it as a value, and `value-first` is gone. The
+    refusal says to write the label (the one whose value the number is,
+    where there is one). It is invalid where an `appinfo` makes the type
+    a rule: an `initialValue` of a Parameter, an Argument, an aggregate
+    Member or an enumerated type, and a ParameterToSet's `NewValue`; and
+    unsupported in an ArgumentAssignment's `argumentValue`, a
+    Comparison's `value` and a ComparisonCheck's `Value`, where only the
+    schema's documentation says it is a label.
   - `float-size` (contradictory 6): a float size the schema's notes give
     only other formats, such as a 16-bit `TI` or a 128-bit `IBM`, is
     refused as invalid, as the schema's `appinfo` has the size checked

@@ -323,7 +323,8 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if a name doesn't resolve, a NewValue doesn't fit its
-    /// parameter's type, or a Derivation is malformed or uses a value
+    /// parameter's type (one of an enumerated type that names no label of
+    /// it among them), or a Derivation is malformed or uses a value
     /// that isn't a number; Unsupported, under `--resolve-open
     /// command-alarm-check:reject`, the default, for one that sets a
     /// value whose type, one a CommandMetaData defines, has an alarm
@@ -361,6 +362,19 @@ impl<'a> Compiler<'a> {
                 x::ParameterToSetChoice::NewValue(v) => {
                     if let Some(vt) = &vt {
                         let here = format!("{where_}: NewValue");
+                        // The value's type must match the parameter's,
+                        // as the appinfo of ParameterToSetType makes a
+                        // rule (XTCE 1.3 schema, line 2256), so a value
+                        // of an enumerated type that is no label of it
+                        // is invalid (contradictory 10).
+                        let label = tcsxtce::numtext::xml_trim(v);
+                        if vt.kind == "enum"
+                            && !vt.labels.iter().any(|l| l.label == label)
+                        {
+                            return crate::model::invalid(
+                                super::criteria::not_a_label(vt, v, &here),
+                            );
+                        }
                         check_value(vt, true, v, &parameter, &here, self)?;
                     }
                     SetValue::Value(v.clone())

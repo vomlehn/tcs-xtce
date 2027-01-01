@@ -947,9 +947,14 @@ fn values_in_xtces_forms() {
             "is outside what the encoding of type /Sat/U8 holds",
         ),
         ("U8", "256", true, "is outside what the encoding"),
-        ("E", "5", false, "is not a label of type /Sat/E"),
-        ("E", "1", false, "is not a label of type /Sat/E"),
-        ("E", "0xG", false, "is not a label of type /Sat/E"),
+        ("E", "5", false, "names no label of enumerated type /Sat/E"),
+        ("E", "1", false, "names no label of enumerated type /Sat/E"),
+        (
+            "E",
+            "0xG",
+            false,
+            "names no label of enumerated type /Sat/E",
+        ),
         ("R", "PT", false, "does not fit float type /Sat/R"),
         (
             "R",
@@ -1875,8 +1880,10 @@ fn an_enumerations_value_is_a_label() {
     assert_eq!(read("1"), int(5));
     assert_eq!(read("ON"), int(1));
     let got = read("5").unwrap_err();
-    assert!(got.contains("is not a label of type"), "{got}");
+    assert!(got.contains("names no label of enumerated type"), "{got}");
     assert!(got.contains("(contradictory 10)"), "{got}");
+    // 5 is the value of the label "1": the message says to write it.
+    assert!(got.contains("write its label '1'"), "{got}");
 }
 
 /// Reads the initialValue of a string argument type of 64 bits, a
