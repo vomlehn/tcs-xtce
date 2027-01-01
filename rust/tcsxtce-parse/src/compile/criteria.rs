@@ -4399,15 +4399,18 @@ impl Compiler<'_> {
                 // Criteria on its own entries, which a derived container
                 // tests once they are decoded (contradictory 17); a
                 // container compiled where that can't be done, such as
-                // one a ContainerRefEntry includes, is refused.
+                // one a ContainerRefEntry includes or one derived from an
+                // included abstract container (contradictory 22), is
+                // refused.
                 return unsupported(format!(
                     "{where_}: its RestrictionCriteria compare {pkey}, one \
                      of its own entries, which the packet decodes after \
                      them; tcs-xtce tests such criteria once a derived \
                      container's own entries are decoded (contradictory \
                      17), but not for a container that a ContainerRefEntry \
-                     includes or that dynamic-match picks: compare a value \
-                     of the base instead"
+                     includes, or one derived from an included abstract \
+                     container (contradictory 22): compare a value of the \
+                     base instead"
                 ));
             }
             if !r.arg && self.ahead.contains(&pkey) {
