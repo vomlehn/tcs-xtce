@@ -400,8 +400,7 @@ fn an_operand_decoded_after_the_value_is_an_input_with_no_value_yet() {
     let e = tcsxtce_parse::dynxtce::Resolutions::parse([
         "hook-input-order:previous-value",
     ])
-    .err()
-    .expect("previous-value isn't built yet")
+    .expect_err("previous-value isn't built yet")
     .to_string();
     assert!(e.contains("is not implemented yet"), "{e}");
     assert!(e.contains("current value table"), "{e}");

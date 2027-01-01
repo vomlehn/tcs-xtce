@@ -1997,9 +1997,7 @@ mod tests {
             for name in names {
                 seen += 1;
                 assert!(
-                    !text
-                        .split(|c: char| c == ',' || c == ' ')
-                        .any(|w| w == name),
+                    !text.split([',', ' ']).any(|w| w == name),
                     "{tag}:{name} offered in {text:?}"
                 );
             }
