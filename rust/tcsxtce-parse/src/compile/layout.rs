@@ -115,9 +115,10 @@ pub(crate) fn static_end(
                     return None;
                 };
                 let end = marks.get(&f.start)? + size;
-                // A size that entries may run past is the least the
-                // container takes (size-overrun:entries-win); one that
-                // only checks them moves nothing (incomplete 41).
+                // The padding after an overlay is the least the
+                // container takes, as the overlay may go past it; a size
+                // that only checks the entries moves nothing (incomplete
+                // 41).
                 pos = match f.fit {
                     Fit::Exact => end,
                     Fit::Floor => pos.max(end),
@@ -1599,8 +1600,9 @@ fn walk_aligned(
                     (Some(b), Count::Dyn(d)) if whole_bytes(d) => Some(m8(b)),
                     _ => None,
                 };
-                // Where entries may run past the size, the container ends
-                // at the size or after them: known only where both agree.
+                // After an overlay, which may run past the size, the
+                // container ends at the size or after it: known only where
+                // both agree.
                 pos = if f.fit == Fit::Floor && end != pos {
                     None
                 } else {

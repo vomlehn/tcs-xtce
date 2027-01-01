@@ -6712,10 +6712,10 @@ impl<'m> CEmitter<'m> {
     }
 
     /// Writes the statements padding to the end of a container with a size,
-    /// which fail with XTCE_PK_BAD_SIZE if its entries go past it, unless
-    /// the size is only the least it takes (`size-overrun:entries-win`).
-    /// Those of a container laid over others only check the size, padding
-    /// nothing (incomplete 41).
+    /// which fail with XTCE_PK_BAD_SIZE if its entries go past it. Those of
+    /// a container laid over others only check the size, padding nothing
+    /// (incomplete 41), and the padding after the overlay pads only up to
+    /// the size, as the overlay may go past it.
     ///
     /// # Arguments
     ///
@@ -6735,8 +6735,8 @@ impl<'m> CEmitter<'m> {
             "XTCE_PK_TRY(xtce_pk_write_zeros(w, e - w->pos));".to_string()
         };
         if it.fit == Fit::Floor {
-            // The size is only the least the container takes
-            // (size-overrun:entries-win): pad only up to it.
+            // After an overlay, which may go past the size
+            // (union-size:declared-size): pad only up to it.
             self.line(&format!("if ({rw}->pos < e)"), d);
             self.line(&step, d + 1);
         } else {

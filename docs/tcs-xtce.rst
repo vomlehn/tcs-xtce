@@ -2111,13 +2111,8 @@ time. Entries that may take more bits than the size are read as
 default, ``reject``, such a container is refused, a ``DynamicValue``
 size being judged by the least its value can give; under
 ``runtime-error``, decoding and encoding fail with ``BadSize`` in a
-packet whose entries do take more; under ``entries-win``, the size is
-only the least the container takes, and one whose entries take more
-ends where they do. Entries that take more than a fixed size in every
-packet are refused under every reading but ``entries-win``, and under
-``entries-win`` so is a container that may take more than its size and
-has an entry located from its end (``referenceLocation="containerEnd"``),
-as the entries after it would move that end. A repeated container's
+packet whose entries do take more. Entries that take more than a fixed
+size in every packet are refused under both. A repeated container's
 size may come only from an earlier entry of the same copy, and each
 copy is padded up to its own: in the demo, each ``SizedRec`` in
 ``SizedRecs`` is ``SrSize`` bytes, and each ``PadRec`` 6 bytes whatever

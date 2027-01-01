@@ -3122,8 +3122,8 @@ fn back_size(items: &[Item], recs: &Records) -> BackSize {
         })
     };
     // An included container whose SizeInBits a value gives takes that
-    // many bits, whatever its entries take, unless they may run past it
-    // (size-overrun:entries-win), when it takes at least that many.
+    // many bits, whatever its entries take; only the padding after an
+    // overlay takes at least that many.
     if let Some(Item::Mark(m)) = items.first() {
         let exact = |f: &Fill| f.start == m.id && f.fit == Fit::Exact;
         let fill = items

@@ -11,9 +11,3 @@
     entries run past the size; entries that run past a fixed size in
     every packet are refused. It was the default before 1.0;
     ``tcsxtce-0`` takes it.
-* -
-  - ``entries-win``
-  - The size is the least the container takes: entries that run past
-    it end the container where they end. A container that has an entry
-    located from its end and whose entries may run past its size is
-    refused.

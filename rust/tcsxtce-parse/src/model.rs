@@ -5181,8 +5181,9 @@ pub enum Fit {
     Exact,
     /// The size is only the least the container takes: entries that end
     /// before it are padded up to it, and entries that run past it end
-    /// the container where they end, with no padding (`--resolve-open
-    /// size-overrun:entries-win`, incomplete 36).
+    /// the container where they end, with no padding. Only the padding
+    /// after an overlay (see [`Fit::Check`]) is one, as the overlay may
+    /// run past the size.
     Floor,
     /// The size of a container laid over others (contradictory 22 and
     /// incomplete 41): entries that run past it fail with BadSize, and

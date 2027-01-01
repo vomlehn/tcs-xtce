@@ -1198,6 +1198,13 @@ how to get the old behaviour back where there is a way.
   `minConformance` reads its `minViolations`, with no option, as the 1.2
   schema says, and `--resolve-open min-conformance` reads XTCE 1.3
   documents only (contradictory 26); a new test checks it.
+- `--resolve-open size-overrun:entries-win` is gone: XTCE's schema makes
+  a container's `SizeInBits` the number of bits it occupies, which
+  entries can't run past (incomplete 36, in
+  [the issues document][issues]; the user's decision, 2026-12-31).
+  `reject`, the default, and `runtime-error` stay; a container whose
+  entries take more than a fixed size in every packet is refused under
+  both.
 
 ### Added
 

@@ -14,20 +14,23 @@
     Under ``size-overrun:runtime-error``, which tcs-xtce 0 took, so
     that ``size-overrun:tcsxtce-0`` and ``all:tcsxtce-0`` give it,
     decoding and encoding fail with ``BadSize`` in a packet whose
-    entries do run past the size. Under ``size-overrun:entries-win``,
-    the size is only the least the container takes: one whose entries
-    take more ends where they do, with no padding, and one whose entries
-    take fewer is padded up to the size.
+    entries do run past the size.
 
     Encoding follows decoding under each reading. A check, such as an
     ``ErrorDetectCorrect``, that is placed from the container's end
     follows that end, and each sized container a packet includes or
-    repeats is judged by its own size and entries. Two cases are refused
-    under more than one reading. Entries that take more than a fixed
-    size in every packet are refused under ``reject`` and
-    ``runtime-error``, as every packet would fail: only
-    ``entries-win`` reads them. Under ``entries-win``, a container whose
-    entries may take more than its size and that has an entry located
-    from its end (``referenceLocation="containerEnd"``) is refused, as
-    the entries would move the end that locates it: ``runtime-error``
-    reads it, the end then being the size.
+    repeats is judged by its own size and entries. Entries that take
+    more than a fixed size in every packet are refused under both
+    readings, as every packet would fail: no reading reads them.
+
+    Why there is no reading in which the size is only the least the
+    container takes, the container ending where longer entries end (the
+    user's decision Q-dp-1, 2026-12-31, which took away the reading
+    ``entries-win`` that Q-178-1 had offered): the XTCE 1.3 schema makes
+    ``SizeInBits`` the "Number of bits this container occupies on the
+    stream" (``ContainerBinaryDataEncodingType``, line 3904; in 1.2,
+    ``BinaryDataEncodingType``'s ``SizeInBits``, line 3704, "Number of
+    bits this value occupies"), there to fix the container's length. A
+    container that took more bits than that would contradict it. The
+    schema's remark that in most cases "the entry list would define the
+    size" speaks of containers without a ``SizeInBits``.

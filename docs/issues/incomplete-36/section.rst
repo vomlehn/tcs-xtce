@@ -52,5 +52,5 @@ size are read and the entries after them read from bits inside them.
 
 tcs-xtce's reading: `incomplete 36 in the manual
 <tcs-xtce.html#reading-incomplete-36>`__, ``--resolve-open
-size-overrun``, with the resolutions ``reject``, the default,
-``runtime-error`` and ``entries-win``.
+size-overrun``, with the resolutions ``reject``, the default, and
+``runtime-error``.

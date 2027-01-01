@@ -2,10 +2,9 @@
 <!-- Containers whose entries may take more bits than their
      BinaryEncoding/SizeInBits, for the resolve-open point size-overrun
      (incomplete 36). The Makefile generates its Rust under
-     size-overrun:runtime-error and size-overrun:entries-win;
-     rust/tests/size_overrun.rs tests the Rust, generates its C and
-     Python and reads it into the run-time codec itself. Under the
-     default, reject, the mission is refused.
+     size-overrun:runtime-error; rust/tests/size_overrun.rs tests the
+     Rust, generates its C and Python and reads it into the run-time
+     codec itself. Under the default, reject, the mission is refused.
 
      Fixed is 16 bits: Flag, a byte, then B, a byte, when Flag is at
      least 1, and C, a byte, when Flag is at least 2. Its entries take 8
@@ -16,8 +15,7 @@
      and C as in Fixed, so its entries take 16, 24 or 32 bits.
 
      Holder includes Fixed, then holds Tail, a byte, which follows
-     wherever Fixed ends: at its size, or after its entries where they
-     run past it under entries-win. -->
+     where Fixed ends, at its size. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Over">
   <TelemetryMetaData>
     <ParameterTypeSet>

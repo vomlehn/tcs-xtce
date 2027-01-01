@@ -1,18 +1,18 @@
 //! Tests of `--resolve-open size-overrun` (incomplete 36): containers
 //! whose entries may take more bits than their BinaryEncoding/SizeInBits,
 //! on `tests/mission/size-overrun.xtce`, as the user decided it in
-//! Q-178-1 (2026-12-30). Under `reject`, the default, such a container is
-//! refused; under `runtime-error`, decoding and encoding fail with
-//! BadSize in a packet whose entries run past the size; under
-//! `entries-win`, the size is the least the container takes. Entries that
-//! take fewer bits than the size are padded under both. Each of Fixed (a
-//! fixed size), Given (a size a value gives) and Holder (which includes
-//! Fixed) is tried with entries shorter than, as long as and longer than
-//! the size, decoding and encoding, in the generated Rust, which the
-//! Makefile generates, and in the generated C and Python and the run-time
-//! codec, made here. Small documents written here try the refusals: the
-//! entries that run past a fixed size in every packet (D1), and an entry
-//! located from the container's end under `entries-win` (E1).
+//! Q-178-1 (2026-12-30) and Q-dp-1 (2026-12-31). Under `reject`, the
+//! default, such a container is refused; under `runtime-error`, decoding
+//! and encoding fail with BadSize in a packet whose entries run past the
+//! size. Entries that take fewer bits than the size are padded. The
+//! reading `entries-win`, the size the least the container takes, is no
+//! more (Q-dp-1). Each of Fixed (a fixed size), Given (a size a value
+//! gives) and Holder (which includes Fixed) is tried with entries shorter
+//! than, as long as and longer than the size, decoding and encoding, in
+//! the generated Rust, which the Makefile generates, and in the generated
+//! C and Python and the run-time codec, made here. Small documents
+//! written here try the refusal of entries that run past a fixed size in
+//! every packet (D1), and an entry located from the container's end.
 
 #[path = "../tcsxtce-parse/tests/xtce/mod.rs"]
 mod xtce;
@@ -22,10 +22,6 @@ mod support;
 /// The mission's Rust, generated with `size-overrun:runtime-error`.
 #[path = "mission/size_overrun_runtime.rs"]
 mod runtime;
-
-/// The mission's Rust, generated with `size-overrun:entries-win`.
-#[path = "mission/size_overrun_entries.rs"]
-mod entries;
 
 use support::{run_c, run_python, top};
 use tcs_xtce::emit::{c, python};
@@ -42,9 +38,6 @@ const OTHERS: &str = "unused-bits:unchecked";
 
 /// The readings tried, each with [`OTHERS`].
 const RUNTIME: &str = "unused-bits:unchecked,size-overrun:runtime-error";
-
-/// The reading that makes the size the least the container takes.
-const ENTRIES: &str = "unused-bits:unchecked,size-overrun:entries-win";
 
 /// Each packet tried: its container, its bytes, as hex, and its values in
 /// the order the container holds them, each absent one `None`. The
@@ -70,7 +63,7 @@ const CASES: [(&str, &str, &[Option<u8>]); 9] = [
     ("Holder", "00007e", &[Some(0), None, None, Some(0x7e)]),
     // Fixed as long as its size, then Tail.
     ("Holder", "01bb7e", &[Some(1), Some(0xbb), None, Some(0x7e)]),
-    // Fixed past its size, then Tail, after it under entries-win.
+    // Fixed past its size, then Tail.
     (
         "Holder",
         "02bbcc7e",
@@ -99,23 +92,18 @@ fn longer(hex: &str) -> bool {
     matches!(hex, "02bbcc" | "1802bbcc" | "02bbcc7e")
 }
 
-/// Gives the line each case prints under a reading: its values, absent
-/// ones as `-`, and the bytes encoding gives, as hex; or, where decoding
-/// and encoding fail, the kind of each failure.
-///
-/// # Arguments
-///
-/// * `entries_win` - Whether the reading is `entries-win`, rather than
-///                   `runtime-error`.
+/// Gives the line each case prints under `runtime-error`: its values,
+/// absent ones as `-`, and the bytes encoding gives, as hex; or, where
+/// decoding and encoding fail, the kind of each failure.
 ///
 /// # Returns
 ///
 /// The lines, in the order of [`CASES`].
-fn want(entries_win: bool) -> Vec<String> {
+fn want() -> Vec<String> {
     CASES
         .iter()
         .map(|(_, hex, values)| {
-            if longer(hex) && !entries_win {
+            if longer(hex) {
                 return "BadSize BadSize".to_string();
             }
             format!("{} {hex}", shown(values))
@@ -268,7 +256,7 @@ fn reject_refuses_each_container_whose_entries_may_run_past_its_size() {
          up to 24 bits, and its SizeInBits is 16",
         "(incomplete 36)",
         "--resolve-open size-overrun:reject rejects it",
-        "one of its other resolutions, runtime-error, entries-win",
+        "its other resolution, runtime-error",
         "size-overrun:tcsxtce-0",
     ] {
         assert!(got.contains(part), "{part:?} not in {got}");
@@ -283,9 +271,8 @@ fn the_pin_of_tcsxtce_0_reads_the_mission_as_runtime_error() {
 }
 
 #[test]
-fn the_generated_rust_follows_each_reading() {
-    assert_eq!(rust_lines!(runtime), want(false));
-    assert_eq!(rust_lines!(entries), want(true));
+fn the_generated_rust_follows_runtime_error() {
+    assert_eq!(rust_lines!(runtime), want());
 }
 
 /// The Python that decodes each case and encodes the value it gives,
@@ -331,20 +318,14 @@ fn python_cases() -> String {
 }
 
 #[test]
-fn the_generated_python_follows_each_reading() {
-    for (flags, entries_win) in [(RUNTIME, false), (ENTRIES, true)] {
-        let m = compile_with(&[&doc()], &Options::current(flags));
-        let code = python::emit(&m, "size-overrun.xtce").unwrap();
-        let script = format!("{}{SCRIPT}", python_cases());
-        let Some(out) = run_python(&code, &script) else {
-            return;
-        };
-        assert_eq!(
-            out.lines().collect::<Vec<_>>(),
-            want(entries_win),
-            "{flags}"
-        );
-    }
+fn the_generated_python_follows_runtime_error() {
+    let m = compile_with(&[&doc()], &Options::current(RUNTIME));
+    let code = python::emit(&m, "size-overrun.xtce").unwrap();
+    let script = format!("{}{SCRIPT}", python_cases());
+    let Some(out) = run_python(&code, &script) else {
+        return;
+    };
+    assert_eq!(out.lines().collect::<Vec<_>>(), want());
 }
 
 /// The C program: for each case, decodes its bytes and encodes the value
@@ -466,19 +447,13 @@ int main(void)
 "#;
 
 #[test]
-fn the_generated_c_follows_each_reading() {
-    for (flags, entries_win) in [(RUNTIME, false), (ENTRIES, true)] {
-        let m = compile_with(&[&doc()], &Options::current(flags));
-        let code = c::emit(&m, "size-overrun.xtce", Some("sat_")).unwrap();
-        let Some(out) = run_c(&code, C_MAIN) else {
-            return;
-        };
-        assert_eq!(
-            out.lines().collect::<Vec<_>>(),
-            want(entries_win),
-            "{flags}"
-        );
-    }
+fn the_generated_c_follows_runtime_error() {
+    let m = compile_with(&[&doc()], &Options::current(RUNTIME));
+    let code = c::emit(&m, "size-overrun.xtce", Some("sat_")).unwrap();
+    let Some(out) = run_c(&code, C_MAIN) else {
+        return;
+    };
+    assert_eq!(out.lines().collect::<Vec<_>>(), want());
 }
 
 /// Decodes a case's bytes with the run-time codec and encodes the values
@@ -537,20 +512,18 @@ fn codec_line(
 }
 
 #[test]
-fn the_run_time_codec_follows_each_reading() {
-    for (flags, entries_win) in [(RUNTIME, false), (ENTRIES, true)] {
-        let r = Resolutions::parse(flags.split(',')).unwrap();
-        let m = dynxtce::Mission::read_from_with(
-            [("size-overrun.xtce", doc().as_bytes())],
-            &r,
-        )
-        .unwrap();
-        let got: Vec<String> = CASES
-            .iter()
-            .map(|(name, hex, values)| codec_line(&m, name, hex, values))
-            .collect();
-        assert_eq!(got, want(entries_win), "{flags}");
-    }
+fn the_run_time_codec_follows_runtime_error() {
+    let r = Resolutions::parse(RUNTIME.split(',')).unwrap();
+    let m = dynxtce::Mission::read_from_with(
+        [("size-overrun.xtce", doc().as_bytes())],
+        &r,
+    )
+    .unwrap();
+    let got: Vec<String> = CASES
+        .iter()
+        .map(|(name, hex, values)| codec_line(&m, name, hex, values))
+        .collect();
+    assert_eq!(got, want());
 }
 
 /// A one-container document: a 16-bit container, with a BinaryEncoding
@@ -602,8 +575,8 @@ const ALWAYS: &str = r#"          <ParameterRefEntry parameterRef="Flag"/>
           <ParameterRefEntry parameterRef="B"/>
           <ParameterRefEntry parameterRef="C"/>"#;
 
-/// Entries that may run past the size, then End, located 8 bits before
-/// the container's end (E1).
+/// Entries that may run past the size, then End, located at the
+/// container's end.
 const FROM_END: &str = r#"          <ParameterRefEntry parameterRef="Flag"/>
           <ParameterRefEntry parameterRef="B">
             <IncludeCondition>
@@ -646,65 +619,54 @@ fn refused(text: &str, flags: &'static str) -> String {
 }
 
 #[test]
-fn entries_always_past_a_fixed_size_are_refused_but_by_entries_win() {
+fn entries_always_past_a_fixed_size_are_refused_under_every_reading() {
     let text = one(ALWAYS);
     let what = "container /One/Box: its entries take 24 bits in every \
                 packet, and its SizeInBits is 16";
-    // Under reject, only entries-win is offered: the pin's
-    // runtime-error refuses it too.
+    // Under reject no reading is offered: runtime-error, the pin's,
+    // refuses it too.
     let got = refused(&text, "size-overrun:reject");
     assert!(got.contains(what), "{got}");
-    assert!(
-        got.contains("or give --resolve-open size-overrun:entries-win"),
-        "{got}"
-    );
+    assert!(got.contains("tcs-xtce has no reading of it"), "{got}");
+    assert!(got.contains("change the document"), "{got}");
+    assert!(!got.contains("runtime-error"), "{got}");
     assert!(!got.contains("tcsxtce-0"), "{got}");
     let got = refused(&text, "size-overrun:runtime-error");
     assert!(got.contains(what), "{got}");
     assert!(
         got.contains(
             "--resolve-open size-overrun:runtime-error fails every such \
-             packet, and so refuses it"
+             packet, and so refuses it: change the document, making the \
+             size at least 24 bits or the entries fewer"
         ),
         "{got}"
     );
-    assert!(
-        got.contains("give --resolve-open size-overrun:entries-win"),
-        "{got}"
-    );
-    // Under entries-win the container is its entries' 24 bits.
-    let r = Resolutions::parse(["size-overrun:entries-win"]).unwrap();
-    let m =
-        dynxtce::Mission::read_from_with([("one.xtce", text.as_bytes())], &r)
-            .unwrap();
-    let node = m.container(m.top(), "/One/Box").unwrap();
-    let mut scratch = m.scratch();
-    m.unpack(node, &[1, 2, 3], &mut scratch).unwrap();
-    let mut store = m.store();
-    store.commit(&scratch).unwrap();
-    let mut out = Buffer::with_capacity(8);
-    assert_eq!(m.pack(node, &store, &mut out).unwrap(), &[1, 2, 3]);
+    // The run-time codec refuses it too.
+    let r = Resolutions::parse(["size-overrun:runtime-error"]).unwrap();
+    assert!(dynxtce::Mission::read_from_with(
+        [("one.xtce", text.as_bytes())],
+        &r
+    )
+    .is_err());
 }
 
 #[test]
-fn entries_win_refuses_an_entry_located_from_an_end_entries_may_move() {
-    let text = one(FROM_END);
-    let got = refused(
-        &text,
-        "unused-bits:unchecked,overlap:runtime-error,size-overrun:entries-win",
-    );
-    for part in [
-        "container /One/Box: it has an entry located from its end \
-         (referenceLocation=\"containerEnd\"), and its entries may take up \
-         to 24 bits, while its SizeInBits is 16",
-        "(incomplete 36)",
-        "give --resolve-open size-overrun:runtime-error",
-    ] {
-        assert!(got.contains(part), "{part:?} not in {got}");
-    }
+fn entries_win_is_no_longer_a_reading() {
+    // The user's decision Q-dp-1 (2026-12-31): SizeInBits is the number
+    // of bits the container occupies, so no reading lets entries run
+    // past it.
+    let Err(e) = Resolutions::parse(["size-overrun:entries-win"]) else {
+        panic!("entries-win was read");
+    };
+    let e = e.to_string();
+    assert!(e.contains("entries-win"), "{e}");
+}
+
+#[test]
+fn an_entry_from_the_end_is_placed_from_the_size_under_runtime_error() {
     // Under runtime-error the end is the size, and the document is read.
     compile_with(
-        &[&text],
+        &[&one(FROM_END)],
         &Options::current(
             "unused-bits:unchecked,overlap:runtime-error,\
              size-overrun:runtime-error",

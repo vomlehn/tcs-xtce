@@ -3412,10 +3412,10 @@ impl<'m> PythonEmitter<'m> {
     }
 
     /// Writes the statements padding to the end of a container with a size;
-    /// they raise BadSize if the container's entries go past it, unless the
-    /// size is only the least it takes (`size-overrun:entries-win`). Those
-    /// of a container laid over others only check the size, padding
-    /// nothing (incomplete 41).
+    /// they raise BadSize if the container's entries go past it. Those of a
+    /// container laid over others only check the size, padding nothing
+    /// (incomplete 41), and the padding after the overlay pads only up to
+    /// the size, as the overlay may go past it.
     ///
     /// # Arguments
     ///
@@ -3434,8 +3434,8 @@ impl<'m> PythonEmitter<'m> {
             "w.zeros(e - w.pos)".to_string()
         };
         if it.fit == Fit::Floor {
-            // The size is only the least the container takes
-            // (size-overrun:entries-win): pad only up to it.
+            // After an overlay, which may go past the size
+            // (union-size:declared-size): pad only up to it.
             self.line(&format!("if {rw}.pos < e:"), depth);
             self.line(&step, depth + 1);
         } else {

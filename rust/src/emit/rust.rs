@@ -4944,10 +4944,10 @@ impl<'m> RustEmitter<'m> {
     }
 
     /// Writes statements padding to the end of a container with a size;
-    /// they fail with BadSize if its entries go past it, unless the size is
-    /// only the least it takes (`size-overrun:entries-win`). Those of a
+    /// they fail with BadSize if its entries go past it. Those of a
     /// container laid over others only check the size, padding nothing
-    /// (incomplete 41).
+    /// (incomplete 41), and the padding after the overlay pads only up to
+    /// the size, as the overlay may go past it.
     ///
     /// # Arguments
     ///
@@ -4968,8 +4968,8 @@ impl<'m> RustEmitter<'m> {
         };
         let step = format!("{rw}.{pad}(e - {rw}.position(){tail}");
         if it.fit == Fit::Floor {
-            // The size is only the least the container takes
-            // (size-overrun:entries-win): pad only up to it.
+            // After an overlay, which may go past the size
+            // (union-size:declared-size): pad only up to it.
             self.line(&format!("if {rw}.position() < e {{"), d);
             self.line(&step, d + 1);
             self.line("}", d);

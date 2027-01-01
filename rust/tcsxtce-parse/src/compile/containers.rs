@@ -81,30 +81,12 @@ const UNION_SIZE: &str = "union-size";
 struct SizeFit {
     /// The size, fixed or from a value.
     size: Count,
-    /// What padding up to it does where the entries end before it and
-    /// where they run past it.
-    fit: Fit,
     /// Where the entries end and the furthest bit they reach, from the
     /// container's start, where that doesn't depend on the data.
     fixed: Option<(i64, i64)>,
     /// Whether the size holds the entries in every packet: the furthest
     /// bit they may reach is no further than the least the size may be.
     holds: bool,
-}
-
-/// Identifies a container's BinaryEncoding by its address, which holds
-/// while the documents it is in are read: [`Compiler::end_placing`] keeps
-/// it as a number, not a pointer.
-///
-/// # Arguments
-///
-/// * `b` - The BinaryEncoding.
-///
-/// # Returns
-///
-/// Its address.
-fn encoding_id(b: &x::ContainerBinaryDataEncodingType) -> usize {
-    std::ptr::from_ref(b) as usize
 }
 
 /// Makes the Fills that size a derived container laid over others
@@ -123,8 +105,7 @@ fn encoding_id(b: &x::ContainerBinaryDataEncodingType) -> usize {
 /// # Returns
 ///
 /// The check to end its own items, `None` where its entries can't run
-/// past its size or may (`size-overrun:entries-win`), and the padding
-/// after the overlay.
+/// past its size, and the padding after the overlay.
 fn overlay_fills(sf: SizeFit, m: i64, where_: &str) -> (Option<Fill>, Fill) {
     let fill = |fit| Fill {
         start: m,
@@ -135,7 +116,7 @@ fn overlay_fills(sf: SizeFit, m: i64, where_: &str) -> (Option<Fill>, Fill) {
     // A fixed size that entries of a fixed size fit was found when the
     // document was read.
     let fits = matches!(sf.size, Count::Int(_)) && sf.fixed.is_some();
-    let check = (sf.fit == Fit::Exact && !fits).then(|| fill(Fit::Check));
+    let check = (!fits).then(|| fill(Fit::Check));
     (check, fill(Fit::Floor))
 }
 
@@ -3602,10 +3583,6 @@ impl<'a> Compiler<'a> {
                 None => None,
             }
         };
-        if let (Some(_), Some(b)) = (&size, be) {
-            // Its size places the entry, which size_pad checks.
-            self.end_placing.insert(encoding_id(b));
-        }
         // Whether a place before the position fails with BadPosition: where
         // a value gives the distance or the entry's size, which overlap
         // doesn't cover (the user's decision Q-333-1, 2026-12-27), a size
@@ -3938,10 +3915,7 @@ impl<'a> Compiler<'a> {
     ) -> Result<Vec<Item>> {
         let sized =
             self.container_size(be, items, start, named, scope, path)?;
-        let Some(SizeFit {
-            size, fit, fixed, ..
-        }) = sized
-        else {
+        let Some(SizeFit { size, fixed, .. }) = sized else {
             return Ok(Vec::new());
         };
         let (Count::Int(size), Some((pos, extent))) = (&size, fixed) else {
@@ -3951,7 +3925,7 @@ impl<'a> Compiler<'a> {
                 start,
                 size,
                 container: where_.into(),
-                fit,
+                fit: Fit::Exact,
             })]);
         };
         let mut out = Vec::new();
@@ -3976,12 +3950,9 @@ impl<'a> Compiler<'a> {
     /// entries fit it. Entries that may run past the size are read as
     /// `--resolve-open size-overrun` says (incomplete 36): refused under
     /// `reject`; failing with BadSize where they do under
-    /// `runtime-error`; under `entries-win`, making the container as long
-    /// as they are, the size only the least it takes. Entries that run
-    /// past a fixed size in every packet are refused under all but
-    /// `entries-win`, and an entry located from the container's end is
-    /// refused under `entries-win` where the entries may run past the
-    /// size (the user's decision Q-178-1, 2026-12-30).
+    /// `runtime-error`. Entries that run past a fixed size in every
+    /// packet are refused under both, as no reading reads them (the
+    /// user's decisions Q-178-1, 2026-12-30, and Q-dp-1, 2026-12-31).
     ///
     /// # Arguments
     ///
@@ -4034,7 +4005,6 @@ impl<'a> Compiler<'a> {
             Some((_, extent)) => extent,
             None => max_extent(items, start, &self.recs),
         };
-        let end_placed = self.end_placing.contains(&encoding_id(be));
         let (size, least) = match size {
             IntValue::Dyn(d) => {
                 let (mut off, rng) = self.bind_dyn(&d, scope, named, None)?;
@@ -4050,15 +4020,10 @@ impl<'a> Compiler<'a> {
             IntValue::Int(s) => (Count::Int(s), s),
         };
         let holds = most <= least;
-        let floor = !holds
-            && self.overrun(&size, fixed, most, least, end_placed, named)?;
-        let fit = if floor { Fit::Floor } else { Fit::Exact };
-        Ok(Some(SizeFit {
-            size,
-            fit,
-            fixed,
-            holds,
-        }))
+        if !holds {
+            self.overrun(&size, fixed, most, least, named)?;
+        }
+        Ok(Some(SizeFit { size, fixed, holds }))
     }
 
     /// Settles entries that may run past their container's SizeInBits,
@@ -4067,35 +4032,27 @@ impl<'a> Compiler<'a> {
     ///
     /// # Arguments
     ///
-    /// * `size`       - The size, fixed or from a value.
-    /// * `fixed`      - Where the entries end and the furthest bit they
-    ///                  reach, where that doesn't depend on the data.
-    /// * `most`       - The furthest bit the entries may reach.
-    /// * `least`      - The least the size may be.
-    /// * `end_placed` - Whether the size places an entry located from the
-    ///                  container's end.
-    /// * `where_`     - What the container is, for error messages.
-    ///
-    /// # Returns
-    ///
-    /// Whether the size is only the least the container takes
-    /// (`entries-win`); otherwise entries that run past it fail with
-    /// BadSize (`runtime-error`).
+    /// * `size`   - The size, fixed or from a value.
+    /// * `fixed`  - Where the entries end and the furthest bit they reach,
+    ///              where that doesn't depend on the data.
+    /// * `most`   - The furthest bit the entries may reach.
+    /// * `least`  - The least the size may be.
+    /// * `where_` - What the container is, for error messages.
     ///
     /// # Errors
     ///
-    /// Unsupported, under `reject`; under `runtime-error`, if the entries
-    /// run past a fixed size in every packet; under `entries-win`, if the
-    /// size places an entry located from the container's end.
+    /// Unsupported, under `reject`, and under `runtime-error` if the
+    /// entries run past a fixed size in every packet; otherwise, under
+    /// `runtime-error`, entries that run past the size fail with BadSize
+    /// where they do.
     fn overrun(
         &self,
         size: &Count,
         fixed: Option<(i64, i64)>,
         most: i64,
         least: i64,
-        end_placed: bool,
         where_: &str,
-    ) -> Result<bool> {
+    ) -> Result<()> {
         let given = match size {
             Count::Int(s) => format!("its SizeInBits is {s}"),
             Count::Dyn(d) => format!(
@@ -4103,56 +4060,43 @@ impl<'a> Compiler<'a> {
                 repr(&d.name)
             ),
         };
-        let reading = self.resolve.get(SIZE_OVERRUN);
-        // Entries that run past a fixed size in every packet, which only
-        // entries-win reads (D1).
+        // Entries that run past a fixed size in every packet, which no
+        // reading reads (D1).
         let always = matches!(size, Count::Int(_)) && fixed.is_some();
-        if always && reading != "entries-win" {
+        let reading = self.resolve.get(SIZE_OVERRUN);
+        if always {
             let what = format!(
-                "its entries take {most} bits in every packet, and \
-                 {given}, though the Element Description, 4.3.4.8.2, says \
-                 the two should match (incomplete 36)"
+                "its entries take {most} bits in every packet, and {given}, \
+                 though the Element Description, 4.3.4.8.2, says the two \
+                 should match (incomplete 36)"
             );
             if reading == "reject" {
-                return crate::resolve::rejected_offering(
+                return crate::resolve::rejected_only(
                     SIZE_OVERRUN,
                     where_,
                     &what,
-                    &["entries-win"],
                 );
             }
             return unsupported(format!(
                 "{where_}: {what}; \x02--resolve-open \
                  size-overrun:{reading} fails every such packet, and so \
-                 refuses it: change the document, or give \x01--resolve-open \
-                 size-overrun:entries-win to make the container as long as \
-                 its entries"
+                 refuses it: change the document, making the size at least \
+                 {most} bits or the entries fewer"
             ));
         }
-        match reading {
-            "runtime-error" => Ok(false),
-            "entries-win" if end_placed => unsupported(format!(
-                "{where_}: it has an entry located from its end \
-                 (referenceLocation=\"containerEnd\"), and its entries may \
-                 take up to {most} bits, while {given}; under \
-                 \x02--resolve-open size-overrun:entries-win such entries \
-                 would move the container's end, and with it the entry, \
-                 which XTCE doesn't provide for (incomplete 36): change the \
-                 document, or give \x01--resolve-open \
-                 size-overrun:runtime-error"
-            )),
-            "entries-win" => Ok(true),
-            _ => crate::resolve::rejected(
-                SIZE_OVERRUN,
-                where_,
-                &format!(
-                    "its entries may take up to {most} bits, and {given}; \
-                     the Element Description, 4.3.4.8.2, says the two should \
-                     match, without saying what a packet whose entries run \
-                     past the size is (incomplete 36)"
-                ),
-            ),
+        if reading == "runtime-error" {
+            return Ok(());
         }
+        crate::resolve::rejected(
+            SIZE_OVERRUN,
+            where_,
+            &format!(
+                "its entries may take up to {most} bits, and {given}; \
+                 the Element Description, 4.3.4.8.2, says the two should \
+                 match, without saying what a packet whose entries run \
+                 past the size is (incomplete 36)"
+            ),
+        )
     }
 
     /// Compiles a repeated container as one value, an array of the

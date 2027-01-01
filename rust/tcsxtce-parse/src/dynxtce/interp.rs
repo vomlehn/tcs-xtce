@@ -6105,8 +6105,8 @@ impl Dec<'_, '_, '_> {
                         .map_err(at(self.plan, &f.container))?;
                     let e = self.mark(f.start) + n as usize;
                     // Entries past the size fail, unless the size is only
-                    // the least the container takes (size-overrun:
-                    // entries-win).
+                    // the least the container takes (the padding after an
+                    // overlay, union-size:declared-size).
                     if self.r.position() > e && f.fit.bounds() {
                         return Err(at(self.plan, &f.container)(
                             PacketError::BadSize { field: F },
