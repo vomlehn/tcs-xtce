@@ -2227,10 +2227,10 @@ fn read_plain(
                         r.pad(e.pad as usize, F)?;
                     }
                 } else if e.dyn_bits {
-                    // A size in bits, laid out as its span mode says
-                    // where it isn't whole bytes (incomplete 6).
+                    // A size in bits, occupying only its bits where it
+                    // isn't whole bytes (incomplete 6).
                     r.binary_reuse(n, b, F)?;
-                    r.binary_span(n, e.dyn_span as u8, F)?;
+                    r.binary_span(n, F)?;
                 } else {
                     r.bytes_reuse(n, b, F)?;
                 }
@@ -8355,14 +8355,14 @@ fn write_plain(
             match &e.dyn_ {
                 Some(d) if e.dyn_bits => {
                     // A size in bits, held right-aligned in the bytes that
-                    // hold its bits, and laid out as its span mode says
-                    // where it isn't whole bytes (incomplete 6).
+                    // hold its bits, and occupying only its bits where
+                    // it isn't whole bytes (incomplete 6).
                     let n = bits_of(d, vals, inner)?;
                     if data.len() != n.div_ceil(8) {
                         return Err(bad);
                     }
                     pk::write_binary_bits(w, data, n, F)?;
-                    w.binary_span(n, e.dyn_span as u8, F)
+                    w.binary_span(n, F)
                 }
                 Some(d) => {
                     if data.len() != size_of(d, vals, inner)? {

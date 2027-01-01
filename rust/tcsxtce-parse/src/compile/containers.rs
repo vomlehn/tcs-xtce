@@ -6283,7 +6283,6 @@ fn sized_by_fixed(
             dyn_: None,
             pad: 0,
             dyn_bits: false,
-            dyn_span: 0,
             ..e.clone()
         }),
         Encoding::Binary(e) => Encoding::Binary(BinaryEnc {

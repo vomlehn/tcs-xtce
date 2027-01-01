@@ -28,13 +28,6 @@ pub struct xtce_pk_writer<'a> {
     /// Whether strings and binary data are written least significant bit
     /// first.
     pub lsb: bool,
-    /// The bit after the first binary data written under
-    /// `XTCE_PK_SPAN_REJECT` whose size isn't whole bytes, or `SIZE_MAX`:
-    /// writing past it fails with `XTCE_PK_BINARY_SPAN`.
-    pub open_span: usize,
-    /// Whether the writer has moved to a place found from the packet's
-    /// end.
-    pub from_end: bool,
 }
 
 /// A ToBinaryTransformAlgorithm that makes bytes of bytes: puts what it
@@ -168,12 +161,9 @@ impl<'a> xtce_pk_writer<'a> {
             len: self.len,
             pos: self.pos,
             lsb: self.lsb,
-            open_span: self.open_span,
-            from_end: self.from_end,
         };
         let got = op(&mut w);
         let (len, pos) = (w.len, w.pos);
-        (self.open_span, self.from_end) = (w.open_span, w.from_end);
         self.len = len;
         self.pos = pos;
         got.map_err(|e| crate::error::record(self.err.as_deref_mut(), &e, f))
@@ -220,8 +210,6 @@ pub fn xtce_pk_writer_init<'a>(
         pos: 0,
         err,
         lsb: false,
-        open_span: tcsxtce::packet::NO_SPAN,
-        from_end: false,
     }
 }
 
@@ -786,31 +774,27 @@ pub fn xtce_pk_write_time_to_ctx<'a>(
     })
 }
 
-/// Lays out binary data whose size another value gives in bits, just
-/// written with `xtce_pk_write_binary`, as its mode says (incomplete 6)
-/// where that size isn't whole bytes, as
-/// `xtce_pk_read_binary_span` reads it: under `XTCE_PK_SPAN_WHOLE` the
-/// rest of its last byte is written as zeros.
+/// Checks the layout of binary data whose size another value gives in
+/// bits, just written with `xtce_pk_write_binary`, where that size isn't
+/// whole bytes, as `xtce_pk_read_binary_span` reads it: it occupies only
+/// its bits, the next entry following at once (incomplete 6).
 ///
 /// # Arguments
 ///
 /// * `w`    - The writer.
 /// * `bits` - The data's size in bits.
-/// * `mode` - How it is laid out: one of the `XTCE_PK_SPAN_` values.
 /// * `f`    - The data's field, for the error.
 ///
 /// # Returns
 ///
-/// 0, `XTCE_PK_BINARY_SPAN`, `XTCE_PK_BAD_SIZE` as
-/// `xtce_pk_read_binary_span` gives it, or `XTCE_PK_NO_SPACE`.
+/// 0, or `XTCE_PK_BAD_SIZE` as `xtce_pk_read_binary_span` gives it.
 #[ffi_export]
 pub fn xtce_pk_write_binary_span<'a>(
     w: &'a mut xtce_pk_writer<'a>,
     bits: usize,
-    mode: u8,
     f: Name,
 ) -> c_int {
-    w.run(f, |x| x.binary_span(bits, mode, FIELD))
+    w.run(f, |x| x.binary_span(bits, FIELD))
 }
 
 /// Writes zero bits, overwriting whatever a seek left there.

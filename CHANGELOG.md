@@ -339,7 +339,7 @@ how to get the old behaviour back where there is a way.
   exception to the rule that every issue's default refuses, the frame is
   cut to that container's size and its first bits decoded; under
   `reject`, pushing the input that completes it fails with the new error
-  `FrameTooLong` (`XTCE_PK_FRAME_TOO_LONG`, 42, in C, and
+  `FrameTooLong` (`XTCE_PK_FRAME_TOO_LONG`, 41, in C, and
   `XTCE_DYN_ERROR_FRAME_TOO_LONG`, 89, from the C run-time codec's
   `xtce_dyn_deframer_push`), naming the stream and the most bits a frame
   may have. 0.8.1 dropped such a frame without a word, which no reading
@@ -613,15 +613,13 @@ how to get the old behaviour back where there is a way.
 - Under `--resolve-open binary-partial:right-aligned` (which
   `all:tcsxtce-0` gives), binary data whose size another value gives may
   be any number of bits, where it failed with `BadSize` unless whole
-  bytes; `binary-span` (incomplete 6) applies to it as each packet is
-  read, and its default, `reject`, refuses a packet whose size isn't
-  whole bytes where the readings lay it out differently, with the new
-  error `BinarySpan` (`XTCE_PK_BINARY_SPAN`, 41, in C). Where such a
-  size need not be whole bytes, the value giving it is a field the
-  application sets when encoding, in generated code and the run-time
-  codec alike, rather than one worked out from the data's length; a
-  size always a multiple of 8 bits is worked out as before. Give
-  `binary-partial:reject` for the old behaviour.
+  bytes; as each packet is read, such data occupies only its bits, the
+  next entry following at once, as the schema's `SizeInBits` says
+  (incomplete 6). Where such a size need not be whole bytes, the value
+  giving it is a field the application sets when encoding, in generated
+  code and the run-time codec alike, rather than one worked out from the
+  data's length; a size always a multiple of 8 bits is worked out as
+  before. Give `binary-partial:reject` for the old behaviour.
 - `--resolve-open alarm-reevaluation` is never reached for the
   ValidityCondition of a parameter that no container holds, whatever it
   reads and under every reading of `validity-without-packet`: being
@@ -709,8 +707,7 @@ how to get the old behaviour back where there is a way.
   tcs-xtce does what the texts say, and giving a removed tag is an error
   naming it (each point's page in the manual cites the passages):
   `binary-span` (incomplete 6: binary data occupies its `SizeInBits`
-  exactly; the runtime libraries keep the other span modes for code
-  generated earlier), `bit-order-scope` (a least significant bit first
+  exactly), `bit-order-scope` (a least significant bit first
   value's bits ordered within each byte), `mixed-bit-order` (fields of
   different bit order share an octet), `derived-check-span` (a derived
   container's check covers it from its start), `dynamic-match` (derived

@@ -995,7 +995,6 @@ pub(crate) fn bounded(
                 bits: b.max * 8,
                 dyn_: Some(b),
                 dyn_bits: false,
-                dyn_span: 0,
                 ..e.clone()
             })
         }
@@ -2737,7 +2736,6 @@ impl Compiler<'_> {
                     // as a string is read only from whole bytes; one that
                     // isn't fails with BadSize.
                     b.dyn_bits = false;
-                    b.dyn_span = 0;
                 }
                 vt.kind = "string".into();
                 vt.chars = chars;
@@ -5184,7 +5182,6 @@ impl Compiler<'_> {
                 // decision Q-175-F2, 2026-12-30).
                 if !self.resolve.is("binary-partial", "reject") {
                     b.dyn_bits = true;
-                    b.dyn_span = i64::from(tcsxtce::packet::SPAN_EXACT);
                 }
                 b.dyn_ = Some(*d);
                 Ok(b)

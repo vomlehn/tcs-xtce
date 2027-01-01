@@ -605,18 +605,12 @@ enum {
 	 * (Search, Verify or Check), and its bits the bit of the stream the
 	 * frame starts at. */
 	XTCE_PK_FRAME_OUTSIDE_LOCK = 40,
-	/* Binary data whose size another value gives in bits isn't whole
-	 * bytes in the packet, and more of the packet follows it or measures
-	 * it, which code generated under XTCE_PK_SPAN_REJECT refuses
-	 * (incomplete 6): the error's field names what follows the data, or
-	 * the data itself. */
-	XTCE_PK_BINARY_SPAN = 41,
 	/* When finding a variable frame stream's frames, the bytes complete
 	 * a frame between flags longer than the largest container the
 	 * stream holds, which --resolve-open frame-too-long:reject refuses
 	 * (undefined 193): the error's field names the stream, and its bits
 	 * the most bits a frame may have. */
-	XTCE_PK_FRAME_TOO_LONG = 42,
+	XTCE_PK_FRAME_TOO_LONG = 41,
 };
 
 /* The size of an xtce_pk_error's found: the most bytes of a value's
@@ -763,33 +757,7 @@ typedef struct xtce_pk_reader {
 	size_t gaps[16];
 	/* How many pairs of gaps are used. */
 	size_t ngaps;
-	/* The bit after the first binary data read under XTCE_PK_SPAN_REJECT
-	 * whose size isn't whole bytes, or SIZE_MAX: reading past it fails
-	 * with XTCE_PK_BINARY_SPAN (see xtce_pk_read_binary_span). */
-	size_t open_span;
-	/* Whether the reader has moved to a place found from the packet's
-	 * end. */
-	bool from_end;
 } xtce_pk_reader;
-
-/* How binary data whose size another value gives in bits, and which isn't
- * whole bytes in a packet, occupies the packet (incomplete 6), as
- * xtce_pk_read_binary_span and xtce_pk_write_binary_span take it.
- * tcs-xtce generates only XTCE_PK_SPAN_EXACT, as the schema settles it;
- * the others serve code that earlier versions generated under the
- * --resolve-open binary-span readings they offered. */
-/* Only its bits: the next entry follows at once. */
-#define XTCE_PK_SPAN_EXACT 0
-/* The whole bytes that hold it: its bits, then the rest of its last byte,
- * bits no entry occupies (whole-bytes). */
-#define XTCE_PK_SPAN_WHOLE 1
-/* Only its bits, but anything after it, a container's size that covers
- * it, or a place from the packet's end fails with XTCE_PK_BINARY_SPAN
- * (reject). */
-#define XTCE_PK_SPAN_REJECT 2
-/* As XTCE_PK_SPAN_REJECT, for data that more of its own value follows, or
- * that is transformed: it fails at once. */
-#define XTCE_PK_SPAN_REJECT_NOW 3
 
 /** Gives a mask of the low `bits` bits.
  *
@@ -1085,23 +1053,18 @@ size_t xtce_pk_read_packet_end(const xtce_pk_reader* r);
  *              xtce_pk_read_set_check_unused asks. */
 int xtce_pk_read_pad(xtce_pk_reader* r, size_t bits, const char* f);
 
-/** Lays out binary data whose size another value gives in bits, just read
- * with xtce_pk_read_binary, as its mode says (incomplete 6) where that size
- * isn't whole bytes: under XTCE_PK_SPAN_EXACT the next entry follows at once;
- * under XTCE_PK_SPAN_WHOLE the rest of its last byte is skipped as bits no
- * entry occupies; under XTCE_PK_SPAN_REJECT reading past it, a container's size
- * that covers it, or a place from the packet's end fails with
- * XTCE_PK_BINARY_SPAN; under XTCE_PK_SPAN_REJECT_NOW it fails at once.
+/** Checks the layout of binary data whose size another value gives in
+ * bits, just read with xtce_pk_read_binary, where that size isn't whole
+ * bytes: it occupies only its bits, the next entry following at once
+ * (incomplete 6), so nothing is skipped after it.
  *
  * @param r     The reader.
  * @param bits  The data's size in bits.
- * @param mode  How it is laid out: one of the XTCE_PK_SPAN_ values.
  * @param f     The data's field, for the error.
- * @return      0; XTCE_PK_BINARY_SPAN; XTCE_PK_BAD_SIZE for data least
- *              significant bit first of more than a byte that isn't
- *              whole bytes; XTCE_PK_TRUNCATED; or XTCE_PK_UNUSED. */
-int xtce_pk_read_binary_span(xtce_pk_reader* r, size_t bits, uint8_t mode,
-			     const char* f);
+ * @return      0, or XTCE_PK_BAD_SIZE for data least significant bit
+ *              first of more than a byte that isn't whole bytes, which
+ *              XTCE gives no layout for (undefined 3). */
+int xtce_pk_read_binary_span(xtce_pk_reader* r, size_t bits, const char* f);
 
 /** Skips padding up to a position, as a container whose size varies ends.
  *
@@ -1400,14 +1363,6 @@ typedef struct xtce_pk_writer {
 	/* Whether strings and binary data are least significant bit
 	 * first. */
 	bool lsb;
-	/* The bit after the first binary data written under
-	 * XTCE_PK_SPAN_REJECT whose size isn't whole bytes, or SIZE_MAX:
-	 * writing past it fails with XTCE_PK_BINARY_SPAN (see
-	 * xtce_pk_write_binary_span). */
-	size_t open_span;
-	/* Whether the writer has moved to a place found from the packet's
-	 * end. */
-	bool from_end;
 } xtce_pk_writer;
 
 /** Makes a writer into a buffer the caller owns, positioned at its first
@@ -1734,20 +1689,17 @@ int xtce_pk_write_time_to_ctx(xtce_pk_writer* w, xtce_pk_time_to_ctx_fn fn,
  * @return      0, or XTCE_PK_NO_SPACE when the buffer can't hold them. */
 int xtce_pk_write_zeros(xtce_pk_writer* w, size_t bits);
 
-/** Lays out binary data whose size another value gives in bits, just
- * written with xtce_pk_write_binary, as its mode says (incomplete 6)
- * where that size isn't whole bytes, as
- * xtce_pk_read_binary_span reads it: under XTCE_PK_SPAN_WHOLE the rest of
- * its last byte is written as zeros.
+/** Checks the layout of binary data whose size another value gives in
+ * bits, just written with xtce_pk_write_binary, where that size isn't
+ * whole bytes, as xtce_pk_read_binary_span reads it: it occupies only its
+ * bits, the next entry following at once (incomplete 6).
  *
  * @param w     The writer.
  * @param bits  The data's size in bits.
- * @param mode  How it is laid out: one of the XTCE_PK_SPAN_ values.
  * @param f     The data's field, for the error.
- * @return      0; XTCE_PK_BINARY_SPAN; XTCE_PK_BAD_SIZE as
- *              xtce_pk_read_binary_span gives it; or XTCE_PK_NO_SPACE. */
-int xtce_pk_write_binary_span(xtce_pk_writer* w, size_t bits, uint8_t mode,
-			      const char* f);
+ * @return      0, or XTCE_PK_BAD_SIZE as xtce_pk_read_binary_span gives
+ *              it. */
+int xtce_pk_write_binary_span(xtce_pk_writer* w, size_t bits, const char* f);
 
 /** Writes zero bits up to a position, as a container whose size varies
  * ends.

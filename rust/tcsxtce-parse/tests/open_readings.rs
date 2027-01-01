@@ -1071,7 +1071,12 @@ fn runtime_matching(
 ///
 /// # Returns
 ///
-/// Nothing, or the error's text.
+/// Nothing.
+///
+/// # Errors
+///
+/// The text of the error that refused the document, as the command line
+/// spells it.
 fn resolved_matching(
     text: &str,
     flags: &'static str,

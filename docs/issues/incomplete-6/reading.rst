@@ -28,10 +28,4 @@
    back" without a gap (660.1-G-2, 4.3.4.8.10.2.2, pp. 4-147 and 4-148).
    Laying the data out in whole bytes would either have the value occupy
    bits its ``SizeInBits`` doesn't count, or leave bits between it and
-   the next entry, which the default location doesn't allow. Earlier
-   versions offered ``--resolve-open binary-span`` with ``reject``,
-   ``exact-bits`` and ``whole-bytes``; the option is gone, and
-   ``exact-bits``, tcs-xtce 0's reading, is what tcs-xtce always does.
-   The runtime libraries keep the other layouts (``SPAN_WHOLE``,
-   ``SPAN_REJECT``, the ``BinarySpan`` error) for code those versions
-   generated.
+   the next entry, which the default location doesn't allow.

@@ -1337,13 +1337,6 @@ pub struct BinaryEnc {
     /// Otherwise a size that isn't whole bytes fails with BadSize. `dyn_`
     /// itself is in whole bytes either way.
     pub dyn_bits: bool,
-    /// Where `dyn_bits` holds, how the value occupies the packet when its
-    /// size isn't whole bytes (incomplete 6): one of the runtime's
-    /// `SPAN_EXACT`, `SPAN_WHOLE`, `SPAN_REJECT` and `SPAN_REJECT_NOW`.
-    /// The compiler always gives `SPAN_EXACT`, as such a value occupies
-    /// its bits alone; the others were readings earlier versions offered,
-    /// still in the runtime's interface.
-    pub dyn_span: i64,
 }
 value_record!(
     BinaryEnc,
@@ -1355,8 +1348,7 @@ value_record!(
         lsb,
         transform,
         pad,
-        dyn_bits,
-        dyn_span
+        dyn_bits
     ]
 );
 
@@ -1379,7 +1371,6 @@ impl BinaryEnc {
             transform: None,
             pad: 0,
             dyn_bits: false,
-            dyn_span: 0,
         }
     }
 

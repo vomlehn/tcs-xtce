@@ -15,8 +15,7 @@ use crate::flat::swap_bytes;
 use crate::packet::{
     checksum, checksum_skip, group_shift, mask, position, segment_bits,
     swap_bytes_padded_wide, BinaryToFn, ByteOrder, Checksum, PacketError,
-    Result, TimeToFn, MAX_INT_BITS, NO_SPAN, SPAN_REJECT, SPAN_REJECT_NOW,
-    SPAN_WHOLE,
+    Result, TimeToFn, MAX_INT_BITS,
 };
 
 /// The field a writer names when its buffer can't hold what it writes.
@@ -115,14 +114,6 @@ pub struct Writer<S: Sink> {
     /// Whether strings and binary data are written least significant bit
     /// first.
     pub lsb: bool,
-    /// The bit after the first binary data written under
-    /// [`SPAN_REJECT`] whose size isn't whole bytes, or [`NO_SPAN`]:
-    /// writing any bit past it refuses the packet.
-    pub open_span: usize,
-    /// Whether the writer has moved to a place found from the packet's
-    /// end ([`Writer::seek_tail`]), after which binary data written under
-    /// [`SPAN_REJECT`] whose size isn't whole bytes refuses the packet.
-    pub from_end: bool,
 }
 
 /// What [`Writer::stash`] saved while a value split into segments is
@@ -172,8 +163,6 @@ impl<'a> FlatWriter<'a> {
             len: 0,
             pos: 0,
             lsb: false,
-            open_span: NO_SPAN,
-            from_end: false,
         }
     }
 }
@@ -213,8 +202,6 @@ impl<'a> BitWriter<'a> {
             len,
             pos,
             lsb,
-            open_span: NO_SPAN,
-            from_end: false,
         }
     }
 }
@@ -298,72 +285,33 @@ impl<S: Sink> Writer<S> {
     ///
     /// * `back` - The bits from here to the packet's end.
     pub fn seek_tail(&mut self, back: usize) {
-        self.from_end = true;
         self.pos += (8 - (self.pos + back) % 8) % 8;
     }
 
-    /// Checks that bits about to be written may be: none past the end of
-    /// binary data written under [`SPAN_REJECT`] that isn't whole bytes.
-    ///
-    /// # Arguments
-    ///
-    /// * `start` - The first bit, from the packet's start.
-    /// * `bits`  - How many.
-    ///
-    /// # Errors
-    ///
-    /// `BinarySpan`, naming [`PACKET`], if any is past that end.
-    fn may_write(&self, start: usize, bits: usize) -> Result<()> {
-        if bits > 0 && start.saturating_add(bits) > self.open_span {
-            return Err(PacketError::BinarySpan { field: PACKET });
-        }
-        Ok(())
-    }
-
-    /// Lays out binary data whose size another value gives in bits, just
-    /// written, as its mode says (incomplete 6; see [`SPAN_EXACT`]), where
-    /// that size isn't whole bytes, as [`BitReader::binary_span`] reads
-    /// it: under [`SPAN_WHOLE`] the rest of its last byte is written as
-    /// zeros.
+    /// Checks the layout of binary data whose size another value gives
+    /// in bits, just written, where that size isn't whole bytes, as
+    /// [`BitReader::binary_span`] reads it: it occupies only its bits, the
+    /// next entry following at once (incomplete 6).
     ///
     /// # Arguments
     ///
     /// * `bits`  - The data's size in bits.
-    /// * `mode`  - How it is laid out: [`SPAN_EXACT`], [`SPAN_WHOLE`],
-    ///             [`SPAN_REJECT`] or [`SPAN_REJECT_NOW`].
     /// * `field` - The field's name, for errors.
     ///
     /// # Errors
     ///
-    /// As [`BitReader::binary_span`]'s; `NoSpace` if the buffer can't
-    /// hold the zeros.
+    /// As [`BitReader::binary_span`]'s.
     ///
     /// [`BitReader::binary_span`]: crate::packet::BitReader::binary_span
-    /// [`SPAN_EXACT`]: crate::packet::SPAN_EXACT
     pub fn binary_span(
         &mut self,
         bits: usize,
-        mode: u8,
         field: &'static str,
     ) -> Result<()> {
-        let part = bits % 8;
-        if part == 0 {
-            return Ok(());
-        }
-        if self.lsb && bits > 8 {
+        if self.lsb && bits > 8 && bits % 8 != 0 {
             return Err(PacketError::BadSize { field });
         }
-        match mode {
-            SPAN_WHOLE => self.zeros(8 - part),
-            SPAN_REJECT if !self.from_end => {
-                self.open_span = self.open_span.min(self.pos);
-                Ok(())
-            }
-            SPAN_REJECT | SPAN_REJECT_NOW => {
-                Err(PacketError::BinarySpan { field })
-            }
-            _ => Ok(()),
-        }
+        Ok(())
     }
 
     /// Makes the packet at least `end` bytes long, zero filled.
@@ -393,11 +341,8 @@ impl<S: Sink> Writer<S> {
     ///
     /// # Errors
     ///
-    /// `NoSpace` if the buffer can't hold it; `BinarySpan` if any of it
-    /// is past the end of binary data written under [`SPAN_REJECT`] that
-    /// isn't whole bytes.
+    /// `NoSpace` if the buffer can't hold it.
     fn put(&mut self, bits: u32, v: u64) -> Result<()> {
-        self.may_write(self.pos, bits as usize)?;
         self.extend((self.pos + bits as usize).div_ceil(8))?;
         let mut left = bits;
         while left > 0 {
@@ -633,11 +578,8 @@ impl<S: Sink> Writer<S> {
     ///
     /// # Errors
     ///
-    /// `NoSpace` if they don't fit in the buffer; `BinarySpan` if any is
-    /// past the end of binary data written under [`SPAN_REJECT`] that
-    /// isn't whole bytes.
+    /// `NoSpace` if they don't fit in the buffer.
     pub fn span(&mut self, start: usize, n: usize) -> Result<&mut [u8]> {
-        self.may_write(start.saturating_mul(8), n.saturating_mul(8))?;
         let end = start
             .checked_add(n)
             .ok_or(PacketError::NoSpace { field: PACKET })?;
@@ -741,16 +683,9 @@ impl<S: Sink> Writer<S> {
     ///
     /// # Errors
     ///
-    /// `BinarySpan` if binary data written under [`SPAN_REJECT`] that
-    /// isn't whole bytes came before, which the container's size
-    /// measures; `BadSize` if the writer is already past `end`; `NoSpace`
-    /// if the buffer can't hold them.
+    /// `BadSize` if the writer is already past `end`; `NoSpace` if the
+    /// buffer can't hold them.
     pub fn zeros_to(&mut self, end: usize, field: &'static str) -> Result<()> {
-        // The container's size covers binary data whose span the readings
-        // of incomplete 6 measure differently.
-        if self.open_span != NO_SPAN {
-            return Err(PacketError::BinarySpan { field });
-        }
         if self.pos > end {
             return Err(PacketError::BadSize { field });
         }

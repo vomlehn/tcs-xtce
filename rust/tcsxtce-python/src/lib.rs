@@ -286,12 +286,6 @@ fn packet_messages(py: Python<'_>) -> PyResult<Bound<'_, PyDict>> {
 fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("DEFAULT_CAPACITY", tcsxtce::DEFAULT_CAPACITY)?;
     m.add("BATCH_LENGTH_BYTES", pk::BATCH_LENGTH_BYTES)?;
-    // How BitReader.binary_span and BitWriter.binary_span lay out binary
-    // data that isn't whole bytes (incomplete 6).
-    m.add("SPAN_EXACT", pk::SPAN_EXACT)?;
-    m.add("SPAN_WHOLE", pk::SPAN_WHOLE)?;
-    m.add("SPAN_REJECT", pk::SPAN_REJECT)?;
-    m.add("SPAN_REJECT_NOW", pk::SPAN_REJECT_NOW)?;
     m.add_function(wrap_pyfunction!(packet_messages, m)?)?;
     buffer::register(m)?;
     batch::register(m)?;

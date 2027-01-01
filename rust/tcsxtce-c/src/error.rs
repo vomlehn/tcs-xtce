@@ -162,17 +162,12 @@ pub const XTCE_PK_DECODE_FAILED: c_int = 39;
 /// stream, `detail` the state the pattern was found in (Search, Verify or
 /// Check), and `bits` the bit of the stream the frame starts at.
 pub const XTCE_PK_FRAME_OUTSIDE_LOCK: c_int = 40;
-/// Binary data whose size another value gives in bits isn't whole bytes
-/// in the packet, and more of the packet follows it or measures it, which
-/// code generated under `XTCE_PK_SPAN_REJECT` refuses (incomplete 6):
-/// `field` names what follows it, or the data itself.
-pub const XTCE_PK_BINARY_SPAN: c_int = 41;
 /// When finding a variable frame stream's frames, the bytes complete a
 /// frame between flags longer than the largest container the stream
 /// holds, which `--resolve-open frame-too-long:reject` refuses
 /// (undefined 193): `field` names the stream, and `bits` the most bits a
 /// frame may have.
-pub const XTCE_PK_FRAME_TOO_LONG: c_int = 42;
+pub const XTCE_PK_FRAME_TOO_LONG: c_int = 41;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out
 /// and reads it.
@@ -426,7 +421,6 @@ pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
         PacketError::FrameOutsideLock { stream, state, .. } => {
             (XTCE_PK_FRAME_OUTSIDE_LOCK, stream, Some(state))
         }
-        PacketError::BinarySpan { field } => (XTCE_PK_BINARY_SPAN, field, None),
         PacketError::FrameTooLong { stream, .. } => {
             (XTCE_PK_FRAME_TOO_LONG, stream, None)
         }
@@ -572,7 +566,6 @@ pub fn xtce_pk_error_kind(code: c_int) -> char_p::Ref<'static> {
         XTCE_PK_CHECKSUM_FAILED => c!("ChecksumFailed"),
         XTCE_PK_DECODE_FAILED => c!("DecodeFailed"),
         XTCE_PK_FRAME_OUTSIDE_LOCK => c!("FrameOutsideLock"),
-        XTCE_PK_BINARY_SPAN => c!("BinarySpan"),
         XTCE_PK_FRAME_TOO_LONG => c!("FrameTooLong"),
         _ => c!("Unknown"),
     }
@@ -690,7 +683,6 @@ fn rust_error(e: &xtce_pk_error) -> Option<PacketError> {
             state: e.detail.map_or("", |d| d.to_str()),
             start: e.bits,
         },
-        XTCE_PK_BINARY_SPAN => PacketError::BinarySpan { field },
         XTCE_PK_FRAME_TOO_LONG => PacketError::FrameTooLong {
             stream: field,
             max: e.bits,
@@ -877,7 +869,7 @@ mod tests {
     fn every_kind_of_packet_error_has_a_c_code() {
         // The kinds parts() gives a code, in PacketError::KINDS's order: a kind
         // added to the runtime must be added to parts() and here.
-        const MAPPED: [&str; 42] = [
+        const MAPPED: [&str; 41] = [
             "Truncated",
             "BadPosition",
             "NoMatch",
@@ -918,7 +910,6 @@ mod tests {
             "ChecksumFailed",
             "DecodeFailed",
             "FrameOutsideLock",
-            "BinarySpan",
             "FrameTooLong",
         ];
         assert_eq!(PacketError::KINDS, MAPPED);

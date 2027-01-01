@@ -2063,13 +2063,12 @@ impl<'m> Cx<'m> {
                 };
                 let b = format!("r.{read}({n}, {f})?");
                 // The rest of its last byte, where it is padded
-                // (incomplete 6): unused bits; for a size in bits, as
-                // its span mode lays it out where it isn't whole bytes.
+                // (incomplete 6): unused bits; for a size in bits, only
+                // its bits, where it isn't whole bytes.
                 let b = if e.dyn_bits {
                     format!(
                         "{{ let n = {n}; let b = r.{read}(n, {f})?; \
-                         r.binary_span(n, {}, {f})?; b }}",
-                        e.dyn_span
+                         r.binary_span(n, {f})?; b }}"
                     )
                 } else if e.pad > 0 && !e.variable() {
                     format!("{{ let b = {b}; r.pad({}, {f})?; b }}", e.pad)
@@ -2845,15 +2844,14 @@ impl<'m> Cx<'m> {
             }
             Encoding::Binary(e) if e.dyn_bits => {
                 // A size in bits, held right-aligned in the bytes that
-                // hold its bits, laid out as its span mode says where
-                // it isn't whole bytes (incomplete 6).
+                // hold its bits, occupying only its bits where it isn't
+                // whole bytes (incomplete 6).
                 let d = e.dyn_.as_ref().expect("a size in bits").in_bits();
                 let n = self.size(&d, r, f);
                 format!(
                     "{{ let n = {n}; if {x}.len() != n.div_ceil(8) {{ {bad} }} \
                          pk::write_binary_bits(w, {data}, n, {f})?; \
-                         w.binary_span(n, {}, {f})?; }}",
-                    e.dyn_span
+                         w.binary_span(n, {f})?; }}"
                 )
             }
             Encoding::Binary(e) if e.dyn_.is_some() => {

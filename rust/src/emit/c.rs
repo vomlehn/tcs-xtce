@@ -3490,8 +3490,8 @@ impl<'m> CEmitter<'m> {
                         d,
                     );
                 } else if e.dyn_bits {
-                    // A size in bits, laid out as its span mode says
-                    // where it isn't whole bytes (incomplete 6).
+                    // A size in bits, occupying only its bits where it
+                    // isn't whole bytes (incomplete 6).
                     self.line(
                         &format!(
                             "XTCE_PK_TRY(xtce_pk_read_binary(r, n, {f}, \
@@ -3501,9 +3501,8 @@ impl<'m> CEmitter<'m> {
                     );
                     self.line(
                         &format!(
-                            "XTCE_PK_TRY(xtce_pk_read_binary_span(r, n, {}, \
-                             {f}));",
-                            span_name(e.dyn_span)
+                            "XTCE_PK_TRY(xtce_pk_read_binary_span(r, n, \
+                             {f}));"
                         ),
                         d,
                     );
@@ -4672,8 +4671,8 @@ impl<'m> CEmitter<'m> {
             }
             Encoding::Binary(e) if e.dyn_bits => {
                 // A size in bits, held right-aligned in the bytes that
-                // hold its bits, laid out as its span mode says where
-                // it isn't whole bytes (incomplete 6).
+                // hold its bits, occupying only its bits where it isn't
+                // whole bytes (incomplete 6).
                 let (data, len) = bin();
                 self.line("{", depth);
                 let dy = e.dyn_.as_ref().expect("a binary size").in_bits();
@@ -4691,9 +4690,8 @@ impl<'m> CEmitter<'m> {
                 );
                 self.line(
                     &format!(
-                        "XTCE_PK_TRY(xtce_pk_write_binary_span(w, n, {}, \
-                         {f}));",
-                        span_name(e.dyn_span)
+                        "XTCE_PK_TRY(xtce_pk_write_binary_span(w, n, \
+                         {f}));"
                     ),
                     depth + 1,
                 );
@@ -12110,26 +12108,6 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
         }
         self.e.line("}", at.depth + 1);
         self.e.line("}", at.depth);
-    }
-}
-
-/// Gives the C name of how binary data whose size another value gives in
-/// bits is laid out where that size isn't whole bytes (incomplete 6).
-///
-/// # Arguments
-///
-/// * `mode` - The runtime's `SPAN_` value.
-///
-/// # Returns
-///
-/// The name of its `XTCE_PK_SPAN_` macro.
-fn span_name(mode: i64) -> &'static str {
-    use tcsxtce::packet::{SPAN_REJECT, SPAN_REJECT_NOW, SPAN_WHOLE};
-    match u8::try_from(mode) {
-        Ok(SPAN_WHOLE) => "XTCE_PK_SPAN_WHOLE",
-        Ok(SPAN_REJECT) => "XTCE_PK_SPAN_REJECT",
-        Ok(SPAN_REJECT_NOW) => "XTCE_PK_SPAN_REJECT_NOW",
-        _ => "XTCE_PK_SPAN_EXACT",
     }
 }
 

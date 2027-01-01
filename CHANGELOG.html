@@ -579,7 +579,7 @@ follows the new <code>--resolve-open frame-too-long</code> (undefined
 refuses, the frame is cut to that container’s size and its first bits
 decoded; under <code>reject</code>, pushing the input that completes it
 fails with the new error <code>FrameTooLong</code>
-(<code>XTCE_PK_FRAME_TOO_LONG</code>, 42, in C, and
+(<code>XTCE_PK_FRAME_TOO_LONG</code>, 41, in C, and
 <code>XTCE_DYN_ERROR_FRAME_TOO_LONG</code>, 89, from the C run-time
 codec’s <code>xtce_dyn_deframer_push</code>), naming the stream and the
 most bits a frame may have. 0.8.1 dropped such a frame without a word,
@@ -918,15 +918,13 @@ value can name; it refused nothing there.</li>
 <li>Under <code>--resolve-open binary-partial:right-aligned</code>
 (which <code>all:tcsxtce-0</code> gives), binary data whose size another
 value gives may be any number of bits, where it failed with
-<code>BadSize</code> unless whole bytes; <code>binary-span</code>
-(incomplete 6) applies to it as each packet is read, and its default,
-<code>reject</code>, refuses a packet whose size isn’t whole bytes where
-the readings lay it out differently, with the new error
-<code>BinarySpan</code> (<code>XTCE_PK_BINARY_SPAN</code>, 41, in C).
-Where such a size need not be whole bytes, the value giving it is a
-field the application sets when encoding, in generated code and the
-run-time codec alike, rather than one worked out from the data’s length;
-a size always a multiple of 8 bits is worked out as before. Give
+<code>BadSize</code> unless whole bytes; as each packet is read, such
+data occupies only its bits, the next entry following at once, as the
+schema’s <code>SizeInBits</code> says (incomplete 6). Where such a size
+need not be whole bytes, the value giving it is a field the application
+sets when encoding, in generated code and the run-time codec alike,
+rather than one worked out from the data’s length; a size always a
+multiple of 8 bits is worked out as before. Give
 <code>binary-partial:reject</code> for the old behaviour.</li>
 <li><code>--resolve-open alarm-reevaluation</code> is never reached for
 the ValidityCondition of a parameter that no container holds, whatever
@@ -1036,20 +1034,18 @@ array names it as a slice; its elements, their order and
 option any more; tcs-xtce does what the texts say, and giving a removed
 tag is an error naming it (each point’s page in the manual cites the
 passages): <code>binary-span</code> (incomplete 6: binary data occupies
-its <code>SizeInBits</code> exactly; the runtime libraries keep the
-other span modes for code generated earlier),
-<code>bit-order-scope</code> (a least significant bit first value’s bits
-ordered within each byte), <code>mixed-bit-order</code> (fields of
-different bit order share an octet), <code>derived-check-span</code> (a
-derived container’s check covers it from its start),
-<code>dynamic-match</code> (derived containers laid over one another),
-<code>repeat-back-location</code> (a RepeatEntry placed from the end by
-its last copy), <code>repeated-check</code> (each copy checked on its
-own), <code>segment-order</code> (the first segment holds the most
-significant bits), <code>subset-initial</code> (a subset’s initial value
-by zero-based indices) and <code>utf-byte-order</code> (a byte order
-mark, with <code>--match-implementation utf-byte-order</code> as
-before).</li>
+its <code>SizeInBits</code> exactly), <code>bit-order-scope</code> (a
+least significant bit first value’s bits ordered within each byte),
+<code>mixed-bit-order</code> (fields of different bit order share an
+octet), <code>derived-check-span</code> (a derived container’s check
+covers it from its start), <code>dynamic-match</code> (derived
+containers laid over one another), <code>repeat-back-location</code> (a
+RepeatEntry placed from the end by its last copy),
+<code>repeated-check</code> (each copy checked on its own),
+<code>segment-order</code> (the first segment holds the most significant
+bits), <code>subset-initial</code> (a subset’s initial value by
+zero-based indices) and <code>utf-byte-order</code> (a byte order mark,
+with <code>--match-implementation utf-byte-order</code> as before).</li>
 <li><code>--resolve-open fixed-value-short</code> is gone: a
 FixedValueEntry whose <code>binaryValue</code> is shorter than its size
 has its leading bits zero, with a warning, and

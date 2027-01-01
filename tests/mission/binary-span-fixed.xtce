@@ -4,16 +4,15 @@
      the resolution included-assignment:fixed: each copy's data then has
      the fixed size the assigned value gives, which need not be whole
      bytes. The data is held right-aligned (binary-partial:right-aligned,
-     undefined 5), and laid out as each binary-span reading says
-     (incomplete 6). mk/binary-span-fixed.mk generates its Rust under
-     exact-bits and whole-bytes, and gives the other readings it is read
-     with; rust/tests/binary_span_fixed.rs tests that Rust, generates its
-     C and Python, reads it into the run-time codec itself, and checks
-     that binary-span:reject refuses it.
+     undefined 5), and occupies its bits alone, the next entry following
+     at once (incomplete 6). mk/binary-span-fixed.mk generates its Rust
+     and gives the other readings it is read with;
+     rust/tests/binary_span_fixed.rs tests that Rust, generates its C and
+     Python, and reads it into the run-time codec itself.
 
      Nib's assignment fixes Len at 4, so each copy of NibContainer is
      Len, 8 bits, then X, 4 bits; SetNibs repeats it N times. Byte's
-     fixes Len at 8, a whole byte, which every reading lays out alike;
+     fixes Len at 8, a whole byte;
      SetBytes repeats it N times. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="SpanFix">
   <CommandMetaData>

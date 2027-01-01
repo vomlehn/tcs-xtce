@@ -1357,12 +1357,11 @@ impl<'m> Cx<'m> {
             }
             Encoding::Binary(e) => {
                 let b = match &e.dyn_ {
-                    // A size in bits, laid out as its span mode says
-                    // where it isn't whole bytes (incomplete 6).
+                    // A size in bits, occupying only its bits where it
+                    // isn't whole bytes (incomplete 6).
                     Some(d) if e.dyn_bits => format!(
                         "(lambda n: (r.binary(n, {f}), \
-                         r.binary_span(n, {}, {f}))[0])({})",
-                        e.dyn_span,
+                         r.binary_span(n, {f}))[0])({})",
                         self.size(&d.in_bits(), r, f)
                     ),
                     Some(d) => {
@@ -3354,8 +3353,8 @@ impl<'m> PythonEmitter<'m> {
             }
             Encoding::Binary(e) if e.dyn_bits => {
                 // A size in bits, held right-aligned in the bytes that
-                // hold its bits, laid out as its span mode says where
-                // it isn't whole bytes (incomplete 6).
+                // hold its bits, occupying only its bits where it isn't
+                // whole bytes (incomplete 6).
                 let d = e.dyn_.as_ref().expect("a size in bits").in_bits();
                 self.line(
                     &format!("_bits = {}", self.cx.size(&d, r, f)),
@@ -3369,10 +3368,7 @@ impl<'m> PythonEmitter<'m> {
                     &format!("pk.write_binary_bits(w, {x}, _bits, {f})"),
                     depth,
                 );
-                self.line(
-                    &format!("w.binary_span(_bits, {}, {f})", e.dyn_span),
-                    depth,
-                );
+                self.line(&format!("w.binary_span(_bits, {f})"), depth);
             }
             Encoding::Binary(e) if e.dyn_.is_some() => {
                 let d = e.dyn_.as_ref().expect("checked");
