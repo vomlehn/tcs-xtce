@@ -882,8 +882,11 @@ line 4410, 1.3 line 4684.</p>
 <p>XTCE 1.2 says integer constants in a comparison may carry 0x, 0o or 0b
 prefixes; 1.3 says integers are base 10, so a prefixed 1.2 value meant its
 value in the prefix's base.</p>
-<p>In 1.3: Write the decimal value (or keep the prefix under --resolve-open
-integer-prefix:prefixed).</p>
+<p>In 1.3: Write the decimal value. A 1.2 value compared with an integer or
+a float is read as --resolve-open integer-prefix-12 says, as 1.2's value is
+also an xs:integer, which has no prefix: refused by default, or written in
+base 10 under integer-prefix-12:prefixed. A prefixed value in a 1.3
+document is invalid.</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-46">contradictory 46</a>.</p>
 </li>
 <li><p id="v1213-055"><strong>1213-055</strong> <tt class="docutils literal"><span class="pre">.../Member/&#64;initialValue</span></tt> (in <tt class="docutils literal">MemberType</tt>); 1.2 line
@@ -891,8 +894,7 @@ integer-prefix:prefixed).</p>
 <p>1.2 said integer member initial values may use 0b, 0o or 0x prefixes; 1.3
 says base 10 only (and extends the text to arguments), so a prefixed 1.2
 value meant its value in that base.</p>
-<p>In 1.3: Write the decimal value (or keep the prefix under --resolve-open
-integer-prefix:prefixed).</p>
+<p>In 1.3: Write the decimal value, as the conversion does.</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-46">contradictory 46</a>.</p>
 </li>
 <li><p id="v1213-066"><strong>1213-066</strong> <tt class="docutils literal"><span class="pre">.../IntegerArgumentType/&#64;initialValue</span></tt> (in
@@ -908,8 +910,7 @@ tcs-xtce's model or refused.</p>
 <p>1.2 said an integer type's initialValue may use 0b, 0o or 0x prefixes; 1.3
 says base 10, though the argument type's attribute still accepts the
 prefixed forms, so a prefixed 1.2 value meant its value in that base.</p>
-<p>In 1.3: Write the decimal value (or keep the prefix under --resolve-open
-integer-prefix:prefixed).</p>
+<p>In 1.3: Write the decimal value, as the conversion does.</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-46">contradictory 46</a>.</p>
 </li>
 <li><p id="v1213-084"><strong>1213-084</strong> <tt class="docutils literal"><span class="pre">.../TimeAssociation/&#64;unit</span></tt> (in <tt class="docutils literal">TimeAssociationType</tt>); 1.2

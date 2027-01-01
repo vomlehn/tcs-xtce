@@ -1134,6 +1134,20 @@ ranges as
 <ol start="24" type="A">
 <li></li>
 </ol></li>
+<li>In an XTCE 1.3 document, an integer written with a <code>0x</code>,
+<code>0o</code> or <code>0b</code> prefix in a comparison’s
+<code>value</code>, an argument’s assignment or an
+<code>initialValue</code> is refused as invalid under every reading, and
+<code>--resolve-open integer-prefix</code> is gone: XTCE 1.3 says such
+an integer “is base 10 form” and its value is an <code>xs:integer</code>
+(contradictory 46, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>). <code>prefixed</code>, tcs-xtce 0’s reading, no
+longer reads one, so <code>all:tcsxtce-0</code> refuses it too; write
+the number in base 10, as the message gives it. An XTCE 1.2 comparison’s
+prefixed value is read by the new <code>integer-prefix-12</code> as the
+document is converted. A <code>FixedIntegerValueType</code>, such as an
+<code>idlePattern</code>, still takes the prefixes.</li>
 <li><code>--resolve-open algorithm-output</code> loses its reading
 <code>double</code>, tcs-xtce 0’s, under which an algorithm’s output of
 an integer, enumerated or boolean type was the double the algorithm
@@ -1183,6 +1197,17 @@ only (contradictory 26); a new test checks it.</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>
+<li><p><code>--resolve-open integer-prefix-12</code> reads an XTCE 1.2
+comparison’s <code>value</code> written with a <code>0x</code>,
+<code>0o</code> or <code>0b</code> prefix and compared with an integer
+or a float, which XTCE 1.2’s <code>ComparisonType</code> allows while
+its value is an <code>xs:integer</code>, which has none (contradictory
+46, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>): <code>reject</code>, the default, refuses it as
+the document is converted to XTCE 1.3, and <code>prefixed</code>,
+tcs-xtce 0’s reading, which <code>integer-prefix-12:tcsxtce-0</code> and
+<code>all:tcsxtce-0</code> give too, writes it in base 10.</p></li>
 <li><p><code>make refresh</code> brings everything generated up to date
 after merging main or switching branches: the bindings and the test
 missions’ code, the Python extension modules, <code>libtcsxtce</code>

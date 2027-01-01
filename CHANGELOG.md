@@ -1112,6 +1112,17 @@ how to get the old behaviour back where there is a way.
   field `ChangeRule::percent_signed` are gone too.
   `tests/mission/percent-change-baseline.xtce` gives Y the same ranges as
   X.
+- In an XTCE 1.3 document, an integer written with a `0x`, `0o` or `0b`
+  prefix in a comparison's `value`, an argument's assignment or an
+  `initialValue` is refused as invalid under every reading, and
+  `--resolve-open integer-prefix` is gone: XTCE 1.3 says such an integer
+  "is base 10 form" and its value is an `xs:integer` (contradictory 46,
+  in [the issues document][issues]). `prefixed`, tcs-xtce 0's reading,
+  no longer reads one, so `all:tcsxtce-0` refuses it too; write the
+  number in base 10, as the message gives it. An XTCE 1.2 comparison's
+  prefixed value is read by the new `integer-prefix-12` as the document
+  is converted. A `FixedIntegerValueType`, such as an `idlePattern`,
+  still takes the prefixes.
 - `--resolve-open algorithm-output` loses its reading `double`, tcs-xtce
   0's, under which an algorithm's output of an integer, enumerated or
   boolean type was the double the algorithm computed: the schema gives
@@ -1196,6 +1207,14 @@ how to get the old behaviour back where there is a way.
   Python). `modulo-sign:reject`, the default, now also refuses a `%`
   whose operands may both be below zero, where floored and truncated
   agree but Euclidean doesn't.
+- `--resolve-open integer-prefix-12` reads an XTCE 1.2 comparison's
+  `value` written with a `0x`, `0o` or `0b` prefix and compared with an
+  integer or a float, which XTCE 1.2's `ComparisonType` allows while its
+  value is an `xs:integer`, which has none (contradictory 46, in [the
+  issues document][issues]): `reject`, the default, refuses it as the
+  document is converted to XTCE 1.3, and `prefixed`, tcs-xtce 0's
+  reading, which `integer-prefix-12:tcsxtce-0` and `all:tcsxtce-0` give
+  too, writes it in base 10.
 - `make refresh` brings everything generated up to date after merging
   main or switching branches: the bindings and the test missions' code,
   the Python extension modules, `libtcsxtce` and the HTML pages, which a

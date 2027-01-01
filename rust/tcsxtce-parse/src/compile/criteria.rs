@@ -1621,7 +1621,7 @@ pub fn literal(
         return raw_literal(vt, &form, text, where_, vx.resolve);
     }
     if vt.kind == "int" {
-        let Some(v) = xs_integer(s, vx.resolve, where_)? else {
+        let Some(v) = xs_integer(s, where_)? else {
             return bad();
         };
         let (lo, hi) = value_range(vt);
@@ -1815,10 +1815,9 @@ fn open_bool_literal(
 ///
 /// # Arguments
 ///
-/// * `vt`      - The field's type.
-/// * `text`    - The value as written.
-/// * `resolve` - The resolutions of the issues XTCE leaves open.
-/// * `where_`  - Where it is written, for the message.
+/// * `vt`     - The field's type.
+/// * `text`   - The value as written.
+/// * `where_` - Where it is written, for the message.
 ///
 /// # Returns
 ///
@@ -1828,19 +1827,14 @@ fn open_bool_literal(
 /// # Errors
 ///
 /// As [`xs_integer`]'s.
-fn truncated(
-    vt: &VType,
-    text: &str,
-    resolve: &crate::resolve::Resolutions,
-    where_: &str,
-) -> Result<Option<String>> {
+fn truncated(vt: &VType, text: &str, where_: &str) -> Result<Option<String>> {
     let Encoding::Int(e) = &vt.enc else {
         return Ok(None);
     };
     if e.bcd() {
         return Ok(None);
     }
-    let Some(v) = xs_integer(text.trim(), resolve, where_)? else {
+    let Some(v) = xs_integer(text.trim(), where_)? else {
         return Ok(None);
     };
     let (lo, hi) = int_range(e);
@@ -2048,10 +2042,10 @@ pub(crate) fn raw_form(
 ///
 /// Invalid, if the value isn't in its encoding's form or is outside what
 /// the encoding holds; a boolean's text must be one of its two strings,
-/// and a string's bytes UTF-8, as no other decodes. Unsupported, under
-/// `--resolve-open integer-prefix:reject`, the default, for an integer in
-/// a prefixed form (`0x`, `0o` or `0b`), and under `double-overflow:reject`
-/// for a float too large for a double.
+/// and a string's bytes UTF-8, as no other decodes; an integer must be in
+/// base 10, as [`xs_integer`] reads it. Unsupported, under
+/// `--resolve-open double-overflow:reject`, for a float too large for a
+/// double.
 pub(crate) fn raw_literal(
     vt: &VType,
     form: &RawForm,
@@ -2089,7 +2083,7 @@ pub(crate) fn raw_literal(
     };
     match &rt.enc {
         Encoding::Int(e) => {
-            let Some(v) = xs_integer(s, resolve, where_)? else {
+            let Some(v) = xs_integer(s, where_)? else {
                 return bad();
             };
             let (lo, hi) = int_range(e);
@@ -2678,22 +2672,23 @@ pub(crate) fn string_initial(vt: &VType, s: &str, here: &str) -> Result<Lit> {
     Ok(Lit::Str(s.to_string()))
 }
 
-/// Reads an integer as a document writes one: an xs:integer, base 10
-/// digits with an optional sign, or one of the forms of XTCE's
-/// `FixedIntegerValueType` that the Element Description recommends for
-/// a comparison's value (3.4.3.2.6): `HexadecimalType`
-/// (`0[xX][0-9a-fA-F]+`), `OctalType` (`0[oO][0-7]+`) and `BinaryType`
-/// (`0[bB][0-1]+`), which have no sign.
-///
-/// XTCE 1.3 says such an integer "is base 10 form", and XTCE 1.2 allowed
-/// the prefixes (contradictory 46): a prefixed form is read only
-/// under `--resolve-open integer-prefix:prefixed`.
+/// Reads an integer as a document writes one where XTCE 1.3 says it is
+/// in "base 10 form": an xs:integer, base 10 digits with an optional
+/// sign. That is a comparison's value (XTCE 1.3 schema, ComparisonType,
+/// line 4686, whose `value` is "integer=xs:integer", line 4697) and a
+/// parameter's, an argument's or a member's initialValue (line 3680).
+/// XTCE 1.2 allowed a `0x`, `0o` or `0b` prefix in a comparison's value
+/// (1.2 schema, line 4412; contradictory 46), which XTCE 1.3 took away:
+/// such a value is invalid in an XTCE 1.3 document, and one in an XTCE
+/// 1.2 document is read as `--resolve-open integer-prefix-12` says when
+/// the document is converted to XTCE 1.3, before it gets here. An XTCE
+/// `FixedIntegerValueType`, which still takes the prefixes, is read
+/// elsewhere (see `idle_pattern` in containers.rs).
 ///
 /// # Arguments
 ///
-/// * `s`       - The text, stripped.
-/// * `resolve` - The resolutions of the issues XTCE leaves open.
-/// * `where_`  - Where it is written, for the message.
+/// * `s`      - The text, stripped.
+/// * `where_` - Where it is written, for the message.
 ///
 /// # Returns
 ///
@@ -2701,47 +2696,64 @@ pub(crate) fn string_initial(vt: &VType, s: &str, here: &str) -> Result<Lit> {
 ///
 /// # Errors
 ///
-/// Unsupported, under `integer-prefix:reject`, the default, for an
-/// integer in a prefixed form.
-fn xs_integer(
-    s: &str,
-    resolve: &crate::resolve::Resolutions,
-    where_: &str,
-) -> Result<Option<BigInt>> {
-    let b = s.as_bytes();
-    if b.len() > 2 && b[0] == b'0' {
-        let radix = match b[1] {
-            b'x' | b'X' => 16,
-            b'o' | b'O' => 8,
-            b'b' | b'B' => 2,
-            _ => 0,
+/// Invalid, for an integer with a `0x`, `0o` or `0b` prefix.
+fn xs_integer(s: &str, where_: &str) -> Result<Option<BigInt>> {
+    if let Some((radix, v)) = prefixed_integer(s) {
+        let base = match radix {
+            16 => "hexadecimal",
+            8 => "octal",
+            _ => "binary",
         };
-        if radix != 0 {
-            let Some(v) = super::plain_digits(&s[2..], radix) else {
-                return Ok(None);
-            };
-            if resolve.is("integer-prefix", "reject") {
-                return crate::resolve::rejected(
-                    "integer-prefix",
-                    where_,
-                    &format!(
-                        "integer {} has a {} prefix, which XTCE 1.2 \
-                         allowed, while XTCE 1.3 says an integer \
-                         \"is base 10 form\" (contradictory 46); write it \
-                         in base 10",
-                        repr(s),
-                        &s[..2]
-                    ),
-                );
-            }
-            return Ok(Some(v));
-        }
+        return invalid(format!(
+            "{where_}: integer {} has a {} prefix, which makes it {base}, \
+             but XTCE 1.3 says an integer here \"is base 10 form\" (XTCE \
+             1.3 schema, ComparisonType, line 4686; contradictory 46): \
+             write it in base 10, as {v}",
+            repr(s),
+            &s[..2]
+        ));
     }
+    Ok(base10_integer(s))
+}
+
+/// Reads an integer in base 10 form: base 10 digits with an optional
+/// sign, as an xs:integer is written.
+///
+/// # Arguments
+///
+/// * `s` - The text, stripped.
+///
+/// # Returns
+///
+/// Its value, or `None` if it isn't one.
+fn base10_integer(s: &str) -> Option<BigInt> {
     let body = s.strip_prefix(['+', '-']).unwrap_or(s);
-    let Some(v) = super::plain_digits(body, 10) else {
-        return Ok(None);
+    let v = super::plain_digits(body, 10)?;
+    Some(if s.starts_with('-') { -v } else { v })
+}
+
+/// Reads an integer written with a `0x`, `0o` or `0b` prefix, in either
+/// case, and no sign: the forms XTCE 1.2 allowed in a comparison's value.
+///
+/// # Arguments
+///
+/// * `s` - The text, stripped.
+///
+/// # Returns
+///
+/// Its radix and value, or `None` if it isn't in one of those forms.
+fn prefixed_integer(s: &str) -> Option<(u32, BigInt)> {
+    let b = s.as_bytes();
+    if b.len() <= 2 || b[0] != b'0' {
+        return None;
+    }
+    let radix = match b[1] {
+        b'x' | b'X' => 16,
+        b'o' | b'O' => 8,
+        b'b' | b'B' => 2,
+        _ => return None,
     };
-    Ok(Some(if s.starts_with('-') { -v } else { v }))
+    Some((radix, super::plain_digits(&s[2..], radix)?))
 }
 
 /// The seconds of each of an xs:duration's parts but seconds: XTCE leaves
@@ -5892,7 +5904,7 @@ impl Compiler<'_> {
         // to the field's bits, as a third does (contradictory 11).
         let cut = match self.resolve.get("compare-range") {
             "truncate" => match field {
-                Some(f) => truncated(f, text, &self.resolve, where_)?,
+                Some(f) => truncated(f, text, where_)?,
                 None => None,
             },
             _ => None,

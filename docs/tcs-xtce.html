@@ -5433,13 +5433,11 @@ shows (<tt class="docutils literal">RawMode</tt> is <tt class="docutils literal"
 Encoding such a label writes <tt class="docutils literal">value</tt>.</p>
 <p>A comparison's <tt class="docutils literal">value</tt>, like an <tt class="docutils literal">ArgumentAssignment</tt>'s
 <tt class="docutils literal">argumentValue</tt>, is in the form XTCE gives its kind: an integer is
-an <tt class="docutils literal">xs:integer</tt> in base 10, or, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">integer-prefix:prefixed</span></tt> and as the Element Description recommends
-(3.4.3.2.6), one of the forms of the schema's
-<tt class="docutils literal">FixedIntegerValueType</tt>: <tt class="docutils literal">HexadecimalType</tt> (<tt class="docutils literal">0x1F</tt>),
-<tt class="docutils literal">OctalType</tt> (<tt class="docutils literal">0o17</tt>) or <tt class="docutils literal">BinaryType</tt> (<tt class="docutils literal">0b101</tt>), with no sign
-(<tt class="docutils literal"><span class="pre">-0x1F</span></tt> is refused), as an <tt class="docutils literal">initialValue</tt> may be too (see
-<a class="reference internal" href="#reading-contradictory-46">reading-contradictory-46</a>); a float an <tt class="docutils literal">xs:double</tt> in XML
+an <tt class="docutils literal">xs:integer</tt> in base 10, and one with a <tt class="docutils literal">0x</tt>, <tt class="docutils literal">0o</tt> or <tt class="docutils literal">0b</tt>
+prefix is invalid in XTCE 1.3, as in an <tt class="docutils literal">initialValue</tt>; an XTCE 1.2
+document's comparison may have one, read as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">integer-prefix-12</span></tt> says as the document is
+converted (see <a class="reference internal" href="#reading-contradictory-46">reading-contradictory-46</a>); a float an <tt class="docutils literal">xs:double</tt> in XML
 Schema 1.0's form (<tt class="docutils literal">1.5</tt>, <tt class="docutils literal"><span class="pre">-.5E1</span></tt>, <tt class="docutils literal">7.</tt>, <tt class="docutils literal">INF</tt>, <tt class="docutils literal"><span class="pre">-INF</span></tt>,
 <tt class="docutils literal">NaN</tt>), with only XML's space, tab, carriage return and line feed
 around it, as for every number (<tt class="docutils literal">+INF</tt>, which XML Schema 1.1
@@ -15269,26 +15267,56 @@ what tcs-xtce now always does, and its reading
 </li>
 </ol>
 <ol class="arabic" start="46">
-<li><p id="reading-contradictory-46"><strong>Integer constants in a comparison</strong> (<a class="reference external" href="xtce-issues.html#contradictory-46">contradictory 46</a>). tcs-xtce
-takes an integer as an <tt class="docutils literal">xs:integer</tt> in base 10, as XTCE 1.3 says:
-&quot;For integer types it is base 10 form&quot; (XTCE 1.3 schema,
-<tt class="docutils literal">ComparisonType</tt>, line 4686). Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">integer-prefix:prefixed</span></tt>, tcs-xtce 0's reading, it also takes, as
-XTCE 1.1 and 1.2 did and the Element Description recommends
-(3.4.3.2.6), one of the forms of the schema's
-<tt class="docutils literal">FixedIntegerValueType</tt>: <tt class="docutils literal">HexadecimalType</tt> (<tt class="docutils literal">0x1F</tt>),
-<tt class="docutils literal">OctalType</tt> (<tt class="docutils literal">0o17</tt>) or <tt class="docutils literal">BinaryType</tt> (<tt class="docutils literal">0b101</tt>), with no sign
-(<tt class="docutils literal"><span class="pre">-0x1F</span></tt> is refused), in a comparison's <tt class="docutils literal">value</tt>, an argument's
-assignment and a parameter's, argument's or member's
-<tt class="docutils literal">initialValue</tt> alike (see Criteria under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). An
-integer type's own <tt class="docutils literal">initialValue</tt> is an <tt class="docutils literal">xs:long</tt> in the XTCE 1.3
-schema (lines 3605 and 3652), so a prefix there is refused as
-invalid under every reading.</p>
-<p>By default tcs-xtce refuses as unsupported an integer written with a
-<tt class="docutils literal">0x</tt>, <tt class="docutils literal">0o</tt> or <tt class="docutils literal">0b</tt> prefix, in either case (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">integer-prefix:reject</span></tt>); the reading of tcs-xtce 0 is
-<tt class="docutils literal"><span class="pre">integer-prefix:prefixed</span></tt>, which <tt class="docutils literal"><span class="pre">integer-prefix:tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<li><p id="reading-contradictory-46"><strong>Integer constants in a comparison</strong> (<a class="reference external" href="xtce-issues.html#contradictory-46">contradictory 46</a>). In an
+XTCE 1.3 document, tcs-xtce takes an integer in a comparison's
+<tt class="docutils literal">value</tt>, an argument's assignment and a parameter's, argument's or
+member's <tt class="docutils literal">initialValue</tt> as an <tt class="docutils literal">xs:integer</tt> in base 10 only, and
+refuses one written with a <tt class="docutils literal">0x</tt>, <tt class="docutils literal">0o</tt> or <tt class="docutils literal">0b</tt> prefix as
+invalid, giving its value in base 10 to write instead. An integer
+type's own <tt class="docutils literal">initialValue</tt> is an <tt class="docutils literal">xs:long</tt> in the XTCE 1.3 schema
+(lines 3605 and 3652), which the reader refuses a prefix in before
+this point is reached. A <tt class="docutils literal">FixedIntegerValueType</tt>, such as a
+container's <tt class="docutils literal">idlePattern</tt>, still takes <tt class="docutils literal">HexadecimalType</tt>
+(<tt class="docutils literal">0x1F</tt>), <tt class="docutils literal">OctalType</tt> (<tt class="docutils literal">0o17</tt>) and <tt class="docutils literal">BinaryType</tt> (<tt class="docutils literal">0b101</tt>),
+as the XTCE 1.3 schema says (lines 4847 to 4851).</p>
+<p>Why no option in XTCE 1.3: its <tt class="docutils literal">ComparisonType</tt> says &quot;For integer
+types it is base 10 form&quot; (XTCE 1.3 schema, line 4686), and its
+<tt class="docutils literal">value</tt> that an integer is an <tt class="docutils literal">xs:integer</tt> (line 4697), which has
+no prefix; the <tt class="docutils literal">initialValue</tt> of a <tt class="docutils literal">MemberType</tt> says the same
+(line 3680). XTCE 1.2's annotation, which allowed the prefixes (1.2
+schema, line 4412), was replaced, so XTCE 1.3 took them away on
+purpose (see
+<a class="reference external" href="xtce-version-differences.html#v1213-048">1213-048</a>). The Element
+Description recommends the prefixed forms (660.1-G-2, 3.4.3.2.6, p.
+3-8), but it describes XTCE 1.2 (1.1, p. 1-1), so it says nothing
+about XTCE 1.3. Earlier versions had an issue, <tt class="docutils literal"><span class="pre">integer-prefix</span></tt>,
+whose reading <tt class="docutils literal">prefixed</tt>, tcs-xtce 0's, read the prefixes; it is
+gone, and naming it is refused as naming no issue.</p>
+<p>In an XTCE 1.2 document the point stays open: XTCE 1.2's
+<tt class="docutils literal">ComparisonType</tt> allows the prefixes for a number (&quot;Numerical
+values are assumed to be base 10 unless proceeded by 0x
+(hexadecimal), 0o (octal), or 0b (binary)&quot;, 1.2 schema, line 4412),
+while its <tt class="docutils literal">value</tt> is an <tt class="docutils literal">xs:integer</tt> (line 4423), which has none.
+It is read as the document is converted to XTCE 1.3, as tcs-xtce
+reads every XTCE 1.2 document. By default tcs-xtce refuses a
+comparison whose <tt class="docutils literal">value</tt> has such a prefix and is compared with an
+integer or a float, as a calibrated value its parameter's type says
+or as a raw value its encoding does (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">integer-prefix-12:reject</span></tt>). Under <tt class="docutils literal"><span class="pre">integer-prefix-12:prefixed</span></tt>,
+tcs-xtce 0's reading, which <tt class="docutils literal"><span class="pre">integer-prefix-12:tcsxtce-0</span></tt> and
+<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too, the value is read in the prefix's base
+and the converted document writes it in base 10. A prefixed
+<tt class="docutils literal">value</tt> compared with a string, an enumeration's label or anything
+else that isn't a number is taken as it is written, as the prefix is
+then no part of the point; one compared with a parameter the
+conversion can't find is refused under both readings, as the
+conversion can't tell which it is. XTCE 1.2's
+<tt class="docutils literal">ArgumentComparisonType</tt>, &quot;Identical to ComparisonType&quot;, gives its
+<tt class="docutils literal">value</tt> as an <tt class="docutils literal">xs:integer</tt> with no word of prefixes, so a prefix
+there is invalid in either version. An XTCE 1.2 member's and an
+integer argument type's <tt class="docutils literal">initialValue</tt>, which XTCE 1.2 lets take the
+prefixes with nothing to say otherwise, are written in base 10 by
+the conversion in every case (<a class="reference external" href="xtce-version-differences.html#v1213-055">1213-055</a>, <a class="reference external" href="xtce-version-differences.html#v1213-067">1213-067</a>).</p>
 </li>
 </ol>
 <ol class="arabic" start="69">
@@ -17907,19 +17935,21 @@ of a repeated entry, and a current value table's commit records the
 first copy. Nothing in the packet comes before it, so a negative
 instance there is refused.</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">integer-prefix</span></tt></td>
+<tr><td><tt class="docutils literal"><span class="pre">integer-prefix-12</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>An integer constant written with a <tt class="docutils literal">0x</tt>, <tt class="docutils literal">0o</tt> or <tt class="docutils literal">0b</tt> prefix
-is refused as unsupported, as XTCE 1.3 says an integer &quot;is base 10
-form&quot; and XTCE 1.1 and 1.2 allowed the prefixes
+<td>An XTCE 1.2 comparison's <tt class="docutils literal">value</tt> written with a <tt class="docutils literal">0x</tt>, <tt class="docutils literal">0o</tt> or
+<tt class="docutils literal">0b</tt> prefix and compared with an integer or a float is refused as
+the document is converted to XTCE 1.3: XTCE 1.2's
+<tt class="docutils literal">ComparisonType</tt> allows the prefixes for a number, while its
+<tt class="docutils literal">value</tt> is an <tt class="docutils literal">xs:integer</tt>, which has none
 (<a class="reference external" href="xtce-issues.html#contradictory-46">contradictory 46</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">prefixed</tt></td>
-<td>The prefix gives the integer's base: 16, 8 or 2. It was the
-default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the XTCE 1.1
-and 1.2 schemas' <tt class="docutils literal">ComparisonType</tt>, and the Element Description,
-3.4.3.2.6.</td>
+<td>The value is read in the prefix's base, as the <tt class="docutils literal">ComparisonType</tt>
+annotation says, and the converted document writes it in base 10,
+as XTCE 1.3 requires. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
+takes it. Source: XTCE 1.2 schema, <tt class="docutils literal">ComparisonType</tt> (line 4412).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">interlock-progress-queued</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

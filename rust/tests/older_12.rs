@@ -1376,3 +1376,82 @@ fn a_1_2_alarm_without_min_conformance_takes_min_violations() {
         &["one", "min-violations"],
     );
 }
+
+/// A packet of two 8-bit values, the second included where the first
+/// compares as `value` says.
+///
+/// # Arguments
+///
+/// * `value` - The Comparison's value.
+///
+/// # Returns
+///
+/// What the SpaceSystem holds.
+fn compared(value: &str) -> String {
+    format!(
+        r#" <TelemetryMetaData>
+  <ParameterTypeSet>
+   <IntegerParameterType name="U8" signed="false">
+    <IntegerDataEncoding sizeInBits="8"/>
+   </IntegerParameterType>
+  </ParameterTypeSet>
+  <ParameterSet>
+   <Parameter name="a" parameterTypeRef="U8"/>
+   <Parameter name="b" parameterTypeRef="U8"/>
+  </ParameterSet>
+  <ContainerSet>
+   <SequenceContainer name="Packet">
+    <EntryList>
+     <ParameterRefEntry parameterRef="a"/>
+     <ParameterRefEntry parameterRef="b">
+      <IncludeCondition>
+       <Comparison parameterRef="a" value="{value}"/>
+      </IncludeCondition>
+     </ParameterRefEntry>
+    </EntryList>
+   </SequenceContainer>
+  </ContainerSet>
+ </TelemetryMetaData>"#
+    )
+}
+
+#[test]
+fn a_1_2_prefixed_comparison_value_is_refused_by_default() {
+    // XTCE 1.2's ComparisonType allows 0x, 0o and 0b while its value is
+    // an xs:integer (contradictory 46).
+    let text = doc(NS12, &compared("0x1F"));
+    refused(
+        &text,
+        &["--dump-containers"],
+        "integer-prefix-12",
+        &["prefixed"],
+    );
+}
+
+#[test]
+fn a_1_2_prefixed_comparison_value_reads_in_base_10_under_prefixed() {
+    for flag in ["integer-prefix-12:prefixed", "all:tcsxtce-0"] {
+        for (older, newer) in [("0x1F", "31"), ("0o17", "15"), ("0B101", "5")] {
+            same(
+                &doc(NS12, &compared(older)),
+                &doc(NS13, &compared(newer)),
+                &["--dump-containers", "--resolve-open", flag],
+            );
+        }
+    }
+}
+
+#[test]
+fn a_1_3_prefixed_comparison_value_is_invalid() {
+    // XTCE 1.3 says "base 10 form": no reading reads a prefix. The
+    // container holds the error, which is raised where it is used.
+    let text = doc(NS13, &compared("0x1F"));
+    for flags in [&[][..], &["--resolve-open", "all:tcsxtce-0"][..]] {
+        let mut args = vec!["--dump-containers"];
+        args.extend_from_slice(flags);
+        let (_, out, err) = cli(&text, &args);
+        let said = format!("{out}{err}");
+        assert!(said.contains("integer '0x1F' has a 0x prefix"), "{said}");
+        assert!(said.contains("as 31"), "{said}");
+    }
+}

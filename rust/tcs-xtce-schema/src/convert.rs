@@ -1539,6 +1539,14 @@ struct Types {
     arguments: BTreeMap<Key, String>,
     /// The parameter types, those of every ParameterTypeSet.
     parameters: BTreeMap<Key, String>,
+    /// The name of the element that encodes each parameter type of
+    /// [`Types::parameters`] that has one as a child, such as
+    /// `IntegerDataEncoding`: what its raw value is.
+    encodings: BTreeMap<Key, String>,
+    /// The parameters, those of every ParameterSet, each with its
+    /// `parameterTypeRef` as written and the key of the SpaceSystem it is
+    /// in, which the reference is looked up from.
+    params: BTreeMap<Key, (String, Key)>,
 }
 
 impl Types {
@@ -1557,7 +1565,23 @@ impl Types {
             let parent = path.len().checked_sub(2).map(|i| path[i].as_str());
             let set = match parent {
                 Some("ArgumentTypeSet") => &mut types.arguments,
-                Some("ParameterTypeSet") => &mut types.parameters,
+                Some("ParameterTypeSet") => {
+                    let enc = e.children.iter().find_map(|c| match c {
+                        Node::Element(c) if c.local().ends_with("Encoding") => {
+                            Some(c.local().to_string())
+                        }
+                        _ => None,
+                    });
+                    if let Some(enc) = enc {
+                        types.encodings.insert(key_of(e, path), enc);
+                    }
+                    &mut types.parameters
+                }
+                Some("ParameterSet") if e.local() == "Parameter" => {
+                    let t = e.get("parameterTypeRef").unwrap_or_default();
+                    types.params.insert(key_of(e, path), (t, space_of(path)));
+                    return;
+                }
                 _ => return,
             };
             set.insert(key_of(e, path), e.local().to_string());
@@ -1697,6 +1721,16 @@ fn rules_up_12_13(
                 Ok(_) => {}
             }
         }
+    }
+    // integer-prefix-12: 1.2's ComparisonType lets a number in its value
+    // be written with a 0x, 0o or 0b prefix (1.2 schema, line 4412),
+    // while the value is an xs:integer (line 4423), which takes none
+    // (contradictory 46); 1.3 says base 10 only (line 4686).  Under
+    // prefixed the number is written in base 10.  Only a value compared
+    // with a number is one: a string's, an enumeration's label and the
+    // rest are taken as written.
+    if e.local() == "Comparison" && e.get("parameterRef").is_some() {
+        integer_prefix_12(e, &here, path, cx, types, out);
     }
     // 12-container-binaryencoding: a container's BinaryEncoding
     // has no bit or byte order in 1.3.  1.2's ContainerType, which
@@ -2246,6 +2280,146 @@ fn set_derivation_12(
             )));
         }
     }
+}
+
+/// Reads an XTCE 1.2 comparison's value written with a `0x`, `0o` or `0b`
+/// prefix as `--resolve-open integer-prefix-12` says (contradictory 46):
+/// 1.2's ComparisonType allows the prefixes for a number ("Numerical
+/// values are assumed to be base 10 unless proceeded by 0x (hexadecimal),
+/// 0o (octal), or 0b (binary)", 1.2 schema, line 4412) while its `value`
+/// is an xs:integer (line 4423), which has none, and 1.3 allows none
+/// ("For integer types it is base 10 form", 1.3 schema, line 4686).
+/// Under `prefixed` the number is written in base 10, so that the
+/// document is valid XTCE 1.3; under `reject` it is refused. A value
+/// compared with what isn't a number, a string or an enumeration's label,
+/// is taken as written, as a prefix is no part of the point there; one
+/// compared with a parameter the conversion can't find is refused, as it
+/// can't tell which it is.
+///
+/// # Arguments
+///
+/// * `e`     - The Comparison.
+/// * `here`  - Where it is.
+/// * `path`  - The places of it and its ancestors, outermost first.
+/// * `cx`    - The answers to needs and the readings of open points.
+/// * `types` - The document's data types and parameters.
+/// * `out`   - What the rules find, added to.
+fn integer_prefix_12(
+    e: &mut Element,
+    here: &str,
+    path: &[String],
+    cx: &Ctx<'_>,
+    types: &Types,
+    out: &mut Vec<Record>,
+) {
+    let Some(v) = e.get("value") else { return };
+    let Some(d) = prefixed_decimal(&v) else {
+        return;
+    };
+    let raw =
+        e.get("useCalibratedValue").as_deref().map(str::trim) == Some("false");
+    let r = e.get("parameterRef").unwrap_or_default();
+    let numeric = compared_is_number(&r, raw, path, cx, types);
+    if numeric == Some(false) {
+        return;
+    }
+    let what = format!(
+        "its value {v:?} is written with a {} prefix, which XTCE 1.2's \
+         ComparisonType allows for a number while its value is an \
+         xs:integer, which has none (contradictory 46)",
+        &v.trim()[..2]
+    );
+    if cx
+        .point("integer-prefix-12", e.id, here, &what, out)
+        .is_none()
+    {
+        return;
+    }
+    if numeric.is_none() {
+        out.push(Record::Refused(
+            e.id,
+            format!(
+                "{here}: its value {v:?} has a {} prefix, which \
+                 integer-prefix-12:prefixed reads only where the value is \
+                 compared with an integer or a float, and the conversion \
+                 can't tell what {r:?} is; write the value in base 10, as \
+                 {d}, if it is a number",
+                &v.trim()[..2]
+            ),
+        ));
+        return;
+    }
+    put_attr(e, "value", &d);
+    out.push(Record::Changed(format!(
+        "{here}: @value {v} -> {d}, by integer-prefix-12:prefixed"
+    )));
+}
+
+/// Says whether a comparison's value is compared with a number: an
+/// integer or a float, as a calibrated value its parameter's type says,
+/// as a raw value its encoding says.
+///
+/// # Arguments
+///
+/// * `r`     - The comparison's `parameterRef`.
+/// * `raw`   - Whether it compares the raw value.
+/// * `path`  - The places of the comparison and its ancestors.
+/// * `cx`    - The readings that say how a reference is looked up.
+/// * `types` - The document's data types and parameters.
+///
+/// # Returns
+///
+/// Whether it is a number; `None` where the parameter or its type isn't
+/// found.
+fn compared_is_number(
+    r: &str,
+    raw: bool,
+    path: &[String],
+    cx: &Ctx<'_>,
+    types: &Types,
+) -> Option<bool> {
+    let space = space_of(path);
+    let has = |k: &Key| types.params.contains_key(k);
+    let p = find_key(r, &space, cx.scopes(), &has, "parameter").ok()??;
+    let (t, at) = &types.params[&p];
+    let has = |k: &Key| types.parameters.contains_key(k);
+    let t = find_key(t, at, cx.scopes(), &has, "parameter type").ok()??;
+    if raw {
+        let enc = types.encodings.get(&t)?;
+        return Some(matches!(
+            enc.as_str(),
+            "IntegerDataEncoding" | "FloatDataEncoding"
+        ));
+    }
+    let kind = &types.parameters[&t];
+    Some(kind.starts_with("Integer") || kind.starts_with("Float"))
+}
+
+/// Writes a number written with a `0x`, `0o` or `0b` prefix, in either
+/// case and with no sign, in base 10.
+///
+/// # Arguments
+///
+/// * `v` - The number as written.
+///
+/// # Returns
+///
+/// The number in base 10, or `None` if it isn't in one of those forms
+/// or doesn't fit in 128 unsigned bits, the widest integer tcs-xtce
+/// reads.
+fn prefixed_decimal(v: &str) -> Option<String> {
+    let t = v.trim();
+    let (digits, radix) = match t.get(..2) {
+        Some("0x" | "0X") => (&t[2..], 16),
+        Some("0o" | "0O") => (&t[2..], 8),
+        Some("0b" | "0B") => (&t[2..], 2),
+        _ => return None,
+    };
+    // from_str_radix takes a sign, which the forms don't have.
+    if digits.starts_with(['+', '-']) {
+        return None;
+    }
+    Some(u128::from_str_radix(digits, radix).ok()?.to_string())
 }
 
 /// The largest code point each of XTCE 1.2's string encodings can code
@@ -3026,6 +3200,145 @@ mod tests {
         assert!(text.contains("initialValue=\"0x1E\""), "{text}");
         assert!(text.contains("initialValue=\"0x1D\""), "{text}");
         assert!(text.contains("initialValue=\"3\""), "{text}");
+    }
+
+    /// A 1.2 document with parameters of an integer, a float, a string,
+    /// an enumerated and an aggregate type, and a
+    /// container whose entry's IncludeCondition compares `what` with
+    /// `value`.
+    ///
+    /// # Arguments
+    ///
+    /// * `what`  - The Comparison's attributes but its value.
+    /// * `value` - Its value.
+    ///
+    /// # Returns
+    ///
+    /// What the SpaceSystem holds.
+    fn prefixed_comparison(what: &str, value: &str) -> String {
+        format!(
+            "<TelemetryMetaData><ParameterTypeSet>\
+             <IntegerParameterType name=\"I\" signed=\"false\" \
+             sizeInBits=\"8\"><IntegerDataEncoding sizeInBits=\"8\"/>\
+             </IntegerParameterType>\
+             <FloatParameterType name=\"F\"><FloatDataEncoding \
+             sizeInBits=\"32\"/></FloatParameterType>\
+             <StringParameterType name=\"S\"><StringDataEncoding>\
+             <SizeInBits><Fixed><FixedValue>32</FixedValue></Fixed>\
+             </SizeInBits></StringDataEncoding></StringParameterType>\
+             <EnumeratedParameterType name=\"E\"><IntegerDataEncoding \
+             sizeInBits=\"8\"/><EnumerationList><Enumeration value=\"1\" \
+             label=\"0x1\"/></EnumerationList></EnumeratedParameterType>\
+             <AggregateParameterType name=\"A\"><MemberList>\
+             <Member name=\"m\" typeRef=\"I\"/></MemberList>\
+             </AggregateParameterType>\
+             </ParameterTypeSet><ParameterSet>\
+             <Parameter name=\"PI\" parameterTypeRef=\"I\"/>\
+             <Parameter name=\"PF\" parameterTypeRef=\"F\"/>\
+             <Parameter name=\"PS\" parameterTypeRef=\"S\"/>\
+             <Parameter name=\"PE\" parameterTypeRef=\"E\"/>\
+             <Parameter name=\"PA\" parameterTypeRef=\"A\"/>\
+             </ParameterSet><ContainerSet><SequenceContainer name=\"C\">\
+             <EntryList><ParameterRefEntry parameterRef=\"PI\"/>\
+             <ParameterRefEntry parameterRef=\"PF\"><IncludeCondition>\
+             <Comparison {what} value=\"{value}\"/></IncludeCondition>\
+             </ParameterRefEntry></EntryList></SequenceContainer>\
+             </ContainerSet></TelemetryMetaData>"
+        )
+    }
+
+    /// Converts [`prefixed_comparison`]'s document to 1.3 under a reading
+    /// of integer-prefix-12.
+    ///
+    /// # Arguments
+    ///
+    /// * `what`    - The Comparison's attributes but its value.
+    /// * `value`   - Its value.
+    /// * `reading` - The reading of integer-prefix-12.
+    ///
+    /// # Returns
+    ///
+    /// The converted document's text.
+    ///
+    /// # Errors
+    ///
+    /// What the conversion refused, as text.
+    fn convert_prefixed(
+        what: &str,
+        value: &str,
+        reading: &str,
+    ) -> Result<String, Vec<String>> {
+        let d = doc(Version::V1_2, &prefixed_comparison(what, value));
+        assert!(!check(&d).has_errors(), "{:?}", check(&d).problems);
+        let mut answers = Answers::new();
+        answers.insert(reading_key("integer-prefix-12"), reading.into());
+        let o = convert(&d, Version::V1_3, &answers);
+        assert!(o.needs.is_empty(), "{what} {value}: asked {:?}", o.needs);
+        match o.doc {
+            Some(out) if o.refused.is_empty() => {
+                let r = check(&out);
+                assert!(!r.has_errors(), "{:?}", r.problems);
+                Ok(out.write())
+            }
+            _ => Err(o.refused),
+        }
+    }
+
+    #[test]
+    fn reads_a_12_comparisons_prefixed_number_by_integer_prefix_12() {
+        // Contradictory 46: 1.2's ComparisonType allows 0x, 0o and 0b for
+        // a number while its value is an xs:integer.  reject refuses one
+        // compared with an integer or a float, calibrated or raw, naming
+        // the point; prefixed writes it in base 10.
+        for (what, value, ten) in [
+            ("parameterRef=\"PI\"", "0x1F", "31"),
+            ("parameterRef=\"PI\"", "0O17", "15"),
+            ("parameterRef=\"PF\"", "0b101", "5"),
+            (
+                "parameterRef=\"PI\" useCalibratedValue=\"false\"",
+                "0xff",
+                "255",
+            ),
+            (
+                "parameterRef=\"PE\" useCalibratedValue=\"false\"",
+                "0x1",
+                "1",
+            ),
+        ] {
+            let got = convert_prefixed(what, value, "reject").unwrap_err();
+            assert!(
+                got.iter().any(|r| r.contains("integer-prefix-12")
+                    && r.contains("contradictory 46")),
+                "{what} {value}: {got:?}"
+            );
+            let text = convert_prefixed(what, value, "prefixed").unwrap();
+            assert!(text.contains(&format!("value=\"{ten}\"")), "{text}");
+            let was = format!("value=\"{value}\"");
+            assert!(!text.contains(&was), "{text}");
+        }
+        // A string's value and an enumeration's label are taken as they
+        // are written under either reading.
+        for what in ["parameterRef=\"PS\"", "parameterRef=\"PE\""] {
+            for reading in ["reject", "prefixed"] {
+                let text = convert_prefixed(what, "0x1", reading).unwrap();
+                assert!(text.contains("value=\"0x1\""), "{what}: {text}");
+            }
+        }
+        // A parameter the conversion can't find is refused under both.
+        for reading in ["reject", "prefixed"] {
+            let got = convert_prefixed("parameterRef=\"PZ\"", "0x1", reading)
+                .unwrap_err();
+            assert!(
+                got.iter().any(|r| r.contains("integer-prefix-12")),
+                "{reading}: {got:?}"
+            );
+        }
+        // Base 10, and a sign before a prefix, aren't the point.
+        let text = convert_prefixed("parameterRef=\"PI\"", "31", "reject");
+        assert!(text.unwrap().contains("value=\"31\""));
+        assert_eq!(prefixed_decimal("-0x1F"), None);
+        assert_eq!(prefixed_decimal("0x+1F"), None);
+        assert_eq!(prefixed_decimal(" 0X1f ").as_deref(), Some("31"));
     }
 
     #[test]

@@ -643,8 +643,11 @@ Different meaning, with a 1.3 equivalent (category ii), 1.2-1.3
    prefixes; 1.3 says integers are base 10, so a prefixed 1.2 value meant its
    value in the prefix's base.
 
-   In 1.3: Write the decimal value (or keep the prefix under --resolve-open
-   integer-prefix:prefixed).
+   In 1.3: Write the decimal value. A 1.2 value compared with an integer or
+   a float is read as --resolve-open integer-prefix-12 says, as 1.2's value is
+   also an xs:integer, which has no prefix: refused by default, or written in
+   base 10 under integer-prefix-12:prefixed. A prefixed value in a 1.3
+   document is invalid.
 
    Related issue: `contradictory 46 <xtce-issues.html#contradictory-46>`__.
 
@@ -657,8 +660,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.2-1.3
    says base 10 only (and extends the text to arguments), so a prefixed 1.2
    value meant its value in that base.
 
-   In 1.3: Write the decimal value (or keep the prefix under --resolve-open
-   integer-prefix:prefixed).
+   In 1.3: Write the decimal value, as the conversion does.
 
    Related issue: `contradictory 46 <xtce-issues.html#contradictory-46>`__.
 
@@ -683,8 +685,7 @@ Different meaning, with a 1.3 equivalent (category ii), 1.2-1.3
    says base 10, though the argument type's attribute still accepts the
    prefixed forms, so a prefixed 1.2 value meant its value in that base.
 
-   In 1.3: Write the decimal value (or keep the prefix under --resolve-open
-   integer-prefix:prefixed).
+   In 1.3: Write the decimal value, as the conversion does.
 
    Related issue: `contradictory 46 <xtce-issues.html#contradictory-46>`__.
 

@@ -5139,13 +5139,11 @@ Criteria
 
    A comparison's ``value``, like an ``ArgumentAssignment``'s
    ``argumentValue``, is in the form XTCE gives its kind: an integer is
-   an ``xs:integer`` in base 10, or, under ``--resolve-open
-   integer-prefix:prefixed`` and as the Element Description recommends
-   (3.4.3.2.6), one of the forms of the schema's
-   ``FixedIntegerValueType``: ``HexadecimalType`` (``0x1F``),
-   ``OctalType`` (``0o17``) or ``BinaryType`` (``0b101``), with no sign
-   (``-0x1F`` is refused), as an ``initialValue`` may be too (see
-   `reading-contradictory-46`_); a float an ``xs:double`` in XML
+   an ``xs:integer`` in base 10, and one with a ``0x``, ``0o`` or ``0b``
+   prefix is invalid in XTCE 1.3, as in an ``initialValue``; an XTCE 1.2
+   document's comparison may have one, read as
+   ``--resolve-open integer-prefix-12`` says as the document is
+   converted (see `reading-contradictory-46`_); a float an ``xs:double`` in XML
    Schema 1.0's form (``1.5``, ``-.5E1``, ``7.``, ``INF``, ``-INF``,
    ``NaN``), with only XML's space, tab, carriage return and line feed
    around it, as for every number (``+INF``, which XML Schema 1.1

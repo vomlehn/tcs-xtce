@@ -917,13 +917,6 @@ fn values_in_xtces_forms() {
     let int = |i: i64| Lit::Int(Int::from(i));
     let fine = [
         ("U8", "+07", false, int(7)),
-        // The FixedIntegerValueType forms the Element Description
-        // recommends (3.4.3.2.6).
-        ("U8", "0x07", false, int(7)),
-        ("U8", "0XaB", true, int(0xab)),
-        ("U8", "0o17", false, int(0o17)),
-        ("U8", "0B101", false, int(5)),
-        ("U8", "0xff", true, int(255)),
         ("U8", "200", true, int(200)),
         // An enumeration's value is a label (contradictory 10).
         ("E", "ON", false, int(1)),
@@ -972,12 +965,15 @@ fn values_in_xtces_forms() {
     let why = value("B", "True", false).unwrap_err().to_string();
     assert!(why.contains("is no xs:boolean"), "{why}");
     let bad = [
-        // Those forms have no sign, and only their own digits.
+        // XTCE 1.3's integers are base 10 (contradictory 46): the forms
+        // of a FixedIntegerValueType are invalid, as
+        // prefixed_integers_are_invalid_in_xtce_1_3 checks, and text that
+        // is neither isn't an integer at all.
+        ("E", "0x1", false, "does not fit enum type /Sat/E"),
         ("U8", "-0x07", false, "does not fit int type /Sat/U8"),
         ("U8", "0x", false, "does not fit int type /Sat/U8"),
         ("U8", "0o8", false, "does not fit int type /Sat/U8"),
         ("U8", "0b12", false, "does not fit int type /Sat/U8"),
-        ("U8", "0x1FF", false, "is outside what the encoding"),
         ("U8", "1_0", false, "does not fit int type /Sat/U8"),
         // A time is an xs:duration or an xs:dateTime, never a number.
         ("R", "2.5", false, "does not fit float type /Sat/R"),
@@ -1138,18 +1134,15 @@ fn times_too_large_say_so() {
 }
 
 #[test]
-fn prefixed_integers_follow_integer_prefix() {
-    // Contradictory 46: XTCE 1.3 says an integer "is base 10 form", and
-    // XTCE 1.2 allowed 0x, 0o and 0b. integer-prefix:reject
-    // refuses a prefixed integer, as a value, a raw value or an
-    // enumeration's number; prefixed, as all:tcsxtce-0 gives, reads it.
+fn prefixed_integers_are_invalid_in_xtce_1_3() {
+    // Contradictory 46: XTCE 1.3 says an integer "is base 10 form", so
+    // a 0x, 0o or 0b prefix, which XTCE 1.2 allowed, is invalid in an
+    // XTCE 1.3 document, as a value or a raw value, under every reading:
+    // all:tcsxtce-0 reads it no more than the defaults do. The message
+    // gives the value in base 10.
     let text = mission(FORMS, "");
     let doc = Document::from_bytes(text.as_bytes()).unwrap();
-    for (flags, refused) in [
-        ("integer-prefix:reject", true),
-        ("integer-prefix:prefixed", false),
-        ("integer-prefix:tcsxtce-0", false),
-    ] {
+    for flags in ["all:tcsxtce-0", "integer-prefix-12:reject"] {
         let mut c = Compiler::new(vec![&doc.root], false).unwrap();
         c.resolve = Resolutions::parse(["all:tcsxtce-0", flags]).unwrap();
         let mut value = |t: &str, v: &str, raw: bool| {
@@ -1162,27 +1155,30 @@ fn prefixed_integers_follow_integer_prefix() {
             };
             literal(&vt, v, raw, "here", vx)
         };
-        for (t, v, raw) in [
-            ("U8", "0x07", false),
-            ("U8", "0XaB", true),
-            ("U8", "0o17", false),
-            ("U8", "0B101", false),
+        for (v, raw, base, ten) in [
+            ("0x07", false, "hexadecimal", "7"),
+            ("0XaB", true, "hexadecimal", "171"),
+            ("0o17", false, "octal", "15"),
+            ("0B101", false, "binary", "5"),
         ] {
-            match value(t, v, raw) {
-                Err(e) if refused => assert!(
-                    e.render(Spelling::CommandLine).contains(&format!(
-                        "here: integer '{v}' has a {} prefix",
-                        &v[..2]
-                    )) && e
-                        .render(Spelling::CommandLine)
-                        .contains("integer-prefix:reject"),
-                    "{flags} {t} {v}: {e}"
-                ),
-                Err(e) => panic!("{flags} {t} {v}: {e}"),
-                Ok(got) if refused => panic!("{flags} {t} {v}: gave {got:?}"),
-                Ok(_) => {}
-            }
+            let Err(e) = value("U8", v, raw) else {
+                panic!("{flags} {v}: read");
+            };
+            assert_eq!(e.class(), "Invalid", "{flags} {v}: {e}");
+            let got = e.render(Spelling::CommandLine);
+            let want = format!(
+                "here: integer '{v}' has a {} prefix, which makes it {base}",
+                &v[..2]
+            );
+            assert!(got.contains(&want), "{flags} {v}: {got}");
+            assert!(got.contains("\"is base 10 form\""), "{got}");
+            assert!(got.contains(&format!("as {ten}")), "{got}");
+            assert!(!got.contains("--resolve-open"), "{got}");
         }
+        // An enumeration's value is a label (contradictory 10), and 0x1
+        // is none.
+        let got = value("E", "0x1", false).unwrap_err();
+        assert!(got.message().contains("names no label"), "{got}");
         // Base 10, and text that isn't an integer at all, are read alike.
         assert_eq!(value("U8", "+07", false), Ok(Lit::Int(Int::from(7))));
         assert!(value("U8", "0o8", false)
@@ -1190,6 +1186,10 @@ fn prefixed_integers_follow_integer_prefix() {
             .message()
             .contains("does not fit int type"));
     }
+    // The issue integer-prefix that read it is gone.
+    let got = Resolutions::parse(["integer-prefix:prefixed"]).unwrap_err();
+    let got = got.render(Spelling::CommandLine);
+    assert!(got.contains("no issue 'integer-prefix'"), "{got}");
 }
 
 /// A mission with an integer type U8, an aggregate type Ag of one member
@@ -1245,21 +1245,27 @@ fn initial_at(at: &str, value: &str) -> String {
 }
 
 #[test]
-fn prefixed_initial_values_follow_integer_prefix() {
+fn prefixed_initial_values_are_invalid_in_xtce_1_3() {
     // Contradictory 46: a parameter's, an argument's and a member's
-    // initialValue, xs:string in XTCE 1.3, follow integer-prefix as a
-    // comparison's value does; an integer type's own is an xs:long, which
-    // takes no prefix under any reading.
+    // initialValue, xs:string in XTCE 1.3, are "base 10 form", as a
+    // comparison's value is, so a prefix is invalid there under every
+    // reading; an integer type's own is an xs:long, which the reader
+    // refuses first.
     for at in ["member", "parameter", "argument"] {
         let text = initial_at(at, "0x1F");
-        let got = xtce::resolved(&text, "integer-prefix:reject").unwrap_err();
-        assert!(
-            got.contains("integer '0x1F' has a 0x prefix"),
-            "{at}: {got}"
-        );
-        assert!(got.contains("integer-prefix:reject rejects it"), "{at}");
-        let ok = xtce::resolved(&text, "integer-prefix:prefixed");
-        assert_eq!(ok, Ok(()), "{at}");
+        for flags in ["all:tcsxtce-0", "all:tcsxtce-0,integer-prefix-12:reject"]
+        {
+            let e =
+                xtce::try_compile_with(&[&text], &Options::resolving(flags))
+                    .unwrap_err();
+            assert_eq!(e.class(), "Invalid", "{at} {flags}: {e}");
+            let got = e.render(Spelling::CommandLine);
+            assert!(
+                got.contains("integer '0x1F' has a 0x prefix"),
+                "{at}: {got}"
+            );
+            assert!(got.contains("as 31"), "{at}: {got}");
+        }
     }
     // The reader refuses it before any reading applies.
     let text = initial_at("type", "0x1F");
