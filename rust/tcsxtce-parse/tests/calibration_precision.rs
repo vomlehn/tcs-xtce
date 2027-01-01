@@ -16,7 +16,9 @@ const DOC: &str = r#"<SpaceSystem
     <ParameterTypeSet>
       <FloatParameterType name="XT" sizeInBits="64">
         <IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>
-          <MathOperationCalibrator><ThisParameterOperand/>
+          <MathOperationCalibrator>
+            <ParameterInstanceRefOperand parameterRef="X"
+              useCalibratedValue="false"/>
             <Operator>asinh</Operator></MathOperationCalibrator>
         </DefaultCalibrator></IntegerDataEncoding>
       </FloatParameterType>
@@ -28,9 +30,8 @@ const DOC: &str = r#"<SpaceSystem
   </TelemetryMetaData>
 </SpaceSystem>"#;
 
-/// Reads the mission with resolutions, its ThisParameterOperand read as
-/// the raw value (`calibrator-this:raw`) and its calibrated value rounded
-/// half up (`calibrated-rounding:half-up`).
+/// Reads the mission with resolutions, its calibrated value rounded half
+/// up (`calibrated-rounding:half-up`).
 ///
 /// # Arguments
 ///
@@ -47,7 +48,7 @@ fn read(flags: &str) -> Result<Mission, String> {
     // X's calibrated value is rounded half up, as tcs-xtce 0 rounded it
     // (undefined 14).
     // An empty value is refused: "" here stands for none.
-    let given = [flags, "calibrator-this:raw,calibrated-rounding:half-up"];
+    let given = [flags, "calibrated-rounding:half-up"];
     let r = Resolutions::parse(given.into_iter().filter(|v| !v.is_empty()))
         .unwrap();
     Mission::read_from_with(numbered([DOC.as_bytes()]), &r)

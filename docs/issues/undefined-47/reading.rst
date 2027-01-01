@@ -124,9 +124,10 @@
     before any packet is read only for:
 
     * a constant at least zero;
-    * the raw value a ``MathOperationCalibrator`` calibrates
-      (``ThisParameterOperand`` under ``calibrator-this:raw``), where its
-      ``IntegerDataEncoding`` is ``unsigned``, ``BCD`` or ``packedBCD``;
+    * the raw value a ``MathOperationCalibrator`` calibrates, named by a
+      ``ParameterInstanceRefOperand`` with ``useCalibratedValue="false"``,
+      where its ``IntegerDataEncoding`` is ``unsigned``, ``BCD`` or
+      ``packedBCD``;
     * a ``ParameterInstanceRefOperand`` with
       ``useCalibratedValue="false"``, in a calibrator or a
       ``MathAlgorithm``, that names a whole parameter whose type's

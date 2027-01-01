@@ -7,11 +7,11 @@
      ``ParameterToSet`` is made, and its value set into its own
      ``parameterRef`` alone, as XTCE 1.3 has it. Each part left out is
      listed by ``--list-dropped``. A ``ThisParameterOperand`` in it,
-     which XTCE 1.2 calls the calibrator's value, takes the reading of
-     ``calibrator-this`` (`ambiguous 5`_): refused by default, the
-     parameter's raw value under ``calibrator-this:raw``, and its
-     calibrated value, as XTCE 1.3 reads the operand there, under
-     ``calibrator-this:calibrated``.
+     which XTCE 1.2 calls the calibrator's value, is kept, as XTCE 1.3
+     reads it there as the target parameter's calibrated value: "the
+     calibrator's value" can't be the raw value, which the same
+     annotation sends to a ``ParameterInstanceRefOperand`` (XTCE 1.2
+     schema, line 2723; `ambiguous 5`_).
 
      Why no option: XTCE 1.2 settles it. Its specification makes a
      ``ParameterToSet`` a parameter whose value is set once the command

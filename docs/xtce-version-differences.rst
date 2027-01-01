@@ -485,7 +485,12 @@ Open points (category iii), 1.2-1.3
     point, calibrator-this, has had the calibrated reading above as well
     since 2026-12-28: a 1.2 ParameterToSet's operand is then kept, as 1.3
     reads it, while in a calibrator the reading is refused as a loop.
-    (the user, 2026-12-28)
+    (the user, 2026-12-28) Settled since: calibrated, with no option, and
+    calibrator-this is gone. 1.2's own annotation says "If the raw value
+    is needed, specify it explicitly using ParameterInstanceRefOperand"
+    (1.2 schema, line 2723), so the raw reading contradicts it; the
+    operand is kept, as 1.3 reads it. In a calibrator the point is read
+    by calibrated-self. (the user, 2027-01-01, Q-dp-13)
 
     Related issue: `ambiguous 5 <xtce-issues.html#ambiguous-5>`__.
 

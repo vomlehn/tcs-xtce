@@ -1184,35 +1184,23 @@ fn a_1_2_set_derivation_reads_as_1_3_without_its_trigger() {
 }
 
 #[test]
-fn a_1_2_set_derivations_own_operand_takes_calibrator_this() {
-    // XTCE 1.2 calls ThisParameterOperand the calibrator's value
-    // (1213-105, decision 44): calibrator-this's reading applies.
+fn a_1_2_set_derivations_own_operand_is_calibrated() {
+    // XTCE 1.2 calls ThisParameterOperand the calibrator's value, which
+    // can't be the raw value (1.2 schema, line 2723), and XTCE 1.3 reads
+    // it as the target's calibrated value (1213-105; ambiguous 5): the
+    // operand is kept, with no option, under the defaults and
+    // all:tcsxtce-0, whose raw reading is gone.
     let this = "<ThisParameterOperand/>";
-    let text = set_derivation(NS12, this);
-    refused(&text, &["--dump-model"], "calibrator-this", &["raw"]);
-    let raw = concat!(
-        r#"<ParameterInstanceRefOperand parameterRef="Mode""#,
-        r#" useCalibratedValue="false"/>"#
-    );
-    let opts = ["--dump-model", "--resolve-open", "calibrator-this:raw"];
-    same(&text, &set_derivation(NS13, raw), &opts);
-}
-
-#[test]
-fn a_1_2_set_derivations_own_operand_is_calibrated_under_calibrated() {
-    // calibrator-this:calibrated keeps the operand, which XTCE 1.3 reads
-    // as the target's calibrated value (1213-105; the user, 2026-12-28).
-    let this = "<ThisParameterOperand/>";
-    let opts = [
-        "--dump-model",
-        "--resolve-open",
-        "calibrator-this:calibrated",
-    ];
-    same(
-        &set_derivation(NS12, this),
-        &set_derivation(NS13, this),
-        &opts,
-    );
+    for opts in [
+        &["--dump-model"][..],
+        &["--dump-model", "--resolve-open", "all:tcsxtce-0"][..],
+    ] {
+        same(
+            &set_derivation(NS12, this),
+            &set_derivation(NS13, this),
+            opts,
+        );
+    }
 }
 
 /// A packet of one string of 4 bytes, with a characterWidth.

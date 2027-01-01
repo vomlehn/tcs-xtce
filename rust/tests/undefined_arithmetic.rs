@@ -26,12 +26,12 @@ const PACKETS: [[u8; 2]; 3] = [[4, 4], [0, 4], [1, 4]];
 
 /// The readings `runtime-error` takes, with the elementary functions
 /// allowed.
-const FAIL: &str = "calibration-precision:libm,calibrator-this:raw,\
+const FAIL: &str = "calibration-precision:libm,\
      calibrated-rounding:half-away,\
      undefined-arithmetic:runtime-error";
 
 /// The readings `float-result` takes.
-const FLOAT: &str = "calibration-precision:libm,calibrator-this:raw,\
+const FLOAT: &str = "calibration-precision:libm,\
      calibrated-rounding:half-away,\
      undefined-arithmetic:float-result";
 

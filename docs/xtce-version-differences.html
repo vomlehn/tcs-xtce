@@ -759,7 +759,12 @@ under Related issue, with its readings. (the user, 2026-12-17) That
 point, calibrator-this, has had the calibrated reading above as well
 since 2026-12-28: a 1.2 ParameterToSet's operand is then kept, as 1.3
 reads it, while in a calibrator the reading is refused as a loop.
-(the user, 2026-12-28)</p>
+(the user, 2026-12-28) Settled since: calibrated, with no option, and
+calibrator-this is gone. 1.2's own annotation says &quot;If the raw value
+is needed, specify it explicitly using ParameterInstanceRefOperand&quot;
+(1.2 schema, line 2723), so the raw reading contradicts it; the
+operand is kept, as 1.3 reads it. In a calibrator the point is read
+by calibrated-self. (the user, 2027-01-01, Q-dp-13)</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#ambiguous-5">ambiguous 5</a>.</p>
 </li>
 <li><p id="v1213-141"><strong>1213-141</strong> <tt class="docutils literal"><span class="pre">.../ContextAlarmList/ContextAlarm</span></tt> (in

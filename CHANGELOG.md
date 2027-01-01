@@ -1123,6 +1123,22 @@ how to get the old behaviour back where there is a way.
   prefixed value is read by the new `integer-prefix-12` as the document
   is converted. A `FixedIntegerValueType`, such as an `idlePattern`,
   still takes the prefixes.
+- A `ThisParameterOperand` in a `MathOperationCalibrator` is never the
+  raw value being calibrated, and `--resolve-open calibrator-this` is
+  gone: the schema calls the operand "the calibrator's value only" and
+  sends the raw value to a `ParameterInstanceRefOperand` (ambiguous 5, in
+  [the issues document][issues]). `calibrated-self` now reads it, as it
+  reads an operand naming the calibrated value of the parameter
+  calibrated (ambiguous 23): refused by default, with a message showing
+  `<ParameterInstanceRefOperand parameterRef="NAME"
+  useCalibratedValue="false"/>` for a document that meant the raw value,
+  and refused as a loop under `calibrated-self:circular`. `raw`, tcs-xtce
+  0's reading, is gone, so `all:tcsxtce-0` refuses the operand too.
+  Outside a calibrator the operand is settled, with no option: an XTCE
+  1.2 `ParameterToSet`'s `Derivation` keeps it as the target's
+  calibrated value, as XTCE 1.3 reads it. The demo missions and
+  `tests/mission/undefined-arithmetic.xtce` name the raw value with a
+  `ParameterInstanceRefOperand` instead.
 - `--resolve-open algorithm-output` loses its reading `double`, tcs-xtce
   0's, under which an algorithm's output of an integer, enumerated or
   boolean type was the double the algorithm computed: the schema gives
@@ -1702,13 +1718,6 @@ how to get the old behaviour back where there is a way.
   `ContextCalibratorList`, a value outside a spline's calibrated values
   a raw value the encoding can't hold and an integer the type can't hold
   once calibrated again are refused, saying so.
-  ([#348](https://github.com/vomlehn/tcs-xtce/pull/348))
-- `--resolve-open calibrator-this:calibrated` (ambiguous 5, in
-  [the issues document][issues]) reads `ThisParameterOperand` as the
-  calibrated value: an XTCE 1.2 `ParameterToSet`'s `Derivation` keeps
-  the operand, which XTCE 1.3 reads there as the target's calibrated
-  value, and a `MathOperationCalibrator` that uses it is refused as a
-  loop, as it computes that value.
   ([#348](https://github.com/vomlehn/tcs-xtce/pull/348))
 - `--resolve-open size-overrun:entries-win` (incomplete 36, in
   [the issues document][issues]) makes a container's `SizeInBits` the

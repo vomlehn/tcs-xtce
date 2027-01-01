@@ -25,7 +25,6 @@
 --resolve-open inherited-size:shared
 --resolve-open command-base-other:named
 --resolve-open segmented-check:first-segment
---resolve-open calibrator-this:raw
 --resolve-open algorithm-names:share
 --resolve-open string-fixed-padding:keep-padding
 --resolve-open repeat-encode:each-copy

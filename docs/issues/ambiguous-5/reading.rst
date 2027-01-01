@@ -1,28 +1,31 @@
 5. .. _reading-ambiguous-5:
 
-   ``ThisParameterOperand`` **in a calibrator** (`ambiguous 5`_). tcs-xtce:
-   the raw value, the calibrator's input, a reading of tcs-xtce's own. It
-   is the only reasonable one: the calibrated value would be circular, as
-   the calibrator computes it, though the schema calls the operand "the
-   calibrator's value only" and says the raw value needs a
+   ``ThisParameterOperand`` **in a calibrator** (`ambiguous 5`_).
+   tcs-xtce: never the raw value being calibrated. The schema calls the
+   operand "the calibrator's value only" and says the raw value needs a
    ``ParameterInstanceRefOperand`` (XTCE 1.3 schema,
-   ``MathOperationCalibratorType``, line 2866).
+   ``MathOperationCalibratorType``, line 2866; XTCE 1.2 schema, line
+   2723), so the operand is a calibrated value: in a
+   ``MathOperationCalibrator``, either the value the calibrator is
+   computing, which would depend on itself, or the one it computed for the
+   parameter's previous instance. That is the point
+   ``--resolve-open calibrated-self`` decides for a
+   ``ParameterInstanceRefOperand`` naming the calibrated value of the
+   parameter calibrated (`reading-ambiguous-23`_), and it decides the
+   operand too: refused by default (``calibrated-self:reject``), with a
+   message that shows the operand naming the raw value,
+   ``<ParameterInstanceRefOperand parameterRef="NAME"
+   useCalibratedValue="false"/>``, for a document that meant it; and
+   refused as a loop under ``calibrated-self:circular``.
 
-   By default tcs-xtce refuses a document that relies on this point as
-   unsupported (``--resolve-open calibrator-this:reject``); the reading
-   above is ``calibrator-this:raw``, which ``calibrator-this:tcsxtce-0``
-   and ``all:tcsxtce-0`` give too.
+   Why no option of its own: the schema settles that the operand isn't
+   the raw value (line 2866), and what is left open, which calibrated
+   value, is ambiguous 23's question. The raw reading, which
+   ``all:tcsxtce-0`` once gave, contradicted line 2866, and is gone.
 
-   ``calibrator-this:calibrated`` reads the operand as the calibrated
-   value (the user, 2026-12-28). In a ``MathOperationCalibrator`` that is
-   the value the calibrator computes, which would depend on itself, so
-   a calibrator that uses the operand is refused as a loop, as
-   ``calibrated-self:circular`` refuses an operand naming the calibrated
-   value of the parameter calibrated (`reading-ambiguous-23`_); the
-   value the calibrator computed for the packet before, which might be
-   meant, isn't offered, as it would need the calibrated value kept from
-   one packet to the next. The reading has a meaning outside a
-   calibrator: in an XTCE 1.2 ``ParameterToSet``'s ``Derivation``, where
-   1.2 calls the operand the calibrator's value, it keeps the operand,
-   which XTCE 1.3 reads there as the target parameter's calibrated
-   value (`reading-undefined-183`_).
+   Outside a calibrator the operand is settled, with no option: in an
+   XTCE 1.3 ``ParameterToSet``'s ``Derivation`` it is "the
+   calibrated/engineering value only" (``ArgumentMathOperationType``,
+   line 5292), and an XTCE 1.2 ``Derivation``'s operand, which 1.2 calls
+   the calibrator's value, is kept as it is, as 1.3 reads it there
+   (`reading-undefined-183`_).

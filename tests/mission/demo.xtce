@@ -593,7 +593,8 @@
         <IntegerDataEncoding sizeInBits="8">
           <DefaultCalibrator>
             <MathOperationCalibrator>
-              <ThisParameterOperand/>
+              <ParameterInstanceRefOperand parameterRef="Gain"
+                useCalibratedValue="false"/>
               <ValueOperand>0.25</ValueOperand>
               <Operator>*</Operator>
               <ParameterInstanceRefOperand parameterRef="Bias"/>
@@ -607,7 +608,8 @@
         <IntegerDataEncoding sizeInBits="8">
           <DefaultCalibrator>
             <MathOperationCalibrator>
-              <ThisParameterOperand/>
+              <ParameterInstanceRefOperand parameterRef="Mix"
+                useCalibratedValue="false"/>
               <ValueOperand>7</ValueOperand>
               <Operator>%</Operator>
               <Operator>dup</Operator>
@@ -654,7 +656,8 @@
         <IntegerDataEncoding sizeInBits="8">
           <DefaultCalibrator>
             <MathOperationCalibrator>
-              <ThisParameterOperand/>
+              <ParameterInstanceRefOperand parameterRef="Scaled"
+                useCalibratedValue="false"/>
               <ValueOperand>3</ValueOperand>
               <Operator>*</Operator>
               <ValueOperand>10</ValueOperand>
@@ -668,7 +671,8 @@
         <IntegerDataEncoding sizeInBits="8">
           <DefaultCalibrator>
             <MathOperationCalibrator>
-              <ThisParameterOperand/>
+              <ParameterInstanceRefOperand parameterRef="Angle"
+                useCalibratedValue="false"/>
               <ValueOperand>10</ValueOperand>
               <Operator>/</Operator>
               <Operator>sin</Operator>
@@ -685,7 +689,8 @@
               </ContextMatch>
               <Calibrator>
                 <MathOperationCalibrator>
-                  <ThisParameterOperand/>
+                  <ParameterInstanceRefOperand parameterRef="Angle"
+                    useCalibratedValue="false"/>
                   <ValueOperand>2</ValueOperand>
                   <Operator>^</Operator>
                 </MathOperationCalibrator>
@@ -1472,7 +1477,8 @@
         <IntegerDataEncoding sizeInBits="8">
           <DefaultCalibrator>
             <MathOperationCalibrator>
-              <ThisParameterOperand/>
+              <ParameterInstanceRefOperand parameterRef="WideRealScaled"
+                useCalibratedValue="false"/>
               <ParameterInstanceRefOperand parameterRef="WideRealInt"/>
               <ValueOperand>1e30</ValueOperand>
               <Operator>/</Operator>

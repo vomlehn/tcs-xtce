@@ -413,7 +413,8 @@ fn a_stack_with_values_left_over() {
     let cal = mission(
         r#"<ParameterTypeSet><FloatParameterType name="T">
         <IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>
-        <MathOperationCalibrator><ThisParameterOperand/>
+        <MathOperationCalibrator><ParameterInstanceRefOperand
+        parameterRef="V" useCalibratedValue="false"/>
         <ValueOperand>9</ValueOperand></MathOperationCalibrator>
         </DefaultCalibrator></IntegerDataEncoding></FloatParameterType>
         </ParameterTypeSet><ParameterSet>
@@ -423,7 +424,7 @@ fn a_stack_with_values_left_over() {
         </SequenceContainer></ContainerSet>"#,
         "",
     );
-    let why = refused(&cal, "calibrator-this:raw");
+    let why = refused(&cal, "stack-result:reject");
     assert!(why.contains("stack-result:reject rejects it"), "{why}");
     compile_with(&[&cal], &Options::resolving("stack-result:top"));
     // None left, or too few operands: an issue whatever the reading.

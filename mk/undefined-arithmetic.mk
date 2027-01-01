@@ -10,7 +10,7 @@
 # cpp/tests/undefined_arithmetic_test.c to run; the Rust test generates its
 # Python itself.
 UAR       := tests/mission/undefined-arithmetic.xtce
-UAR_LIBM  := calibration-precision:libm,calibrator-this:raw
+UAR_LIBM  := calibration-precision:libm
 UAR_RES   := $(UAR_LIBM),calibrated-rounding:half-away
 UAR_FAIL  := undefined-arithmetic:runtime-error
 UAR_FLOAT := undefined-arithmetic:float-result

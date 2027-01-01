@@ -187,7 +187,8 @@
         <IntegerDataEncoding sizeInBits="8">
           <DefaultCalibrator>
             <MathOperationCalibrator>
-              <ThisParameterOperand/>
+              <ParameterInstanceRefOperand parameterRef="OpY"
+                useCalibratedValue="false"/>
               <ParameterInstanceRefOperand parameterRef="OpS"/>
               <Operator>+</Operator>
             </MathOperationCalibrator>

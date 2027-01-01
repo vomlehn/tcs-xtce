@@ -656,9 +656,10 @@ fn calibrated_by(cal: &str, before: &[&str]) -> String {
 ///
 /// # Arguments
 ///
-/// * `items` - The operation in reverse Polish: "x" for this parameter,
-///             "@" and a name for that parameter, a number for a value,
-///             anything else for an operator.
+/// * `items` - The operation in reverse Polish: "x" for the raw value of
+///             X, the parameter calibrated, "@" and a name for that
+///             parameter, a number for a value, anything else for an
+///             operator.
 ///
 /// # Returns
 ///
@@ -668,7 +669,10 @@ fn rpn(items: &[&str]) -> String {
     for it in items {
         let first = it.chars().next().unwrap_or(' ');
         if *it == "x" {
-            out.push_str("<ThisParameterOperand/>");
+            out.push_str(
+                r#"<ParameterInstanceRefOperand parameterRef="X"
+                   useCalibratedValue="false"/>"#,
+            );
         } else if let Some(name) = it.strip_prefix('@') {
             out.push_str(&format!(
                 r#"<ParameterInstanceRefOperand parameterRef="{name}"/>"#
@@ -775,11 +779,10 @@ fn math_operation_double_overflow() {
             "<ValueOperand>1</ValueOperand>",
             &format!("<ValueOperand>{text}</ValueOperand>"),
         );
-        // ThisParameterOperand is the raw value (ambiguous 5), and the
-        // calibrator's inverse is rounded (undefined 14).
-        let raw = "calibrator-this:raw,calibrated-rounding:half-up";
+        // The calibrator's inverse is rounded (undefined 14).
+        let raw = "calibrated-rounding:half-up";
         let mut flags = vec![
-            "calibrator-this:raw,calibrated-rounding:half-up,\
+            "calibrated-rounding:half-up,\
              double-overflow:infinity",
         ];
         match try_compile_with(&[&doc], &Options::current(raw)) {
@@ -794,7 +797,7 @@ fn math_operation_double_overflow() {
             }
             Ok(_) if !overflows => {
                 flags.push(
-                    "calibrator-this:raw,calibrated-rounding:half-up,\
+                    "calibrated-rounding:half-up,\
                      double-overflow:reject",
                 );
             }
@@ -1005,7 +1008,9 @@ fn bound_calibrators_in_aggregates() {
               <ParameterRefEntry parameterRef="A"/>
               <ParameterRefEntry parameterRef="X"/></EntryList>
             </SequenceContainer></ContainerSet>"#,
-            rpn(&["x", "@A", "+"])
+            // tcs-xtce takes an operand naming a raw value as the value
+            // calibrated only for a whole parameter, not a member.
+            rpn(&["2", "@A", "+"])
         ),
         "",
     );

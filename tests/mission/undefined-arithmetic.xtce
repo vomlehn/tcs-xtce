@@ -22,7 +22,8 @@
           <DefaultCalibrator>
             <MathOperationCalibrator>
               <ValueOperand>100</ValueOperand>
-              <ThisParameterOperand/>
+              <ParameterInstanceRefOperand parameterRef="Q"
+                useCalibratedValue="false"/>
               <Operator>/</Operator>
             </MathOperationCalibrator>
           </DefaultCalibrator>

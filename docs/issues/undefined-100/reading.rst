@@ -26,7 +26,7 @@
      Under ``algorithm-output-value:raw`` the double is the raw value, and
      the output parameter type's calibrator gives the engineering value,
      as decoding a value of the type does: a context calibrator chooses by
-     the packet's values, as `reading-undefined-94`_, ``calibrator-this``,
+     the packet's values, as `reading-undefined-94`_,
      ``calibration-precision`` and the spline issues say, and the
      calibrator may read any value the packet holds and doesn't compute.
      The double is calibrated as it is, unrounded, whatever the type's

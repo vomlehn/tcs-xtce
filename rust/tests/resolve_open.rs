@@ -4543,13 +4543,15 @@ fn calibration_precision() {
     // not. By default every language calls the runtime's libm functions;
     // under correctly-rounded, the ones that are there only with its
     // coremath-c feature.
-    let sin = r#"<MathOperationCalibrator><ThisParameterOperand/>
+    let sin = r#"<MathOperationCalibrator><ParameterInstanceRefOperand
+        parameterRef="X" useCalibratedValue="false"/>
         <Operator>sin</Operator></MathOperationCalibrator>"#;
     let square = r#"<PolynomialCalibrator><Term coefficient="2"
         exponent="2"/></PolynomialCalibrator>"#;
     let line = r#"<PolynomialCalibrator><Term coefficient="3" exponent="0"/>
         <Term coefficient="2" exponent="1"/></PolynomialCalibrator>"#;
-    let abs = r#"<MathOperationCalibrator><ThisParameterOperand/>
+    let abs = r#"<MathOperationCalibrator><ParameterInstanceRefOperand
+        parameterRef="X" useCalibratedValue="false"/>
         <Operator>abs</Operator></MathOperationCalibrator>"#;
     let cr = "calibration-precision:correctly-rounded";
     for (cal, what, rust, c, py) in [
@@ -4602,7 +4604,8 @@ fn modulo_sign() {
     // Contradictory 30: % floored takes the divisor's sign, truncated, as
     // C's fmod, the dividend's: raw 7 % -3 is -2 floored and 1 truncated.
     // Under reject, an unsigned raw value and a negative divisor differ.
-    let cal = r#"<MathOperationCalibrator><ThisParameterOperand/>
+    let cal = r#"<MathOperationCalibrator><ParameterInstanceRefOperand
+        parameterRef="X" useCalibratedValue="false"/>
         <ValueOperand>-3</ValueOperand><Operator>%</Operator>
         </MathOperationCalibrator>"#;
     let doc = calibrated_doc(cal);
@@ -4653,7 +4656,8 @@ fn complement() {
     // Contradictory 30: ~ is a "Bitwise not operation" whose result "can
     // only be 0 or 1". bitwise gives the 64-bit complement, logical 1 for
     // 0 and 0 otherwise: raw 0 is -1 or 1, raw 5 is -6 or 0.
-    let cal = r#"<MathOperationCalibrator><ThisParameterOperand/>
+    let cal = r#"<MathOperationCalibrator><ParameterInstanceRefOperand
+        parameterRef="X" useCalibratedValue="false"/>
         <Operator>~</Operator></MathOperationCalibrator>"#;
     let doc = calibrated_doc(cal);
     let why = refused(&doc, "complement:reject");
@@ -4702,7 +4706,8 @@ fn bitwise_signed() {
     // complement integers: raw 55 & -16 is 48. reject refuses a bitwise
     // operator an operand of which may be negative, and leaves one whose
     // operands are at least zero alone.
-    let negative = r#"<MathOperationCalibrator><ThisParameterOperand/>
+    let negative = r#"<MathOperationCalibrator><ParameterInstanceRefOperand
+        parameterRef="X" useCalibratedValue="false"/>
         <ValueOperand>-16</ValueOperand><Operator>&amp;</Operator>
         </MathOperationCalibrator>"#;
     let doc = calibrated_doc(negative);

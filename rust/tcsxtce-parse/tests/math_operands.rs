@@ -72,7 +72,9 @@ fn doc(ty: &str, operand: &str, algo: bool) -> String {
         (
             format!(
                 "<DefaultCalibrator><MathOperationCalibrator>\
-                 <ThisParameterOperand/>{operand}<Operator>+</Operator>\
+                 <ParameterInstanceRefOperand parameterRef=\"Y\" \
+                 useCalibratedValue=\"false\"/>{operand}\
+                 <Operator>+</Operator>\
                  </MathOperationCalibrator></DefaultCalibrator>"
             ),
             String::new(),
@@ -211,7 +213,8 @@ fn checksum_operand_doc() -> String {
           <FloatParameterType name="F" sizeInBits="64">
             <IntegerDataEncoding sizeInBits="8">
             <DefaultCalibrator><MathOperationCalibrator>
-            <ThisParameterOperand/>
+            <ParameterInstanceRefOperand parameterRef="Y"
+              useCalibratedValue="false"/>
             <ParameterInstanceRefOperand parameterRef="S"/>
             <Operator>+</Operator></MathOperationCalibrator>
             </DefaultCalibrator></IntegerDataEncoding></FloatParameterType>
@@ -235,11 +238,10 @@ fn checksum_operand_doc() -> String {
 #[test]
 fn a_checksum_field_is_an_operand_as_received() {
     // Before, it was refused as unsupported. Decoding uses the value
-    // received, which a check that fails doesn't let through. The
-    // ThisParameterOperand is Y's raw value (calibrator-this:raw).
+    // received, which a check that fails doesn't let through.
     let m = Mission::read_from_with(
         numbered([checksum_operand_doc().as_bytes()]),
-        &Resolutions::parse(["calibrator-this:raw,check-span:to-field,\
+        &Resolutions::parse(["check-span:to-field,\
              calibrated-rounding:half-up,checksum-sum:octets"])
         .unwrap(),
     )
@@ -326,15 +328,8 @@ fn an_operand_naming_its_own_raw_value_is_the_value_calibrated() {
     let mut store = m.store();
     store.commit(&scratch).unwrap();
     assert!(matches!(store.get(y), Some(Datum::Float(v)) if v == 13.0));
-    // A MathOperationCalibrator isn't inverted for encoding, whichever
-    // operand names the raw value.
-    let this = Mission::read_from_with(
-        numbered([calibrated_y("<ThisParameterOperand/>").as_bytes()]),
-        &Resolutions::parse([INVERTING, "calibrator-this:raw"]).unwrap(),
-    )
-    .unwrap();
+    // A MathOperationCalibrator isn't inverted for encoding.
     let got = xtce::round_trip(&m, "/Sat/P", false, &[9, 3, 7]);
-    assert_eq!(got, xtce::round_trip(&this, "/Sat/P", false, &[9, 3, 7]));
     let why = got.unwrap_err();
     assert!(why.contains("never a MathOperationCalibrator"), "{why}");
 }

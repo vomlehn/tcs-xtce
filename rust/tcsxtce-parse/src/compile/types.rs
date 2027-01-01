@@ -4942,9 +4942,9 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Invalid, if a spline has fewer than two points, or a math operation
-    /// is invalid; Cycle, under `calibrator-this:calibrated`, if a math
+    /// is invalid; Cycle, under `calibrated-self:circular`, if a math
     /// operation uses a ThisParameterOperand, the value it computes;
-    /// unsupported, under `calibrator-this:reject`, if a math
+    /// unsupported, under `calibrated-self:reject`, if a math
     /// operation uses a ThisParameterOperand, under `spline-order:reject`,
     /// if a spline's order is above 1 or its points' orders differ, under
     /// `spline-point-order:reject`, if its points aren't in increasing
@@ -5063,35 +5063,8 @@ impl Compiler<'_> {
             }
             x::CalibratorChoice::MathOperationCalibrator(m) => {
                 let items = calibrator_items(m);
-                let this = items.iter().any(|i| matches!(i, MItem::This));
-                if this && self.resolve.is("calibrator-this", "calibrated") {
-                    return Err(crate::model::Error::Cycle(
-                        format!(
-                            "{where_}: a loop: a MathOperationCalibrator \
-                             uses a ThisParameterOperand, which \
-                             \u{2}--resolve-open calibrator-this:calibrated \
-                             reads as the calibrated value, and that is the \
-                             value the calibrator computes, so it would \
-                             depend on itself (ambiguous 5): give \
-                             \u{1}--resolve-open calibrator-this:raw to read \
-                             the operand as the raw value being calibrated, \
-                             or change the document"
-                        )
-                        .into(),
-                    ));
-                }
-                if this && self.resolve.is("calibrator-this", "reject") {
-                    return rejected(
-                        "calibrator-this",
-                        where_,
-                        "a MathOperationCalibrator uses a \
-                         ThisParameterOperand, which the schema calls \
-                         \"the calibrator's value only\" while saying the \
-                         raw value needs a ParameterInstanceRefOperand; \
-                         the calibrated value can't be meant, as the \
-                         calibrator computes it, so the only reading is the \
-                         raw value (ambiguous 5)",
-                    );
+                if items.iter().any(|i| matches!(i, MItem::This)) {
+                    return this_in_calibrator(&self.resolve, where_);
                 }
                 Ok(Calibrator::Math(self.math_operation(&items, path, where_)?))
             }
@@ -6846,6 +6819,67 @@ pub(crate) enum MItem<'b> {
     /// An operand whose value is checked elsewhere, of an expression that
     /// is only reported as data, whose shape alone is checked here.
     Operand,
+}
+
+/// Refuses a MathOperationCalibrator's ThisParameterOperand, as
+/// `--resolve-open calibrated-self` says (ambiguous 5 and 23). The
+/// operand is "the calibrator's value only. If the raw value is needed,
+/// specify it explicitly using ParameterInstanceRefOperand" (XTCE 1.3
+/// schema, MathOperationCalibratorType, line 2866; XTCE 1.2, line 2723),
+/// so it is never the raw value being calibrated: it is the calibrated
+/// value, which in a calibrator is either the value the calibrator
+/// computes, a loop, or the one it computed for the parameter's previous
+/// instance, as for a ParameterInstanceRefOperand naming the calibrated
+/// value of the parameter calibrated (see `Compiler::own_operand`). The
+/// message shows the operand that names the raw value, for a document
+/// that meant it.
+///
+/// # Arguments
+///
+/// * `res`    - The resolutions of what XTCE leaves open.
+/// * `where_` - What the calibrator belongs to, for the message.
+///
+/// # Returns
+///
+/// Never.
+///
+/// # Errors
+///
+/// Cycle, under `calibrated-self:circular`; Unsupported, under
+/// `calibrated-self:reject`, naming the readings that relax it.
+fn this_in_calibrator(
+    res: &crate::resolve::Resolutions,
+    where_: &str,
+) -> Result<Calibrator> {
+    let raw = "to use the raw value being calibrated, write \
+               <ParameterInstanceRefOperand parameterRef=\"NAME\" \
+               useCalibratedValue=\"false\"/> in its place, NAME being the \
+               parameter calibrated";
+    if res.is("calibrated-self", "circular") {
+        return Err(crate::model::Error::Cycle(
+            format!(
+                "{where_}: a loop: a MathOperationCalibrator uses a \
+                 ThisParameterOperand, which the schema calls \"the \
+                 calibrator's value only\", and \u{2}--resolve-open \
+                 calibrated-self:circular reads that as the value the \
+                 calibrator computes, so it would depend on itself \
+                 (ambiguous 23): {raw}"
+            )
+            .into(),
+        ));
+    }
+    rejected(
+        "calibrated-self",
+        where_,
+        &format!(
+            "a MathOperationCalibrator uses a ThisParameterOperand, which \
+             the schema calls \"the calibrator's value only\", saying the \
+             raw value needs a ParameterInstanceRefOperand (XTCE 1.3 \
+             schema, line 2866), so it is the calibrated value: the value \
+             the calibrator is computing, or the one it computed for the \
+             parameter's previous instance (ambiguous 5 and 23); {raw}"
+        ),
+    )
 }
 
 /// Lists the items of a MathOperationCalibrator.

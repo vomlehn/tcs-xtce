@@ -1,6 +1,6 @@
 //! Checks the readings of points XTCE leaves open about calibrators that
 //! `--resolve-open` chooses: a MathOperationCalibrator's
-//! ThisParameterOperand (`calibrator-this`), a spline's order
+//! ThisParameterOperand (`calibrated-self`), a spline's order
 //! (`spline-order`): each default refusal, and each other reading's
 //! effect on the run-time codec; and the points once chosen so and now
 //! settled: which way a command's calibrator runs (contradictory 57) and
@@ -40,6 +40,14 @@ fn calibrated(cal: &str) -> String {
     )
 }
 
+/// The raw value of X, the parameter [`calibrated`] calibrates, as the
+/// schema names the value a MathOperationCalibrator calibrates (XTCE 1.3
+/// schema, MathOperationCalibratorType, line 2866).
+const RAW_X: &str = concat!(
+    r#"<ParameterInstanceRefOperand parameterRef="X""#,
+    r#" useCalibratedValue="false"/>"#
+);
+
 /// A MathOperationCalibrator that multiplies an operand by 2.
 ///
 /// # Arguments
@@ -57,43 +65,58 @@ fn doubling(operand: &str) -> String {
 }
 
 #[test]
-fn this_in_a_calibrator_follows_calibrator_this() {
-    // Ambiguous 5: "the calibrator's value only", which can't be the
-    // calibrated value, as the calibrator computes it.
+fn this_in_a_calibrator_follows_calibrated_self() {
+    // Ambiguous 5: "the calibrator's value only", never the raw value,
+    // which the schema names with a ParameterInstanceRefOperand; which
+    // calibrated value is ambiguous 23's point, calibrated-self.
     let text = calibrated(&doubling("<ThisParameterOperand/>"));
     let fine = calibrated(&doubling("<ValueOperand>3</ValueOperand>"));
-    assert_rejects(&text, &fine, "calibrator-this:reject");
-    let got = resolved(&text, "calibrator-this:reject").unwrap_err();
-    assert!(got.contains("(ambiguous 5)"), "{got}");
-    assert!(
-        got.contains("one of its other resolutions, raw, calibrated"),
-        "{got}"
-    );
-    // raw: the operand is the value the calibrator calibrates.
-    let m = runtime(&text, "calibrator-this:raw");
-    assert_eq!(decoded(&m, &[21]), Ok("Float(42.0)".into()));
+    assert_rejects(&text, &fine, "calibrated-self:reject");
+    let got = resolved(&text, "calibrated-self:reject").unwrap_err();
+    for part in [
+        "(ambiguous 5 and 23)",
+        "its other resolution, circular",
+        "<ParameterInstanceRefOperand parameterRef=\"NAME\" \
+         useCalibratedValue=\"false\"/>",
+    ] {
+        assert!(got.contains(part), "{part}: {got}");
+    }
+    // The raw reading, tcs-xtce 0's, is gone with calibrator-this.
+    assert!(resolved(&text, "all:tcsxtce-0").is_err());
+    let gone =
+        tcsxtce_parse::resolve::Resolutions::parse(["calibrator-this:raw"]);
+    assert!(gone.is_err());
 }
 
 #[test]
-fn this_in_a_calibrator_is_a_loop_under_calibrated() {
-    // calibrated: the operand is the value the calibrator computes, which
-    // would depend on itself (the user, 2026-12-28).
+fn this_in_a_calibrator_is_a_loop_under_circular() {
+    // circular: the operand is the value the calibrator computes, which
+    // would depend on itself.
     let text = calibrated(&doubling("<ThisParameterOperand/>"));
-    let got = resolved(&text, "calibrator-this:calibrated").unwrap_err();
+    let got = resolved(&text, "calibrated-self:circular").unwrap_err();
     for part in [
         "a loop: a MathOperationCalibrator uses a ThisParameterOperand",
-        "calibrator-this:calibrated",
-        "that is the value the calibrator computes",
-        "(ambiguous 5)",
-        "calibrator-this:raw",
+        "calibrated-self:circular",
+        "(ambiguous 23)",
+        "useCalibratedValue=\"false\"",
     ] {
         assert!(got.contains(part), "{part}: {got}");
     }
     // A calibrator without the operand is read under it as under the
     // others.
     let fine = calibrated(&doubling("<ValueOperand>3</ValueOperand>"));
-    let m = runtime(&fine, "calibrator-this:calibrated");
+    let m = runtime(&fine, "calibrated-self:circular");
     assert_eq!(decoded(&m, &[21]), Ok("Float(6.0)".into()));
+}
+
+#[test]
+fn the_raw_value_a_calibrator_calibrates_is_named_by_its_parameter() {
+    // What calibrator-this:raw read, a document writes as the schema
+    // says (line 2866): the raw value of the parameter calibrated.
+    let raw = r#"<ParameterInstanceRefOperand parameterRef="X"
+                   useCalibratedValue="false"/>"#;
+    let m = runtime(&calibrated(&doubling(raw)), "calibrated-self:reject");
+    assert_eq!(decoded(&m, &[21]), Ok("Float(42.0)".into()));
 }
 
 /// A SplineCalibrator through (0, 0), (2, 4) and (4, 16).
@@ -608,7 +631,7 @@ fn a_raw_valid_range_applies_to_the_raw_value() {
 /// The calibrator.
 fn modulo(divisor: &str) -> String {
     format!(
-        "<MathOperationCalibrator><ThisParameterOperand/><ValueOperand>\
+        "<MathOperationCalibrator>{RAW_X}<ValueOperand>\
          {divisor}</ValueOperand><Operator>%</Operator>\
          </MathOperationCalibrator>"
     )
@@ -627,7 +650,7 @@ fn modulo(divisor: &str) -> String {
 /// The calibrator.
 fn bitwise(op: &str, value: &str) -> String {
     format!(
-        "<MathOperationCalibrator><ThisParameterOperand/><ValueOperand>\
+        "<MathOperationCalibrator>{RAW_X}<ValueOperand>\
          {value}</ValueOperand><Operator>{op}</Operator>\
          </MathOperationCalibrator>"
     )
@@ -646,10 +669,12 @@ fn bitwise_signed_rejects_operands_that_may_be_negative() {
         );
     }
     // ~ of a raw value at least zero is allowed; of a negative one not.
-    let not = "<MathOperationCalibrator><ThisParameterOperand/>\
-               <Operator>~</Operator></MathOperationCalibrator>";
+    let not = format!(
+        "<MathOperationCalibrator>{RAW_X}\
+         <Operator>~</Operator></MathOperationCalibrator>"
+    );
     let flags = "bitwise-signed:reject,complement:bitwise";
-    assert_eq!(resolved(&calibrated(not), flags), Ok(()));
+    assert_eq!(resolved(&calibrated(&not), flags), Ok(()));
     let neg = "<MathOperationCalibrator><ValueOperand>-1</ValueOperand>\
                <Operator>~</Operator></MathOperationCalibrator>";
     assert!(resolved(&calibrated(neg), flags).is_err());
@@ -657,7 +682,7 @@ fn bitwise_signed_rejects_operands_that_may_be_negative() {
     // bitwise operator after one is allowed; << may make one negative.
     let chained = |first: &str| {
         format!(
-            "<MathOperationCalibrator><ThisParameterOperand/>\
+            "<MathOperationCalibrator>{RAW_X}\
              <ValueOperand>3</ValueOperand><Operator>{first}</Operator>\
              <ValueOperand>1</ValueOperand><Operator>&amp;</Operator>\
              </MathOperationCalibrator>"
@@ -873,10 +898,12 @@ fn modulo_sign_rejects_operands_that_may_differ_in_sign() {
         reject,
     );
     // abs keeps a sign known; a parameter's value may be of either sign.
-    let abs = "<MathOperationCalibrator><ThisParameterOperand/>\
-               <ValueOperand>-3</ValueOperand><Operator>abs</Operator>\
-               <Operator>%</Operator></MathOperationCalibrator>";
-    assert_eq!(resolved(&calibrated(abs), reject), Ok(()));
+    let abs = format!(
+        "<MathOperationCalibrator>{RAW_X}\
+         <ValueOperand>-3</ValueOperand><Operator>abs</Operator>\
+         <Operator>%</Operator></MathOperationCalibrator>"
+    );
+    assert_eq!(resolved(&calibrated(&abs), reject), Ok(()));
     let param = "<MathOperationCalibrator><ParameterInstanceRefOperand \
                  parameterRef=\"X\"/><ValueOperand>3</ValueOperand>\
                  <Operator>%</Operator></MathOperationCalibrator>";

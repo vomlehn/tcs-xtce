@@ -2078,7 +2078,7 @@ fn rules_up_12_13(
     // outputParameterRef, which a ParameterToSet has no use for
     // (undefined 183).
     if e.local() == "ParameterToSet" {
-        set_derivation_12(e, &here, cx, out);
+        set_derivation_12(e, &here, out);
     }
     // character-width-12: 1.2 doesn't say whether a string type's
     // characterWidth limits the characters a value holds, as the Green
@@ -2207,26 +2207,17 @@ fn repeat_count_12(
 /// `xsi:type`, its TriggerSet and its outputParameterRef, leaving the
 /// expression XTCE 1.3's ArgumentMathOperationType holds, as XTCE 1.2
 /// says the Derivation sets the ParameterToSet's own parameter once the
-/// command is verified (undefined 183); and a ThisParameterOperand in it,
-/// which 1.2 calls the calibrator's value, takes calibrator-this's
-/// reading (decision 44 of docs/xtce-version-differences.rst, 1213-105):
-/// under `raw` it becomes a ParameterInstanceRefOperand of the target's
-/// raw value, and under `calibrated` it is kept, as XTCE 1.3 reads it as
-/// the target's calibrated value (the user, 2026-12-28).
+/// command is verified (undefined 183). A ThisParameterOperand in it,
+/// which 1.2 calls the calibrator's value, is kept, as XTCE 1.3 reads it
+/// as the target's calibrated value (docs/xtce-version-differences.rst,
+/// 1213-105; ambiguous 5).
 ///
 /// # Arguments
 ///
 /// * `e`    - The ParameterToSet.
 /// * `here` - Where it is.
-/// * `cx`   - The answers to needs and the readings of open points.
 /// * `out`  - What the rules find, added to.
-fn set_derivation_12(
-    e: &mut Element,
-    here: &str,
-    cx: &Ctx<'_>,
-    out: &mut Vec<Record>,
-) {
-    let target = e.get("parameterRef").unwrap_or_default();
+fn set_derivation_12(e: &mut Element, here: &str, out: &mut Vec<Record>) {
     let Some(d) = child_mut(e, "Derivation") else {
         return;
     };
@@ -2256,30 +2247,12 @@ fn set_derivation_12(
              is evaluated once the command is verified (undefined 183)"
         )));
     }
-    for c in &mut d.children {
-        let Node::Element(op) = c else { continue };
-        if op.local() != "ThisParameterOperand" {
-            continue;
-        }
-        let what = "the ParameterToSet's Derivation has a \
-                    ThisParameterOperand, which XTCE 1.2 calls the \
-                    calibrator's value, outside any calibrator";
-        let r = cx.point("calibrator-this", op.id, &at, what, out);
-        // Under calibrated it is kept: XTCE 1.3 reads it as the target's
-        // calibrated value.
-        if r.as_deref() == Some("raw") {
-            let mut by = sibling(op, "ParameterInstanceRefOperand", op.id);
-            by.attrs.push(Attr::new("parameterRef", &target));
-            by.attrs.push(Attr::new("useCalibratedValue", "false"));
-            by.empty = true;
-            by.children.clear();
-            *op = by;
-            out.push(Record::Changed(format!(
-                "{at}: ThisParameterOperand -> the raw value of \
-                 {target:?}, by calibrator-this:raw"
-            )));
-        }
-    }
+    // A ThisParameterOperand is kept: XTCE 1.3 reads it as the target's
+    // calibrated value, "the calibrated/engineering value only" (XTCE 1.3
+    // schema, ArgumentMathOperationType, line 5292), and XTCE 1.2's "the
+    // calibrator's value only" can't be the raw value, as its next
+    // sentence sends the raw value to a ParameterInstanceRefOperand (1.2
+    // schema, line 2723; ambiguous 5).
 }
 
 /// Reads an XTCE 1.2 comparison's value written with a `0x`, `0o` or `0b`
@@ -3117,38 +3090,12 @@ mod tests {
     }
 
     #[test]
-    fn reads_a_12_set_derivations_own_operand_by_calibrator_this() {
-        // XTCE 1.2 calls ThisParameterOperand the calibrator's value
-        // (1213-105, decision 44): calibrator-this decides.
-        let mut a = Answers::new();
-        a.insert(reading_key("calibrator-this"), "reject".to_string());
-        let o = set_derivation("<ThisParameterOperand/>", &a);
-        assert!(
-            matches!(&o.refused[..], [m]
-                if m.contains("calibrator-this:reject")),
-            "{:?}",
-            o.refused
-        );
-        a.insert(reading_key("calibrator-this"), "raw".to_string());
-        let o = set_derivation("<ThisParameterOperand/>", &a);
-        assert!(o.done(), "{:?} {:?}", o.refused, o.needs);
-        let text = o.doc.unwrap().write();
-        assert!(
-            text.contains(
-                "<Derivation><ParameterInstanceRefOperand \
-                 parameterRef=\"p\" useCalibratedValue=\"false\"/>"
-            ),
-            "{text}"
-        );
-    }
-
-    #[test]
-    fn keeps_a_12_set_derivations_own_operand_under_calibrated() {
-        // calibrator-this:calibrated: XTCE 1.3 reads the operand as the
-        // target's calibrated value, so it is kept (the user, 2026-12-28).
-        let mut a = Answers::new();
-        a.insert(reading_key("calibrator-this"), "calibrated".to_string());
-        let o = set_derivation("<ThisParameterOperand/>", &a);
+    fn keeps_a_12_set_derivations_own_operand() {
+        // XTCE 1.2 calls ThisParameterOperand the calibrator's value, which
+        // can't be the raw value, and XTCE 1.3 reads it as the target's
+        // calibrated value (1213-105; ambiguous 5): it is kept with no
+        // reading asked for.
+        let o = set_derivation("<ThisParameterOperand/>", &Answers::new());
         assert!(o.done(), "{:?} {:?}", o.refused, o.needs);
         let text = o.doc.unwrap().write();
         assert!(
