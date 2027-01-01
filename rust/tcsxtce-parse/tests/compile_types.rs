@@ -1578,10 +1578,19 @@ fn issues_in_what_nothing_uses_are_refused() {
          </TriggerSet></MathOperation>\
          </MathAlgorithm></AlgorithmSet>",
     );
-    wrong(
-        &text,
-        "unresolved parameter reference 'Nope'",
-        "an algorithm",
+    // No validation rule requires the parameter it names to exist:
+    // unsupported, and under --skip-unsupported listed with what is
+    // skipped.
+    let got = unsupported(&text);
+    assert!(
+        got.contains("unresolved parameter reference 'Nope'"),
+        "{got}"
+    );
+    let m = compile_skipping(&text);
+    assert!(
+        m.skipped.iter().any(|s| s.contains("reference 'Nope'")),
+        "{:?}",
+        m.skipped
     );
     // What tcs-xtce refuses in a type, a 1-bit signed integer that the
     // readings of undefined 21 hold differently, is refused in an unused

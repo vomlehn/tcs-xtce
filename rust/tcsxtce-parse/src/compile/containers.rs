@@ -1482,6 +1482,7 @@ impl<'a> Compiler<'a> {
             sc.rate_in_stream_set.as_ref(),
             &where_,
         )?;
+        self.check_rate_streams(sc.rate_in_stream_set.as_ref(), path, &where_)?;
         self.check_locations(sc.binary_encoding.as_ref(), &where_)?;
         let (be, end_path) = self.end_sized(sc, path, stack, start);
         let cs: Vec<(SegRef<'a>, SegCond)> = sc
@@ -3018,15 +3019,23 @@ impl<'a> Compiler<'a> {
         };
         let mut choices: Vec<(Vec<String>, Key)> = Vec::new();
         for (texts, found) in named {
-            // A label that names no parameter could never select one: an
-            // issue, as the Element Description (4.3.4.8.8) has the value
-            // be a parameter's name or alias.
+            // A label that names no parameter could never select one, as
+            // the Element Description (4.3.4.8.8) has the value be a
+            // parameter's name or alias: no validation rule requires the
+            // parameter to exist, so it is refused as unsupported.
             let Some(key) = found else {
-                return invalid(format!(
-                    "{where_}: {} {} of {pkey} names no parameter",
-                    if vt.kind == "bool" { "string" } else { "label" },
-                    repr(&texts[0])
-                ));
+                let what = if vt.kind == "bool" { "string" } else { "label" };
+                return super::unresolved(
+                    &format!("in {where_}"),
+                    "parameter",
+                    &texts[0],
+                    None,
+                    &format!(
+                        "; it is a {what} of {pkey}, the value that chooses \
+                         the IndirectParameterRefEntry's parameter by its \
+                         name"
+                    ),
+                );
             };
             choices.push((texts, key));
         }
@@ -3147,18 +3156,29 @@ impl<'a> Compiler<'a> {
             matches!(c.items.first(), Some(Item::Value(_)))
         });
         if !any_value && !sourced_out {
+            // Every value would name no parameter, which fails: the
+            // packet could never be read or written. No validation rule
+            // requires a parameter the value names to exist, so it is
+            // refused as unsupported.
             if vt.kind == "int" && alias.is_none() {
-                // Every value would name no parameter, which fails: the
-                // packet could never be read or written.
-                return invalid(format!(
+                return unsupported(format!(
                     "{where_}: no parameter has a name that integer {pkey} can \
-                     hold, so it can never select one; give the entry an \
-                     aliasNameSpace whose aliases are numbers, or make the \
-                     selector an enumeration of parameter names or a string"
+                     hold, so it can never select one, and tcs-xtce can't \
+                     use an IndirectParameterRefEntry that names no \
+                     parameter. No validation rule of XTCE requires the \
+                     parameters it names to exist, so the document is \
+                     valid: give the entry an aliasNameSpace whose aliases \
+                     are numbers, or make the selector an enumeration of \
+                     parameter names or a string"
                 ));
             }
-            return invalid(format!(
-                "{where_}: no label of {pkey} names a parameter"
+            return unsupported(format!(
+                "{where_}: no label of {pkey} names a parameter, so it can \
+                 never select one, and tcs-xtce can't use an \
+                 IndirectParameterRefEntry that names no parameter. No \
+                 validation rule of XTCE requires the parameters it names \
+                 to exist, so the document is valid: give {pkey} labels \
+                 that are parameters' names"
             ));
         }
         // A selector must be one of its labels, or name a parameter: one

@@ -13,9 +13,10 @@ use tcsxtce_parse::model::{
 use tcsxtce_parse::regex::compile_pattern;
 use tcsxtce_parse::setting::Spelling;
 use xtce::{
-    assert_invalid, assert_loop, assert_reject_only, assert_rejected, compile,
-    compile_skipping, compile_with, dim, fixed, mission, node, param_refs,
-    resolved, try_compile_with, typed, unsupported, Options,
+    assert_invalid, assert_loop, assert_reject_only, assert_rejected,
+    assert_unsupported, compile, compile_skipping, compile_with, dim, fixed,
+    mission, node, param_refs, resolved, try_compile_with, typed, unsupported,
+    Options,
 };
 
 /// Runs an automaton over a string, as the runtimes do.
@@ -841,7 +842,7 @@ fn patterns_using_what_is_not_supported_are_refused() {
 }
 
 #[test]
-fn errors_in_alarm_criteria_fail_whatever_the_options() {
+fn errors_in_alarm_criteria_are_refused() {
     let context = |cmp: &str| {
         format!(
             r#"{RANGES}<ContextAlarmList><ContextAlarm><StaticAlarmRanges>
@@ -853,29 +854,43 @@ fn errors_in_alarm_criteria_fail_whatever_the_options() {
     let condition = r#"<DefaultAlarm><AlarmConditions><WarningAlarm>
         <Comparison parameterRef="Nope" value="1"/></WarningAlarm>
         </AlarmConditions></DefaultAlarm>"#;
+    // Each, and whether it is an issue, which fails whatever the options:
+    // a parameterRef that names nothing is unsupported instead, as no
+    // validation rule requires the parameter to exist.
     let cases = [
         (
             context(r#"<Comparison parameterRef="Nope" value="1"/>"#),
-            "Nope",
+            "unresolved parameter reference 'Nope'",
+            false,
         ),
         (
             context(r#"<Comparison parameterRef="B" value="high"/>"#),
             "'high'",
+            true,
         ),
-        (condition.to_string(), "Nope"),
+        (
+            condition.to_string(),
+            "unresolved parameter reference 'Nope'",
+            false,
+        ),
     ];
-    for (alarm, why) in cases {
-        assert_invalid(&alarm_mission(&alarm, "A B"), why);
+    for (alarm, why, issue) in cases {
+        let text = alarm_mission(&alarm, "A B");
+        if issue {
+            assert_invalid(&text, why);
+        } else {
+            assert_unsupported(&text, why);
+        }
     }
 }
 
 #[test]
-fn errors_in_validity_conditions_fail_whatever_the_options() {
+fn a_validity_condition_naming_nothing_is_unsupported() {
     let text = validity_mission("A B").replace(
         r#"<Comparison parameterRef="B" value="1"/>"#,
         r#"<Comparison parameterRef="Nope" value="1"/>"#,
     );
-    assert_invalid(&text, "Nope");
+    assert_unsupported(&text, "unresolved parameter reference 'Nope'");
 }
 
 /// What says an alarm context of A tests B, which isn't in the packet

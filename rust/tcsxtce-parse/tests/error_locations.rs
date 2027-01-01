@@ -12,19 +12,18 @@ use tcsxtce_parse::dynxtce::{
 use tcsxtce_parse::resolve::Resolutions;
 use tcsxtce_parse::Document;
 
-/// A document with an issue in each of two containers: each holds a
-/// parameter that doesn't exist. The containers start at lines 4 and 7,
-/// column 3.
+/// A document with an issue in each of two parameters: each is of a type
+/// that doesn't exist, which the schema's appinfo on Parameter requires
+/// to exist. The parameters start at lines 4 and 7, column 3.
 const TWO_ISSUES: &str = r#"<SpaceSystem
     xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
-  <TelemetryMetaData><ContainerSet>
-  <SequenceContainer name="P"><EntryList>
-  <ParameterRefEntry parameterRef="Nope"/></EntryList>
-  </SequenceContainer>
-  <SequenceContainer name="Q"><EntryList>
-  <ParameterRefEntry parameterRef="Gone"/></EntryList>
-  </SequenceContainer>
-</ContainerSet></TelemetryMetaData></SpaceSystem>
+  <TelemetryMetaData><ParameterSet>
+  <Parameter name="P" parameterTypeRef="Nope">
+  </Parameter>
+
+  <Parameter name="Q" parameterTypeRef="Gone">
+  </Parameter>
+</ParameterSet></TelemetryMetaData></SpaceSystem>
 "#;
 
 /// A document that isn't well-formed XML: its second line's start tag is
@@ -213,10 +212,8 @@ fn an_issue_with_no_document_has_no_place() {
 fn a_position_counts_characters_not_bytes() {
     // The comment's two-byte characters come before the issue on its
     // line: its column counts each as one.
-    let text = TWO_ISSUES.replace(
-        "  <SequenceContainer name=\"P\">",
-        "<!--éé--><SequenceContainer name=\"P\">",
-    );
+    let text = TWO_ISSUES
+        .replace("  <Parameter name=\"P\"", "<!--éé--><Parameter name=\"P\"");
     let e = Mission::read_from([("utf8", text.as_bytes())]).unwrap_err();
     let at = e.issues()[0].location.as_ref().unwrap().position;
     assert_eq!(

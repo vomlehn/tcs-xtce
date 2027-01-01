@@ -904,7 +904,10 @@ in snake_case followed by <tt class="docutils literal">_</tt>, such as <tt class
 <td>Leave out containers and meta-commands that use unsupported XTCE
 features, and the alarms, alarm contexts, validity conditions and
 algorithms a packet can't evaluate or list (see Alarms, Validity
-conditions and Algorithms), with a warning, instead of failing. A loop in the
+conditions and Algorithms), and what holds a reference that names
+nothing where XTCE doesn't require what it names to exist (see
+<a class="reference internal" href="#references-that-name-nothing">References that name nothing</a>), with a warning, instead of
+failing. A loop in the
 documents is never left out: a type, container or meta-command
 that inherits from or includes itself, an aggregate that contains
 itself, or streams that feed one another always fail the run,
@@ -1330,12 +1333,13 @@ without it, as a loop does. tcs-xtce's reading may be what is at fault:
 each message says what was found and what XTCE says, so that it can be
 judged. These issues are</p>
 <ul class="simple">
-<li>a reference that names nothing, in an entry, a criterion, a size, a
-trigger or anywhere else; a reference holding white space (a space, a
-tab or a line break), which none of the schema's name reference types
-allows, refused as the document is read; two items of one name where
-XTCE says names must be unique; and a name the schema's <tt class="docutils literal">NameType</tt>
-doesn't allow;</li>
+<li>a reference that names nothing where a validation rule of the XTCE
+schema requires what it names to exist (see <a class="reference internal" href="#references-that-name-nothing">References that name
+nothing</a> for which these are, and why the rest are unsupported); a
+reference holding white space (a space, a tab or a line break), which
+none of the schema's name reference types allows, refused as the
+document is read; two items of one name where XTCE says names must be
+unique; and a name the schema's <tt class="docutils literal">NameType</tt> doesn't allow;</li>
 <li>two inputs of one <tt class="docutils literal">InputSet</tt> with one name, in any algorithm: a
 criterion's, a <tt class="docutils literal">CustomAlgorithm</tt>'s, a <tt class="docutils literal">CustomAlarm</tt>'s, a
 checksum's, a transform's, a stream's, or a verifier's, context's or
@@ -1354,8 +1358,10 @@ give one of them an <tt class="docutils literal">inputName</tt> of its own, or a
 another <tt class="docutils literal">constantName</tt>;</li>
 <li>a type that doesn't fit what uses it: a <tt class="docutils literal">baseType</tt> of another kind,
 a <tt class="docutils literal">DimensionList</tt> on a value that isn't an array or with the wrong
-number of dimensions, an index or member that the type doesn't
-have, <tt class="docutils literal">ChangeAlarmRanges</tt> or alarm ranges on a value that isn't an
+number of dimensions, an index that the type doesn't have (a member
+it doesn't have is a reference that names nothing, unsupported as
+<a class="reference internal" href="#references-that-name-nothing">References that name nothing</a> says), <tt class="docutils literal">ChangeAlarmRanges</tt> or alarm
+ranges on a value that isn't an
 integer or a float, or a size or comparison from an argument outside
 a command, where there are no arguments;</li>
 <li>a contradiction: an <tt class="docutils literal">EndingIndex</tt> before its <tt class="docutils literal">StartingIndex</tt>, a
@@ -1388,6 +1394,71 @@ supported, a backreference or look-around, is unsupported instead).</li>
 </ul>
 <p><tt class="docutils literal">AncillaryData</tt> whose name starts <tt class="docutils literal"><span class="pre">tcs-xtce.</span></tt> is not an issue but
 unsupported (see Ancillary data under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
+<div class="section" id="references-that-name-nothing">
+<h3>References that name nothing</h3>
+<p>A document is invalid only where it fails validation against the XTCE
+schema, or breaks a validity check that one of the schema's <tt class="docutils literal">appinfo</tt>
+annotations states (the XTCE 1.3 schema says at its line 27 that an
+appinfo describes a validity check). A <tt class="docutils literal">documentation</tt> annotation, like
+the specification's prose, gives a construct its meaning, but never
+makes a document invalid. This is how tcs-xtce judges a reference that
+names nothing.</p>
+<p>Validation alone never requires what a reference names to exist: the
+schema's <tt class="docutils literal">xs:key</tt> constraints make names unique (see Name references
+under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>), but it has no <tt class="docutils literal">xs:keyref</tt> tying a reference
+to a key. Five appinfo annotations do require it, the same in the XTCE
+1.2 and 1.3 schemas, and a reference they cover that names nothing is an
+issue, refused as invalid whatever <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> says:</p>
+<table border="1" class="docutils">
+<caption>References that must name something</caption>
+<thead valign="bottom">
+<tr><th class="head">Reference</th>
+<th class="head">The appinfo's rule</th>
+<th class="head">Schema lines (1.3; 1.2)</th>
+</tr>
+</thead>
+<tbody valign="top">
+<tr><td>A <tt class="docutils literal">Parameter</tt>'s <tt class="docutils literal">parameterTypeRef</tt></td>
+<td>the named types must exist</td>
+<td>5500; 5145</td>
+</tr>
+<tr><td>An <tt class="docutils literal">Argument</tt>'s <tt class="docutils literal">argumentTypeRef</tt></td>
+<td>the named types must exist</td>
+<td>1570; 1523</td>
+</tr>
+<tr><td>The <tt class="docutils literal">baseType</tt> of a data type other than a time type</td>
+<td>the type must be derived from a like type, which a type that
+doesn't exist is not</td>
+<td>3240 and 3284; 3087 and 3131</td>
+</tr>
+<tr><td>A <tt class="docutils literal">CustomStream</tt>'s <tt class="docutils literal">encodedStreamRef</tt> and
+<tt class="docutils literal">decodedStreamRef</tt></td>
+<td>they must point to valid streams</td>
+<td>2944; 2801</td>
+</tr>
+<tr><td>A <tt class="docutils literal">RateInStream</tt>'s <tt class="docutils literal">streamRef</tt></td>
+<td>the stream names must exist</td>
+<td>468; 431</td>
+</tr>
+</tbody>
+</table>
+<p>Every other reference that names nothing is valid XTCE that tcs-xtce
+can't use, and is refused as unsupported: a parameter, argument,
+container, meta-command, stream, service, message, SpaceSystem or type
+reference anywhere else (an entry, a criterion, a size, a trigger, an
+algorithm's input or output, a <tt class="docutils literal">ParameterRef</tt> or <tt class="docutils literal">MetaCommandRef</tt>,
+the <tt class="docutils literal">baseType</tt> of an <tt class="docutils literal">AbsoluteTimeParameterType</tt> or
+<tt class="docutils literal">RelativeTimeParameterType</tt> and their argument types, a member's
+<tt class="docutils literal">typeRef</tt> or an array's <tt class="docutils literal">arrayTypeRef</tt>), a member step of a
+reference's path that the aggregate hasn't, and a value of an
+<tt class="docutils literal">IndirectParameterRefEntry</tt>'s selector that names no parameter.
+<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> leaves out what holds such a reference, with a
+warning, as it leaves out anything else unsupported; a <tt class="docutils literal">ParameterRef</tt>
+or <tt class="docutils literal">MetaCommandRef</tt> that names nothing is left out alone. Each message
+names the reference as written, where it is, what it should name, and
+says that nothing of that name exists; the invalid ones quote the rule
+that requires it. A loop of references is neither: it always fails the
+run, naming each link.</p>
 <p>The parser checks every definition, whether or not anything uses it, as
 a compiler refuses an invalid function that nothing calls: every
 parameter type, argument type, parameter, algorithm, service, container
@@ -1425,6 +1496,7 @@ rather than read, have no places.</p>
 <p>Issues are their own class of error
 everywhere: <tt class="docutils literal"><span class="pre">Error::Invalid</span></tt> in Rust, <tt class="docutils literal">XTCE_DYN_ERROR_MODEL_INVALID</tt>
 in C and <tt class="docutils literal">InvalidError</tt>, a <tt class="docutils literal">ValueError</tt>, in Python.</p>
+</div>
 <div class="section" id="where-an-issue-is-as-numbers">
 <h3>Where an issue is, as numbers</h3>
 <p>A program that reads a mission with the run-time codec gets where each
@@ -7222,9 +7294,13 @@ reading tcs-xtce gives each, aren't here (see <a class="reference internal" href
 incomplete, ambiguous or contradictory</a> and <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open issues:
 --resolve-open</a>); what is here is what tcs-xtce refuses because it has
 no reading of it yet. Nor are documents that break XTCE's rules, such as
-a duplicated enumeration value or a dangling reference, which are
-refused as invalid rather than as unsupported (see <a class="reference internal" href="#issues-in-the-documents">Issues in the
-documents</a>).</p>
+a duplicated enumeration value or a <tt class="docutils literal">parameterTypeRef</tt> that names no
+type, which are refused as invalid rather than as unsupported (see
+<a class="reference internal" href="#issues-in-the-documents">Issues in the documents</a>). A reference that names nothing where no
+validation rule requires what it names to exist is valid XTCE, and is
+refused as unsupported, though it needs no reading and isn't listed
+here: tcs-xtce can't use a reference that names nothing (see
+<a class="reference internal" href="#references-that-name-nothing">References that name nothing</a>).</p>
 <p>Unless an item says otherwise, the parser refuses a document that uses
 one: it reports it as unsupported, naming the construct and where it is,
 and writes nothing. With <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> it leaves out the
@@ -11568,8 +11644,9 @@ and it is gone, so <tt class="docutils literal"><span class="pre">all:tcsxtce-0<
 <li><p id="reading-undefined-70"><strong>A SpaceSystem's alias as a step of a reference path</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-70">undefined 70</a>). A step names a SpaceSystem by its name only: a
 step that names no SpaceSystem but is the alias of one at that place
-names nothing, so the reference is unresolved, an issue in the
-document, whose message names the SpaceSystem and the name to write.
+names nothing, so the reference is unresolved, refused as
+<a class="reference internal" href="#references-that-name-nothing">References that name nothing</a> says, with a message that names the
+SpaceSystem and the name to write.
 Otherwise a SpaceSystem's <tt class="docutils literal">AliasSet</tt> is ignored. A step written
 with its alias's <tt class="docutils literal">nameSpace</tt> and <tt class="docutils literal">:</tt> is refused earlier, by the
 check against the schema (<a class="reference internal" href="#reading-contradictory-70">reading-contradictory-70</a>).</p>
@@ -11672,8 +11749,8 @@ SpaceSystem is found by its name only as an item of the SpaceSystem
 above it, never from inside itself. So a SpaceSystem other than the
 root is found by its name alone from inside itself or below it, as an
 item of the one above it, while the root <tt class="docutils literal">T</tt> named <tt class="docutils literal">T</tt> from inside
-it is an unresolved reference, an issue in the document: name it by
-its path, <tt class="docutils literal">/T</tt>. The same holds for a relative path's first step: a
+it is an unresolved reference, refused as <a class="reference internal" href="#references-that-name-nothing">References that name
+nothing</a> says: name it by its path, <tt class="docutils literal">/T</tt>. The same holds for a relative path's first step: a
 step names an item of the SpaceSystem the path is taken from, so
 inside the root <tt class="docutils literal">T</tt> the path <tt class="docutils literal">T/P</tt> names nothing under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-scope:exact</span></tt>, nor does <tt class="docutils literal">S/P</tt> inside
@@ -11781,7 +11858,8 @@ last from the top of the tree, above every document's root, as Yamcs
 does (its <tt class="docutils literal">ReferenceFinder</tt>), the first that names something
 winning. A path that names something from its own SpaceSystem is
 taken, and one that names nothing from anywhere is an unresolved
-reference, an issue in the document, under every reading.</p>
+reference under every reading, refused as <a class="reference internal" href="#references-that-name-nothing">References that name
+nothing</a> says.</p>
 <p>This default is the user's decision (2026-12-22), and an exception
 to two rules tcs-xtce otherwise keeps. The Element Description, the
 only document that says anything on the point, reads as <tt class="docutils literal">exact</tt>:
@@ -11857,9 +11935,10 @@ something under either reading below, naming what it is under each
 and suggesting a relative path, which <tt class="docutils literal">..</tt> takes up the tree, in
 its place. The two readings never name the same thing, so every
 absolute path that names something is refused; one that names
-nothing under either is an unresolved reference, an issue in the
-document. Under <tt class="docutils literal"><span class="pre">absolute-path:root-named</span></tt> the first name after
-<tt class="docutils literal">/</tt> is the name of a root SpaceSystem, the top element of one of
+nothing under either is an unresolved reference, refused as
+<a class="reference internal" href="#references-that-name-nothing">References that name nothing</a> says. Under
+<tt class="docutils literal"><span class="pre">absolute-path:root-named</span></tt> the first name after <tt class="docutils literal">/</tt> is the name
+of a root SpaceSystem, the top element of one of
 the documents read, so that <tt class="docutils literal">/Sat/Bus/Voltage</tt>, written anywhere in
 any of them, is <tt class="docutils literal">Voltage</tt> in <tt class="docutils literal">Bus</tt> in the root <tt class="docutils literal">Sat</tt>; this lets
 one document name what another defines (see <a class="reference internal" href="#missions-in-several-documents">Missions in several

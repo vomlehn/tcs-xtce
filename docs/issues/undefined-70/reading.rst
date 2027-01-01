@@ -3,8 +3,9 @@
     **A SpaceSystem's alias as a step of a reference path**
     (`undefined 70`_). A step names a SpaceSystem by its name only: a
     step that names no SpaceSystem but is the alias of one at that place
-    names nothing, so the reference is unresolved, an issue in the
-    document, whose message names the SpaceSystem and the name to write.
+    names nothing, so the reference is unresolved, refused as
+    `References that name nothing`_ says, with a message that names the
+    SpaceSystem and the name to write.
     Otherwise a SpaceSystem's ``AliasSet`` is ignored. A step written
     with its alias's ``nameSpace`` and ``:`` is refused earlier, by the
     check against the schema (`reading-contradictory-70`_).

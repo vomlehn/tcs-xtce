@@ -17,8 +17,8 @@ use tcsxtce_parse::model::{
 };
 use tcsxtce_parse::setting::Spelling;
 use xtce::{
-    assert_default_rejects, assert_invalid, assert_refused_as,
-    assert_reject_only, assert_rejected, command, command_with, compile,
+    assert_default_rejects, assert_refused_as, assert_reject_only,
+    assert_rejected, assert_unsupported, command, command_with, compile,
     compile_with, decoded, field_vt, invalid, last_vt, mission, node,
     param_refs, resolved, runtime, try_compile_with, typed, unsupported,
     Options, NS, U8_ARG,
@@ -822,7 +822,6 @@ fn math_operation_rejected() {
     for (items, why) in [
         (&["x", "+"][..], "has too few operands"),
         (&["x", "two", "*"][..], "'two' is not a number"),
-        (&["x", "@A", "+"][..], "unresolved parameter reference 'A'"),
     ] {
         let mut text = calibrated_by(&rpn(items), &[]);
         if items.contains(&"two") {
@@ -834,6 +833,10 @@ fn math_operation_rejected() {
         let got = invalid(&text);
         assert!(got.contains(why), "{items:?}: {got}");
     }
+    // An operand naming no parameter is unsupported: no validation rule
+    // requires the parameter to exist.
+    let got = unsupported(&calibrated_by(&rpn(&["x", "@A", "+"]), &[]));
+    assert!(got.contains("unresolved parameter reference 'A'"), "{got}");
     // Values left over are read as stack-result says (undefined 131).
     let text = calibrated_by(&rpn(&["x", "2"]), &[]);
     let got = unsupported(&text);
@@ -1630,7 +1633,10 @@ fn message() {
 
 #[test]
 fn message_unknown_container() {
-    assert_invalid(&message_mission("Q"), "unresolved container reference 'Q'");
+    assert_unsupported(
+        &message_mission("Q"),
+        "unresolved container reference 'Q'",
+    );
 }
 
 /// A mission with a message M on container C, derived from B, whose

@@ -322,16 +322,21 @@ fn a_boolean_names_a_parameter_by_its_strings() {
         encoded(&m, &[("Sel", Datum::Bool(true)), ("Temp", Datum::Int(7))]),
         Ok(vec![1, 7])
     );
-    // A string that names no parameter is an issue.
+    // A string that names no parameter is unsupported: no validation
+    // rule requires a parameter it names to exist.
     let odd = NAMING.replace("Volt\"", "Nothing\"");
     let text = indirect(&odd, "B");
     let opts = Options::resolving("indirect-boolean:string");
     match try_compile_with(&[&text], &opts) {
-        Err(Error::Invalid(m)) => {
+        Err(Error::Unsupported(m)) => {
             let m = m.render(Spelling::CommandLine);
-            assert!(m.contains("string 'Nothing' of /Sat/Sel"), "{m}")
+            assert!(
+                m.contains("reference 'Nothing'")
+                    && m.contains("it is a string of /Sat/Sel"),
+                "{m}"
+            )
         }
-        other => panic!("not refused as invalid: {other:?}"),
+        other => panic!("not refused as unsupported: {other:?}"),
     }
 }
 

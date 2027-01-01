@@ -208,7 +208,7 @@ If it prints an error instead, `Troubleshooting
 error names the file, the line and what is wrong, such as::
 
    tcs-xtce: thermometer.xtce: issues in the XTCE documents:
-     thermometer.xtce: 19:7: unresolved parameter reference 'Temp' in /Thermometer
+     thermometer.xtce: 17:7: unresolved parameter type reference 'Celsius' in /Thermometer: no parameter type of that name exists. [...]
 
 4. Encode and decode
 ====================

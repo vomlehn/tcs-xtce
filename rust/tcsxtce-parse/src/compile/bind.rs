@@ -2112,10 +2112,13 @@ impl Compiler<'_> {
         } else if let Some(k) = &d.key {
             (k.clone(), k.clone())
         } else {
-            return invalid(format!(
-                "{where_}: unresolved parameter reference {}",
-                repr(&d.name)
-            ));
+            return super::unresolved(
+                &format!("in {where_}"),
+                "parameter",
+                &d.name,
+                None,
+                "",
+            );
         };
         let Some(r) = instance_of(
             scope,
@@ -2329,11 +2332,10 @@ impl Compiler<'_> {
     ) -> Result<(Arc<VType>, Option<crate::model::Lit>)> {
         self.reach(super::Checked::Param, pkey);
         let (ppath, p) = self.params.get(pkey).expect("a parameter").clone();
-        let tkey = self.resolve_type(
+        let tkey = self.resolve_type_ref(
             &p.parameter_type_ref,
             &ppath,
             TypeTable::Param,
-            "parameter type",
         )?;
         let vt = if laid {
             self.vtype(&tkey, TypeTable::Param)?

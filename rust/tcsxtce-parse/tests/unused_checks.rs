@@ -8,7 +8,7 @@ mod xtce;
 use tcsxtce_parse::model::Error;
 use tcsxtce_parse::setting::Spelling;
 use xtce::{
-    command, compile_with, invalid, mission, try_compile_with, Options,
+    command, compile_with, mission, try_compile_with, unsupported, Options,
 };
 
 /// The XML of a container P, holding a parameter X of a type U8, that
@@ -214,6 +214,10 @@ fn an_unused_service_is_checked() {
              <ContainerRefSet><ContainerRef containerRef="Nope"/>
              </ContainerRefSet></Service></ServiceSet>"#,
     );
-    let got = invalid(&text);
-    assert!(got.contains("'Nope'"), "{got}");
+    // No validation rule requires the container to exist: unsupported.
+    let got = unsupported(&text);
+    assert!(
+        got.contains("unresolved container reference 'Nope'"),
+        "{got}"
+    );
 }

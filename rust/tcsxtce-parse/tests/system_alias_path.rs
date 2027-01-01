@@ -6,7 +6,7 @@
 
 mod xtce;
 
-use xtce::{compile, invalid, NS};
+use xtce::{compile, invalid, unsupported, NS};
 
 /// Builds a mission whose root Sat holds SpaceSystem Sub, which has the
 /// alias Payload in nameSpace ops and declares parameter X, and whose
@@ -52,8 +52,9 @@ fn an_alias_as_a_path_step_is_unresolved() {
     // The step names nothing, and the message says why: the path names
     // the SpaceSystem by its name. system-alias-path:reject, the default
     // the settling text made unneeded, refused it as unsupported.
+    // No validation rule requires what it names to exist: unsupported.
     for entry in ["Payload/X", "/Sat/Payload/X"] {
-        let got = invalid(&doc(entry));
+        let got = unsupported(&doc(entry));
         assert!(got.contains("unresolved"), "{got}");
         assert!(got.contains("its step 'Payload'"), "{got}");
         assert!(got.contains("SpaceSystem /Sat/Sub"), "{got}");
@@ -69,11 +70,11 @@ fn an_alias_as_a_path_step_is_unresolved() {
 
 #[test]
 fn a_step_that_is_no_alias_is_not_found_as_before() {
-    let got = invalid(&doc("Other/X"));
+    let got = unsupported(&doc("Other/X"));
     assert!(got.contains("unresolved"), "{got}");
     assert!(!got.contains("undefined 70"), "{got}");
     // The alias of another SpaceSystem's child isn't looked for here.
-    let got = invalid(&doc("Sub/Payload/X"));
+    let got = unsupported(&doc("Sub/Payload/X"));
     assert!(got.contains("unresolved"), "{got}");
     assert!(!got.contains("undefined 70"), "{got}");
 }

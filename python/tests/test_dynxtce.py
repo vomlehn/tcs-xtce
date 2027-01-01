@@ -1021,6 +1021,23 @@ class DynamicTest(unittest.TestCase):
         self.assertEqual(m.pack(node, store), packet)
 
     def test_an_issue_says_where_it_is(self):
+        """A parameterTypeRef that names nothing is an issue, since the
+        schema's appinfo on Parameter requires the type to exist."""
+        doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
+               b' name="Sat">\n'
+               b"<TelemetryMetaData><ParameterSet>\n"
+               b'  <Parameter name="P" parameterTypeRef="Nope"/>\n'
+               b"</ParameterSet></TelemetryMetaData></SpaceSystem>\n")
+        with self.assertRaisesRegex(InvalidError,
+                                    "document 1: 3:3: unresolved parameter "
+                                    "type reference .Nope."):
+            Mission([doc])
+
+    def test_a_reference_no_rule_requires_is_unsupported(self):
+        """A parameterRef that names nothing is valid XTCE, as no
+        validation rule requires the parameter to exist: it is refused as
+        unsupported, a ValueError that is no InvalidError, saying where it
+        is."""
         doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
                b' name="Sat">\n'
                b"<TelemetryMetaData><ContainerSet>\n"
@@ -1028,10 +1045,11 @@ class DynamicTest(unittest.TestCase):
                b'  <ParameterRefEntry parameterRef="Nope"/></EntryList>\n'
                b"  </SequenceContainer>\n"
                b"</ContainerSet></TelemetryMetaData></SpaceSystem>\n")
-        with self.assertRaisesRegex(InvalidError,
-                                    "document 1: 3:3: unresolved parameter "
-                                    "reference .Nope."):
+        with self.assertRaisesRegex(ValueError,
+                                    "document 1: 3:3: /Sat/P: unresolved "
+                                    "parameter reference .Nope.") as caught:
             Mission([doc])
+        self.assertNotIsInstance(caught.exception, InvalidError)
 
     def test_a_packet_is_recognised_from_a_base_that_is_not_abstract(self):
         """Header, not abstract, holds an 8-bit kind; Body, derived from it
@@ -1162,16 +1180,17 @@ class DynamicTest(unittest.TestCase):
             got = m.classify(m.container(m.top, container), data, scratch)
             self.assertEqual(m.path_of(got), want)
 
+    # Two parameters of types that don't exist, at lines 3 and 6: issues,
+    # as the schema's appinfo on Parameter requires the type to exist.
     TWO_ISSUES = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
                   b' name="Sat">\n'
-                  b"<TelemetryMetaData><ContainerSet>\n"
-                  b'  <SequenceContainer name="P"><EntryList>\n'
-                  b'  <ParameterRefEntry parameterRef="Nope"/></EntryList>\n'
-                  b"  </SequenceContainer>\n"
-                  b'  <SequenceContainer name="Q"><EntryList>\n'
-                  b'  <ParameterRefEntry parameterRef="Gone"/></EntryList>\n'
-                  b"  </SequenceContainer>\n"
-                  b"</ContainerSet></TelemetryMetaData></SpaceSystem>\n")
+                  b"<TelemetryMetaData><ParameterSet>\n"
+                  b'  <Parameter name="P" parameterTypeRef="Nope">\n'
+                  b"  </Parameter>\n"
+                  b"\n"
+                  b'  <Parameter name="Q" parameterTypeRef="Gone">\n'
+                  b"  </Parameter>\n"
+                  b"</ParameterSet></TelemetryMetaData></SpaceSystem>\n")
 
     VALID_DOC = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/'
                  b'20250214" name="Sat"/>')

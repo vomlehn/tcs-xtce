@@ -554,16 +554,21 @@ says what is checked.</p>
 such as:</p>
 <pre class="literal-block">
 tcs-xtce: ref.xtce: issues in the XTCE documents:
-  ref.xtce: 19:7: unresolved parameter reference 'Temp' in /Thermometer
+  ref.xtce: 17:7: unresolved parameter type reference 'Celsius' in /Thermometer: no parameter type of that name exists. [...]
 </pre>
 <p>The commonest:</p>
 <dl class="docutils">
 <dt>unresolved ... reference</dt>
-<dd>A name that names nothing. Check its spelling and case. A path such
-as <tt class="docutils literal">CCSDS/Header</tt> is taken from the SpaceSystem the reference is
-written in; a document written for Yamcs may expect it to be looked
-for further up too, which XTCE doesn't do. Write the path from the
-top, starting <tt class="docutils literal">/</tt>, or from where the reference is.</dd>
+<dd>A name that names nothing, where XTCE's schema requires what it names
+to exist: a parameter's or an argument's type, a type's
+<tt class="docutils literal">baseType</tt>, or a stream a <tt class="docutils literal">CustomStream</tt> or <tt class="docutils literal">RateInStream</tt>
+names. Any other reference that names nothing is reported as
+unsupported instead (see <a class="reference internal" href="#unsupported-xtce-constructs">&quot;unsupported XTCE constructs&quot;</a>). Check
+its spelling and case. A path such as <tt class="docutils literal">CCSDS/Header</tt> is taken from
+the SpaceSystem the reference is written in; a document written for
+Yamcs may expect it to be looked for further up too, which XTCE
+doesn't do. Write the path from the top, starting <tt class="docutils literal">/</tt>, or from
+where the reference is.</dd>
 <dt>a reference into another file</dt>
 <dd><p class="first">A mission split across several files is generated in one run, with
 every file named, those that others build on first:</p>
@@ -583,6 +588,15 @@ line names the packet, what it uses, and why, such as:</p>
 tcs-xtce: uns.xtce: unsupported XTCE constructs:
   uns.xtce: 19:7: /Thermometer/Reading: type /Thermometer/Blob: a binary SizeInBits of -1, the rest of the packet, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
 </pre>
+<p>A reference that names nothing is reported here too, where XTCE
+doesn't require what it names to exist, such as:</p>
+<pre class="literal-block">
+tcs-xtce: ref.xtce: unsupported XTCE constructs:
+  ref.xtce: 20:7: /Thermometer/Reading: unresolved parameter reference 'Temp' in /Thermometer: no parameter of that name exists. [...]
+</pre>
+<p>Check its spelling and case, as for <a class="reference internal" href="#issues-in-the-xtce-documents">&quot;issues in the XTCE documents&quot;</a>.
+<a class="reference external" href="tcs-xtce.html#references-that-name-nothing">References that name nothing</a> in the manual says
+which references are which, and why.</p>
 <p>To generate code for the other packets, leaving these out, add
 <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>: each packet left out is named in a warning.
 <a class="reference external" href="tcs-xtce.html#not-implemented">Not implemented</a> lists all that

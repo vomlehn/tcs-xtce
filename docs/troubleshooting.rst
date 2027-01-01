@@ -176,16 +176,21 @@ Followed by a list of issues in the document, each with its line,
 such as::
 
    tcs-xtce: ref.xtce: issues in the XTCE documents:
-     ref.xtce: 19:7: unresolved parameter reference 'Temp' in /Thermometer
+     ref.xtce: 17:7: unresolved parameter type reference 'Celsius' in /Thermometer: no parameter type of that name exists. [...]
 
 The commonest:
 
 unresolved ... reference
-   A name that names nothing. Check its spelling and case. A path such
-   as ``CCSDS/Header`` is taken from the SpaceSystem the reference is
-   written in; a document written for Yamcs may expect it to be looked
-   for further up too, which XTCE doesn't do. Write the path from the
-   top, starting ``/``, or from where the reference is.
+   A name that names nothing, where XTCE's schema requires what it names
+   to exist: a parameter's or an argument's type, a type's
+   ``baseType``, or a stream a ``CustomStream`` or ``RateInStream``
+   names. Any other reference that names nothing is reported as
+   unsupported instead (see `"unsupported XTCE constructs"`_). Check
+   its spelling and case. A path such as ``CCSDS/Header`` is taken from
+   the SpaceSystem the reference is written in; a document written for
+   Yamcs may expect it to be looked for further up too, which XTCE
+   doesn't do. Write the path from the top, starting ``/``, or from
+   where the reference is.
 
 a reference into another file
    A mission split across several files is generated in one run, with
@@ -206,6 +211,17 @@ line names the packet, what it uses, and why, such as::
 
    tcs-xtce: uns.xtce: unsupported XTCE constructs:
      uns.xtce: 19:7: /Thermometer/Reading: type /Thermometer/Blob: a binary SizeInBits of -1, the rest of the packet, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
+
+A reference that names nothing is reported here too, where XTCE
+doesn't require what it names to exist, such as::
+
+   tcs-xtce: ref.xtce: unsupported XTCE constructs:
+     ref.xtce: 20:7: /Thermometer/Reading: unresolved parameter reference 'Temp' in /Thermometer: no parameter of that name exists. [...]
+
+Check its spelling and case, as for `"issues in the XTCE documents"`_.
+`References that name nothing
+<tcs-xtce.html#references-that-name-nothing>`__ in the manual says
+which references are which, and why.
 
 To generate code for the other packets, leaving these out, add
 ``--skip-unsupported``: each packet left out is named in a warning.

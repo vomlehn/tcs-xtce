@@ -202,6 +202,20 @@ and are listed below.</p>
 accepted fail or read differently, or take away an option or a reading;
 each says how to get the old behaviour back where there is a way.</p>
 <ul>
+<li>A reference that names nothing is refused as invalid only where a
+validation rule of the XTCE schema, an <code>appinfo</code>, requires
+what it names to exist: a Parameter’s <code>parameterTypeRef</code>, an
+Argument’s <code>argumentTypeRef</code>, the <code>baseType</code> of a
+data type other than a time type, a CustomStream’s
+<code>encodedStreamRef</code> and <code>decodedStreamRef</code>, and a
+RateInStream’s <code>streamRef</code>, which is now checked. Every other
+one, such as a <code>parameterRef</code>, <code>containerRef</code>,
+argument name or member step, is valid XTCE that tcs-xtce can’t use, and
+is refused as unsupported, so that <code>--skip-unsupported</code>
+leaves out what holds it instead of failing the run; before, most were
+refused as invalid. Each message says what the reference names, where,
+that nothing of that name exists, and how to fix it (see “References
+that name nothing” in the manual).</li>
 <li>Every <code>--resolve-open</code> issue now refuses by default what
 its readings would read differently, and the message names the readings
 that relax it. Give <code>--resolve-open all:tcsxtce-0</code> for the

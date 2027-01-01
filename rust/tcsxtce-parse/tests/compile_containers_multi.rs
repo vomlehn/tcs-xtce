@@ -9,10 +9,10 @@ mod xtce;
 use tcsxtce_parse::model::{walk, Error, Item, Lit, Mission, Node};
 use tcsxtce_parse::setting::Spelling;
 use xtce::{
-    app_doc, assert_invalid, assert_invalid_all, assert_loop, command,
-    command_with, compile, compile_all, compile_with, field_names, field_vt,
-    fixed_values, header_doc, mission, node, space, texts, try_compile_with,
-    typed, types_doc, Options, U8_ARG,
+    app_doc, assert_invalid, assert_invalid_all, assert_loop, assert_refused,
+    command, command_with, compile, compile_all, compile_with, field_names,
+    field_vt, fixed_values, header_doc, mission, node, space, texts,
+    try_compile_with, typed, types_doc, Options, U8_ARG,
 };
 
 // --- documents ----------------------------------------------------------
@@ -120,7 +120,9 @@ fn relative_paths_follow_path_scope() {
         r#"containerRef="../hdr/Packet""#,
         r#"containerRef="hdr/Packet""#,
     );
-    assert_invalid_all(
+    // A reference that names nothing is unsupported: no validation rule
+    // requires a container it names to exist.
+    assert_refused(
         &[&types_doc(), &header_doc(), &app],
         "unresolved container reference 'hdr/Packet'",
     );
@@ -158,7 +160,7 @@ fn dot_paths_are_not_searched_upward() {
         r#"containerRef="../hdr/Packet""#,
         r#"containerRef="./Packet""#,
     );
-    assert_invalid_all(
+    assert_refused(
         &[&types_doc(), &header_doc(), &app],
         "unresolved container reference './Packet'",
     );

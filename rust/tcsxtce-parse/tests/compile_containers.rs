@@ -1238,9 +1238,13 @@ fn criterion_on_a_nested_member() {
 #[test]
 fn member_paths_rejected() {
     for (ref_, why) in [
-        ("Agg.Nope", "aggregate type /Sat/A has no member 'Nope'"),
-        ("Agg.N.x", "int type /Sat/U8 has no member 'x'"),
-        ("Nn.x", "int type /Sat/U8 has no member 'x'"),
+        (
+            "Agg.Nope",
+            "it names member 'Nope' of aggregate type /Sat/A, which has no \
+             member of that name",
+        ),
+        ("Agg.N.x", "it names member 'x' of int type /Sat/U8, which"),
+        ("Nn.x", "it names member 'x' of int type /Sat/U8, which"),
     ] {
         let text = two_character_n(&aggregate_mission(
             &aggregate("A", &[("N", "U8")]),
@@ -1248,7 +1252,9 @@ fn member_paths_rejected() {
                 + r#"<ParameterRefEntry parameterRef="Agg"/>"#
                 + &n_when_one(ref_)),
         ));
-        assert_invalid(&text, why);
+        // No validation rule requires a member a reference names to
+        // exist: unsupported, not an issue.
+        assert_unsupported(&text, why);
     }
 }
 

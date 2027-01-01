@@ -999,6 +999,8 @@ fn indirect_alias_must_name_a_parameter() {
 
 #[test]
 fn indirect_rejected() {
+    // A value that names no parameter is unsupported: no validation rule
+    // requires a parameter it names to exist.
     for (text, why) in [
         (
             indirect_mission("I", "A"),
@@ -1006,26 +1008,27 @@ fn indirect_rejected() {
         ),
         (
             indirect_mission("E", "NONE A I"),
-            "label 'NONE' of /Sat/E names no parameter",
-        ),
-        (
-            indirect_mission("I", "A")
-                .replace(
-                    "<ParameterTypeSet>",
-                    "<ParameterTypeSet><FloatParameterType name='F'>\
-                     <FloatDataEncoding sizeInBits='32'/>\
-                     </FloatParameterType>",
-                )
-                .replace(
-                    r#"<Parameter name="I" parameterTypeRef="U8"/>"#,
-                    r#"<Parameter name="I" parameterTypeRef="F"/>"#,
-                ),
-            "chosen by float value /Sat/I",
+            "unresolved parameter reference 'NONE'",
         ),
     ] {
-        let got = invalid(&text);
+        let got = unsupported(&text);
         assert!(got.contains(why), "{why}: {got}");
     }
+    // A float can be no parameter's name: an issue, by the Element
+    // Description.
+    let text = indirect_mission("I", "A")
+        .replace(
+            "<ParameterTypeSet>",
+            "<ParameterTypeSet><FloatParameterType name='F'>\
+             <FloatDataEncoding sizeInBits='32'/>\
+             </FloatParameterType>",
+        )
+        .replace(
+            r#"<Parameter name="I" parameterTypeRef="U8"/>"#,
+            r#"<Parameter name="I" parameterTypeRef="F"/>"#,
+        );
+    let got = invalid(&text);
+    assert!(got.contains("chosen by float value /Sat/I"), "{got}");
 }
 
 // --- NamedIndirectTests -------------------------------------------------

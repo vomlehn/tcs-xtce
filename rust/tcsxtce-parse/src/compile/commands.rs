@@ -520,7 +520,8 @@ fn tc_entries(cc: &x::CommandContainerType) -> Vec<Entry<'_>> {
 ///
 /// # Errors
 ///
-/// Unsupported, if no such argument is visible.
+/// Unsupported, if no such argument is visible, as
+/// [`unresolved_argument`] says.
 pub(crate) fn arg_key_of(
     scope: &ArgScope<'_>,
     name: &str,
@@ -528,11 +529,43 @@ pub(crate) fn arg_key_of(
 ) -> Result<String> {
     match scope.get(name) {
         Some((owner, _)) => Ok(format!("{}#{name}", qname(owner))),
-        None => invalid(format!(
-            "{where_}: unknown argument {}",
-            crate::pyfmt::repr(name)
-        )),
+        None => unresolved_argument(where_, name, ""),
     }
+}
+
+/// Refuses a reference to an argument that the meta-command, with its
+/// bases, hasn't: as Unsupported, since no validation rule of the XTCE
+/// schema requires an argument a reference names to exist, as
+/// [`super::unresolved`] says.
+///
+/// # Arguments
+///
+/// * `where_` - What refers to it, for error messages.
+/// * `name`   - The argument's name, as written.
+/// * `hint`   - More on the reference, starting `; `, or empty.
+///
+/// # Returns
+///
+/// Never a value: it is always the error.
+///
+/// # Errors
+///
+/// Always Unsupported.
+pub(crate) fn unresolved_argument<T>(
+    where_: &str,
+    name: &str,
+    hint: &str,
+) -> Result<T> {
+    super::unresolved(
+        &format!("in {where_}"),
+        "argument",
+        name,
+        None,
+        &format!(
+            "; name one of the arguments of the meta-command or of its \
+             bases{hint}"
+        ),
+    )
 }
 
 /// Lists the arguments whose entries come after an entry in an entry
@@ -1431,15 +1464,17 @@ impl<'a> Compiler<'a> {
     /// # Arguments
     ///
     /// * `cc`     - The CommandContainer.
+    /// * `path`   - The key of the SpaceSystem its meta-command is in.
     /// * `where_` - What includes it, for messages.
     ///
     /// # Errors
     ///
-    /// As [`super::refuse_own_ancillary`], [`super::refuse_rate_bounds`]
-    /// and [`Compiler::check_locations`].
+    /// As [`super::refuse_own_ancillary`], [`super::refuse_rate_bounds`],
+    /// [`Compiler::check_rate_streams`] and [`Compiler::check_locations`].
     fn cc_unsupported(
         &mut self,
         cc: &x::CommandContainerType,
+        path: &[String],
         where_: &str,
     ) -> Result<()> {
         let what = format!("{where_}: command container {}", cc.name);
@@ -1452,6 +1487,7 @@ impl<'a> Compiler<'a> {
             cc.rate_in_stream_set.as_ref(),
             &what,
         )?;
+        self.check_rate_streams(cc.rate_in_stream_set.as_ref(), path, &what)?;
         self.check_locations(cc.binary_encoding.as_ref(), &what)
     }
 
@@ -1589,8 +1625,10 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if the argument isn't visible, its type isn't
-    /// supported, or it has AncillaryData of a removed tcs-xtce extension.
+    /// Unsupported, if the argument isn't visible, as
+    /// [`unresolved_argument`] says, its type isn't supported, or it has
+    /// AncillaryData of a removed tcs-xtce extension; Invalid, if its
+    /// argumentTypeRef names no type.
     pub(crate) fn arg_local(
         &mut self,
         scope: &ArgScope<'a>,
@@ -1598,17 +1636,13 @@ impl<'a> Compiler<'a> {
         where_: &str,
     ) -> Result<Shared<Local>> {
         let Some((owner, a)) = scope.get(name).cloned() else {
-            return invalid(format!(
-                "{where_}: unknown argument {}",
-                crate::pyfmt::repr(name)
-            ));
+            return unresolved_argument(where_, name, "");
         };
         let opath = self.mcs.get(&owner).unwrap().0.clone();
-        let tkey = self.resolve_type(
+        let tkey = self.resolve_type_ref(
             &a.argument_type_ref,
             &opath,
             TypeTable::Arg,
-            "argument type",
         )?;
         let vt = self.vtype(&tkey, TypeTable::Arg)?;
         let local =
@@ -2109,7 +2143,7 @@ impl<'a> Compiler<'a> {
             // Under --match-implementation command-container-base:yamcs, a
             // CommandContainer without a BaseContainer still extends the
             // container of its BaseMetaCommand, as Yamcs reads it.
-            self.cc_unsupported(cc, &where_)?;
+            self.cc_unsupported(cc, path, &where_)?;
             // Its checks cover the command from its start, and its
             // transform only its own entries (undefined 159 and 160).
             let inherits = holds_entries(&prefix, &self.recs)
@@ -2619,8 +2653,9 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if the argumentName isn't of the form the schema allows,
-    /// or names no argument the meta-command has.
+    /// Invalid, if the argumentName isn't of the form the schema allows;
+    /// Unsupported, if it names no argument the meta-command has, as
+    /// [`unresolved_argument`] says.
     pub(super) fn assignment_ref(
         &self,
         scope: &ArgScope<'a>,
@@ -2647,20 +2682,12 @@ impl<'a> Compiler<'a> {
             return form();
         }
         if !scope.contains_key(&name) {
-            if steps.is_empty() {
-                return invalid(format!(
-                    "{where_}: assignment to unknown argument {}: name one \
-                     of the arguments of the meta-command or its bases",
-                    repr(&name)
-                ));
-            }
-            return invalid(format!(
-                "{where_}: assignment to unknown argument {}, in \
-                 argumentName {}: name one of the arguments of the \
-                 meta-command or its bases",
-                repr(&name),
-                repr(written)
-            ));
+            let hint = if steps.is_empty() {
+                String::new()
+            } else {
+                format!("; it is the start of argumentName {}", repr(written))
+            };
+            return unresolved_argument(where_, &name, &hint);
         }
         Ok((name, steps))
     }
@@ -2809,26 +2836,28 @@ impl<'a> Compiler<'a> {
                 }
                 Step::Name(m) => {
                     let Encoding::Aggregate(e) = &vt.enc else {
-                        return invalid(format!(
-                            "{here}: it names member {} of {so_far}, whose \
-                             type {} is {}, not an aggregate, and has no \
-                             members: remove .{m}, or name an aggregate",
-                            repr(m),
-                            vt.key,
-                            a_kind(&vt.kind)
-                        ));
+                        return super::unresolved_member(
+                            &here,
+                            m,
+                            &format!(
+                                "{so_far}, whose type {} is {}, not an \
+                                 aggregate",
+                                vt.key,
+                                a_kind(&vt.kind)
+                            ),
+                            &[],
+                        );
                     };
                     let Some(mm) = e.members.iter().find(|x| x.name == *m)
                     else {
-                        let names: Vec<String> =
-                            e.members.iter().map(|x| repr(&x.name)).collect();
-                        return invalid(format!(
-                            "{here}: {so_far}, of aggregate type {}, has no \
-                             member {}: name one of its members, {}",
-                            vt.key,
-                            repr(m),
-                            names.join(", ")
-                        ));
+                        let names: Vec<&str> =
+                            e.members.iter().map(|x| x.name.as_str()).collect();
+                        return super::unresolved_member(
+                            &here,
+                            m,
+                            &format!("{so_far}, of aggregate type {}", vt.key),
+                            &names,
+                        );
                     };
                     done.push(step.clone());
                     rest = &rest[1..];
@@ -4439,7 +4468,7 @@ impl<'a> Compiler<'a> {
             key,
             true,
         )?);
-        self.cc_unsupported(cc, where_)?;
+        self.cc_unsupported(cc, &path, where_)?;
         // A meta-command's container that a ContainerRefEntry includes may
         // have its transform cover the whole of it; its BaseMetaCommand's,
         // inherited, covers its own entries only (undefined 160).

@@ -494,6 +494,136 @@ pub fn scoped<T>(
     Scoped::Missing(tries)
 }
 
+/// The validation rule that requires the type a Parameter's
+/// parameterTypeRef names to exist.
+pub(crate) const PARAMETER_TYPE_RULE: &str =
+    "A validation rule of XTCE requires it to exist: the schema's appinfo \
+     on Parameter says \"Need to ensure that the named types actually \
+     exist\" (XTCE 1.3 schema line 5500; XTCE 1.2 line 5145)";
+
+/// The validation rule that requires the type an Argument's
+/// argumentTypeRef names to exist.
+pub(crate) const ARGUMENT_TYPE_RULE: &str =
+    "A validation rule of XTCE requires it to exist: the schema's appinfo \
+     on Argument says \"Need to ensure that the named types actually \
+     exist\" (XTCE 1.3 schema line 1570; XTCE 1.2 line 1523)";
+
+/// The validation rule that requires the stream a RateInStream's
+/// streamRef names to exist.
+pub(crate) const RATE_STREAM_RULE: &str =
+    "A validation rule of XTCE requires it to exist: the schema's appinfo \
+     on RateInStreamSet says the software should check that the Stream \
+     names it references actually exist (XTCE 1.3 schema line 468; XTCE \
+     1.2 line 431)";
+
+/// The validation rule that requires the streams a CustomStream's
+/// encodedStreamRef and decodedStreamRef name to exist.
+pub(crate) const CUSTOM_STREAM_RULE: &str =
+    "A validation rule of XTCE requires it to exist: the schema's appinfo \
+     on CustomStreamType says encodedStreamRef and decodedStreamRef must \
+     point to valid Streams (XTCE 1.3 schema line 2944; XTCE 1.2 line \
+     2801)";
+
+/// The validation rule that requires the type a data type's baseType
+/// names to exist: every data type's baseType but the time types', which
+/// has no such rule.
+pub(crate) const BASE_TYPE_RULE: &str =
+    "A validation rule of XTCE requires it to exist: the schema's appinfo \
+     on baseType says a type \"Must be derived from a like type\" (XTCE \
+     1.3 schema lines 3240 and 3284; XTCE 1.2 lines 3087 and 3131), and \
+     no type is like one that doesn't exist";
+
+/// What a refusal of a reference that names nothing as unsupported says
+/// of it: that the document is valid, and why it is refused all the same.
+const VALID_BUT_UNUSABLE: &str = "No validation rule of XTCE requires it \
+     to exist, so the document is valid, but tcs-xtce can't use a reference \
+     that names nothing";
+
+/// Makes the refusal of a reference that names nothing: Invalid where a
+/// validation rule of the XTCE schema (an `appinfo`) requires what it
+/// names to exist, and Unsupported elsewhere, as the schema has no
+/// `keyref` and its `documentation` gives meaning but never makes a
+/// document invalid (see "References that name nothing" in the
+/// manual). Every refusal of a reference that names nothing is made
+/// here, so that each says the same things.
+///
+/// # Arguments
+///
+/// * `where_` - Where the reference is, after "reference ... ", such as
+///              `in /A` or `in meta-command /A/M`.
+/// * `what`   - What it should name, such as `parameter`.
+/// * `name`   - The reference as written.
+/// * `rule`   - The rule that requires what it names to exist, if one
+///              does, one of the `*_RULE` texts.
+/// * `hint`   - More on why it names nothing, starting `; `, or empty.
+///
+/// # Returns
+///
+/// Never a value: it is always the error.
+///
+/// # Errors
+///
+/// Always: Invalid where `rule` is given, Unsupported where it isn't.
+pub(crate) fn unresolved<T>(
+    where_: &str,
+    what: &str,
+    name: &str,
+    rule: Option<&str>,
+    hint: &str,
+) -> Result<T> {
+    let head = format!(
+        "unresolved {what} reference {} {where_}: no {what} of that name \
+         exists",
+        repr(name)
+    );
+    let fix = format!("correct the name, or define the {what}{hint}");
+    match rule {
+        Some(rule) => invalid(format!(
+            "{head}. {rule}, so the document is invalid: {fix}"
+        )),
+        None => unsupported(format!("{head}. {VALID_BUT_UNUSABLE}: {fix}")),
+    }
+}
+
+/// Makes the refusal of a reference's member step that names no member:
+/// Unsupported, as no validation rule of the XTCE schema requires a
+/// member a reference names to exist, as [`unresolved`] says of a whole
+/// reference.
+///
+/// # Arguments
+///
+/// * `where_`  - What the reference is in, for error messages.
+/// * `name`    - The member's name, as written.
+/// * `of`      - What it is a step into, such as `aggregate type /A/T`.
+/// * `members` - The names of the members it has; empty where it is no
+///               aggregate.
+///
+/// # Returns
+///
+/// Never a value: it is always the error.
+///
+/// # Errors
+///
+/// Always Unsupported.
+pub(crate) fn unresolved_member<T>(
+    where_: &str,
+    name: &str,
+    of: &str,
+    members: &[&str],
+) -> Result<T> {
+    let fix = if members.is_empty() {
+        format!("remove .{name}, or name an aggregate")
+    } else {
+        let names: Vec<String> = members.iter().map(|m| repr(m)).collect();
+        format!("name one of its members, {}", names.join(", "))
+    };
+    unsupported(format!(
+        "{where_}: it names member {} of {of}, which has no member of that \
+         name. {VALID_BUT_UNUSABLE}: {fix}",
+        repr(name)
+    ))
+}
+
 /// Words the refusal of a reference [`scoped`] gives, for the parser's
 /// message and the editor's alike.
 ///
@@ -2137,9 +2267,9 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Cycle, naming each link, if a chain of them is a loop;
-    /// Unsupported, if one names nothing, or names a BlockMetaCommand
-    /// without `skip_unsupported`, which leaves that one out with a
-    /// warning.
+    /// Unsupported, if one names nothing, as [`Compiler::resolve`] says,
+    /// or names a BlockMetaCommand, without `skip_unsupported`, which
+    /// leaves that one out with a warning.
     pub(super) fn import_commands(&mut self) -> Result<()> {
         for key in self.mc_refs.keys().to_vec() {
             let has = |k: &[String]| {
@@ -2147,13 +2277,16 @@ impl<'a> Compiler<'a> {
                     || self.mc_refs.contains(k)
                     || self.blocks.contains(k)
             };
-            let (last, next) = self.follow_refs(
+            let followed = self.follow_refs(
                 &self.mc_refs,
                 &key,
                 &has,
                 "meta-command",
                 "MetaCommandRef",
-            )?;
+            );
+            let Some((last, next)) = self.skip_import(followed)? else {
+                continue;
+            };
             if self.mcs.contains(&next) {
                 self.mc_imports.insert(key, next);
                 continue;
@@ -2247,14 +2380,15 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Under `also-here`: Invalid, for a name that is no XTCE name, a
+    /// Under `also-here`: Invalid, for a name that is no XTCE name, or a
     /// name a parameter declared in the SpaceSystem or another
-    /// ParameterRef there has already, or a reference that names no
-    /// parameter; Unsupported, for a reference through an alias's
-    /// namespace, which gives no name until it is resolved; Cycle, naming
-    /// each link, if ParameterRefs naming each other loop. Under
-    /// `reject`, the same, but Unsupported, naming the flag, for a name
-    /// already had and for a reference found by way of another
+    /// ParameterRef there has already; Unsupported, for a reference
+    /// through an alias's namespace, which gives no name until it is
+    /// resolved, or one that names no parameter, as [`Compiler::resolve`]
+    /// says, unless `skip_unsupported` leaves it out with a warning;
+    /// Cycle, naming each link, if ParameterRefs naming each other loop.
+    /// Under `reject`, the same, but Unsupported, naming the flag, for a
+    /// name already had and for a reference found by way of another
     /// ParameterRef.
     pub(super) fn import_parameters(&mut self) -> Result<()> {
         let refs = self.param_set_refs.clone();
@@ -2329,9 +2463,15 @@ impl<'a> Compiler<'a> {
             // A ParameterRef whose own reference finds what another
             // ParameterRef includes finds it only by way of that one.
             for (path, r, at) in named.iter().map(|(_, v)| v) {
-                let found = self
+                let found = match self
                     .resolve(r, path, &has, "parameter")
-                    .map_err(|e| self.locate(e, path, *at))?;
+                    .map_err(|e| self.locate(e, path, *at))
+                {
+                    Ok(found) => found,
+                    // Left out, or refused, below.
+                    Err(Error::Unsupported(_)) => continue,
+                    Err(e) => return Err(e),
+                };
                 if named.contains(&found) {
                     let (by, _, _) = named.get(&found).unwrap();
                     return crate::resolve::rejected(
@@ -2357,19 +2497,48 @@ impl<'a> Compiler<'a> {
         }
         let mut imports = Vec::new();
         for key in named.keys() {
-            let (_, target) = self.follow_refs(
+            let followed = self.follow_refs(
                 &named,
                 key,
                 &has,
                 "parameter",
                 "ParameterRef",
-            )?;
-            imports.push((key.clone(), target));
+            );
+            imports.push((key.clone(), followed));
         }
-        for (key, target) in imports {
-            self.param_imports.insert(key, target);
+        for (key, followed) in imports {
+            if let Some((_, target)) = self.skip_import(followed)? {
+                self.param_imports.insert(key, target);
+            }
         }
         Ok(())
+    }
+
+    /// Leaves out, with a warning, a MetaCommandRef or ParameterRef that
+    /// names nothing, where `skip_unsupported` is set, as it leaves out
+    /// everything else it refuses as unsupported.
+    ///
+    /// # Arguments
+    ///
+    /// * `r` - What following the reference gave.
+    ///
+    /// # Returns
+    ///
+    /// What it gave, or `None` where the reference is left out.
+    ///
+    /// # Errors
+    ///
+    /// What it gave, unless it is Unsupported and `skip_unsupported` is
+    /// set.
+    fn skip_import<T>(&mut self, r: Result<T>) -> Result<Option<T>> {
+        match r {
+            Ok(v) => Ok(Some(v)),
+            Err(Error::Unsupported(m)) if self.skip_unsupported => {
+                self.warn(format!("{}; it is left out", m.marked()));
+                Ok(None)
+            }
+            Err(e) => Err(e),
+        }
     }
 
     /// Says whether a relative path that doesn't start with `.` or `..`
@@ -2408,13 +2577,80 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if it names nothing.
+    /// Unsupported, if it names nothing: no validation rule of the XTCE
+    /// schema requires what it names to exist, so the document is valid
+    /// (see "References that name nothing" in the manual);
+    /// [`Compiler::resolve_required`] is for the references one does.
     pub(crate) fn resolve(
         &self,
         ref_: &str,
         cur: &[String],
         has: &dyn Fn(&[String]) -> bool,
         what: &str,
+    ) -> Result<Key> {
+        self.resolve_as(ref_, cur, has, what, None)
+    }
+
+    /// Resolves an XTCE name reference, as [`Compiler::resolve`] does,
+    /// where a validation rule of the XTCE schema (an `appinfo`) requires
+    /// what it names to exist, so that a reference naming nothing makes
+    /// the document invalid.
+    ///
+    /// # Arguments
+    ///
+    /// * `ref_` - The reference.
+    /// * `cur`  - The key of the SpaceSystem it is written in.
+    /// * `has`  - Says whether a key names one of what it names.
+    /// * `what` - What it names, for error messages.
+    /// * `rule` - The rule, one of the `*_RULE` texts, for error messages.
+    ///
+    /// # Returns
+    ///
+    /// The key of the definition it names.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if it names nothing; Unsupported, for what
+    /// [`Compiler::resolve`] refuses otherwise.
+    pub(crate) fn resolve_required(
+        &self,
+        ref_: &str,
+        cur: &[String],
+        has: &dyn Fn(&[String]) -> bool,
+        what: &str,
+        rule: &str,
+    ) -> Result<Key> {
+        self.resolve_as(ref_, cur, has, what, Some(rule))
+    }
+
+    /// Resolves an XTCE name reference, for [`Compiler::resolve`] and
+    /// [`Compiler::resolve_required`].
+    ///
+    /// # Arguments
+    ///
+    /// * `ref_` - The reference.
+    /// * `cur`  - The key of the SpaceSystem it is written in.
+    /// * `has`  - Says whether a key names one of what it names.
+    /// * `what` - What it names, for error messages.
+    /// * `rule` - The validation rule that requires what it names to
+    ///            exist, if one does.
+    ///
+    /// # Returns
+    ///
+    /// The key of the definition it names.
+    ///
+    /// # Errors
+    ///
+    /// If it names nothing: Invalid where `rule` is given, Unsupported
+    /// where it isn't. Unsupported, for a reference refused under a
+    /// `--resolve-open` scope reading.
+    fn resolve_as(
+        &self,
+        ref_: &str,
+        cur: &[String],
+        has: &dyn Fn(&[String]) -> bool,
+        what: &str,
+        rule: Option<&str>,
     ) -> Result<Key> {
         let r = ref_.trim();
         let upward_names = self.resolve.is("name-scope", "upward");
@@ -2450,11 +2686,7 @@ impl<'a> Compiler<'a> {
             self.system_alias_step(r, cur, upward_names || reject, what)
                 .unwrap_or_default()
         };
-        invalid(format!(
-            "unresolved {what} reference {} in {}{hint}",
-            repr(r),
-            qname(cur)
-        ))
+        unresolved(&format!("in {}", qname(cur)), what, r, rule, &hint)
     }
 
     /// Says why a reference names nothing where a step of its path that
@@ -2538,7 +2770,9 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if it names no type.
+    /// Unsupported, if it names no type, as [`Compiler::resolve`] says;
+    /// [`Compiler::resolve_type_ref`] and [`Compiler::resolve_base_type`]
+    /// are for the references a validation rule requires to name one.
     pub(crate) fn resolve_type(
         &self,
         ref_: &str,
@@ -2548,6 +2782,75 @@ impl<'a> Compiler<'a> {
     ) -> Result<Key> {
         let t = self.types(table);
         self.resolve(ref_, cur, &|k| t.contains(k), what)
+    }
+
+    /// Resolves the parameterTypeRef of a Parameter, or the
+    /// argumentTypeRef of an Argument, which a validation rule of the
+    /// XTCE schema requires to name a type ([`PARAMETER_TYPE_RULE`],
+    /// [`ARGUMENT_TYPE_RULE`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `ref_`  - The reference.
+    /// * `cur`   - The key of the SpaceSystem it is written in.
+    /// * `table` - The table of types it names one of: parameter types
+    ///             for a Parameter, argument types for an Argument.
+    ///
+    /// # Returns
+    ///
+    /// The type's key.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if it names no type.
+    pub(crate) fn resolve_type_ref(
+        &self,
+        ref_: &str,
+        cur: &[String],
+        table: TypeTable,
+    ) -> Result<Key> {
+        let (what, rule) = match table {
+            TypeTable::Param => ("parameter type", PARAMETER_TYPE_RULE),
+            TypeTable::Arg => ("argument type", ARGUMENT_TYPE_RULE),
+        };
+        let t = self.types(table);
+        self.resolve_required(ref_, cur, &|k| t.contains(k), what, rule)
+    }
+
+    /// Resolves the baseType of a type: a validation rule of the XTCE
+    /// schema requires it to name a type where the type is not a time type
+    /// ([`BASE_TYPE_RULE`]); the time types' baseType has no such rule.
+    ///
+    /// # Arguments
+    ///
+    /// * `ref_`  - The reference.
+    /// * `cur`   - The key of the SpaceSystem it is written in.
+    /// * `table` - The table of types it names one of.
+    /// * `kind`  - The kind of the type it is the baseType of, such as
+    ///             `IntegerParameterType`.
+    ///
+    /// # Returns
+    ///
+    /// The base type's key.
+    ///
+    /// # Errors
+    ///
+    /// If it names no type: Invalid, for a type other than a time type;
+    /// Unsupported, for a time type.
+    pub(crate) fn resolve_base_type(
+        &self,
+        ref_: &str,
+        cur: &[String],
+        table: TypeTable,
+        kind: &str,
+    ) -> Result<Key> {
+        let t = self.types(table);
+        let has = |k: &[String]| t.contains(k);
+        if kind.contains("Time") {
+            self.resolve(ref_, cur, &has, "base type")
+        } else {
+            self.resolve_required(ref_, cur, &has, "base type", BASE_TYPE_RULE)
+        }
     }
 
     /// Gives a table of types.
@@ -2584,8 +2887,8 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if it names no parameter, or what [`Compiler::resolve`]
-    /// refuses.
+    /// Unsupported, if it names no parameter, as [`Compiler::resolve`]
+    /// says; what else [`Compiler::resolve`] refuses.
     pub(crate) fn resolve_param(
         &self,
         ref_: &str,
@@ -2617,8 +2920,8 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if it names no parameter; Unsupported, if it names a
-    /// member after `/`.
+    /// Unsupported, if it names no parameter, as [`Compiler::resolve`]
+    /// says, or a member after `/`.
     pub(crate) fn param_ref(
         &self,
         ref_: &str,

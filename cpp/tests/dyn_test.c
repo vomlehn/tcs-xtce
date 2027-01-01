@@ -2218,23 +2218,23 @@ static void run_abstract_packing(void)
 	xtce_dyn_mission_free(m);
 }
 
-/** Reads a mission with an issue in each of two containers, each
- * holding a parameter that doesn't exist, which are refused as issues,
- * each saying where its container is: the result the first, at line 3,
- * column 3, and the read error both, the second at line 6. */
+/** Reads a mission with an issue in each of two parameters, each of a
+ * type that doesn't exist, which are refused as issues, as the schema's
+ * appinfo on Parameter requires a parameter's type to exist, each saying
+ * where its parameter is: the result the first, at line 3, column 3, and
+ * the read error both, the second at line 6. */
 static void run_issue(void)
 {
 	static const char doc[] =
 		"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/20250214\""
 		" name=\"Sat\">\n"
-		"<TelemetryMetaData><ContainerSet>\n"
-		"  <SequenceContainer name=\"P\"><EntryList>\n"
-		"  <ParameterRefEntry parameterRef=\"Nope\"/></EntryList>\n"
-		"  </SequenceContainer>\n"
-		"  <SequenceContainer name=\"Q\"><EntryList>\n"
-		"  <ParameterRefEntry parameterRef=\"Gone\"/></EntryList>\n"
-		"  </SequenceContainer>\n"
-		"</ContainerSet></TelemetryMetaData></SpaceSystem>\n";
+		"<TelemetryMetaData><ParameterSet>\n"
+		"  <Parameter name=\"P\" parameterTypeRef=\"Nope\">\n"
+		"  </Parameter>\n"
+		"\n"
+		"  <Parameter name=\"Q\" parameterTypeRef=\"Gone\">\n"
+		"  </Parameter>\n"
+		"</ParameterSet></TelemetryMetaData></SpaceSystem>\n";
 	xtce_dyn_document docs[1];
 	xtce_dyn_mission *m = NULL;
 	xtce_dyn_read_error *why = NULL;
@@ -2270,7 +2270,7 @@ static void run_issue(void)
 	      && strstr(text, "sat.xtce") == NULL,
 	      "an issue's message says what, not where");
 	check(read_error_says(why, "sat.xtce: 3:3: unresolved parameter"),
-	      "the whole message says where the first container is");
+	      "the whole message says where the first parameter is");
 }
 
 /** Reads a document in no namespace, which is refused unless Yamcs's

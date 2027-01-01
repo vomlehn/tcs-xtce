@@ -242,7 +242,7 @@ fn reject_refuses_a_part_the_step_leaves() {
 fn a_step_naming_no_part_is_refused() {
     let e = read(&doc(&block("Pair", &[("x.q", "3"), ("x.m", "1")])), &[])
         .unwrap_err();
-    assert!(e.contains("has no member 'q'"), "{e}");
+    assert!(e.contains("it names member 'q' of"), "{e}");
 }
 
 #[test]

@@ -106,7 +106,8 @@ fn untriggered_algorithms_are_left_out() {
 
 #[test]
 fn dangling_triggers_are_refused() {
-    // XTCE: "no dangling name references".
+    // XTCE's schema says "no dangling name references" in a documentation
+    // annotation, which never makes a document invalid: unsupported.
     let cases = [
         (
             r#"<OnParameterUpdateTrigger parameterRef="Nope"/>"#,
@@ -121,7 +122,7 @@ fn dangling_triggers_are_refused() {
     ];
     for (trigger, why) in cases {
         let text = algorithm_mission(SUM, &format!("{ON_A}{trigger}"), "A B");
-        assert_invalid(&text, why);
+        assert_unsupported(&text, why);
     }
 }
 
@@ -148,7 +149,7 @@ fn issues_in_algorithms_are_refused() {
     );
     let dangling = algorithm_mission(SUM, ON_A, "A B")
         .replace(r#"outputParameterRef="O""#, r#"outputParameterRef="Nope""#);
-    assert_invalid(&dangling, "unresolved parameter reference 'Nope'");
+    assert_unsupported(&dangling, "unresolved parameter reference 'Nope'");
 }
 
 #[test]

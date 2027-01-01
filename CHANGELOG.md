@@ -29,6 +29,18 @@ These changes make a document, or a program's call, that 0.8.1 accepted
 fail or read differently, or take away an option or a reading; each says
 how to get the old behaviour back where there is a way.
 
+- A reference that names nothing is refused as invalid only where a
+  validation rule of the XTCE schema, an `appinfo`, requires what it names
+  to exist: a Parameter's `parameterTypeRef`, an Argument's
+  `argumentTypeRef`, the `baseType` of a data type other than a time type,
+  a CustomStream's `encodedStreamRef` and `decodedStreamRef`, and a
+  RateInStream's `streamRef`, which is now checked. Every other one, such
+  as a `parameterRef`, `containerRef`, argument name or member step, is
+  valid XTCE that tcs-xtce can't use, and is refused as unsupported, so
+  that `--skip-unsupported` leaves out what holds it instead of failing
+  the run; before, most were refused as invalid. Each message says what
+  the reference names, where, that nothing of that name exists, and how
+  to fix it (see "References that name nothing" in the manual).
 - Every `--resolve-open` issue now refuses by default what its readings
   would read differently, and the message names the readings that relax
   it. Give `--resolve-open all:tcsxtce-0` for the defaults of 0.8.1, or

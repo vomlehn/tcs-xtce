@@ -7,9 +7,10 @@
      and suggesting a relative path, which ``..`` takes up the tree, in
      its place. The two readings never name the same thing, so every
      absolute path that names something is refused; one that names
-     nothing under either is an unresolved reference, an issue in the
-     document. Under ``absolute-path:root-named`` the first name after
-     ``/`` is the name of a root SpaceSystem, the top element of one of
+     nothing under either is an unresolved reference, refused as
+     `References that name nothing`_ says. Under
+     ``absolute-path:root-named`` the first name after ``/`` is the name
+     of a root SpaceSystem, the top element of one of
      the documents read, so that ``/Sat/Bus/Voltage``, written anywhere in
      any of them, is ``Voltage`` in ``Bus`` in the root ``Sat``; this lets
      one document name what another defines (see `Missions in several

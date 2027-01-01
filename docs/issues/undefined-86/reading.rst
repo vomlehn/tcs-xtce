@@ -5,8 +5,8 @@
     above it, never from inside itself. So a SpaceSystem other than the
     root is found by its name alone from inside itself or below it, as an
     item of the one above it, while the root ``T`` named ``T`` from inside
-    it is an unresolved reference, an issue in the document: name it by
-    its path, ``/T``. The same holds for a relative path's first step: a
+    it is an unresolved reference, refused as `References that name
+    nothing`_ says: name it by its path, ``/T``. The same holds for a relative path's first step: a
     step names an item of the SpaceSystem the path is taken from, so
     inside the root ``T`` the path ``T/P`` names nothing under
     ``--resolve-open path-scope:exact``, nor does ``S/P`` inside

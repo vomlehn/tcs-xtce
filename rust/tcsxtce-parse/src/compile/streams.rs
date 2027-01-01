@@ -778,6 +778,40 @@ impl Compiler<'_> {
         Ok(())
     }
 
+    /// Checks that each RateInStream of a container's RateInStreamSet
+    /// names a stream, as a validation rule of the XTCE schema requires
+    /// ([`super::RATE_STREAM_RULE`]). tcs-xtce uses the rates for
+    /// nothing else.
+    ///
+    /// # Arguments
+    ///
+    /// * `set`    - The container's RateInStreamSet, if it has one.
+    /// * `path`   - The key of the SpaceSystem the container is in.
+    /// * `where_` - The container, for error messages.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, for the first streamRef that names no stream.
+    pub(crate) fn check_rate_streams(
+        &self,
+        set: Option<&x::RateInStreamSetType>,
+        path: &[String],
+        where_: &str,
+    ) -> Result<()> {
+        let has = |k: &[String]| self.streams.contains(k);
+        for r in set.iter().flat_map(|s| s.rate_in_stream.iter()) {
+            self.resolve_required(
+                &r.stream_ref,
+                path,
+                &has,
+                "stream",
+                super::RATE_STREAM_RULE,
+            )
+            .map_err(|e| super::prefixed(e, &format!("{where_}: ")))?;
+        }
+        Ok(())
+    }
+
     /// Finds a compiled stream by reference.
     ///
     /// # Arguments
@@ -786,6 +820,9 @@ impl Compiler<'_> {
     /// * `path`    - The key of the SpaceSystem the reference is in.
     /// * `ref_`    - The reference.
     /// * `where_`  - What refers to it, for error messages.
+    /// * `rule`    - The validation rule that requires the stream it names
+    ///               to exist, if one does: a CustomStream's
+    ///               [`super::CUSTOM_STREAM_RULE`].
     ///
     /// # Returns
     ///
@@ -793,16 +830,24 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if it names no stream, or one not compiled.
+    /// If it names no stream: Invalid where `rule` is given, Unsupported
+    /// where it isn't. Unsupported, if it names one not compiled.
     fn find_stream(
         &self,
         streams: &[(Mut<Stream>, StreamRefs)],
         path: &Key,
         ref_: &str,
         where_: &str,
+        rule: Option<&str>,
     ) -> Result<Mut<Stream>> {
         let has = |k: &[String]| self.streams.contains(k);
-        let key = qname(&self.resolve(ref_, path, &has, "stream")?);
+        let found = match rule {
+            Some(rule) => {
+                self.resolve_required(ref_, path, &has, "stream", rule)
+            }
+            None => self.resolve(ref_, path, &has, "stream"),
+        };
+        let key = qname(&found?);
         match streams.iter().find(|s| s.0.get(&self.recs).key == key) {
             Some(s) => Ok(s.0),
             None => {
@@ -847,14 +892,19 @@ impl Compiler<'_> {
             let place = self.stream_place(&key);
             let linked: Result<()> = (|| {
                 if let (Some(r), false) = (&refs.stream_ref, custom) {
-                    let f =
-                        self.find_stream(streams, &refs.path, r, &where_)?;
+                    let f = self
+                        .find_stream(streams, &refs.path, r, &where_, None)?;
                     st.get_mut(&mut self.recs).feeder = Some(f);
                 }
                 if custom && st.get(&self.recs).custom {
                     let d = refs.decoded.as_deref().unwrap();
-                    let target =
-                        self.find_stream(streams, &refs.path, d, &where_)?;
+                    let target = self.find_stream(
+                        streams,
+                        &refs.path,
+                        d,
+                        &where_,
+                        Some(super::CUSTOM_STREAM_RULE),
+                    )?;
                     let tf = target.get(&self.recs).feeder;
                     if let Some(tf) = tf.filter(|f| !f.same(st)) {
                         let tk = target.get(&self.recs).key.clone();
@@ -874,8 +924,13 @@ impl Compiler<'_> {
                     }
                     target.get_mut(&mut self.recs).feeder = Some(*st);
                     let e = refs.encoded.as_deref().unwrap();
-                    let source =
-                        self.find_stream(streams, &refs.path, e, &where_)?;
+                    let source = self.find_stream(
+                        streams,
+                        &refs.path,
+                        e,
+                        &where_,
+                        Some(super::CUSTOM_STREAM_RULE),
+                    )?;
                     if !source.same(st) {
                         // Another CustomStream may decode into this one
                         // already: two sources too, whichever comes first.

@@ -751,8 +751,9 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if the meta-command has no such argument, or its type
-    /// doesn't resolve.
+    /// Unsupported, if the meta-command has no such argument, as
+    /// [`super::commands::unresolved_argument`] says; Invalid, if its
+    /// argumentTypeRef names no type.
     pub(super) fn arg_type(
         &mut self,
         scope: &super::commands::ArgScope<'a>,
@@ -760,17 +761,13 @@ impl<'a> Compiler<'a> {
         where_: &str,
     ) -> Result<Arc<VType>> {
         let Some((owner, a)) = scope.get(name).cloned() else {
-            return invalid(format!(
-                "{where_}: names argument {}, which the meta-command hasn't",
-                repr(name)
-            ));
+            return super::commands::unresolved_argument(where_, name, "");
         };
         let opath = self.mcs.get(&owner).unwrap().0.clone();
-        let tkey = self.resolve_type(
+        let tkey = self.resolve_type_ref(
             &a.argument_type_ref,
             &opath,
             TypeTable::Arg,
-            "argument type",
         )?;
         self.vtype(&tkey, TypeTable::Arg)
     }

@@ -1886,11 +1886,10 @@ impl Compiler<'_> {
     ) -> Result<(OutForm, Option<(Calibrator, String)>)> {
         let reading = self.resolve.get("algorithm-output");
         let (ppath, p) = self.params.get(pkey).expect("a parameter").clone();
-        let tkey = self.resolve_type(
+        let tkey = self.resolve_type_ref(
             &p.parameter_type_ref,
             &ppath,
             TypeTable::Param,
-            "parameter type",
         )?;
         let t = self.inherited(&tkey, TypeTable::Param, &[])?;
         let kind = t.kind();
@@ -2538,7 +2537,7 @@ impl Compiler<'_> {
                 &format!("{where_}: its baseType chain is a loop"),
             ));
         }
-        let bkey = self.resolve_type(bt, &path, table, "base type")?;
+        let bkey = self.resolve_base_type(bt, &path, table, t.kind())?;
         let bkind = self.types(table).get(&bkey).unwrap().1.kind();
         if bkind != t.kind() {
             return invalid(format!(
@@ -5690,11 +5689,10 @@ impl Compiler<'_> {
         let Some((ppath, p)) = self.params.get(&pkey).cloned() else {
             return Sign::Unknown;
         };
-        let Ok(tkey) = self.resolve_type(
+        let Ok(tkey) = self.resolve_type_ref(
             &p.parameter_type_ref,
             &ppath,
             TypeTable::Param,
-            "parameter type",
         ) else {
             return Sign::Unknown;
         };

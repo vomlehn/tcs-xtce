@@ -7,8 +7,8 @@ mod xtce;
 
 use tcsxtce_parse::model::{Encoding, Item, Lit, PathStep, Term};
 use xtce::{
-    assert_invalid, assert_loop, compile, compile_skipping, fixed_values, int,
-    local_names, mission, node,
+    assert_loop, assert_unsupported, compile, compile_skipping, fixed_values,
+    int, local_names, mission, node,
 };
 
 /// Builds commands with shared command containers: a CommandContainerSet
@@ -229,7 +229,7 @@ fn shared_rejected() {
             m.skipped
         );
     }
-    assert_invalid(
+    assert_unsupported(
         &shared_mission("", r#"<ContainerRefEntry containerRef="ZZ"/>"#, ""),
         "unresolved container reference 'ZZ'",
     );

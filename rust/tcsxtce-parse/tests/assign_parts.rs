@@ -21,7 +21,7 @@ use tcsxtce_parse::dynxtce::Datum;
 use tcsxtce_parse::model::Lit;
 use xtce::{
     assert_unsupported, compile, fixed_values, int, invalid, mission, node,
-    runtime,
+    runtime, unsupported,
 };
 
 #[test]
@@ -180,43 +180,69 @@ fn a_derived_command_is_chosen_by_the_parts_assigned() {
 
 #[test]
 fn a_reference_to_no_part_of_the_argument_is_refused() {
-    let cases: [(&str, &str, &str); 9] = [
+    // Each, and whether it is an issue: an index outside the type's, or
+    // applied to what is no array, is; a member or an argument that
+    // doesn't exist is a reference that names nothing, which no
+    // validation rule of XTCE requires to exist, and so is unsupported.
+    let cases: [(&str, &str, &str, bool); 9] = [
         (
             "AG",
             "x.q",
-            "has no member 'q': name one of its members, 'm', 'n'",
+            "it names member 'q' of 'x', of aggregate type /Sat/AG, which \
+             has no member of that name",
+            false,
         ),
-        ("AB", "x[2]", "index 2 of 'x' is outside its type"),
+        ("AB", "x[2]", "index 2 of 'x' is outside its type", true),
         (
             "AB",
             "x.m",
             "whose type /Sat/AB is an array, not an aggregate",
+            false,
         ),
         (
             "AG",
             "x[0]",
             "whose type /Sat/AG is an aggregate, not an array",
+            true,
         ),
         (
             "AG",
             "op.m",
             "whose type /Sat/U8 is an int, not an aggregate",
+            false,
         ),
-        ("U8", "op[0]", "whose type /Sat/U8 is an int, not an array"),
+        (
+            "U8",
+            "op[0]",
+            "whose type /Sat/U8 is an int, not an array",
+            true,
+        ),
         (
             "M2",
             "x[0]",
             "it gives 1 index for 'x', whose type /Sat/M2 has 2",
+            true,
         ),
-        ("AA", "x[0]", "an argumentValue can give no aggregate value"),
+        (
+            "AA",
+            "x[0]",
+            "an argumentValue can give no aggregate value",
+            true,
+        ),
         (
             "AG",
             "y.m",
-            "assignment to unknown argument 'y', in argumentName",
+            "unresolved argument reference 'y' in meta-command",
+            false,
         ),
     ];
-    for (ty, name, want) in cases {
-        let got = invalid(&derived(ty, &assign(name, "1"), WHOLE));
+    for (ty, name, want, issue) in cases {
+        let text = derived(ty, &assign(name, "1"), WHOLE);
+        let got = if issue {
+            invalid(&text)
+        } else {
+            unsupported(&text)
+        };
         assert!(got.contains(want), "{name}: {got}");
     }
     // A name not of the form the schema's pattern allows
@@ -280,6 +306,6 @@ fn a_part_named_in_an_argument_restriction_is_checked() {
         )
     };
     compile(&doc("x.m"));
-    let got = invalid(&doc("x.q"));
-    assert!(got.contains("has no member 'q'"), "{got}");
+    let got = unsupported(&doc("x.q"));
+    assert!(got.contains("it names member 'q' of"), "{got}");
 }

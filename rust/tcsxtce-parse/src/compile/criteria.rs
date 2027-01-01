@@ -1105,8 +1105,9 @@ pub(crate) enum BoolRef<'b> {
 ///
 /// # Errors
 ///
-/// Unsupported, if a step names no member or element of the type it is
-/// applied to, or an index is out of range.
+/// Unsupported, if a step names no member of the type it is applied to,
+/// as [`super::unresolved_member`] says; Invalid, if an index is applied
+/// to a type that is no array, or is out of range.
 pub(crate) fn walk_members(
     vt: &Arc<VType>,
     members: &[Step],
@@ -1213,19 +1214,22 @@ pub(crate) fn walk_members(
             }
             Step::Name(name) => {
                 let Encoding::Aggregate(e) = &vt.enc else {
-                    return invalid(format!(
-                        "{what}: {} type {} has no member {}",
-                        vt.kind,
-                        vt.key,
-                        repr(&name)
-                    ));
+                    return super::unresolved_member(
+                        what,
+                        &name,
+                        &format!("{} type {}", vt.kind, vt.key),
+                        &[],
+                    );
                 };
                 let Some(m) = e.members.iter().find(|m| m.name == name) else {
-                    return invalid(format!(
-                        "{what}: aggregate type {} has no member {}",
-                        vt.key,
-                        repr(&name)
-                    ));
+                    let names: Vec<&str> =
+                        e.members.iter().map(|m| m.name.as_str()).collect();
+                    return super::unresolved_member(
+                        what,
+                        &name,
+                        &format!("aggregate type {}", vt.key),
+                        &names,
+                    );
                 };
                 path.push(PathStep::Field(m.ident.clone()));
                 let next = m.vtype.clone();

@@ -132,7 +132,7 @@ yamcs-examples/pus19.xml: schema valid; loaded by the binding
     unsupported: yamcs-examples/pus19.xml: 115:4: /PUS19/ADD_EVENT_ACTIONS: type /PUS/EmbeddedTcType: binary data of size -1 with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
   digest f2e15115082908b0919740e9e8d93ea051527268c4a0b939d342633498a65561
 yamcs-examples/pus20.xml: schema valid; loaded by the binding
-  not compiled: 32:4: unresolved meta-command reference '/PUS/pus-tc' in /PUS20
+  not compiled: 7:4: unresolved parameter type reference 'sss' in /PUS20: no parameter type of that name exists. A validation rule of XTCE requires it to exist: the schema's appinfo on Parameter says "Need to ensure that the named types actually exist" (XTCE 1.3 schema line 5500; XTCE 1.2 line 5145), so the document is invalid: correct the name, or define the parameter type
   digest 6003609ad7b35f4983f8e42b2d99191c95876fdd7d570421cc53ad57f1727854
 yamcs-examples/pus22.xml: schema valid; loaded by the binding
   with pus-dt.xml, pus.xml

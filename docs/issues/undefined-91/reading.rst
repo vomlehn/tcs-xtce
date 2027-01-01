@@ -9,7 +9,8 @@
     does (its ``ReferenceFinder``), the first that names something
     winning. A path that names something from its own SpaceSystem is
     taken, and one that names nothing from anywhere is an unresolved
-    reference, an issue in the document, under every reading.
+    reference under every reading, refused as `References that name
+    nothing`_ says.
 
     This default is the user's decision (2026-12-22), and an exception
     to two rules tcs-xtce otherwise keeps. The Element Description, the

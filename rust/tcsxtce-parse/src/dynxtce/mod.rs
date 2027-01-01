@@ -2691,11 +2691,10 @@ impl Mission {
             // which no packet lays out: compiled for a value only read or
             // set, as the table holds it (D5).
             let got = c
-                .resolve_type(
+                .resolve_type_ref(
                     &p.parameter_type_ref,
                     &ppath,
                     TypeTable::Param,
-                    "parameter type",
                 )
                 .and_then(|t| c.value_vtype(&t, TypeTable::Param, room));
             if std::mem::take(&mut c.unbounded_value) {
@@ -2833,11 +2832,10 @@ impl Mission {
                     }
                     let opath = c.mcs.get(&owner).unwrap().0.clone();
                     let got = c
-                        .resolve_type(
+                        .resolve_type_ref(
                             &a.argument_type_ref,
                             &opath,
                             TypeTable::Arg,
-                            "argument type",
                         )
                         .and_then(|t| c.vtype(&t, TypeTable::Arg))
                         .and_then(|vt| {

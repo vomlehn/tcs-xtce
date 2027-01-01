@@ -1294,9 +1294,17 @@ impl<'a> Compiler<'a> {
         let streams = self.link_streams(&compiled, &mut roots)?;
         for key in self.algorithms.keys().to_vec() {
             let at = algorithm_at(self.algorithms.get(&key).unwrap().1);
-            // XTCE allows "no dangling name references": an issue.
+            // XTCE's schema says "no dangling name references", but in a
+            // documentation annotation, which gives meaning but never
+            // makes a document invalid (see "References that name
+            // nothing" in the manual): a trigger that names nothing is
+            // unsupported.
             if let Some(why) = self.trigger_error(&key) {
-                self.invalid.push(Issue::at(self.place(&key, at), why));
+                let e = Error::Unsupported(
+                    Issue::at(self.place(&key, at), why).into(),
+                );
+                let m = self.caught(e)?;
+                roots.extend(m.into_issues());
             }
             if let Err(e) = self.periodic_rates(&key) {
                 let e = self.locate(e, &key, at);
@@ -3694,7 +3702,10 @@ impl<'a> Compiler<'a> {
 
     /// Checks that an algorithm's triggers name what exists: XTCE says
     /// "All name references must resolve to a named item (i.e. no dangling
-    /// name references)" (XTCE 1.3 schema, line 5360).
+    /// name references)" (XTCE 1.3 schema, line 5360), in a
+    /// `documentation` annotation, which gives meaning but doesn't make a
+    /// document invalid, so that one that doesn't is refused as
+    /// unsupported (see "References that name nothing" in the manual).
     ///
     /// # Arguments
     ///

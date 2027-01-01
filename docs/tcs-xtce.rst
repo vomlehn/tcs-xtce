@@ -475,7 +475,10 @@ does ``cd rust && cargo build --release --bin tcs-xtce``.
      - Leave out containers and meta-commands that use unsupported XTCE
        features, and the alarms, alarm contexts, validity conditions and
        algorithms a packet can't evaluate or list (see Alarms, Validity
-       conditions and Algorithms), with a warning, instead of failing. A loop in the
+       conditions and Algorithms), and what holds a reference that names
+       nothing where XTCE doesn't require what it names to exist (see
+       `References that name nothing`_), with a warning, instead of
+       failing. A loop in the
        documents is never left out: a type, container or meta-command
        that inherits from or includes itself, an aggregate that contains
        itself, or streams that feed one another always fail the run,
@@ -923,12 +926,13 @@ without it, as a loop does. tcs-xtce's reading may be what is at fault:
 each message says what was found and what XTCE says, so that it can be
 judged. These issues are
 
-* a reference that names nothing, in an entry, a criterion, a size, a
-  trigger or anywhere else; a reference holding white space (a space, a
-  tab or a line break), which none of the schema's name reference types
-  allows, refused as the document is read; two items of one name where
-  XTCE says names must be unique; and a name the schema's ``NameType``
-  doesn't allow;
+* a reference that names nothing where a validation rule of the XTCE
+  schema requires what it names to exist (see `References that name
+  nothing`_ for which these are, and why the rest are unsupported); a
+  reference holding white space (a space, a tab or a line break), which
+  none of the schema's name reference types allows, refused as the
+  document is read; two items of one name where XTCE says names must be
+  unique; and a name the schema's ``NameType`` doesn't allow;
 * two inputs of one ``InputSet`` with one name, in any algorithm: a
   criterion's, a ``CustomAlgorithm``'s, a ``CustomAlarm``'s, a
   checksum's, a transform's, a stream's, or a verifier's, context's or
@@ -947,8 +951,10 @@ judged. These issues are
   another ``constantName``;
 * a type that doesn't fit what uses it: a ``baseType`` of another kind,
   a ``DimensionList`` on a value that isn't an array or with the wrong
-  number of dimensions, an index or member that the type doesn't
-  have, ``ChangeAlarmRanges`` or alarm ranges on a value that isn't an
+  number of dimensions, an index that the type doesn't have (a member
+  it doesn't have is a reference that names nothing, unsupported as
+  `References that name nothing`_ says), ``ChangeAlarmRanges`` or alarm
+  ranges on a value that isn't an
   integer or a float, or a size or comparison from an argument outside
   a command, where there are no arguments;
 * a contradiction: an ``EndingIndex`` before its ``StartingIndex``, a
@@ -981,6 +987,67 @@ judged. These issues are
 
 ``AncillaryData`` whose name starts ``tcs-xtce.`` is not an issue but
 unsupported (see Ancillary data under `Supported XTCE`_).
+
+References that name nothing
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A document is invalid only where it fails validation against the XTCE
+schema, or breaks a validity check that one of the schema's ``appinfo``
+annotations states (the XTCE 1.3 schema says at its line 27 that an
+appinfo describes a validity check). A ``documentation`` annotation, like
+the specification's prose, gives a construct its meaning, but never
+makes a document invalid. This is how tcs-xtce judges a reference that
+names nothing.
+
+Validation alone never requires what a reference names to exist: the
+schema's ``xs:key`` constraints make names unique (see Name references
+under `Supported XTCE`_), but it has no ``xs:keyref`` tying a reference
+to a key. Five appinfo annotations do require it, the same in the XTCE
+1.2 and 1.3 schemas, and a reference they cover that names nothing is an
+issue, refused as invalid whatever ``--skip-unsupported`` says:
+
+.. list-table:: References that must name something
+   :header-rows: 1
+   :widths: auto
+
+   * - Reference
+     - The appinfo's rule
+     - Schema lines (1.3; 1.2)
+   * - A ``Parameter``'s ``parameterTypeRef``
+     - the named types must exist
+     - 5500; 5145
+   * - An ``Argument``'s ``argumentTypeRef``
+     - the named types must exist
+     - 1570; 1523
+   * - The ``baseType`` of a data type other than a time type
+     - the type must be derived from a like type, which a type that
+       doesn't exist is not
+     - 3240 and 3284; 3087 and 3131
+   * - A ``CustomStream``'s ``encodedStreamRef`` and
+       ``decodedStreamRef``
+     - they must point to valid streams
+     - 2944; 2801
+   * - A ``RateInStream``'s ``streamRef``
+     - the stream names must exist
+     - 468; 431
+
+Every other reference that names nothing is valid XTCE that tcs-xtce
+can't use, and is refused as unsupported: a parameter, argument,
+container, meta-command, stream, service, message, SpaceSystem or type
+reference anywhere else (an entry, a criterion, a size, a trigger, an
+algorithm's input or output, a ``ParameterRef`` or ``MetaCommandRef``,
+the ``baseType`` of an ``AbsoluteTimeParameterType`` or
+``RelativeTimeParameterType`` and their argument types, a member's
+``typeRef`` or an array's ``arrayTypeRef``), a member step of a
+reference's path that the aggregate hasn't, and a value of an
+``IndirectParameterRefEntry``'s selector that names no parameter.
+``--skip-unsupported`` leaves out what holds such a reference, with a
+warning, as it leaves out anything else unsupported; a ``ParameterRef``
+or ``MetaCommandRef`` that names nothing is left out alone. Each message
+names the reference as written, where it is, what it should name, and
+says that nothing of that name exists; the invalid ones quote the rule
+that requires it. A loop of references is neither: it always fails the
+run, naming each link.
 
 The parser checks every definition, whether or not anything uses it, as
 a compiler refuses an invalid function that nothing calls: every
@@ -6980,9 +7047,13 @@ reading tcs-xtce gives each, aren't here (see `Where XTCE is undefined,
 incomplete, ambiguous or contradictory`_ and `Resolving open issues:
 --resolve-open`_); what is here is what tcs-xtce refuses because it has
 no reading of it yet. Nor are documents that break XTCE's rules, such as
-a duplicated enumeration value or a dangling reference, which are
-refused as invalid rather than as unsupported (see `Issues in the
-documents`_).
+a duplicated enumeration value or a ``parameterTypeRef`` that names no
+type, which are refused as invalid rather than as unsupported (see
+`Issues in the documents`_). A reference that names nothing where no
+validation rule requires what it names to exist is valid XTCE, and is
+refused as unsupported, though it needs no reading and isn't listed
+here: tcs-xtce can't use a reference that names nothing (see
+`References that name nothing`_).
 
 Unless an item says otherwise, the parser refuses a document that uses
 one: it reports it as unsupported, naming the construct and where it is,

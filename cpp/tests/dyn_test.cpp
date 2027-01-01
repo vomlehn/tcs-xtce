@@ -1860,20 +1860,19 @@ int main(int argc, char** argv) {
 		check(!bad && bad.error().document() == 0 &&
 			      bad.error().name() == "document 1",
 		      "a document that isn't XTCE is numbered");
-		// Two issues, each at its container: lines 3 and 6.
+		// Two issues, each at its parameter, whose type doesn't
+		// exist, as the schema's appinfo on Parameter requires it to:
+		// lines 3 and 6.
 		std::array<std::string_view, 1> two{
 			"<SpaceSystem xmlns=\"http://www.omg.org/spec/XTCE/"
 			"20250214\" name=\"Sat\">\n"
-			"<TelemetryMetaData><ContainerSet>\n"
-			"  <SequenceContainer name=\"P\"><EntryList>\n"
-			"  <ParameterRefEntry parameterRef=\"Nope\"/>"
-			"</EntryList>\n"
-			"  </SequenceContainer>\n"
-			"  <SequenceContainer name=\"Q\"><EntryList>\n"
-			"  <ParameterRefEntry parameterRef=\"Gone\"/>"
-			"</EntryList>\n"
-			"  </SequenceContainer>\n"
-			"</ContainerSet></TelemetryMetaData></SpaceSystem>\n"};
+			"<TelemetryMetaData><ParameterSet>\n"
+			"  <Parameter name=\"P\" parameterTypeRef=\"Nope\">\n"
+			"  </Parameter>\n"
+			"\n"
+			"  <Parameter name=\"Q\" parameterTypeRef=\"Gone\">\n"
+			"  </Parameter>\n"
+			"</ParameterSet></TelemetryMetaData></SpaceSystem>\n"};
 		std::array<const char*, 1> names{"sat.xtce"};
 		auto issues = tcsxtce::Mission::make(
 			two, nullptr, tcsxtce::DynamicAllocations::Off, nullptr,

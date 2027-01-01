@@ -163,12 +163,14 @@ fn reject_refuses_an_absolute_path_that_names_something() {
 
 #[test]
 fn reject_leaves_a_path_that_names_nothing_unresolved() {
+    // No validation rule of XTCE requires a parameter a reference names
+    // to exist, so it is unsupported, not an issue.
     match read(&[&sat("/Sat/Nope/V")], &[REJECT]) {
-        Err(Error::Invalid(m)) => {
+        Err(Error::Unsupported(m)) => {
             let m = m.render(Spelling::CommandLine);
             assert!(m.contains("unresolved parameter reference"), "{m}");
         }
-        other => panic!("not refused as invalid: {other:?}"),
+        other => panic!("not refused as unsupported: {other:?}"),
     }
 }
 
