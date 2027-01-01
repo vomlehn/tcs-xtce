@@ -4121,9 +4121,10 @@ Parameter and argument types
    valid-range-inheritance`` says (see `reading-contradictory-81`_).
 
    An enumeration's labels may not share a value: XTCE says its
-   "values cannot be duplicated", so two entries of one value, or whose
-   ``value`` to ``maxValue`` ranges overlap, are unsupported. One label
-   may have several entries of different values.
+   "values cannot be duplicated" and must not "overlap in the mappings",
+   so two entries of one value, or whose ``value`` to ``maxValue`` ranges
+   overlap, are invalid (see `reading-undefined-20`_). One label may have
+   several entries of different values.
 
 Ancillary data
    Ignored, as XTCE says, but for ``AncillaryData`` whose name starts

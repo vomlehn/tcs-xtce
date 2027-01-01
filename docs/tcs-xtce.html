@@ -4443,9 +4443,10 @@ type's <tt class="docutils literal">ValidRangeSet</tt>, where its base type has 
 before it or is bounded by it as <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">valid-range-inheritance</span></tt> says (see <a class="reference internal" href="#reading-contradictory-81">reading-contradictory-81</a>).</p>
 <p class="last">An enumeration's labels may not share a value: XTCE says its
-&quot;values cannot be duplicated&quot;, so two entries of one value, or whose
-<tt class="docutils literal">value</tt> to <tt class="docutils literal">maxValue</tt> ranges overlap, are unsupported. One label
-may have several entries of different values.</p>
+&quot;values cannot be duplicated&quot; and must not &quot;overlap in the mappings&quot;,
+so two entries of one value, or whose <tt class="docutils literal">value</tt> to <tt class="docutils literal">maxValue</tt> ranges
+overlap, are invalid (see <a class="reference internal" href="#reading-undefined-20">reading-undefined-20</a>). One label may have
+several entries of different values.</p>
 </dd>
 <dt>Ancillary data</dt>
 <dd>Ignored, as XTCE says, but for <tt class="docutils literal">AncillaryData</tt> whose name starts
@@ -8511,8 +8512,21 @@ its only resolution): a reading would cost too much, as it would take
 reading a text time format into seconds, and XTCE names none.</p>
 </li>
 <li><p id="reading-undefined-20"><strong>Enumeration ranges that overlap</strong> (<a class="reference external" href="xtce-issues.html#undefined-20">undefined 20</a>). tcs-xtce
-refuses ranges that overlap; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">enum-overlap:first</span></tt>
-gives a value in two the label listed first.</p>
+refuses as invalid an enumeration two of whose labels share a raw
+value, whether each gives it as <tt class="docutils literal">value</tt> or within its <tt class="docutils literal">value</tt> to
+<tt class="docutils literal">maxValue</tt> range.</p>
+<p>Why no option: the schema's appinfo on <tt class="docutils literal">EnumerationList</tt>, which the
+specification makes part of what a valid document must meet (XTCE 1.3,
+6.3, p. 16), says to &quot;Check that values do not overlap in the
+mappings&quot; (XTCE 1.3 schema, lines 3483 and 3506; XTCE 1.2 schema,
+lines 3330 and 3353). A range maps each value in it to its label, so
+ranges that overlap overlap in the mappings, and a document that has
+them is in error. The list is also &quot;Unordered&quot;, which leaves no
+label listed first to prefer. Earlier versions had a
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for the point, <tt class="docutils literal"><span class="pre">enum-overlap</span></tt>, which
+refused such ranges as unsupported by default; its reading <tt class="docutils literal">first</tt>,
+which gave a value in two ranges the label listed first, is gone, as
+the schema rules it out.</p>
 </li>
 <li><p id="reading-undefined-21"><strong>A 1-bit signed integer</strong> (<a class="reference external" href="xtce-issues.html#undefined-21">undefined 21</a>). tcs-xtce refuses it;
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">signed-one-bit:twos</span></tt> takes a two's complement one
@@ -17636,19 +17650,6 @@ than one raw value are refused (<a class="reference external" href="xtce-issues.
 <td><tt class="docutils literal"><span class="pre">first-value</span></tt></td>
 <td>Such a label orders as the <tt class="docutils literal">value</tt> of its first <tt class="docutils literal">Enumeration</tt>
 in the list.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">enum-overlap</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td><tt class="docutils literal">Enumeration</tt> ranges that overlap are refused as unsupported, as
-the schema's &quot;cannot be duplicated&quot; may mean (<a class="reference external" href="xtce-issues.html#undefined-20">undefined 20</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">first</tt></td>
-<td>A raw value in more than one range has the label listed first: each
-range keeps only the values no earlier one has, so a label's value,
-which encoding it writes, is its lowest value of its own. A
-<tt class="docutils literal">value</tt> given twice is still refused, and so is a label left
-with no values.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">excluded-value</span></tt></td>
 <td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>

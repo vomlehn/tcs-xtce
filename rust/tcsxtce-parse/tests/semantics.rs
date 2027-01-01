@@ -6,7 +6,7 @@ mod xtce;
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::interp::CodecError;
 use tcsxtce_parse::dynxtce::numbered;
-use tcsxtce_parse::dynxtce::{Datum, Mission, RunError, SetError};
+use tcsxtce_parse::dynxtce::{Datum, Error, Mission, RunError, SetError};
 use tcsxtce_parse::packet::PacketError;
 use tcsxtce_parse::setting::Spelling;
 use xtce::{mission, typed};
@@ -1316,35 +1316,29 @@ const OVERLAPPING: &str = r#"<SpaceSystem
 </SpaceSystem>"#;
 
 #[test]
-fn overlapping_labels_take_the_first_on_request() {
-    // Nothing says which label a raw value in two ranges has
-    // (undefined 20).
-    let why = refusal(OVERLAPPING);
-    assert!(why.contains("cannot be duplicated"), "{why}");
-    let resolve = tcsxtce_parse::dynxtce::Resolutions::parse([
-        TCSXTCE_0,
+fn overlapping_labels_are_refused_as_invalid() {
+    // The schema's appinfo on EnumerationList: "Check that values do not
+    // overlap in the mappings" (XTCE 1.3 schema, line 3483), a validity
+    // rule, so a document whose labels' ranges overlap is in error
+    // (undefined 20), with no --resolve-open reading.
+    let e = match Mission::read_from_with(
+        numbered([OVERLAPPING.as_bytes()]),
+        &old(),
+    ) {
+        Ok(_) => panic!("overlapping labels were read"),
+        Err(e) => e,
+    };
+    assert!(matches!(e, Error::Invalid(_)), "{e:?}");
+    let why = e.render(Spelling::CommandLine);
+    assert!(why.contains("must not overlap"), "{why}");
+    // The old reading that took the label listed first is gone.
+    let old_reading = tcsxtce_parse::dynxtce::Resolutions::parse([
         "enum-overlap:first",
-    ])
-    .unwrap();
-    let m =
-        Mission::read_from_with(numbered([OVERLAPPING.as_bytes()]), &resolve)
-            .unwrap();
-    assert_eq!(m.unsupported(), Vec::<String>::new());
-    let p = m.container(m.top(), "/Sat/P").unwrap();
-    let x = m.parameter(m.top(), "/Sat/X").unwrap();
-    // 7 is in both, so LOW; 15 is HIGH alone.
-    for (data, want) in [(&[7u8][..], None), (&[15, 3], Some(Datum::Int(3)))] {
-        let mut scratch = m.scratch();
-        m.unpack(p, data, &mut scratch).unwrap();
-        let mut store = m.store();
-        store.commit(&scratch).unwrap();
-        assert_eq!(store.get(x), want, "{data:?}");
-    }
-    // A value attribute given twice is still refused.
+    ]);
+    assert!(old_reading.is_err());
+    // A value attribute given twice is refused the same way.
     let twice =
         OVERLAPPING.replace(r#"value="5" maxValue="20""#, r#"value="0""#);
-    let why = Mission::read_from_with(numbered([twice.as_bytes()]), &resolve)
-        .map(|m| m.unsupported().join("\n"))
-        .unwrap_or_else(|e| e.render(Spelling::CommandLine));
+    let why = refusal(&twice);
     assert!(why.contains("cannot be duplicated"), "{why}");
 }

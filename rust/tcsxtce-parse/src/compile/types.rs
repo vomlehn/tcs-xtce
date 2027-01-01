@@ -2071,9 +2071,7 @@ impl Compiler<'_> {
         )
     }
 
-    /// Lists an enumeration's labels, each with the values it names: under
-    /// `--resolve-open enum-overlap:first` each keeps only what no earlier
-    /// label has (undefined 20).
+    /// Lists an enumeration's labels, each with the values it names.
     ///
     /// # Arguments
     ///
@@ -2086,58 +2084,20 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Invalid, if two labels share a value, or under `enum-overlap:first`
-    /// a label has no value of its own.
+    /// Invalid, if two labels share a value, whether given as `value` or
+    /// as a range up to `maxValue`: the schema's appinfo on
+    /// `EnumerationList` requires that the mappings' values not overlap
+    /// (undefined 20).
     fn enum_labels(&self, t: &XType, where_: &str) -> Result<Vec<EnumLabel>> {
         let mut labels = Vec::new();
         let mut names = Namer::default();
-        // Nothing says which label a raw value in two ranges has
-        // (undefined 20): refused, or the first listed, each later
-        // range keeping only what no earlier one has.
-        let first = self.resolve.is("enum-overlap", "first");
-        let mut taken: Vec<(i64, i64)> = Vec::new();
-        // Each value attribute so far, and its label.
-        let mut values: Vec<(i64, &str)> = Vec::new();
         for ev in &t.enumeration_list().expect("an enumeration").enumeration {
-            let hi = ev.max_value.unwrap_or(ev.value);
-            let pieces = if first {
-                if let Some((_, l)) =
-                    values.iter().find(|(v, _)| *v == ev.value)
-                {
-                    return invalid(format!(
-                        "{where_}: labels {} and {} both have value {}, \
-                         but XTCE says that values cannot be duplicated",
-                        repr(l),
-                        repr(&ev.label),
-                        ev.value
-                    ));
-                }
-                let pieces = uncovered((ev.value, hi), &taken);
-                if pieces.is_empty() {
-                    return invalid(format!(
-                        "{where_}: every value of label {}, {} to {}, is \
-                         an earlier label's, so with \x02--resolve-open \
-                         enum-overlap:first it has none; remove it or \
-                         change its range",
-                        repr(&ev.label),
-                        ev.value,
-                        hi
-                    ));
-                }
-                taken.push((ev.value.min(hi), ev.value.max(hi)));
-                values.push((ev.value, &ev.label));
-                pieces
-            } else {
-                vec![(ev.value, hi)]
-            };
-            for (lo, hi) in pieces {
-                labels.push(EnumLabel {
-                    label: ev.label.clone(),
-                    ident: names.take(&[&upper(&ev.label)]),
-                    value: lo,
-                    max_value: hi,
-                });
-            }
+            labels.push(EnumLabel {
+                label: ev.label.clone(),
+                ident: names.take(&[&upper(&ev.label)]),
+                value: ev.value,
+                max_value: ev.max_value.unwrap_or(ev.value),
+            });
         }
         check_label_overlap(&labels, where_)?;
         Ok(labels)
@@ -7233,38 +7193,6 @@ fn is_date(s: &str) -> bool {
     }
 }
 
-/// Gives what of a range of raw values no earlier range covers.
-///
-/// # Arguments
-///
-/// * `range` - The range, from its lowest value to its highest; a
-///             highest below the lowest is the lowest alone.
-/// * `taken` - The earlier ranges, each lowest to highest.
-///
-/// # Returns
-///
-/// The ranges left, in order.
-fn uncovered(range: (i64, i64), taken: &[(i64, i64)]) -> Vec<(i64, i64)> {
-    let mut left = vec![(range.0, range.1.max(range.0))];
-    for &(a, b) in taken {
-        let mut next = Vec::new();
-        for (lo, hi) in left {
-            if b < lo || a > hi {
-                next.push((lo, hi));
-                continue;
-            }
-            if a > lo {
-                next.push((lo, a - 1));
-            }
-            if b < hi {
-                next.push((b + 1, hi));
-            }
-        }
-        left = next;
-    }
-    left
-}
-
 /// Gives the least double not below an integer, which a whole double is at
 /// least exactly when it is at least the integer.
 ///
@@ -7307,8 +7235,9 @@ fn f64_at_most(v: &BigInt) -> f64 {
 }
 
 /// Checks an enumeration's labels' values: XTCE says that "values cannot
-/// be duplicated", so no two labels' values (or ranges, with a maxValue)
-/// may overlap.
+/// be duplicated", and the appinfo of the schema's `EnumerationList` that
+/// they must not overlap in the mappings, so no two labels' values (or
+/// ranges, with a maxValue) may overlap (undefined 20).
 ///
 /// # Arguments
 ///
@@ -7331,7 +7260,8 @@ fn check_label_overlap(labels: &[EnumLabel], where_: &str) -> Result<()> {
             if lab.value <= top_hi {
                 return invalid(format!(
                     "{where_}: labels {} and {} both have value {}, but XTCE \
-                     says that values cannot be duplicated",
+                     says that values cannot be duplicated and must not \
+                     overlap: give each label values no other label has",
                     repr(name),
                     repr(&lab.label),
                     lab.value

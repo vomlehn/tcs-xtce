@@ -731,6 +731,13 @@ how to get the old behaviour back where there is a way.
   repeated argument, a repeated parameter's copies each encoded from
   their own values; and `string-bit-order` reads only strings with a
   size tag.
+- An enumeration whose labels' `value` to `maxValue` ranges overlap is
+  refused as invalid, not as unsupported, and `--resolve-open
+  enum-overlap` is gone with its reading `first`: the schema's appinfo
+  on `EnumerationList`, "Check that values do not overlap in the
+  mappings", makes such a document an error (undefined 20, in
+  [the issues document][issues]). Give each label values no other label
+  has.
 
 ### Added
 
