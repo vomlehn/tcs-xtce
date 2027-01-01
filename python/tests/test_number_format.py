@@ -116,8 +116,6 @@ class RuntimeTest(unittest.TestCase):
                 (NumberFormat(**on), math.inf, "INF"),
                 (NumberFormat(**on), -0.0, "-0"),
                 (NumberFormat(positive_prefix="+", **on), 0, "+0"),
-                (NumberFormat(maximum_integer_digits=1, overflow="all-digits",
-                              **on), 10, "10"),
                 (NumberFormat(minimum_integer_digits=0, **on), 0.5, ".5"),
                 (NumberFormat(number_base="Hexadecimal", **on), 255, "ff"),
                 (NumberFormat(maximum_fraction_digits=2, rounding="half-up",
@@ -126,7 +124,11 @@ class RuntimeTest(unittest.TestCase):
         f = NumberFormat(maximum_integer_digits=1, overflow="value-error")
         with self.assertRaises(PacketError) as e:
             f.format(10)
-        self.assertIn("all-digits", str(e.exception))
+        self.assertIn("upper bound", str(e.exception))
+        # maximumIntegerDigits is an upper bound (incomplete 13), so no
+        # reading shows every digit.
+        with self.assertRaises(ValueError):
+            NumberFormat(overflow="all-digits")
 
     def test_changed_readings(self):
         """Single precision's digits, zeros grouped, grouping before an

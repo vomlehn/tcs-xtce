@@ -54,8 +54,6 @@ pub const XTCE_PK_FORMAT_SHORTEST: c_int = 1;
 pub const XTCE_PK_FORMAT_BY_SIGN: c_int = 1;
 /// `number-format-overflow:value-error`.
 pub const XTCE_PK_FORMAT_VALUE_ERROR: c_int = 1;
-/// `number-format-overflow:all-digits`.
-pub const XTCE_PK_FORMAT_ALL_DIGITS: c_int = 2;
 /// `number-format-no-integer:bare-fraction`.
 pub const XTCE_PK_FORMAT_BARE_FRACTION: c_int = 1;
 /// `number-format-twos-affixes:digits-only`.
@@ -114,8 +112,8 @@ pub struct xtce_pk_number_format {
     /// `number-format-zero`: `XTCE_PK_FORMAT_REJECT` or
     /// `XTCE_PK_FORMAT_BY_SIGN`.
     pub zero: c_int,
-    /// `number-format-overflow`: `XTCE_PK_FORMAT_REJECT`,
-    /// `XTCE_PK_FORMAT_VALUE_ERROR` or `XTCE_PK_FORMAT_ALL_DIGITS`.
+    /// `number-format-overflow`: `XTCE_PK_FORMAT_REJECT` or
+    /// `XTCE_PK_FORMAT_VALUE_ERROR`.
     pub overflow: c_int,
     /// `number-format-no-integer`: `XTCE_PK_FORMAT_REJECT` or
     /// `XTCE_PK_FORMAT_BARE_FRACTION`.
@@ -491,14 +489,6 @@ mod tests {
                     IntegerOverflow::ALL,
                     IntegerOverflow::name,
                     "value-error",
-                ),
-            ),
-            (
-                XTCE_PK_FORMAT_ALL_DIGITS,
-                place(
-                    IntegerOverflow::ALL,
-                    IntegerOverflow::name,
-                    "all-digits",
                 ),
             ),
             (

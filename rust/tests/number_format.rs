@@ -328,12 +328,6 @@ fn each_setting_refuses_by_default_what_relies_on_it() {
             "maximumIntegerDigits",
         ),
         (
-            int_type(false, r#"maximumIntegerDigits="2""#),
-            "number-format-overflow",
-            "all-digits",
-            "maximumIntegerDigits",
-        ),
-        (
             int_type(false, r#"minimumIntegerDigits="0""#),
             "number-format-no-integer",
             "bare-fraction",
@@ -618,9 +612,10 @@ fn the_run_time_codec_shows_each_reading() {
     }
     let got = shown(&m, "/Nf/Short", Datum::UInt(123));
     assert!(got.contains("number-format-overflow"), "{got}");
-    assert!(got.contains("all-digits"), "{got}");
-    let all = runtime(but("number-format-overflow", "all-digits"));
-    assert_eq!(shown(&all, "/Nf/Short", Datum::UInt(123)), "123");
+    assert!(got.contains("upper bound"), "{got}");
+    // maximumIntegerDigits is an upper bound (incomplete 13), so no
+    // reading shows every digit: all-digits is gone.
+    assert!(Resolutions::parse(["number-format-overflow:all-digits"]).is_err());
 }
 
 #[test]

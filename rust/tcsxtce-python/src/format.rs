@@ -172,8 +172,7 @@ impl NumberFormat {
     /// * `exponent`                - `reject` or `e-notation`.
     /// * `unbounded`               - `reject` or `shortest`.
     /// * `zero`                    - `reject` or `by-sign`.
-    /// * `overflow`                - `reject`, `value-error` or
-    ///                               `all-digits`.
+    /// * `overflow`                - `reject` or `value-error`.
     /// * `no_integer`              - `reject` or `bare-fraction`.
     /// * `twos_affixes`            - `reject` or `digits-only`.
     /// * `size_in_bits`            - The size a two's complement is

@@ -2277,7 +2277,7 @@ size_t xtce_pk_float_to_text(double x, xtce_bytes_mut buf);
  * number-format-symbols (REJECT, PERIOD_COMMA_LOWER),
  * number-format-exponent (REJECT, E_NOTATION), number-format-unbounded
  * (REJECT, SHORTEST), number-format-zero (REJECT, BY_SIGN),
- * number-format-overflow (REJECT, VALUE_ERROR, ALL_DIGITS),
+ * number-format-overflow (REJECT, VALUE_ERROR),
  * number-format-no-integer (REJECT, BARE_FRACTION) and
  * number-format-twos-affixes (REJECT, DIGITS_ONLY). */
 #define XTCE_PK_FORMAT_REJECT 0
@@ -2291,7 +2291,6 @@ size_t xtce_pk_float_to_text(double x, xtce_bytes_mut buf);
 #define XTCE_PK_FORMAT_SHORTEST 1
 #define XTCE_PK_FORMAT_BY_SIGN 1
 #define XTCE_PK_FORMAT_VALUE_ERROR 1
-#define XTCE_PK_FORMAT_ALL_DIGITS 2
 #define XTCE_PK_FORMAT_BARE_FRACTION 1
 #define XTCE_PK_FORMAT_DIGITS_ONLY 1
 

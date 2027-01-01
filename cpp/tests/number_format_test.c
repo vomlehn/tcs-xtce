@@ -212,8 +212,7 @@ int main(void)
 	f.zero = XTCE_PK_FORMAT_REJECT;
 	CHECK(show_int(&f, 0) == XTCE_PK_UNFORMATTABLE);
 	f = nf_SHORT_FORMAT;
-	f.overflow = XTCE_PK_FORMAT_ALL_DIGITS;
-	CHECK(show_int(&f, 123) == 0 && strcmp(text, "123") == 0);
+	CHECK(show_int(&f, 123) == XTCE_PK_UNFORMATTABLE);
 	f.overflow = XTCE_PK_FORMAT_REJECT;
 	CHECK(show_int(&f, 123) == XTCE_PK_UNFORMATTABLE);
 	f = nf_FRAC_FORMAT;

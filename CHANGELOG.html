@@ -1113,6 +1113,14 @@ href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
 issues document</a>): the schema’s “truncated from the MSB (leftmost)”
 aligns the value as a number, which only zeros at the front leave
 unchanged.</li>
+<li><code>number-format-overflow:all-digits</code> is gone, with
+<code>IntegerOverflow::AllDigits</code> in Rust,
+<code>XTCE_PK_FORMAT_ALL_DIGITS</code> in C and
+<code>overflow="all-digits"</code> in Python (incomplete 13, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>): <code>maximumIntegerDigits</code> is an upper
+bound, which showing every digit would pass. <code>reject</code> and
+<code>value-error</code> stay.</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>

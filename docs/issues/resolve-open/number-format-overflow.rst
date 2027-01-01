@@ -8,6 +8,3 @@
   - ``value-error``
   - The document is read, and such a value is refused with
     ``Unformattable`` where it is shown. Source: tcs-xtce's own.
-* -
-  - ``all-digits``
-  - Every integer digit is shown. Source: tcs-xtce's own.

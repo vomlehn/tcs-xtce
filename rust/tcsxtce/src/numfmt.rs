@@ -198,8 +198,6 @@ pub enum IntegerOverflow {
     /// `value-error`: the document is read, and such a value is refused
     /// where it is shown (`Unformattable`).
     ValueError,
-    /// `all-digits`: every integer digit is shown.
-    AllDigits,
 }
 
 /// What a value whose integer part is zero shows where
@@ -308,7 +306,6 @@ named!(ZeroSign {
 named!(IntegerOverflow {
     Reject => "reject",
     ValueError => "value-error",
-    AllDigits => "all-digits",
 });
 named!(NoInteger {
     Reject => "reject",
@@ -533,14 +530,13 @@ reasons! {
     OVERFLOW = "it has more integer digits than its NumberFormat's \
         maximumIntegerDigits allows, and XTCE doesn't say what is shown then \
         (incomplete 13); \u{1}--resolve-open \
-        number-format-overflow:all-digits shows them all, and value-error \
-        refuses only such a value";
+        number-format-overflow:value-error refuses only such a value";
     /// Why more integer digits than `maximumIntegerDigits` are refused
     /// under `number-format-overflow:value-error`.
     TOO_MANY_DIGITS = "it has more integer digits than its \
-        NumberFormat's maximumIntegerDigits allows, which \u{2}--resolve-open \
-        number-format-overflow:value-error refuses; \u{1}--resolve-open \
-        number-format-overflow:all-digits shows them all";
+        NumberFormat's maximumIntegerDigits allows, an upper bound, so it \
+        can't be shown (\u{2}--resolve-open \
+        number-format-overflow:value-error)";
     /// Why a zero integer part is refused under
     /// `number-format-no-integer:reject`.
     NO_INTEGER = "its integer part is zero, and its \
@@ -1706,7 +1702,6 @@ fn emit(
     let frac = s.frac_to - s.frac_from;
     if format.maximum_integer_digits.is_some_and(|m| count > m) {
         match format.overflow {
-            IntegerOverflow::AllDigits => {}
             IntegerOverflow::ValueError => return nope(TOO_MANY_DIGITS),
             _ => return nope(OVERFLOW),
         }
@@ -1808,7 +1803,7 @@ mod tests {
     }
 
     /// The schema's defaults with every reading that isn't `reject`
-    /// that each setting has first, and all the digits of an overflow.
+    /// that each setting has first.
     const READ: NumberFormat<'static> = NumberFormat {
         rounding: FractionRounding::HalfEven,
         negative: NegativeBase::SignMagnitude,
@@ -1816,7 +1811,7 @@ mod tests {
         exponent: ExponentForm::ENotation,
         unbounded: UnboundedFraction::Shortest,
         zero: ZeroSign::BySign,
-        overflow: IntegerOverflow::AllDigits,
+        overflow: IntegerOverflow::ValueError,
         no_integer: NoInteger::BareFraction,
         twos_affixes: TwosAffixes::DigitsOnly,
         ..NumberFormat::DEFAULT
@@ -2137,7 +2132,6 @@ mod tests {
         };
         assert_eq!(int(&f(IntegerOverflow::Reject), 123), OVERFLOW);
         assert_eq!(int(&f(IntegerOverflow::ValueError), 123), TOO_MANY_DIGITS);
-        assert_eq!(int(&f(IntegerOverflow::AllDigits), 123), "123");
         assert_eq!(int(&f(IntegerOverflow::Reject), -99), "-99");
         let sci = NumberFormat {
             notation: Notation::Engineering,

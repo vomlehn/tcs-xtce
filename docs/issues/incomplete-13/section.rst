@@ -22,5 +22,9 @@ Locations:
   p. 4-86.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
+Partly settled: ``maximumIntegerDigits`` is an "upper bound" (XTCE 1.3
+schema, line 5415), so showing every digit is ruled out; whether the
+value is refused, or its leading digits dropped, stays open.
+
 tcs-xtce's reading: `incomplete 13 in the manual
 <tcs-xtce.html#reading-incomplete-13>`__.

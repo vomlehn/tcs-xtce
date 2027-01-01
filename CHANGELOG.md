@@ -800,6 +800,12 @@ how to get the old behaviour back where there is a way.
   (incomplete 2, in [the issues document][issues]): the schema's
   "truncated from the MSB (leftmost)" aligns the value as a number,
   which only zeros at the front leave unchanged.
+- `number-format-overflow:all-digits` is gone, with
+  `IntegerOverflow::AllDigits` in Rust, `XTCE_PK_FORMAT_ALL_DIGITS` in
+  C and `overflow="all-digits"` in Python (incomplete 13, in [the
+  issues document][issues]): `maximumIntegerDigits` is an upper bound,
+  which showing every digit would pass. `reject` and `value-error`
+  stay.
 
 ### Added
 
