@@ -18,9 +18,8 @@ use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{self, numbered, Datum, Resolutions};
 use xtce::{compile_with, mission, try_compile_with, Options};
 
-/// The reading that sends an unset argument as zero, with that which
-/// lays out an aggregate's array member (contradictory 77).
-const ZERO: &str = "argument-no-value:zero,aggregate-array:allow";
+/// The reading that sends an unset argument as zero.
+const ZERO: &str = "argument-no-value:zero";
 
 /// Gives a mission whose meta-command C sends K, then G.
 ///
@@ -60,10 +59,9 @@ fn doc() -> String {
 
 #[test]
 fn reject_refuses_the_document() {
-    let e =
-        try_compile_with(&[&doc()], &Options::current("aggregate-array:allow"))
-            .unwrap_err()
-            .to_string();
+    let e = try_compile_with(&[&doc()], &Options::current(""))
+        .unwrap_err()
+        .to_string();
     for says in ["argument /Sat/C#K with no value", "(undefined 37)"] {
         assert!(e.contains(says), "{says}: {e}");
     }
@@ -159,7 +157,7 @@ fn the_pin_starts_the_generated_arrays_empty() {
     // encoding refuses, as its run-time codec did.
     let m = compile_with(
         &[&doc()],
-        &Options::current("argument-no-value:tcsxtce-0,aggregate-array:allow"),
+        &Options::current("argument-no-value:tcsxtce-0"),
     );
     let code = python::emit(&m, "test.xtce").unwrap();
     let script = "import sat\n\

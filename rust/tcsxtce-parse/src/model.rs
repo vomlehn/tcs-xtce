@@ -2341,8 +2341,9 @@ impl ContextCal {
     }
 }
 
-/// A command calibrator read as the Element Description reads it
-/// (`--resolve-open command-calibrator:direct`): its curve gives the raw
+/// A command calibrator read as the Element Description reads it and
+/// Yamcs does (`--match-implementation command-calibrator:yamcs`): its
+/// curve gives the raw
 /// value from the engineering value, so decoding inverts the curve and
 /// encoding evaluates it.
 #[derive(Debug, Clone)]
@@ -3017,9 +3018,9 @@ pub struct VType {
     pub alarm: Option<Alarm>,
     /// The bands its value must lie in when it is encoded.
     pub valid: Vec<Band>,
-    /// The bands a calibrated type's raw value must lie in, under
-    /// `--resolve-open valid-range-domain:raw`, where its ValidRange
-    /// applies to the raw value instead (`valid` is then empty); checked
+    /// The bands a calibrated type's raw value must lie in, where its
+    /// ValidRange applies to the raw value instead
+    /// (`validRangeAppliesToCalibrated="false"`) (`valid` is then empty); checked
     /// where `valid` would be, on the raw value decoded, and on the raw
     /// value encoded, rounded as its encoding rounds it.
     pub valid_raw: Vec<Band>,
@@ -3027,10 +3028,10 @@ pub struct VType {
     pub origin: Option<Arc<VType>>,
     /// The type's initialValue.
     pub initial: Option<Lit>,
-    /// A string's least and most characters (Unicode code points), from
-    /// its SizeRangeInCharacters under `--resolve-open
-    /// size-range:characters`; `i64::MAX` where it gives no most.
-    pub chars: Option<(i64, i64)>,
+    /// The least and most Unicode code point of each of a string's
+    /// characters, from its SizeRangeInCharacters, which restricts the
+    /// character set (contradictory 8); `i64::MAX` where it gives no most.
+    pub code_points: Option<(i64, i64)>,
     /// The automaton a string's value must match, from its
     /// restrictionPattern (undefined 18).
     pub pattern: Option<Arc<Dfa>>,
@@ -3103,7 +3104,7 @@ value_record!(
         valid_raw,
         origin,
         initial,
-        chars,
+        code_points,
         pattern
     ]
 );
@@ -3140,7 +3141,7 @@ impl VType {
             valid_raw: Vec::new(),
             origin: None,
             initial: None,
-            chars: None,
+            code_points: None,
             pattern: None,
             absolute_time: false,
             relative_time: false,
@@ -4863,7 +4864,8 @@ pub struct Cond {
     pub alt: Alt,
     /// Whether its criteria compare an argument whose entry comes after
     /// it in the command, as `--resolve-open
-    /// forward-condition:given-value` reads them (contradictory 79):
+    /// forward-argument-condition:given-value` reads them (contradictory
+    /// 79):
     /// encoding tests the value the program gives, and decoding, which
     /// hasn't read that value yet, fails with Undecodable. Not part of
     /// the canonical text.
@@ -5705,14 +5707,10 @@ pub struct Significance {
     /// given), `vital`, `critical`, `forbidden`, `user1` or `user2`. No
     /// meaning is attached to it (contradictory 63).
     pub level: String,
-    /// The qualified name of the SpaceSystem at risk.
+    /// The qualified name of the SpaceSystem at risk. Whether the command
+    /// must be confirmed before it is sent is the commanding system's
+    /// choice, as the specification leaves it (contradictory 91).
     pub at_risk: String,
-    /// Whether the commanding system must have it confirmed before it
-    /// sends the command: true under `--resolve-open
-    /// significance-confirm:confirm-required`, as the Element
-    /// Description says; false under `confirm-optional`, as the
-    /// specification leaves it to the system (contradictory 91).
-    pub confirm_required: bool,
 }
 
 /// One of a meta-command's transmission constraints, as data: a
@@ -5731,11 +5729,11 @@ pub struct Constraint {
     pub time_out: Option<Duration>,
     /// Whether it may be suspended.
     pub suspendable: bool,
-    /// Whether the command is held until the condition is true, under
-    /// `--resolve-open constraint-sense:send-when-true`, rather than while
-    /// it is true, under `constraint-sense:block-when-true`
-    /// (contradictory 64): which an application that sends commands is
-    /// to apply.
+    /// Whether the command is held until the condition is true, as Yamcs
+    /// holds it, under `--match-implementation constraint-sense:yamcs`,
+    /// rather than while it is true, as the specification and the schema
+    /// say (contradictory 64): which an application that sends commands
+    /// is to apply.
     pub send_when_true: bool,
 }
 
@@ -5751,7 +5749,9 @@ pub struct Interlock {
     /// Its verificationToWaitFor, as the schema names it (`complete` when
     /// not given).
     pub wait_for: String,
-    /// Its verificationProgressPercentage, if given.
+    /// Its verificationProgressPercentage, if given with a stage it
+    /// applies to, `queued` or `executing`; at another stage it has no
+    /// effect, and is `None` (contradictory 67).
     pub percent: Option<f64>,
     /// Whether it may be suspended.
     pub suspendable: bool,
@@ -5954,19 +5954,16 @@ pub struct Node {
     /// Not part of the canonical text.
     pub significance: Vec<Significance>,
     /// A meta-command's verifiers, its bases' combined with its own as
-    /// `--resolve-open verifier-inheritance` reads them. Not part of the
-    /// canonical text.
+    /// contradictory 66 says. Not part of the canonical text.
     pub verifiers: Vec<Verifier>,
-    /// A meta-command's transmission constraints, in the order
-    /// `--resolve-open sending-inheritance` reads (contradictory 90). Not
-    /// part of the canonical text.
+    /// A meta-command's transmission constraints, each base's first
+    /// (contradictory 90). Not part of the canonical text.
     pub constraints: Vec<Constraint>,
     /// A meta-command's Interlock, its own or its nearest base's. Not
     /// part of the canonical text.
     pub interlock: Option<Interlock>,
     /// A meta-command's parameters to set, its bases' combined with its
-    /// own as `--resolve-open parameter-to-set-inheritance` reads them.
-    /// Not part of the canonical text.
+    /// own as contradictory 75 says. Not part of the canonical text.
     pub to_set: Vec<ParameterToSet>,
     /// A meta-command's parameters whose alarms it suspends, its own
     /// first, each replacing a base's for the same parameter. Not part of
@@ -5987,9 +5984,8 @@ pub struct Node {
     /// text.
     pub message: bool,
     /// Whether its criteria compare its own entries, and so are tested
-    /// once those are decoded, as `--resolve-open
-    /// forward-condition:decode-then-test` reads them (contradictory 17),
-    /// rather than before. Not part of the canonical text.
+    /// once those are decoded, rather than before (contradictory 17). Not
+    /// part of the canonical text.
     pub criteria_after: bool,
     /// Whether an algorithm one of whose inputs a false ValidityCondition
     /// withholds doesn't run, its outputs absent, as `--resolve-open
@@ -6071,8 +6067,9 @@ impl DerivedPick {
 
 /// What decoding does when reading the entries of a container or
 /// meta-command fails (Truncated and the like) while it is tried as the
-/// packet, before its criteria are known to hold: under `--resolve-open
-/// forward-condition:decode-then-test`, or `derived-match:most-derived`.
+/// packet, before its criteria are known to hold: where its criteria
+/// compare its own entries (contradictory 17), or under `--resolve-open
+/// derived-match:most-derived`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrialError {
     /// The packet fails with that error: the restrictive choice.
@@ -6766,7 +6763,7 @@ impl Shared<Node> {
     /// of its packet places but an IncludeCondition compares
     /// (undefined 171): its own and its bases' [`Node::given`], each
     /// once. One that a derived meta-command places, which
-    /// `--resolve-open forward-condition:given-value` reads as an
+    /// `--resolve-open forward-argument-condition:given-value` reads as an
     /// argument whose entry comes later (contradictory 79), is held by
     /// the packet, and left out. A decoder never holds the values listed,
     /// and so fails with Undecodable.

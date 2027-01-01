@@ -7,19 +7,18 @@
     it gives none; and its alarm suspensions come first, then each base's,
     one for the same parameter as a suspension already taken being left
     out, so that the nearest one's for a parameter holds. The order of
-    its transmission constraints and its bases' is `contradictory 90`_,
-    which ``--resolve-open sending-inheritance`` reads
+    its transmission constraints and its bases' is `contradictory 90`_
     (`reading-contradictory-90`_).
 
     Why no option: the specification and the schemas say nothing of how a
     derived meta-command inherits an ``Interlock`` or
     ``ParametersToSuspendAlarmsOnSet``, and the Element Description's
     Table 4-20 settles both, as `Where the Element Description settles a
-    point`_ says. Before, ``sending-inheritance`` covered these too, and
-    its ``reject`` refused a meta-command whose base gave either.
+    point`_ says. Before, the ``--resolve-open`` issue
+    ``sending-inheritance``, since gone, covered these too, and its
+    ``reject`` refused a meta-command whose base gave either.
 
     A base's significances are reported as `reading-incomplete-27`_
-    says, its verifiers combine as ``--resolve-open
-    verifier-inheritance`` (or ``--match-implementation
-    verifier-inheritance:yamcs``) says, and its parameters to set as
-    ``parameter-to-set-inheritance`` says.
+    says, its verifiers combine as `reading-contradictory-66`_ (or
+    ``--match-implementation verifier-inheritance:yamcs``) says, and its
+    parameters to set as `reading-contradictory-75`_ says.

@@ -9,8 +9,7 @@ use tcsxtce_parse::dynxtce::{numbered, Mission, Resolutions, Unit, UnitForm};
 /// A mission whose parameters' types show each way a UnitSet is given:
 /// with attributes left out, with all of them given, with several Units,
 /// inherited, overridden and absent; and an aggregate whose member's type
-/// has one. Each reads the same under every reading of `--resolve-open
-/// base-type-merge`.
+/// has one.
 const DOC: &str = r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
     name="Demo">
   <TelemetryMetaData>
@@ -78,10 +77,8 @@ const DOC: &str = r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
 </SpaceSystem>"#;
 
 /// A mission with a type whose empty UnitSet is over its base type's,
-/// which the readings of `--resolve-open base-type-merge` (contradictory
-/// 9) inherit differently: the Element Description's rule (Green Book
-/// 660.1-G-2, 4.3.2.2.4), `table-rules`, keeps the base type's; the
-/// schema's, `replace-or-merge`, the empty one.
+/// which keeps the base type's, as the Element Description's rule says
+/// (Green Book 660.1-G-2, 4.3.2.2.4; contradictory 9).
 const EMPTY_DOC: &str = r#"<SpaceSystem
     xmlns="http://www.omg.org/spec/XTCE/20250214" name="Demo">
   <TelemetryMetaData>
@@ -205,22 +202,10 @@ fn a_type_without_a_unit_set_inherits_its_base_types() {
 }
 
 #[test]
-fn an_empty_unit_set_takes_the_base_types_under_table_rules() {
-    let m = read(EMPTY_DOC, &["base-type-merge:table-rules"]).unwrap();
+fn an_empty_unit_set_takes_the_base_types() {
+    let m = read(EMPTY_DOC, &[]).unwrap();
     let got: Vec<_> = units(&m, "EmptySetP").iter().map(parts).collect();
     assert_eq!(got, [("V", 1.0, "1", UnitForm::Calibrated, None)]);
-}
-
-#[test]
-fn an_empty_unit_set_is_kept_under_replace_or_merge() {
-    let m = read(EMPTY_DOC, &["base-type-merge:replace-or-merge"]).unwrap();
-    assert!(units(&m, "EmptySetP").is_empty());
-}
-
-#[test]
-fn an_empty_unit_set_over_a_base_types_is_refused_by_default() {
-    let e = read(EMPTY_DOC, &[]).unwrap_err();
-    assert!(e.contains("base-type-merge"), "{e}");
 }
 
 #[test]
@@ -317,7 +302,7 @@ fn a_derived_type_never_inherits_units_as_yamcs_reads_it() {
 
 #[test]
 fn an_empty_unit_set_gives_none_as_yamcs_reads_it() {
-    let mut r = Resolutions::parse(["base-type-merge:table-rules"]).unwrap();
+    let mut r = Resolutions::parse(Vec::<&str>::new()).unwrap();
     r.match_implementations(["unit-inheritance:yamcs"]).unwrap();
     let m =
         Mission::read_from_with(numbered([EMPTY_DOC.as_bytes()]), &r).unwrap();

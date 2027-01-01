@@ -423,7 +423,10 @@ fn a_verifier_of_one_stage_replaces_its_bases() {
 }
 
 #[test]
-fn complete_verifiers_of_both_are_refused_unless_read_on_request() {
+fn complete_verifiers_of_both_are_added_to_the_bases() {
+    // Contradictory 66: own Complete verifiers are "added to" the base's
+    // (XTCE 1.3, 6.1.3.2.8), after them, a same-named one kept beside
+    // the base's, with no option.
     let base = set(&format!(
         "{}{}",
         simple("Complete", "A", 1),
@@ -434,53 +437,33 @@ fn complete_verifiers_of_both_are_refused_unless_read_on_request() {
         simple("Complete", "Shared", 3),
         simple("Complete", "B", 4)
     ));
-    let text = doc(&base, &cmd);
-    let e = read(&text, &[]).err().unwrap();
-    assert!(e.contains("both give Complete verifiers"), "{e}");
-    assert!(e.contains("verifier-inheritance"), "{e}");
-    let order = |r: &str| {
-        let (m, c) = read(&text, &[r]).unwrap();
-        names(&m, c)
-    };
-    // The base's, then its own.
-    let appended = [
-        "Complete:A",
-        "Complete:Shared",
-        "Complete:Shared",
-        "Complete:B",
-    ];
-    assert_eq!(order("verifier-inheritance:base-first-all"), appended);
-    assert_eq!(order("verifier-inheritance:base-first-complete"), appended);
-    // Its own first; the base's of the same name is overridden.
+    let (m, c) = read(&doc(&base, &cmd), &[]).unwrap();
     assert_eq!(
-        order("verifier-inheritance:own-first-complete"),
-        ["Complete:Shared", "Complete:B", "Complete:A"]
+        names(&m, c),
+        [
+            "Complete:A",
+            "Complete:Shared",
+            "Complete:Shared",
+            "Complete:B",
+        ]
+    );
+    let e = Resolutions::parse(["verifier-inheritance:base-first-all"])
+        .unwrap_err();
+    assert!(
+        e.to_string()
+            .contains("verifier-inheritance is a departure from XTCE"),
+        "{e}"
     );
 }
 
 #[test]
-fn execution_verifiers_of_both_follow_the_reading() {
+fn an_execution_verifier_replaces_the_bases() {
+    // "All others will override" (XTCE 1.3, 6.1.3.2.8), as the Green
+    // Book's Table 4-20 accrues Complete verifiers alone.
     let base = set(&simple("Execution", "A", 1));
     let cmd = set(&simple("Execution", "B", 2));
-    let text = doc(&base, &cmd);
-    let e = read(&text, &[]).err().unwrap();
-    assert!(e.contains("both give Execution verifiers"), "{e}");
-    let order = |r: &str| {
-        let (m, c) = read(&text, &[r]).unwrap();
-        names(&m, c)
-    };
-    assert_eq!(
-        order("verifier-inheritance:base-first-all"),
-        ["Execution:A", "Execution:B"]
-    );
-    assert_eq!(
-        order("verifier-inheritance:base-first-complete"),
-        ["Execution:B"]
-    );
-    assert_eq!(
-        order("verifier-inheritance:own-first-complete"),
-        ["Execution:B"]
-    );
+    let (m, c) = read(&doc(&base, &cmd), &[]).unwrap();
+    assert_eq!(names(&m, c), ["Execution:B"]);
 }
 
 /// Reads `Cmd`'s verifiers with `--match-implementation
@@ -593,17 +576,6 @@ fn yamcs_keeps_the_first_verifier_of_each_stage_from_the_root_down() {
         unnamed("Complete", 2)
     ));
     assert_eq!(yamcs_verifiers(&doc("", &own)), ["Complete:"]);
-}
-
-#[test]
-fn yamcs_verifiers_and_a_reading_of_them_are_not_both_given() {
-    let mut resolve =
-        Resolutions::parse(["verifier-inheritance:base-first-all"]).unwrap();
-    let e = resolve
-        .match_implementations(["verifier-inheritance:yamcs"])
-        .unwrap_err()
-        .render(Spelling::CommandLine);
-    assert!(e.contains("given to --resolve-open too"), "{e}");
 }
 
 /// Only the significances the Element Description's Table 4-20 puts in
@@ -1004,28 +976,28 @@ fn the_bridges_fixture_reads_as_they_expect() {
         m.default_significance(ping).unwrap().reason.as_deref(),
         Some("")
     );
-    // Its own constraint, then its base's.
+    // Its base's constraint, then its own.
     let c = m.constraints(cmd);
     assert_eq!(c.len(), 2);
     assert_eq!(
         (
-            c[0].by.as_str(),
-            c[0].time_out.as_ref().map(|d| d.text.as_str()),
-            c[0].suspendable,
-            c[0].send_when_true
+            c[1].by.as_str(),
+            c[1].time_out.as_ref().map(|d| d.text.as_str()),
+            c[1].suspendable,
+            c[1].send_when_true
         ),
-        ("/Sat/Sub/Cmd", Some("PT3S"), true, true)
+        ("/Sat/Sub/Cmd", Some("PT3S"), true, false)
     );
-    assert_eq!(c[0].arguments, [("Op".to_string(), "7".to_string())]);
-    let Condition::All(both) = &c[0].condition else {
-        panic!("{:?}", c[0].condition);
+    assert_eq!(c[1].arguments, [("Op".to_string(), "7".to_string())]);
+    let Condition::All(both) = &c[1].condition else {
+        panic!("{:?}", c[1].condition);
     };
     assert_eq!(both.len(), 2);
     assert_eq!(
         (
-            c[1].by.as_str(),
-            c[1].time_out.as_ref().map(|d| d.text.as_str()),
-            c[1].suspendable
+            c[0].by.as_str(),
+            c[0].time_out.as_ref().map(|d| d.text.as_str()),
+            c[0].suspendable
         ),
         ("/Sat/Base", None, false)
     );
@@ -1136,7 +1108,7 @@ fn yamcs_system_parameters_are_names_on_request() {
 }
 
 #[test]
-fn transmission_constraints_are_listed_its_own_first() {
+fn transmission_constraints_are_listed_the_bases_first() {
     let base = r#"<TransmissionConstraintList>
         <TransmissionConstraint timeOut="PT5S">
           <Comparison parameterRef="/Sat/T" value="1"/>
@@ -1164,8 +1136,8 @@ fn transmission_constraints_are_listed_its_own_first() {
     assert_eq!(
         got,
         [
-            ("/Sat/Sub/Cmd", None, true, vec![("Op".into(), "3".into())]),
             ("/Sat/Base", Some("PT5S"), false, vec![]),
+            ("/Sat/Sub/Cmd", None, true, vec![("Op".into(), "3".into())]),
         ]
     );
     // A value that doesn't fit, and a timeOut that isn't a duration.
@@ -1177,33 +1149,39 @@ fn transmission_constraints_are_listed_its_own_first() {
 }
 
 #[test]
-fn constraint_sense_says_which_way_a_constraint_works() {
-    // Contradictory 64: the readings file gives send-when-true; reject
-    // refuses any constraint, own or inherited, and block-when-true and
-    // the pin of tcs-xtce 0 give each constraint their sense.
+fn a_constraint_holds_its_command_while_it_is_true() {
+    // Contradictory 64: the specification and the schema hold the
+    // command while the condition is true, own constraint or inherited,
+    // with no option; Yamcs holds it until the condition is true.
     let base = r#"<TransmissionConstraintList>
         <TransmissionConstraint>
           <Comparison parameterRef="/Sat/T" value="1"/>
         </TransmissionConstraint></TransmissionConstraintList>"#;
-    for (own, inherited) in [(base, ""), ("", base)] {
-        let e = read(&doc(inherited, own), &["constraint-sense:reject"])
-            .err()
+    let (m, c) = read(&doc(base, base), &[]).unwrap();
+    let got: Vec<_> =
+        m.constraints(c).iter().map(|k| k.send_when_true).collect();
+    assert_eq!(got, [false, false]);
+    let mut opts = Options {
+        resolve: resolutions(&[]),
+        ..Options::default()
+    };
+    opts.resolve
+        .match_implementations(["constraint-sense:yamcs"])
+        .unwrap();
+    let m =
+        Mission::read_from_opts(numbered([doc(base, base).as_bytes()]), &opts)
             .unwrap();
-        assert!(e.contains("constraint-sense:reject rejects it"), "{e}");
-        assert!(e.contains("contradictory 64"), "{e}");
-    }
-    for (reading, send) in [
-        ("constraint-sense:send-when-true", true),
-        ("constraint-sense:block-when-true", false),
-        ("constraint-sense:tcsxtce-0", true),
-    ] {
-        let (m, c) = read(&doc(base, base), &[reading]).unwrap();
-        let got: Vec<_> =
-            m.constraints(c).iter().map(|k| k.send_when_true).collect();
-        assert_eq!(got, [send, send], "{reading}");
-    }
-    // Without a constraint, no reading is needed.
-    assert!(read(&doc("", ""), &["constraint-sense:reject"]).is_ok());
+    let c = m.meta_command(m.top(), "/Sat/Sub/Cmd").unwrap();
+    let got: Vec<_> =
+        m.constraints(c).iter().map(|k| k.send_when_true).collect();
+    assert_eq!(got, [true, true]);
+    let e =
+        Resolutions::parse(["constraint-sense:send-when-true"]).unwrap_err();
+    assert!(
+        e.to_string()
+            .contains("constraint-sense is a departure from XTCE"),
+        "{e}"
+    );
 }
 
 #[test]
@@ -1233,14 +1211,19 @@ fn an_inherited_interlock_scope_is_read_on_request() {
 }
 
 #[test]
-fn a_percentage_for_another_stage_is_warned_of() {
-    // Contradictory 67: under progress-stage:as-given.
+fn a_percentage_for_another_stage_has_no_effect() {
+    // Contradictory 67: the schema says it applies only to queued or
+    // executing, so at complete it is left out, with a warning.
     let cmd = r#"<Interlock scopeToSpaceSystem="/Sat"
         verificationProgressPercentage="100"/>"#;
-    let (m, c) = read(&doc("", cmd), &["progress-stage:as-given"]).unwrap();
-    assert_eq!(m.interlock(c).unwrap().percent, Some(100.0));
+    let (m, c) = read(&doc("", cmd), &[]).unwrap();
+    assert_eq!(m.interlock(c).unwrap().percent, None);
     let w = m.warnings().join("\n");
     assert!(w.contains("applies only to queued or executing"), "{w}");
+    assert!(w.contains("it has no effect"), "{w}");
+    // The option has gone.
+    let e = Resolutions::parse(["progress-stage:as-given"]).unwrap_err();
+    assert!(e.to_string().contains("no issue 'progress-stage'"), "{e}");
 }
 
 #[test]
@@ -2012,7 +1995,7 @@ fn a_restricted_failed_verifier_is_read_as_undefined_156_says() {
 }
 
 #[test]
-fn parameters_to_set_follow_the_reading() {
+fn parameters_to_set_are_appended_to_the_bases() {
     let base = r#"<ParameterToSetList>
         <ParameterToSet parameterRef="/Sat/T"><NewValue>5</NewValue>
         </ParameterToSet></ParameterToSetList>"#;
@@ -2025,38 +2008,23 @@ fn parameters_to_set_follow_the_reading() {
           </Derivation></ParameterToSet>
         <ParameterToSet parameterRef="/Sat/F"><NewValue>1.5</NewValue>
         </ParameterToSet></ParameterToSetList>"#;
-    let e = read(&doc(base, cmd), &[]).err().unwrap();
-    assert!(e.contains("parameter-to-set-inheritance:reject"), "{e}");
-    let order = |how: &str| {
-        let opt = format!("parameter-to-set-inheritance:{how}");
-        let (m, c) = read(&doc(base, cmd), &[&opt]).unwrap();
-        m.parameters_to_set(c)
-            .iter()
-            .map(|s| format!("{}:{}", s.by, s.parameter.parameter))
-            .collect::<Vec<_>>()
-    };
-    // Cmd's T overrides Base's under every reading (Table 4-20).
-    assert_eq!(
-        order("base-first-in-place"),
-        ["/Sat/Sub/Cmd:/Sat/T", "/Sat/Sub/Cmd:/Sat/F"]
-    );
-    assert_eq!(
-        order("base-first-moved"),
-        ["/Sat/Sub/Cmd:/Sat/T", "/Sat/Sub/Cmd:/Sat/F"]
-    );
-    assert_eq!(
-        order("own-first-replace"),
-        ["/Sat/Sub/Cmd:/Sat/T", "/Sat/Sub/Cmd:/Sat/F"]
-    );
-    // base-first-all, which kept the overridden entry, is gone.
-    let e = Resolutions::parse(["parameter-to-set-inheritance:base-first-all"])
-        .err()
-        .unwrap();
+    // Cmd's T overrides Base's (Table 4-20), with no option.
+    let (m, c) = read(&doc(base, cmd), &[]).unwrap();
+    let order: Vec<_> = m
+        .parameters_to_set(c)
+        .iter()
+        .map(|s| format!("{}:{}", s.by, s.parameter.parameter))
+        .collect();
+    assert_eq!(order, ["/Sat/Sub/Cmd:/Sat/T", "/Sat/Sub/Cmd:/Sat/F"]);
+    let e =
+        Resolutions::parse(["parameter-to-set-inheritance:base-first-moved"])
+            .unwrap_err();
     assert!(
-        e.to_string().contains("no resolution 'base-first-all'"),
+        e.to_string()
+            .contains("no issue 'parameter-to-set-inheritance'"),
         "{e}"
     );
-    // One alone needs no reading.
+    // One alone.
     let (m, c) = read(&doc("", cmd), &[]).unwrap();
     let set = &m.parameters_to_set(c)[0];
     assert_eq!(set.set_on, "release");
@@ -2399,64 +2367,43 @@ fn to_set(names: &[&str]) -> String {
     format!("<ParameterToSetList>{each}</ParameterToSetList>")
 }
 
+/// Gives who sets each of `Cmd`'s parameters to set, and which, in order.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+///
+/// # Returns
+///
+/// `by:parameter` of each.
+fn to_set_order(text: &str) -> Vec<String> {
+    let (m, c) = read(text, &[]).unwrap();
+    m.parameters_to_set(c)
+        .iter()
+        .map(|s| format!("{}:{}", s.by, s.parameter.parameter))
+        .collect()
+}
+
 #[test]
-fn an_overriding_parameter_to_set_takes_its_place_as_the_reading_says() {
+fn an_overriding_parameter_to_set_goes_among_the_derived_commands() {
     // Contradictory 75: Base sets T, then F; Cmd sets F, then Mode. Cmd's
-    // F overrides Base's under every reading; where it goes differs.
+    // F overrides Base's, and, as Cmd's, is appended after the base's.
     let text = doc(&to_set(&["T", "F"]), &to_set(&["F", "Mode"]));
-    let order = |how: &str| {
-        let opt = format!("parameter-to-set-inheritance:{how}");
-        let (m, c) = read(&text, &[&opt]).unwrap();
-        m.parameters_to_set(c)
-            .iter()
-            .map(|s| format!("{}:{}", s.by, s.parameter.parameter))
-            .collect::<Vec<_>>()
-    };
     assert_eq!(
-        order("base-first-in-place"),
+        to_set_order(&text),
         [
             "/Sat/Base:/Sat/T",
             "/Sat/Sub/Cmd:/Sat/F",
             "/Sat/Sub/Cmd:/Sat/Mode"
         ]
     );
-    assert_eq!(
-        order("base-first-moved"),
-        [
-            "/Sat/Base:/Sat/T",
-            "/Sat/Sub/Cmd:/Sat/F",
-            "/Sat/Sub/Cmd:/Sat/Mode"
-        ]
-    );
-    assert_eq!(
-        order("own-first-replace"),
-        [
-            "/Sat/Sub/Cmd:/Sat/F",
-            "/Sat/Sub/Cmd:/Sat/Mode",
-            "/Sat/Base:/Sat/T"
-        ]
-    );
-    // Where the base's overridden entry isn't its last, in place and
-    // moved differ: Base sets F, then T; Cmd sets F.
+    // Where the base's overridden entry isn't its last, it doesn't keep
+    // its place: Base sets F, then T; Cmd sets F.
     let text = doc(&to_set(&["F", "T"]), &to_set(&["F"]));
-    let order = |how: &str| {
-        let opt = format!("parameter-to-set-inheritance:{how}");
-        let (m, c) = read(&text, &[&opt]).unwrap();
-        m.parameters_to_set(c)
-            .iter()
-            .map(|s| format!("{}:{}", s.by, s.parameter.parameter))
-            .collect::<Vec<_>>()
-    };
     assert_eq!(
-        order("base-first-in-place"),
-        ["/Sat/Sub/Cmd:/Sat/F", "/Sat/Base:/Sat/T"]
-    );
-    assert_eq!(
-        order("base-first-moved"),
+        to_set_order(&text),
         ["/Sat/Base:/Sat/T", "/Sat/Sub/Cmd:/Sat/F"]
     );
-    let e = read(&text, &[]).err().unwrap();
-    assert!(e.contains("parameter-to-set-inheritance:reject"), "{e}");
 }
 
 #[test]
@@ -2531,31 +2478,24 @@ fn a_check_window_without_a_start_follows_the_reading() {
 }
 
 #[test]
-fn a_significance_must_be_confirmed_as_the_reading_says() {
+fn a_significance_leaves_confirming_to_the_commanding_system() {
     // Contradictory 91: a default significance, of the base's, and a
-    // context's of Cmd's own.
+    // context's of Cmd's own, are both taken with no option, as the
+    // specification leaves confirming to the commanding system.
     let base = r#"<DefaultSignificance consequenceLevel="normal"
         spaceSystemAtRisk="/Sat"/>"#;
     let cmd = r#"<ContextSignificanceList><ContextSignificance>
         <ContextMatch><Comparison parameterRef="/Sat/T" value="1"/>
         </ContextMatch><Significance consequenceLevel="critical"/>
         </ContextSignificance></ContextSignificanceList>"#;
-    for (b, c) in [(base, ""), ("", cmd)] {
-        let e = read(&doc(b, c), &["significance-confirm:reject"])
-            .err()
-            .unwrap();
-        assert!(e.contains("significance-confirm:reject"), "{e}");
-    }
-    let confirm = |how: &str| {
-        let opt = format!("significance-confirm:{how}");
-        let (m, c) = read(&doc(base, cmd), &[&opt]).unwrap();
-        m.significance(c)
-            .iter()
-            .map(|s| s.confirm_required)
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(confirm("confirm-required"), [true, true]);
-    assert_eq!(confirm("confirm-optional"), [false, false]);
-    // A meta-command with none is taken under reject.
-    read(&doc("", ""), &["significance-confirm:reject"]).unwrap();
+    let (m, c) = read(&doc(base, cmd), &[]).unwrap();
+    let levels: Vec<_> =
+        m.significance(c).iter().map(|s| s.level.clone()).collect();
+    assert_eq!(levels, ["normal", "critical"]);
+    let e = Resolutions::parse(["significance-confirm:confirm-optional"])
+        .unwrap_err();
+    assert!(
+        e.to_string().contains("no issue 'significance-confirm'"),
+        "{e}"
+    );
 }

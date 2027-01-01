@@ -6,10 +6,10 @@
      math-calibrator-inverse:reject``, its only resolution so far). No
      document is refused, as only a run-time operation meets the point:
      packing a value from its engineering value through such a
-     calibrator, in a telemetry packet or, under ``--resolve-open
-     command-calibrator:invert``, a command, fails with
+     calibrator, in a telemetry packet or a command, fails with
      ``NotInvertible``, naming the value, and so does decoding a
-     command's value through one under ``command-calibrator:direct``.
+     command's value through one under ``--match-implementation
+     command-calibrator:yamcs``.
      The message names this resolution, and says to set the raw value
      instead, which packing writes as it is, in the run-time codec and
      in the code generated for Rust, C and Python alike. tcs-xtce 0

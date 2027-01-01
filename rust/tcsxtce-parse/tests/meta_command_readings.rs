@@ -1,14 +1,12 @@
 //! Checks the readings of points XTCE leaves open about meta-commands
 //! that `--resolve-open` chooses: an argument with no value
 //! (`argument-no-value`), a base meta-command's argument assignments
-//! (`base-assignments`), criteria on a command's fields
-//! (`command-criteria`), an Interlock's progress percentage at other
-//! stages (`progress-stage`) and the order of inherited transmission
-//! constraints (`sending-inheritance`): each
-//! default refusal, and each other reading's effect on the run-time
-//! codec; and a base's initialValue against a derived meta-command's
-//! assignment, an inherited Interlock and alarm suspensions, which need
-//! no reading.
+//! (`base-assignments`) and criteria on a command's fields
+//! (`command-criteria`): each default refusal, and each other reading's
+//! effect on the run-time codec; and a base's initialValue against a
+//! derived meta-command's assignment, an Interlock's progress percentage
+//! at other stages, the order of inherited transmission constraints, an
+//! inherited Interlock and alarm suspensions, which need no reading.
 
 mod xtce;
 
@@ -208,30 +206,17 @@ fn an_inherited_interlock_and_suspensions_need_no_reading() {
     // and the Element Description's Table 4-20 settles it, so the default
     // takes them as it says, refusing nothing.
     let text = sending(INTERLOCK, "");
-    let m = runtime(&text, "sending-inheritance:reject");
+    let m = runtime(&text, "");
     let d = m.meta_command(m.top(), "/Sat/D").unwrap();
     assert_eq!(m.interlock(d).map(|i| i.by.as_str()), Some("/Sat/Base"));
     // D's own Interlock overrides its base's.
-    let m =
-        runtime(&sending(INTERLOCK, INTERLOCK), "sending-inheritance:reject");
+    let m = runtime(&sending(INTERLOCK, INTERLOCK), "");
     let d = m.meta_command(m.top(), "/Sat/D").unwrap();
     assert_eq!(m.interlock(d).map(|i| i.by.as_str()), Some("/Sat/D"));
     let suspend = r#"<ParametersToSuspendAlarmsOnSet>
         <ParameterToSuspendAlarmsOn parameterRef="P" suspenseTime="PT1S"/>
         </ParametersToSuspendAlarmsOnSet>"#;
-    assert_eq!(
-        resolved(&sending(suspend, ""), "sending-inheritance:reject"),
-        Ok(())
-    );
-    // One TransmissionConstraintList alone, a base's, is in one order
-    // under either reading.
-    assert_eq!(
-        resolved(
-            &sending(&constraint(1), ""),
-            "sending-inheritance:reject,constraint-sense:send-when-true"
-        ),
-        Ok(())
-    );
+    assert_eq!(resolved(&sending(suspend, ""), ""), Ok(()));
 }
 
 /// A TransmissionConstraintList of one constraint, that P is a value.
@@ -252,34 +237,15 @@ fn constraint(value: u8) -> String {
 }
 
 #[test]
-fn inherited_constraints_come_in_the_order_each_reading_says() {
-    // Contradictory 90: the Element Description's Table 4-20 puts D's
-    // own constraints before its base's; the schema appends them to its
-    // base's.
+fn inherited_constraints_are_appended_to_the_bases() {
+    // Contradictory 90: the schema appends D's own constraints to its
+    // base's, with no option; the Element Description's Table 4-20, which
+    // puts them first, is informative.
     let text = sending(&constraint(1), &constraint(2));
-    assert_rejects(
-        &text,
-        &sending("", &constraint(2)),
-        "sending-inheritance:reject",
-    );
-    let got = resolved(&text, "sending-inheritance:reject").unwrap_err();
-    assert!(got.contains("/Sat/D and /Sat/Base"), "{got}");
-    assert!(
-        got.contains("each give a TransmissionConstraintList"),
-        "{got}"
-    );
-    assert!(got.contains("(contradictory 90)"), "{got}");
-    for (reading, want) in [
-        ("sending-inheritance:inherit", ["/Sat/D", "/Sat/Base"]),
-        ("sending-inheritance:base-first", ["/Sat/Base", "/Sat/D"]),
-    ] {
-        let flags = format!("{reading},constraint-sense:send-when-true");
-        let m = runtime(&text, &flags);
-        let d = m.meta_command(m.top(), "/Sat/D").unwrap();
-        let by: Vec<_> =
-            m.constraints(d).iter().map(|c| c.by.as_str()).collect();
-        assert_eq!(by, want, "{reading}");
-    }
+    let m = runtime(&text, "");
+    let d = m.meta_command(m.top(), "/Sat/D").unwrap();
+    let by: Vec<_> = m.constraints(d).iter().map(|c| c.by.as_str()).collect();
+    assert_eq!(by, ["/Sat/Base", "/Sat/D"]);
 }
 
 /// An Interlock that waits for a stage with a progress percentage.
@@ -300,23 +266,22 @@ fn interlock(stage: &str) -> String {
 }
 
 #[test]
-fn progress_at_other_stages_follows_progress_stage() {
+fn progress_at_other_stages_has_no_effect() {
     // Contradictory 67: the schema says verificationProgressPercentage
-    // applies only to queued or executing; the Element Description pairs
-    // it with complete.
+    // applies only to queued or executing, so at complete it has no
+    // effect; the Element Description's pairing it with complete gives
+    // way.
     let text = sending("", &interlock("complete"));
-    let fine = sending("", &interlock("executing"));
-    assert_rejects(&text, &fine, "progress-stage:reject");
-    let got = resolved(&text, "progress-stage:reject").unwrap_err();
-    assert!(got.contains("verificationToWaitFor complete"), "{got}");
-    assert!(got.contains("(contradictory 67)"), "{got}");
-    // warning: taken as given.
-    let m = runtime(&text, "progress-stage:as-given");
+    let m = runtime(&text, "");
+    let d = m.meta_command(m.top(), "/Sat/D").unwrap();
+    let il = m.interlock(d).unwrap();
+    assert_eq!((il.wait_for.as_str(), il.percent), ("complete", None));
+    let m = runtime(&sending("", &interlock("executing")), "");
     let d = m.meta_command(m.top(), "/Sat/D").unwrap();
     let il = m.interlock(d).unwrap();
     assert_eq!(
         (il.wait_for.as_str(), il.percent),
-        ("complete", Some(100.0))
+        ("executing", Some(100.0))
     );
 }
 

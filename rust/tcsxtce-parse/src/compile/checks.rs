@@ -683,8 +683,15 @@ impl<'a> Compiler<'a> {
                 // (undefined 51).
                 let reflect = c.reflect_data.unwrap_or(false);
                 // Whether reflectData reflects the bits of each byte or
-                // names a byte order (ambiguous 11).
-                if reflect && self.resolve.is("data-reflect", "reject") {
+                // names a byte order (ambiguous 11). XTCE 1.2's schema
+                // gives the attribute no annotation of its own, and its
+                // CRCType annotation reverses "the bit order in the
+                // incoming data" (XTCE 1.2 schema, lines 3737 and 3738),
+                // so a 1.2 document's reflectData reflects bits, with no
+                // option.
+                let v12 = self.converted_from_12(path);
+                if reflect && !v12 && self.resolve.is("data-reflect", "reject")
+                {
                     return crate::resolve::rejected(
                         "data-reflect",
                         where_,
@@ -699,8 +706,9 @@ impl<'a> Compiler<'a> {
                 // Under data-reflect:little-endian, reflectData is a byte
                 // order, and data-reflect-direction, not crc-direction,
                 // says how a direction goes with it (incomplete 23).
-                let little =
-                    reflect && self.resolve.is("data-reflect", "little-endian");
+                let little = reflect
+                    && !v12
+                    && self.resolve.is("data-reflect", "little-endian");
                 let (reflect, little_endian) = if little {
                     let le = self.little_endian(width, c.direction, where_)?;
                     (lsb, Some(le))
@@ -764,7 +772,7 @@ impl<'a> Compiler<'a> {
                 let poly = hexnum(Some(&c.polynomial), m, where_)?;
                 let init = hexnum(c.init_remainder.as_deref(), m, where_)?;
                 let (reflect_rem, swap_rem) =
-                    self.remainder(width, c.reflect_remainder, where_)?;
+                    self.remainder(width, c.reflect_remainder, v12, where_)?;
                 let reflect_rem = reflect_rem || direction_reflects;
                 Spec::Crc(
                     width,
@@ -1968,12 +1976,17 @@ impl<'a> Compiler<'a> {
     /// Says what a CRC's `reflectRemainder` does to its remainder, by
     /// `--resolve-open remainder-reflect` (ambiguous 109): XTCE 1.3 calls
     /// it both reversing the bits of the result and the endianness of the
-    /// output, which differ on every CRC of 2 bits or more.
+    /// output, which differ on every CRC of 2 bits or more. In a document
+    /// written in XTCE 1.2, whose schema gives the attribute no annotation
+    /// of its own and whose CRCType annotation reverses "the bit order in
+    /// ... the result" (XTCE 1.2 schema, lines 3737 and 3738), it reverses
+    /// the bits, with no option.
     ///
     /// # Arguments
     ///
     /// * `width`  - The CRC's width in bits.
     /// * `given`  - Its `reflectRemainder`, if given.
+    /// * `v12`    - Whether the CRC is in a document written in XTCE 1.2.
     /// * `where_` - What has the CRC, for error messages.
     ///
     /// # Returns
@@ -1990,11 +2003,15 @@ impl<'a> Compiler<'a> {
         &self,
         width: i64,
         given: Option<bool>,
+        v12: bool,
         where_: &str,
     ) -> Result<(bool, bool)> {
         if !given.unwrap_or(false) || width < 2 {
             // Nothing to do, or a 1-bit remainder, the same reversed.
             return Ok((false, false));
+        }
+        if v12 {
+            return Ok((true, false));
         }
         match self.resolve.get("remainder-reflect") {
             "bit-reflect" => Ok((true, false)),

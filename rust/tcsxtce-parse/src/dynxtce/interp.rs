@@ -1265,9 +1265,8 @@ fn invert(
 ///
 /// # Errors
 ///
-/// As [`apply`]'s; OutOfRange, under `--resolve-open
-/// valid-range-domain:raw`, if the raw value lies outside the type's
-/// ValidRange, unless `valid-range:accept` takes it.
+/// As [`apply`]'s; OutOfRange, if the raw value lies outside the type's
+/// ValidRange where it applies to the raw value, unless `valid-range:accept` takes it.
 fn calibrate(vt: &VType, x: f64, vals: &dyn Look) -> pk::Result<f64> {
     if !vals.rules().accept_out_of_range {
         check_raw(vt, x)?;
@@ -1275,8 +1274,8 @@ fn calibrate(vt: &VType, x: f64, vals: &dyn Look) -> pk::Result<f64> {
     apply(vt.calibrator.as_ref(), x, vals)
 }
 
-/// Checks a calibrated type's raw value against its ValidRange, where
-/// `--resolve-open valid-range-domain:raw` applies it to the raw value.
+/// Checks a calibrated type's raw value against its ValidRange, where it
+/// applies to the raw value (`validRangeAppliesToCalibrated="false"`).
 ///
 /// # Arguments
 ///
@@ -1329,9 +1328,9 @@ fn in_band(b: &crate::model::Band, x: f64) -> bool {
 /// # Errors
 ///
 /// As [`invert`]'s, NotInvertible too where the type's `refuse_inverse`
-/// refuses to invert its calibrator; OutOfRange, under `--resolve-open
-/// valid-range-domain:raw`, if the raw value, rounded as an integer
-/// encoding rounds it, lies outside the type's ValidRange.
+/// refuses to invert its calibrator; OutOfRange, if the raw value,
+/// rounded as an integer encoding rounds it, lies outside the type's
+/// ValidRange where it applies to the raw value.
 fn uncalibrate(vt: &VType, y: f64, vals: &dyn Look) -> pk::Result<f64> {
     let x = invert(vt.calibrator.as_ref(), y, vals, vt.refuse_inverse)?;
     if !vt.valid_raw.is_empty() {
@@ -6675,7 +6674,7 @@ fn derived_holds(
 
 /// Tries a node derived from the one being decoded: whether its
 /// criteria hold, its own entries decoded first where its criteria
-/// compare them (`--resolve-open forward-condition:decode-then-test`).
+/// compare them (contradictory 17).
 /// Where they were decoded and the criteria don't hold, or `keep` is
 /// false, the reader goes back to where it was. Their values stay in the
 /// workspace, where nothing reads them: no other node's criteria or
@@ -7037,7 +7036,7 @@ fn unset(l: &Local) -> PacketError {
     }
 }
 
-/// Checks a string against the characters its type's
+/// Checks a string against the code points its type's
 /// SizeRangeInCharacters allows and the pattern its restrictionPattern
 /// gives, as decoding and encoding both do.
 ///
@@ -7048,8 +7047,8 @@ fn unset(l: &Local) -> PacketError {
 ///
 /// # Errors
 ///
-/// OutOfRange, if it has fewer or more characters (Unicode code points),
-/// or doesn't match the pattern.
+/// OutOfRange, if it has a character whose Unicode code point is outside
+/// the range, or doesn't match the pattern.
 pub(crate) fn check_chars(vt: &VType, v: &Val) -> pk::Result<()> {
     match v {
         Val::Str(s) if !chars_allowed(vt, s) => {
@@ -7059,9 +7058,10 @@ pub(crate) fn check_chars(vt: &VType, v: &Val) -> pk::Result<()> {
     }
 }
 
-/// Tells whether a string has a number of characters its type's
-/// SizeRangeInCharacters allows, and matches the pattern its
-/// restrictionPattern gives; any string does where it gives neither.
+/// Tells whether each of a string's characters has a code point its
+/// type's SizeRangeInCharacters allows, and the string matches the
+/// pattern its restrictionPattern gives; any string does where it gives
+/// neither.
 ///
 /// # Arguments
 ///
@@ -7070,14 +7070,14 @@ pub(crate) fn check_chars(vt: &VType, v: &Val) -> pk::Result<()> {
 ///
 /// # Returns
 ///
-/// Whether its count of characters (Unicode code points) is in range and
-/// it matches the pattern.
+/// Whether every character's Unicode code point is in range and it
+/// matches the pattern.
 pub(crate) fn chars_allowed(vt: &VType, s: &str) -> bool {
-    vt.chars
-        .is_none_or(|(lo, hi)| (lo..=hi).contains(&(s.chars().count() as i64)))
-        && vt.pattern.as_ref().is_none_or(|d| {
-            pk::dfa_accepts(&d.starts, &d.trans, &d.accept, s.as_bytes())
-        })
+    vt.code_points.is_none_or(|(lo, hi)| {
+        s.chars().all(|c| (lo..=hi).contains(&(c as i64)))
+    }) && vt.pattern.as_ref().is_none_or(|d| {
+        pk::dfa_accepts(&d.starts, &d.trans, &d.accept, s.as_bytes())
+    })
 }
 
 /// Checks a value against its type's valid ranges, as encoding does.
@@ -7147,8 +7147,8 @@ pub(crate) fn check_valid(vt: &VType, v: &Val) -> pk::Result<()> {
 
 /// Checks a raw value a program gave, which packing writes as it is,
 /// against its type's valid ranges, as encoding checks an engineering
-/// value: against the ranges `--resolve-open valid-range-domain:raw`
-/// applies to the raw value; for a type with no calibrator, whose raw
+/// value: against the ranges that apply to the raw value
+/// (`validRangeAppliesToCalibrated="false"`); for a type with no calibrator, whose raw
 /// value is its engineering value, against its ranges; and for a
 /// calibrated type whose ranges apply to the calibrated value, against
 /// them, through its calibrator, as decoding the same bits would
@@ -7185,7 +7185,8 @@ pub(crate) fn check_raw_valid(
         _ => return Ok(()),
     };
     if !vt.valid_raw.is_empty() {
-        // Under valid-range-domain:raw: the ranges are the raw value's.
+        // validRangeAppliesToCalibrated="false": the ranges are the raw
+        // value's.
         return check_raw(vt, f);
     }
     if vt.valid.is_empty() {

@@ -383,7 +383,8 @@ pub struct ReadCond<'m> {
     pub alternative: Option<Alternative>,
     /// For an include condition that compares an argument whose entry
     /// comes after it in the command, as `--resolve-open
-    /// forward-condition:given-value` reads it (contradictory 79), the
+    /// forward-argument-condition:given-value` reads it (contradictory
+    /// 79), the
     /// condition as written: the decoder, which hasn't read that argument
     /// yet, fails with Undecodable instead of testing the criteria, which
     /// it mustn't write, as they name a value not declared yet.
@@ -1566,11 +1567,11 @@ pub fn may_be_missing(path: &[PathStep]) -> bool {
 
 /// What a generator writes, in its own syntax, for the decoder to pick
 /// the packet among the containers or meta-commands derived from one, as
-/// `--resolve-open derived-match` and `forward-condition` read it. The
-/// provided methods decide what is written, once for every generator: a
-/// derived node is tried with its reader's state saved, where its
-/// criteria compare its own entries (`forward-condition:decode-then-test`)
-/// or the deepest one is searched for (`derived-match:most-derived`), and
+/// `--resolve-open derived-match` reads it. The provided methods decide
+/// what is written, once for every generator: a derived node is tried
+/// with its reader's state saved, where its criteria compare its own
+/// entries (contradictory 17) or the deepest one is searched for
+/// (`derived-match:most-derived`), and
 /// the state put back where it isn't taken; nothing is allocated to try
 /// one.
 pub trait Dispatch<'m>: sealed::Sealed {

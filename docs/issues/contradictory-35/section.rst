@@ -44,3 +44,8 @@ Locations:
 
 tcs-xtce's reading: `contradictory 35 in the manual
 <tcs-xtce.html#reading-contradictory-35>`__.
+
+Why no option: the schema lets each document say which value a range
+applies to, with ``validRangeAppliesToCalibrated`` and its default,
+``true``; the Element Description's raw-value passages are informative,
+and describe the case the attribute's ``false`` gives.

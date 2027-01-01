@@ -16,3 +16,14 @@
      remainder. ``--resolve-open crc-direction`` (`undefined 51`_) says
      only how the data is taken in, and this only what is done to the
      remainder, so each of its readings goes with each of these.
+
+     In a document written in XTCE 1.2, which tcs-xtce converts to XTCE
+     1.3 to read (see `Reading XTCE 1.2`_), ``reflectRemainder="true"``
+     reverses the remainder's bits, whatever ``--resolve-open
+     remainder-reflect`` says. Why no option there: XTCE 1.2's
+     ``reflectRemainder`` has no annotation of its own (XTCE 1.2 schema,
+     line 3748), and the only text that gives it a meaning is
+     ``CRCType``'s annotation, which reverses the bit order of "the
+     result" (lines 3737 and 3738). The attribute's annotation that calls
+     it an endianness is new in XTCE 1.3, and so the point stays open for
+     1.3 documents alone.

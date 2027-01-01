@@ -512,7 +512,7 @@ enum {
 	/* When decoding, an include condition compares an argument
 	 * decoding doesn't hold where the condition is, one whose entry
 	 * comes after it in the command (--resolve-open
-	 * forward-condition:given-value) or one no entry places
+	 * forward-argument-condition:given-value) or one no entry places
 	 * (undefined 171): such a command can be built but not decoded. */
 	XTCE_PK_UNDECODABLE = 23,
 	/* A value can't be shown as text as its type's NumberFormat asks:
@@ -3555,13 +3555,26 @@ xtce_pk_string_spec xtce_pk_string_spec_sized(const xtce_pk_string_spec* spec,
 bool xtce_pk_valid_utf8(xtce_bytes_ref s);
 #define xtce_pk_valid_utf8(s, n) xtce_pk_valid_utf8(XTCE_REF(s, n))
 
-/** Counts the characters (Unicode code points) of a UTF-8 string, as a
- * SizeRangeInCharacters limits them; called as (s, n).
+/** Counts the characters (Unicode code points) of a UTF-8 string; called
+ * as (s, n).
  *
  * @param s  The string's bytes, well-formed UTF-8.
  * @return   How many characters it has. */
 size_t xtce_pk_utf8_chars(xtce_bytes_ref s);
 #define xtce_pk_utf8_chars(s, n) xtce_pk_utf8_chars(XTCE_REF(s, n))
+
+/** Tells whether every character of a UTF-8 string has a Unicode code
+ * point in a range, as a SizeRangeInCharacters restricts a string type's
+ * character set (contradictory 8); called as (s, n, lo, hi).
+ *
+ * @param s   The string's bytes.
+ * @param lo  The least code point allowed.
+ * @param hi  The most code point allowed.
+ * @return    True when the bytes are well-formed UTF-8 and each
+ *            character's code point lies from lo to hi, both included. */
+bool xtce_pk_utf8_in_range(xtce_bytes_ref s, int64_t lo, int64_t hi);
+#define xtce_pk_utf8_in_range(s, n, lo, hi)                               \
+	xtce_pk_utf8_in_range(XTCE_REF(s, n), lo, hi)
 
 /** Finds a string's terminator where a code unit starts; called as (b, n,
  * term, t, unit).
@@ -14467,10 +14480,7 @@ typedef struct xtce_dyn_session_rooms {
  * @param rooms          The room of each session variable's string or
  *                       binary value that its type doesn't bound, by its
  *                       parameter's path.  Such a value takes its room,
- *                       in order, from its type's SizeRangeInCharacters
- *                       maxInclusive under --resolve-open
- *                       size-range:characters, four bytes a character;
- *                       from the room given here; or, with
+ *                       in order, from the room given here; or, with
  *                       XTCE_DYN_DYNAMIC_ALLOCATIONS, from nothing,
  *                       starting empty and growing.  Without any, the
  *                       mission is refused, naming each such parameter;
@@ -15797,10 +15807,6 @@ typedef struct xtce_dyn_significance_info {
 	/* The number of nodes of its context's condition; 0 for a
 	 * default. */
 	size_t conditions;
-	/* Whether the commanding system must have it confirmed before it
-	 * sends the command, as --resolve-open significance-confirm reads
-	 * it: true under confirm-required, false under confirm-optional. */
-	bool confirm_required;
 } xtce_dyn_significance_info;
 
 /* One node of a condition, as xtce_dyn_verifier_condition and
@@ -15859,8 +15865,8 @@ typedef struct xtce_dyn_constraint_info {
 	/* Whether it may be suspended. */
 	bool suspendable;
 	/* Whether the command is held until the condition is true
-	 * (--resolve-open constraint-sense:send-when-true), rather than
-	 * while it is true (constraint-sense:block-when-true). */
+	 * (--match-implementation constraint-sense:yamcs), rather than
+	 * while it is true, as XTCE says. */
 	bool send_when_true;
 } xtce_dyn_constraint_info;
 
@@ -15960,7 +15966,7 @@ typedef struct xtce_dyn_duration {
 } xtce_dyn_duration;
 
 /** Gives how many verifiers a meta-command has: its bases' combined with
- * its own as --resolve-open verifier-inheritance reads them.
+ * its own as contradictory 66 says.
  *
  * @param m  The mission.
  * @param h  The meta-command.
@@ -16347,8 +16353,7 @@ xtce_dyn_result xtce_dyn_default_significance_at(const xtce_dyn_mission* m,
 						 size_t* i);
 
 /** Gives how many transmission constraints a meta-command has, its own
- * and its bases', in the order --resolve-open sending-inheritance reads
- * (contradictory 90).
+ * and its bases', each base's first (contradictory 90).
  *
  * @param m  The mission.
  * @param h  The meta-command.
@@ -16542,8 +16547,7 @@ xtce_dyn_result xtce_dyn_interlock_text(const xtce_dyn_mission* m,
 				(len))
 
 /** Gives how many parameters to set a meta-command has: its bases'
- * combined with its own as --resolve-open parameter-to-set-inheritance
- * reads them.
+ * combined with its own as contradictory 75 says.
  *
  * @param m  The mission.
  * @param h  The meta-command.
@@ -16770,7 +16774,7 @@ typedef struct xtce_dyn_unit_info {
 
 /** Gives how many Units the UnitSet of a slot's type has: for a parameter
  * or argument its type's, for a member or element its own type's, as
- * inherited from a base type, as --resolve-open base-type-merge reads it
+ * inherited from a base type, as the Element Description's Table 4-1 says
  * (contradictory 9).
  *
  * @param m  The mission.
@@ -16953,8 +16957,8 @@ typedef struct xtce_dyn_ancillary_info {
 } xtce_dyn_ancillary_info;
 
 /** Gives how many AncillaryData an item's AncillaryDataSet has; a type's
- * as inherited from its base type, as --resolve-open base-type-merge reads
- * it (contradictory 9); a container's, command container's or
+ * as inherited from its base type, as the Element Description's Table
+ * 4-1 says (contradictory 9); a container's, command container's or
  * meta-command's its own and then each base's, nearest first (incomplete
  * 33).
  *
@@ -18085,8 +18089,8 @@ xtce_dyn_result xtce_dyn_store_set(const xtce_dyn_mission* m,
  * calibrated; the slot has no engineering value until one is set or
  * unpacked. The value is checked against its encoding and, unless
  * xtce_dyn_store_skip_raw_range_check() turned that off, against the
- * type's valid ranges: now, those that apply to the raw value (under
- * --resolve-open valid-range-domain:raw, or for a type with no
+ * type's valid ranges: now, those that apply to the raw value (marked
+ * validRangeAppliesToCalibrated="false", or of a type with no
  * calibrator); when the packet is packed, those that apply to the
  * calibrated value, through the calibrator.
  *
@@ -19710,9 +19714,10 @@ public:
 
 	/** Gives the Units of a slot's type's UnitSet, in document order:
 	 * for a parameter or argument its type's, for a member or element
-	 * its own type's, as inherited from a base type, as --resolve-open
-	 * base-type-merge reads it (contradictory 9).  Unlike the C calls
-	 * beneath it, it allocates the strings and the vector it gives.
+	 * its own type's, as inherited from a base type, as the Element
+	 * Description's Table 4-1 says (contradictory 9).  Unlike the C
+	 * calls beneath it, it allocates the strings and the vector it
+	 * gives.
 	 *
 	 * @param s  The slot.
 	 * @return   The Units, none for a type with no UnitSet or a time,
@@ -19821,8 +19826,8 @@ public:
 	};
 
 	/** Gives the AncillaryData of an item's AncillaryDataSet, in
-	 * document order; a type's as inherited from its base type, as
-	 * --resolve-open base-type-merge reads it (contradictory 9); a
+	 * document order; a type's as inherited from its base type, as the
+	 * Element Description's Table 4-1 says (contradictory 9); a
 	 * container's, command container's or meta-command's its own and
 	 * then each base's, nearest first (incomplete 33).  Unlike the C
 	 * calls beneath it, it allocates the strings and the vector it
@@ -20314,10 +20319,6 @@ public:
 		xtce_dyn_level level;
 		/* The qualified name of the SpaceSystem at risk. */
 		std::string at_risk;
-		/* Whether sending the command waits for someone to
-		 * confirm it, as --resolve-open significance-confirm reads
-		 * it. */
-		bool confirm_required;
 	};
 
 	/* One of a meta-command's transmission constraints, as data: a
@@ -20338,8 +20339,8 @@ public:
 		/* Its timeOut, read into its parts, if given. */
 		std::optional<xtce_dyn_duration> time_out_duration;
 		/* Whether the command is held until the condition is true
-		 * (--resolve-open constraint-sense:send-when-true), rather
-		 * than while it is true (constraint-sense:block-when-true). */
+		 * (--match-implementation constraint-sense:yamcs), rather
+		 * than while it is true, as XTCE says. */
 		bool send_when_true;
 	};
 
@@ -20428,8 +20429,8 @@ public:
 	};
 
 	/** Gives a meta-command's verifiers, as data: its bases' combined
-	 * with its own as --resolve-open verifier-inheritance reads them,
-	 * in the schema's order of stages.
+	 * with its own as contradictory 66 says, in the schema's order of
+	 * stages.
 	 *
 	 * @param h  The meta-command.
 	 * @return   The verifiers, none for a container, or why they can't
@@ -20500,8 +20501,7 @@ public:
 	}
 
 	/** Gives a meta-command's transmission constraints, as data: its
-	 * own and its bases', in the order --resolve-open
-	 * sending-inheritance reads (contradictory 90).
+	 * own and its bases', each base's first (contradictory 90).
 	 *
 	 * @param h  The meta-command.
 	 * @return   The constraints, none for a container, or why they
@@ -20541,8 +20541,7 @@ public:
 	}
 
 	/** Gives a meta-command's parameters to set, as data: its bases'
-	 * combined with its own as --resolve-open
-	 * parameter-to-set-inheritance reads them.
+	 * combined with its own as contradictory 75 says.
 	 *
 	 * @param h  The meta-command.
 	 * @return   The parameters to set, none for a container, or why
@@ -21357,8 +21356,7 @@ private:
 		std::optional<std::string> why;
 		if (v.has_reason) why = std::move(reason);
 		Significance out{std::move(by), std::nullopt, std::move(why),
-				 v.level, std::move(at_risk),
-				 v.confirm_required};
+				 v.level, std::move(at_risk)};
 		if (!v.has_context) return out;
 		auto info = [&](std::size_t at, xtce_dyn_condition_info* o) {
 			return xtce_dyn_significance_condition(get(), h, i, at,

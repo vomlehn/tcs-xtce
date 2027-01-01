@@ -2394,9 +2394,9 @@ impl<'m> Cx<'m> {
     }
 
     /// Wraps the expression for a calibrated value's raw value, a double,
-    /// so that it fails with OutOfRange where `--resolve-open
-    /// valid-range-domain:raw` applies the type's ValidRange to the raw
-    /// value and the value lies outside it: decoding, unless
+    /// so that it fails with OutOfRange where the type's ValidRange
+    /// applies to the raw value (`validRangeAppliesToCalibrated="false"`)
+    /// and the value lies outside it: decoding, unless
     /// `valid-range:accept` takes it; encoding, always, on the value
     /// rounded as an integer encoding rounds it.
     ///
@@ -2598,9 +2598,12 @@ impl<'m> Cx<'m> {
                      Err(PacketError::InvalidValue {{ field: {f} }}); }}"
                 );
             }
-            Some(Refusal::Text { chars, pattern }) => {
+            Some(Refusal::Text {
+                code_points,
+                pattern,
+            }) => {
                 let mut tests = Vec::new();
-                if let Some((lo, hi)) = chars {
+                if let Some((lo, hi)) = code_points {
                     let range = match (lo > 0, hi != i64::MAX) {
                         (_, true) => Some(format!("{lo}..={hi}")),
                         (true, false) => Some(format!("{lo}..")),
@@ -2608,8 +2611,8 @@ impl<'m> Cx<'m> {
                     };
                     if let Some(range) = range {
                         tests.push(format!(
-                            "!({range}).contains(&(({x}).chars().count() as \
-                             i64))"
+                            "!({x}).chars().all(|c| ({range}).contains(&(c \
+                             as i64)))"
                         ));
                     }
                 }

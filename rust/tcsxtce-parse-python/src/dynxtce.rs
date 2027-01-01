@@ -1613,12 +1613,9 @@ impl Mission {
     ///                            its type doesn't bound, a `dict` by its
     ///                            parameter's path, such as `/S/Name`, or
     ///                            `None` for none: such a value takes its
-    ///                            room, in order, from its type's
-    ///                            SizeRangeInCharacters `maxInclusive`
-    ///                            under `--resolve-open
-    ///                            size-range:characters`, four bytes a
-    ///                            character; from the room given here; or,
-    ///                            with `dynamic_allocations`, from nothing.
+    ///                            room, in order, from the room given here;
+    ///                            or, with `dynamic_allocations`, from
+    ///                            nothing.
     ///                            Without any, the mission is refused,
     ///                            naming each such parameter; keyword-only.
     /// * `history_depth`        - The most values before the latest a
@@ -1963,8 +1960,8 @@ impl Mission {
 
     /// Gives the Units of a slot's type's UnitSet, in document order:
     /// for a parameter or argument its type's, for a member or element
-    /// its own type's, as inherited from a base type, as `--resolve-open
-    /// base-type-merge` reads it (contradictory 9), with the schema's
+    /// its own type's, as inherited from a base type, as the Element
+    /// Description's Table 4-1 says (contradictory 9), with the schema's
     /// defaults for the attributes not given.
     ///
     /// # Arguments
@@ -2049,8 +2046,8 @@ impl Mission {
     }
 
     /// Gives the AncillaryData of an item's AncillaryDataSet, in
-    /// document order; a type's as inherited from its base type, as
-    /// `--resolve-open base-type-merge` reads it (contradictory 9); a
+    /// document order; a type's as inherited from its base type, as the
+    /// Element Description's Table 4-1 says (contradictory 9); a
     /// container's, command container's or meta-command's its own and
     /// then each base's, nearest first (incomplete 33).
     ///
@@ -2818,8 +2815,8 @@ impl Mission {
     }
 
     /// Gives a meta-command's verifiers, as data: its bases' combined with
-    /// its own as `--resolve-open verifier-inheritance` reads them, in the
-    /// schema's order of stages. Evaluating them is the application's.
+    /// its own as contradictory 66 says, in the schema's order of stages.
+    /// Evaluating them is the application's.
     ///
     /// # Arguments
     ///
@@ -2849,9 +2846,8 @@ impl Mission {
     }
 
     /// Gives a meta-command's transmission constraints, as data: its own
-    /// and its bases', in the order `--resolve-open sending-inheritance`
-    /// reads (contradictory 90). Checking them before sending the command
-    /// is the application's.
+    /// and its bases', each base's first (contradictory 90). Checking them
+    /// before sending the command is the application's.
     ///
     /// # Arguments
     ///
@@ -2910,8 +2906,7 @@ impl Mission {
     }
 
     /// Gives a meta-command's parameters to set, as data: its bases'
-    /// combined with its own as `--resolve-open
-    /// parameter-to-set-inheritance` reads them. Setting them is the
+    /// combined with its own as contradictory 75 says. Setting them is the
     /// application's.
     ///
     /// # Arguments

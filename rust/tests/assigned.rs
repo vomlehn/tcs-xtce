@@ -215,8 +215,9 @@ fn call_sign_packet(s: &str) -> Vec<u8> {
 
 #[test]
 fn a_string_has_the_characters_its_size_range_allows() {
-    // Characters, not bytes: three in six bytes, and four in twelve.
-    for s in ["ab", "é€x", "€€€€"] {
+    // Its SizeRangeInCharacters restricts the character set (contradictory
+    // 8): code points 33 to 126, whatever the string's length.
+    for s in ["a", "W1AW", "K9~X-ABCDEFGHIJ"] {
         let p = SetCallSign {
             call_sign: s.into(),
         };
@@ -224,8 +225,8 @@ fn a_string_has_the_characters_its_size_range_allows() {
         assert_eq!(bytes, call_sign_packet(s), "{s}");
         assert_eq!(SetCallSign::decode(&bytes).unwrap(), p, "{s}");
     }
-    // Too few, and too many in only ten bytes.
-    for s in ["a", "ééééé"] {
+    // A space, code point 32, and an e with an acute accent, 233.
+    for s in ["W1 AW", "\u{e9}"] {
         let p = SetCallSign {
             call_sign: s.into(),
         };
@@ -902,18 +903,6 @@ fn copies_with_no_entries_take_only_their_offsets() {
     let bytes = p.to_bytes().unwrap();
     assert_eq!(bytes, [3, 0, 0, 5]);
     assert_eq!(Hollow::decode(&bytes).unwrap(), p);
-}
-
-#[test]
-fn another_commands_container_holds_own_arguments() {
-    // foreign-command-container:own-arguments: SharedContainer's JoinA is
-    // Joined's.
-    let p = Joined {
-        join_a: 1,
-        join_b: 2,
-    };
-    assert_eq!(p.to_bytes().unwrap(), [1, 2]);
-    assert_eq!(Joined::decode(&[1, 2]).unwrap(), p);
 }
 
 #[test]

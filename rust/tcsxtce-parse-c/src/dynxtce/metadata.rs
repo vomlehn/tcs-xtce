@@ -165,8 +165,8 @@ fn unit_text(u: &Unit, which: xtce_dyn_text) -> Result<&str, xtce_dyn_result> {
 
 /// Gives how many Units the UnitSet of a slot's type has: for a parameter
 /// or argument its type's, for a member or element its own type's, as
-/// inherited from a base type, as `--resolve-open base-type-merge`
-/// reads it (contradictory 9).
+/// inherited from a base type, as the Element Description's Table
+/// 4-1 says (contradictory 9).
 ///
 /// # Arguments
 ///
@@ -610,8 +610,8 @@ fn ancillary_at(
 }
 
 /// Gives how many AncillaryData an item's AncillaryDataSet has; a type's
-/// as inherited from its base type, as `--resolve-open base-type-merge`
-/// reads it (contradictory 9); a container's, command container's or
+/// as inherited from its base type, as the Element Description's Table
+/// 4-1 says (contradictory 9); a container's, command container's or
 /// meta-command's its own and then each base's, nearest first
 /// (incomplete 33).
 ///

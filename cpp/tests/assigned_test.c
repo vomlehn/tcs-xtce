@@ -238,8 +238,8 @@ static void rest_of_packet(void) {
 }
 
 /** Checks a call sign of the characters its SizeRangeInCharacters
- * allows, 2 to 4, which encoding and decoding both refuse otherwise: as
- * characters, not bytes.
+ * allows, code points 33 to 126, which encoding and decoding both refuse
+ * otherwise.
  *
  * @param s   The call sign, UTF-8.
  * @param ok  Whether it is allowed. */
@@ -265,14 +265,16 @@ static void call_sign(const char* s, bool ok) {
 		      && memcmp(back.call_sign.data, s, n) == 0);
 }
 
-/** Checks call signs of 2 to 4 characters, three in six bytes and four
- * in twelve, and refuses too few and too many in only ten bytes. */
+/** Checks call signs of printable ASCII but a space, of any length, as
+ * the SizeRangeInCharacters restricts the character set (contradictory
+ * 8), and refuses a space, code point 32, and an e with an acute accent,
+ * 233. */
 static void size_range(void) {
-	call_sign("ab", true);
-	call_sign("\xc3\xa9\xe2\x82\xacx", true);
-	call_sign("\xe2\x82\xac\xe2\x82\xac\xe2\x82\xac\xe2\x82\xac", true);
-	call_sign("a", false);
-	call_sign("\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9", false);
+	call_sign("a", true);
+	call_sign("W1AW", true);
+	call_sign("K9~X-ABCDEFGHIJ", true);
+	call_sign("W1 AW", false);
+	call_sign("\xc3\xa9", false);
 }
 
 /** Checks a tag against its restrictionPattern, two capital letters and
@@ -643,8 +645,9 @@ static void absent_size(void) {
 	      == XTCE_PK_MISSING);
 }
 
-/** Checks Yamcs's ArrayInArrayArgTest under aggregate-array:yamcs and
- * member-reference:yamcs: 0002 | 02 00AB 00CD | 01 0088. */
+/** Checks Yamcs's ArrayInArrayArgTest under member-reference:yamcs, its
+ * aggregate's array member laid out packed: 0002 | 02 00AB 00CD | 01
+ * 0088. */
 static void yamcs_batches(void) {
 	static uint8_t buf[asg_SetBatches_MAX_BYTES];
 	const uint8_t want[] = {0, 2, 2, 0, 0xab, 0, 0xcd, 1, 0, 0x88};
@@ -1001,25 +1004,6 @@ static void empty_copies(void) {
 	asg_Hollow back;
 	CHECK(asg_Hollow_decode(&back, buf, len, &err) == XTCE_PK_OK);
 	CHECK(back.empty.len == 3 && back.hol_c == 5);
-}
-
-/** Checks foreign-command-container:own-arguments: SharedContainer's
- * JoinA is Joined's own. */
-static void own_arguments(void) {
-	static const uint8_t want[] = {1, 2};
-	uint8_t buf[asg_Joined_MAX_BYTES];
-	size_t len = 0;
-	xtce_pk_error err;
-	asg_Joined p;
-	memset(&p, 0, sizeof p);
-	p.join_a = 1;
-	p.join_b = 2;
-	CHECK(asg_Joined_encode(&p, buf, sizeof buf, &len, &err)
-	      == XTCE_PK_OK);
-	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
-	asg_Joined back;
-	CHECK(asg_Joined_decode(&back, buf, len, &err) == XTCE_PK_OK);
-	CHECK(back.join_a == 1 && back.join_b == 2);
 }
 
 /** Checks command-base-other:named: Named is NamedOtherContainer's NoA,
@@ -1605,7 +1589,6 @@ int main(void) {
 	shared_size();
 	each_copy_checked();
 	empty_copies();
-	own_arguments();
 	named_base();
 	included_check();
 	checksum_operand();

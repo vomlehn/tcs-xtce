@@ -2342,11 +2342,8 @@ pub struct xtce_dyn_session_room<'a> {
 /// * `rooms`         - The room of each session variable's string or
 ///                     binary value that its type doesn't bound, by its
 ///                     parameter's path, or NULL for none. Such a
-///                     value takes its room, in order, from its type's
-///                     SizeRangeInCharacters `maxInclusive` under
-///                     `--resolve-open size-range:characters`, four
-///                     bytes a character;
-///                     from the room given here; or, with
+///                     value takes its room, in order, from the room
+///                     given here; or, with
 ///                     `XTCE_DYN_DYNAMIC_ALLOCATIONS`, from nothing,
 ///                     starting empty and growing. Without any, the
 ///                     mission is refused, naming each such parameter; a

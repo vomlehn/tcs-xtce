@@ -425,9 +425,9 @@ fn ordered(ns: &str, order: &str) -> String {
 }
 
 /// Checks a container's own bit order in an older version's document:
-/// refused by default, offering ignore, and under ignore read as the 1.3
-/// document without it, left out with a note that counts it, or listed
-/// under --list-dropped.
+/// refused, with no reading to offer, the reading ignore gone, and the
+/// default order, which says nothing 1.3 doesn't, read as the 1.3
+/// document without it.
 ///
 /// # Arguments
 ///
@@ -444,29 +444,17 @@ pub fn container_order(ns: &str, also: &[&str]) {
         }
         o
     };
-    refused(
-        &ordered(ns, lsb),
-        &with(&[]),
-        "container-order",
-        &["ignore"],
-    );
-    let o = with(&["container-order:ignore"]);
-    let (status, out, err) = cli(&ordered(ns, lsb), &o);
-    assert_eq!(status, 0, "{err}");
-    let (_, want, _) = cli(&ordered(NS13, ""), &o);
-    assert_eq!(out, want);
+    refused(&ordered(ns, lsb), &with(&[]), "container-order", &[]);
+    let (status, _, err) =
+        cli(&ordered(ns, lsb), &with(&["container-order:ignore"]));
+    assert_ne!(status, 0, "{err}");
     assert!(
-        err.contains("note: 1 descriptive item of this XTCE"),
+        err.contains("container-order has no resolution 'ignore'"),
         "{err}"
     );
-    assert!(err.contains("--list-dropped"), "{err}");
-    let mut listed = o.clone();
-    listed.push("--list-dropped".to_string());
-    let (status, _, err) = cli(&ordered(ns, lsb), &listed);
-    assert_eq!(status, 0, "{err}");
-    assert!(err.contains("left out: "), "{err}");
-    assert!(err.contains("leastSignificantBitFirst"), "{err}");
     // The default order says nothing 1.3 doesn't.
+    let o = with(&[]);
+    let (_, want, _) = cli(&ordered(NS13, ""), &o);
     let (status, out, err) =
         cli(&ordered(ns, r#" bitOrder="mostSignificantBitFirst""#), &o);
     assert_eq!(status, 0, "{err}");

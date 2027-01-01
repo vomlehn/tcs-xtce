@@ -2158,25 +2158,7 @@ impl<'a> Compiler<'a> {
             } else if let (CcBase::Command(bc), None) = (&cb, &base) {
                 // Another meta-command's CommandContainer, which this
                 // one extends without inheriting from it (undefined 73).
-                prefix = self.foreign_base(
-                    bc,
-                    &scope,
-                    &where_,
-                    &what,
-                    &mut values,
-                    &[],
-                )?;
-                if let Some(rc) = cc_criteria(cc) {
-                    let terms = self.match_(
-                        CritRef::restriction(rc),
-                        path,
-                        &values,
-                        &where_,
-                        Some(&ak),
-                    )?;
-                    self.command_criteria(&terms, &qname(bc), &where_)?;
-                    prefix.extend(asserted(terms, qname(bc), true, &self.recs));
-                }
+                return self.private_container(bc, &what);
             } else if let CcBase::Command(_) = &cb {
                 // The container of its BaseMetaCommand, or, through bases
                 // with no CommandContainer of their own, theirs, as
@@ -3145,9 +3127,10 @@ impl<'a> Compiler<'a> {
         n.own_criteria = own;
     }
 
-    /// Makes ahead, under `--resolve-open forward-condition:given-value`,
-    /// the Local of each argument entry that an IncludeCondition before it
-    /// may compare (contradictory 79): the first entry of each argument
+    /// Makes ahead, under `--resolve-open
+    /// forward-argument-condition:given-value`, the Local of each argument
+    /// entry that an IncludeCondition before it may compare (contradictory
+    /// 79): the first entry of each argument
     /// that holds it whole and once, neither repeated nor part of an
     /// array, and comes after an entry with an IncludeCondition. Its
     /// entry then encodes that Local, so that the condition compares the
@@ -3173,7 +3156,7 @@ impl<'a> Compiler<'a> {
         where_: &str,
     ) -> Result<HashMap<usize, Shared<Local>>> {
         let mut out = HashMap::new();
-        if !self.resolve.is("forward-condition", "given-value") {
+        if !self.resolve.is("forward-argument-condition", "given-value") {
             return Ok(out);
         }
         let Some(first) = entries.iter().position(|en| en.cond.is_some())
@@ -3193,9 +3176,10 @@ impl<'a> Compiler<'a> {
         Ok(out)
     }
 
-    /// Finds, under `--resolve-open forward-condition:given-value`, the
-    /// value a base meta-command's IncludeCondition compares of an
-    /// argument that no entry of the base places (undefined 171 for the
+    /// Finds, under `--resolve-open
+    /// forward-argument-condition:given-value`, the value a base
+    /// meta-command's IncludeCondition compares of an argument that no
+    /// entry of the base places (undefined 171 for the
     /// base alone), for the first entry of the derived meta-command
     /// being compiled that holds the argument whole and once to hold:
     /// judged by the derived one's packet, the argument comes after the
@@ -3218,7 +3202,7 @@ impl<'a> Compiler<'a> {
         key: &dyn Fn(&str) -> Result<String>,
         values: &[Shared<Local>],
     ) -> Option<Shared<Local>> {
-        if !self.resolve.is("forward-condition", "given-value") {
+        if !self.resolve.is("forward-argument-condition", "given-value") {
             return None;
         }
         let k = key(name).ok()?;
@@ -3392,7 +3376,8 @@ impl<'a> Compiler<'a> {
     /// entry of the base places (undefined 171 for the base alone):
     /// judged by its own packet, the argument's entry comes after the
     /// condition, as contradictory 79 says, which `--resolve-open
-    /// forward-condition:reject` refuses, offering `given-value`; and
+    /// forward-argument-condition:reject` refuses, offering
+    /// `given-value`; and
     /// which every reading refuses where its entry doesn't hold the
     /// argument whole and once, or a container it includes holds it.
     ///
@@ -3409,21 +3394,21 @@ impl<'a> Compiler<'a> {
     ///
     /// Always Unsupported.
     fn derived_places<T>(&self, where_: &str, name: &str) -> Result<T> {
-        if self.resolve.is("forward-condition", "given-value") {
+        if self.resolve.is("forward-argument-condition", "given-value") {
             return unsupported(format!(
                 "{where_}: it places argument {name}, which an \
                  IncludeCondition of a base meta-command compares and no \
                  entry before the condition places, in an entry that is \
                  repeated, holds only part of an array or is in a container \
                  it includes; \u{2}--resolve-open \
-                 forward-condition:given-value compares the value the \
-                 program gives such an argument only where the derived \
+                 forward-argument-condition:given-value compares the value \
+                 the program gives such an argument only where the derived \
                  meta-command's own entry holds it whole and once \
                  (contradictory 79): give {name} such an entry"
             ));
         }
         crate::resolve::rejected_offering(
-            "forward-condition",
+            "forward-argument-condition",
             where_,
             &format!(
                 "it places argument {name}, which an IncludeCondition of a \
@@ -3882,19 +3867,8 @@ impl<'a> Compiler<'a> {
         let ak = |n: &str| arg_key_of(scope, n, where_);
         // The values its size may come from, read before it.
         let before = values.len();
-        let (chain, command_base) =
-            self.include_chain(ckey, stack, where_, true)?;
+        let chain = self.include_chain(ckey, stack, where_, true)?;
         let mut inner: Vec<Item> = Vec::new();
-        if let Some(bc) = command_base {
-            // Under command-container-extend:own-arguments (contradictory
-            // 23), the meta-command's container its root extends comes
-            // first, its entries holding the command's own arguments.
-            let owner = self.mc_containers.get(&bc).unwrap().clone();
-            let reading = "command-container-extend:own-arguments";
-            inner.extend(self.foreign_include(
-                &owner, scope, where_, values, stack, reading,
-            )?);
-        }
         let (cpath, inc) = self.tc_containers.get(ckey).unwrap().clone();
         let be = inc.binary_encoding.as_ref();
         let what = format!("{where_}: container {}", qname(ckey));
@@ -4501,9 +4475,9 @@ impl<'a> Compiler<'a> {
                     self.mc_include(bk, where_, values, &stack, false)?,
                 );
             }
-            (CcBase::Command(bc), None) => inner.extend(
-                self.foreign_base(&bc, &scope, where_, &what, values, &stack)?,
-            ),
+            (CcBase::Command(bc), None) => {
+                return self.private_container(&bc, &what)
+            }
             (CcBase::None, None) => {}
         }
         let mut assigned = if assign {
@@ -4576,176 +4550,6 @@ impl<'a> Compiler<'a> {
             out.extend(self.command_checks(be, &path, key, m, values, where_)?);
         }
         Ok(out)
-    }
-
-    /// Gives the items for the CommandContainer of another meta-command
-    /// that a meta-command's CommandContainer extends without inheriting
-    /// from it, where `--resolve-open foreign-command-container` lets it
-    /// (undefined 73).
-    ///
-    /// # Arguments
-    ///
-    /// * `bc`     - The other container's key in `mc_containers`.
-    /// * `scope`  - The extending meta-command's arguments.
-    /// * `where_` - What extends it, for error messages.
-    /// * `what`   - The extending CommandContainer, for error messages.
-    /// * `values` - The values encoded so far; grows as entries are added.
-    /// * `stack`  - As [`Compiler::foreign_include`] takes it.
-    ///
-    /// # Returns
-    ///
-    /// The items, as [`Compiler::foreign_include`] gives them.
-    ///
-    /// # Errors
-    ///
-    /// Unsupported, under `foreign-command-container:reject`; otherwise as
-    /// [`Compiler::foreign_include`].
-    fn foreign_base(
-        &mut self,
-        bc: &Key,
-        scope: &ArgScope<'a>,
-        where_: &str,
-        what: &str,
-        values: &mut Vec<Shared<Local>>,
-        stack: &[Key],
-    ) -> Result<Vec<Item>> {
-        let owner = self.mc_containers.get(bc).unwrap().clone();
-        if self.resolve.is("foreign-command-container", "reject") {
-            return crate::resolve::rejected(
-                "foreign-command-container",
-                what,
-                &format!(
-                    "it extends {}, the CommandContainer of meta-command {}, \
-                     which isn't its BaseMetaCommand, and XTCE doesn't say \
-                     whose arguments that container's ArgumentRefEntry \
-                     elements then hold (undefined 73)",
-                    qname(bc),
-                    qname(&owner)
-                ),
-            );
-        }
-        let reading = "foreign-command-container:own-arguments";
-        self.foreign_include(&owner, scope, where_, values, stack, reading)
-    }
-
-    /// Gives the items for the CommandContainer of another meta-command
-    /// that a meta-command's CommandContainer extends without inheriting
-    /// from it, as `--resolve-open foreign-command-container:own-arguments`
-    /// reads it (undefined 73), or that a CommandContainerSet container a
-    /// command includes or extends extends, as
-    /// `command-container-extend:own-arguments` reads it (contradictory
-    /// 23): its entries hold the command's arguments of the same names.
-    /// What it extends in turn is included as `foreign-command-container`
-    /// says; its RestrictionCriteria are asserted, and it is padded to its
-    /// size and transformed, as an included container is.
-    ///
-    /// # Arguments
-    ///
-    /// * `owner`   - The key of the meta-command whose container it is.
-    /// * `scope`   - The command's arguments.
-    /// * `where_`  - What extends it, for error messages.
-    /// * `values`  - The values encoded so far; grows as entries are
-    ///               added.
-    /// * `stack`   - The keys of the meta-commands whose containers are
-    ///               being included, each after `meta-command`, to find
-    ///               loops.
-    /// * `reading` - The `--resolve-open` reading that lets it be
-    ///               extended, for error messages.
-    ///
-    /// # Returns
-    ///
-    /// The items, starting with a Mark and in a Transform if the container
-    /// has transform algorithms.
-    ///
-    /// # Errors
-    ///
-    /// Invalid, if an entry names an argument the extending meta-command
-    /// hasn't; Unsupported, if the meta-command has a BaseMetaCommand,
-    /// whose assignments the reading doesn't place, or its container has
-    /// ErrorDetectCorrect; Cycle, if it extends itself.
-    #[allow(clippy::too_many_arguments)] // a command's parts and context
-    fn foreign_include(
-        &mut self,
-        owner: &Key,
-        scope: &ArgScope<'a>,
-        where_: &str,
-        values: &mut Vec<Shared<Local>>,
-        stack: &[Key],
-        reading: &str,
-    ) -> Result<Vec<Item>> {
-        let stack = self.enter_command(owner, stack, where_, "extends")?;
-        let (path, mc) = self.mcs.get(owner).unwrap().clone();
-        let what = format!(
-            "{where_}: the CommandContainer of {}, which it extends",
-            qname(owner)
-        );
-        let Some(cc) = &mc.command_container else {
-            return invalid(format!("{what}: it has none"));
-        };
-        if mc.base_meta_command.is_some() {
-            return unsupported(format!(
-                "{what}: {} has a BaseMetaCommand, whose container and \
-                 argument assignments \x02--resolve-open {reading} doesn't say \
-                 how to take; extend a meta-command without one",
-                qname(owner)
-            ));
-        }
-        let be = cc.binary_encoding.as_ref();
-        if !edc_items(be).is_empty() {
-            return base_check_transform(
-                where_,
-                &format!("the CommandContainer of {}", qname(owner)),
-                "ErrorDetectCorrect",
-            );
-        }
-        let ak = |n: &str| arg_key_of(scope, n, where_);
-        let m = self.next_id();
-        let start = values.len();
-        let mut inner: Vec<Item> = Vec::new();
-        match self.cc_base(cc, &path, &what)? {
-            CcBase::Shared(sh) => inner.extend(
-                self.tc_include(&sh, scope, where_, values, &stack, true)?,
-            ),
-            CcBase::Command(bc) => inner.extend(
-                self.foreign_base(&bc, scope, where_, &what, values, &stack)?,
-            ),
-            CcBase::None => {}
-        }
-        inner.extend(self.asserted_criteria(
-            cc_criteria(cc),
-            &path,
-            values,
-            where_,
-            &ak,
-            owner,
-            true,
-        )?);
-        self.cc_unsupported(cc, where_)?;
-        // Extended, not included: its transform covers its own entries
-        // only (undefined 160).
-        let inherits = holds_entries(&inner, &self.recs);
-        let own = self.own_transform(be, inherits, false, false, &what)?;
-        let entries = tc_entries(cc);
-        if own {
-            inner.extend(self.own_entries_transformed(
-                &entries, be, scope, &path, &what, values, &stack, owner,
-            )?);
-        } else {
-            inner.extend(self.tc_items(
-                &entries, be, scope, &path, &what, values, m, &stack,
-            )?);
-        }
-        self.pad_and_wrap(
-            if own { None } else { be },
-            inner,
-            m,
-            where_,
-            values,
-            &path,
-            owner,
-            start,
-            &ak,
-        )
     }
 
     /// Gives the argument assignments that hold for a meta-command,

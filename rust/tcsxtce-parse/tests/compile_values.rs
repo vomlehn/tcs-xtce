@@ -554,11 +554,10 @@ fn raw_based_ranges(own: &str) -> String {
 }
 
 #[test]
-fn a_derived_types_validity_domain_follows_base_type_merge() {
+fn a_derived_types_validity_domain_is_its_own() {
     // Contradictory 9: D says its ranges are on calibrated values, B's on
-    // raw ones. table-rules keeps B's, with a warning; replace-or-merge,
-    // as the schema lets a derived type redefine an attribute, takes D's;
-    // reject refuses D, as the two differ.
+    // raw ones. D's ValidRangeSet replaces B's whole, its attribute with
+    // it, as the schema lets a derived type redefine an attribute.
     let text = raw_based_ranges(
         r#"<ValidRangeSet validRangeAppliesToCalibrated="true">
              <ValidRange minInclusive="10" maxInclusive="20"/>
@@ -568,61 +567,31 @@ fn a_derived_types_validity_domain_follows_base_type_merge() {
         let m = compile_with(&[&text], &Options::resolving(flags));
         field_vt(&m, 0).valid_range
     };
-    let table = "base-type-merge:table-rules,valid-range-inheritance:override";
-    assert_eq!(range(table), None);
-    let schema =
-        "base-type-merge:replace-or-merge,valid-range-inheritance:override";
-    assert_eq!(range(schema), Some((10, 20)));
-    let reject = "base-type-merge:reject,valid-range-inheritance:override";
-    let got = try_compile_with(&[&text], &Options::resolving(reject))
-        .unwrap_err()
-        .to_string();
-    // A library caller is told the setting as it gave it, in a call.
-    assert!(
-        got.contains(r#"["base-type-merge:reject"]) rejects it"#),
-        "{got}"
-    );
+    assert_eq!(range("valid-range-inheritance:override"), Some((10, 20)));
 }
 
 #[test]
 fn prepend_refuses_ranges_on_another_kind_of_value() {
     // Contradictory 81 with 9: putting D's ranges on calibrated values
     // before B's on raw ones, in one set that applies to one kind of value,
-    // means nothing, so valid-range-inheritance:prepend refuses it under
-    // either base-type-merge reading, naming another resolution. Under
-    // prepend it was a silent wrong answer: one set's ranges were checked
-    // against the other kind of value.
+    // means nothing, so valid-range-inheritance:prepend refuses it,
+    // naming another resolution. Under prepend it was a silent wrong
+    // answer: one set's ranges were checked against the other kind of
+    // value.
     let written = raw_based_ranges(
         r#"<ValidRangeSet validRangeAppliesToCalibrated="true">
              <ValidRange minInclusive="10" maxInclusive="20"/>
            </ValidRangeSet>"#,
     );
-    // Left out, D's is the schema's default, calibrated, where D's set
-    // replaces B's whole, and B's under table-rules.
+    // Left out, D's is the schema's default, calibrated, as D's set
+    // replaces B's whole.
     let left_out = raw_based_ranges(
         r#"<ValidRangeSet><ValidRange minInclusive="2"
              maxInclusive="20"/></ValidRangeSet>"#,
     );
-    for (reading, table, schema) in [(
-        "prepend",
-        "base-type-merge:table-rules,valid-range-inheritance:prepend",
-        "base-type-merge:replace-or-merge,\
-             valid-range-inheritance:prepend",
-    )] {
-        for (text, flags, refused) in [
-            (&written, table, true),
-            (&written, schema, true),
-            (&left_out, table, false),
-            (&left_out, schema, true),
-        ] {
+    for (reading, flags) in [("prepend", "valid-range-inheritance:prepend")] {
+        for text in [&written, &left_out] {
             let got = try_compile_with(&[text], &Options::resolving(flags));
-            if !refused {
-                // B's 1..3 and D's 2..20, both raw.
-                if let Err(e) = got {
-                    panic!("{flags}: {e}");
-                }
-                continue;
-            }
             let got = got.map(|_| ()).unwrap_err();
             let msg = got.to_string();
             assert!(matches!(got, Error::Unsupported(_)), "{flags}: {msg}");

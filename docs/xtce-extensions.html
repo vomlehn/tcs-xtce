@@ -549,13 +549,6 @@ and Yamcs's system parameters under <tt class="docutils literal">/yamcs</tt>. tc
 <tt class="docutils literal">VerifierSet</tt> and <tt class="docutils literal">TransmissionConstraintList</tt>, with a warning,
 where these are used; elsewhere such a reference names nothing, and
 is refused as any such reference is.</dd>
-<dt>An array as an aggregate's member</dt>
-<dd>A <tt class="docutils literal">Member</tt> whose <tt class="docutils literal">typeRef</tt> is an array type. The schema's
-<tt class="docutils literal">MemberType</tt> allows any type by name, but says &quot;References to an
-array data type is currently not supported&quot;, and the Element
-Description allows it (<a class="reference external" href="xtce-issues.html#contradictory-77">contradictory 77</a>). tcs-xtce refuses it as
-unsupported, unless <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">aggregate-array:yamcs</span></tt>
-is given, which lays it out as Yamcs does, packed.</dd>
 </dl>
 </div>
 </div>

@@ -40,19 +40,19 @@ use super::codec_plan::{
 };
 use super::common::{
     alarms_return, binary_cap, bound_call, bound_check, bytes_inputs,
-    chars_outside, check_fields, check_fixed, check_unused, checks_hooks,
-    checks_range, checksum_mask, doc_header, empty, eng_bounds, field_comment,
-    field_range, flt, format_c_name, format_fields, frames_given, has_inputs,
-    header_lines, hex_items, hook_doc, ident, ignores_trailing, inputs,
-    int_bytes, int_enc, int_encoding, int_role, int_width, invert_gives,
-    inverter_inputs, invertible, items_hooks, late_requires, leaf_calibrators,
-    lit_f64, lit_int, lit_truth, long_frames, lsb_bytes, mark, mask_hex,
-    math_value, notes, num_lit, outward, past_type, past_type_bounds,
-    patched_at, pattern_name, pick_words, post_place, py_opt, raw_call,
-    raw_what, raws_field, raws_read, record_raws, refusal, refuses_excluded,
-    refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
-    seek_call, site_level_summary, site_state, size_args, size_span,
-    skipped_by, starts_full, str_cap, stream_algorithm, stream_doc, stream_fn,
+    check_fields, check_fixed, check_unused, checks_hooks, checks_range,
+    checksum_mask, doc_header, empty, eng_bounds, field_comment, field_range,
+    flt, format_c_name, format_fields, frames_given, has_inputs, header_lines,
+    hex_items, hook_doc, ident, ignores_trailing, inputs, int_bytes, int_enc,
+    int_encoding, int_role, int_width, invert_gives, inverter_inputs,
+    invertible, items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int,
+    lit_truth, long_frames, lsb_bytes, mark, mask_hex, math_value, notes,
+    num_lit, outward, past_type, past_type_bounds, patched_at, pattern_name,
+    pick_words, post_place, py_opt, raw_call, raw_what, raws_field, raws_read,
+    record_raws, refusal, refuses_excluded, refuses_overflow, region,
+    region_skip, resolved, rounding, scaled_time, seek_call,
+    site_level_summary, site_state, size_args, size_span, skipped_by,
+    starts_full, str_cap, stream_algorithm, stream_doc, stream_fn,
     stream_inputs, string_spec, terms_hooks, tf, unscaled_time,
     used_checked_name, validity_inputs, validity_of, withholds, BoundCall, Doc,
     FormatValue, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref,
@@ -1815,9 +1815,10 @@ impl<'m> Cx<'m> {
     /// is refused, and the error it is refused with: one outside its
     /// valid ranges, with XTCE_PK_OUT_OF_RANGE, which encoding always
     /// refuses and decoding refuses unless `--resolve-open
-    /// valid-range:accept` was given; a string with fewer or more
-    /// characters than its SizeRangeInCharacters allows, with
-    /// XTCE_PK_OUT_OF_RANGE too; and an enumerated value no label
+    /// valid-range:accept` was given; a string with a character whose
+    /// code point its SizeRangeInCharacters doesn't allow, or that
+    /// doesn't match its restrictionPattern, with XTCE_PK_OUT_OF_RANGE
+    /// too; and an enumerated value no label
     /// lists, with XTCE_PK_INVALID_VALUE, unless `--resolve-open
     /// unlisted-enum:accept` was given.
     ///
@@ -1838,15 +1839,23 @@ impl<'m> Cx<'m> {
         encode: bool,
     ) -> Option<(String, &'static str)> {
         Some(match refusal(vt, self.m, encode)? {
-            Refusal::Text { chars, pattern } => {
+            Refusal::Text {
+                code_points,
+                pattern,
+            } => {
                 let mut tests = Vec::new();
-                if let Some((lo, hi)) = chars {
-                    tests.extend(chars_outside(
-                        &format!("xtce_pk_utf8_chars(({x}).data, ({x}).len)"),
-                        lo,
-                        hi,
-                        "||",
-                    ));
+                if let Some((lo, hi)) = code_points {
+                    if lo > 0 || hi != i64::MAX {
+                        tests.push(format!(
+                            "!xtce_pk_utf8_in_range(({x}).data, ({x}).len, \
+                             {lo}, {})",
+                            if hi == i64::MAX {
+                                "INT64_MAX".to_string()
+                            } else {
+                                hi.to_string()
+                            }
+                        ));
+                    }
                 }
                 if let Some(i) = pattern {
                     tests.push(format!(
@@ -2586,9 +2595,8 @@ impl<'m> CEmitter<'m> {
 
     // -- reading and writing one value --
 
-    /// Sets `dst` to `x` calibrated. Where `--resolve-open
-    /// valid-range-domain:raw` applies the type's ValidRange to the raw
-    /// value, a raw value outside it fails with XTCE_PK_OUT_OF_RANGE
+    /// Sets `dst` to `x` calibrated. Where the type's ValidRange applies
+    /// to the raw value (`validRangeAppliesToCalibrated="false"`), a raw value outside it fails with XTCE_PK_OUT_OF_RANGE
     /// first, unless `valid-range:accept` takes it.
     ///
     /// # Arguments
@@ -2639,7 +2647,7 @@ impl<'m> CEmitter<'m> {
     }
 
     /// Writes the statement refusing a raw value outside the ValidRange
-    /// that `--resolve-open valid-range-domain:raw` applies to it, with
+    /// that applies to it (`validRangeAppliesToCalibrated="false"`), with
     /// XTCE_PK_OUT_OF_RANGE.
     ///
     /// # Arguments
@@ -2719,8 +2727,8 @@ impl<'m> CEmitter<'m> {
     }
 
     /// Declares `double y`, the raw value whose calibration is `y`; where
-    /// `--resolve-open valid-range-domain:raw` applies the type's
-    /// ValidRange to the raw value, one outside it, rounded as an integer
+    /// the type's ValidRange applies to the raw value
+    /// (`validRangeAppliesToCalibrated="false"`), one outside it, rounded as an integer
     /// encoding rounds it, fails with XTCE_PK_OUT_OF_RANGE.
     ///
     /// # Arguments

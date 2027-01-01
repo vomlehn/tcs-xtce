@@ -60,9 +60,9 @@
      ``ContextCalibratorList``, whose calibrator the packet's values
      choose, an ``initialValue`` outside the calibrated values of a
      spline that doesn't extrapolate, and one whose raw value the
-     encoding can't hold. A command's type, whose calibrator
-     ``command-calibrator`` reads, is taken back under either reading of
-     ``calibrator-inverse``, as encoding takes it back.
+     encoding can't hold. A command's type, whose calibrator encoding
+     always takes back (`reading-contradictory-57`_), is taken back under
+     either reading of ``calibrator-inverse``.
 
      Under the default, these are refused as not supported yet: an
      ``initialValue`` that leaves a member of an array's element without

@@ -1235,10 +1235,10 @@ class DynamicTest(unittest.TestCase):
             self.assertIn(says, str(caught.exception))
 
     def test_empty_match_implementation_values_and_items_are_refused(self):
-        for bad, says in (
-                ("aggregate-array:yamcs,,json-initial:yamcs", "item 2"),
-                (",aggregate-array:yamcs", "item 1"),
-                ("aggregate-array:yamcs,", "item 2"), ("", "a value is empty")):
+        for bad, says in (("bit-order:yamcs,,json-initial:yamcs", "item 2"),
+                          (",bit-order:yamcs", "item 1"),
+                          ("bit-order:yamcs,", "item 2"),
+                          ("", "a value is empty")):
             with self.assertRaises(ValueError) as caught:
                 Mission([self.TWO_ISSUES], match_implementation=[bad])
             self.assertTrue(
@@ -2394,10 +2394,9 @@ class RefusedExtensionsTest(unittest.TestCase):
                  '<MemberList><Member name="V" typeRef="Pair"/></MemberList>'
                  '</AggregateParameterType>')
         doc = one_packet_doc(types=types, l_type="H")
-        self.refused(doc, "member V is of array type", "(contradictory 77)")
-        # Yamcs lays it out packed.
-        m = Mission([doc], match_implementation=["aggregate-array:yamcs"])
-        self.assertIsNotNone(m.top)
+        # Laid out packed, as any member, with no option (contradictory
+        # 77).
+        self.assertIsNotNone(Mission([doc]).top)
 
 
 def param(name: str, instance: int = 0, calibrated: bool = True) -> dict:
@@ -2557,23 +2556,19 @@ class CommandingTest(unittest.TestCase):
                     resolve_open=[*COMMANDING_READINGS,
                                   "significance-inheritance:additive"])
 
-    def test_significance_confirm_readings(self):
-        """--resolve-open significance-confirm (contradictory 91): reject
-        refuses a meta-command with a significance; confirm-required and
-        confirm-optional say whether each must be confirmed."""
+    def test_significance_confirm_is_gone(self):
+        """A significance says nothing of confirming (contradictory 91):
+        the specification leaves that to the commanding system, and
+        --resolve-open significance-confirm is gone."""
         doc = (MISSION / "commanding.xtce").read_bytes()
+        m = Mission([doc], resolve_open=COMMANDING_READINGS)
+        s = m.significance(m.meta_command(m.top, "/Sat/Sub/Cmd"))
+        self.assertTrue(all("confirm_required" not in x for x in s))
         with self.assertRaises(ValueError) as e:
             Mission([doc],
                     resolve_open=[*COMMANDING_READINGS,
-                                  "significance-confirm:reject"])
-        self.assertIn("significance-confirm:reject", str(e.exception))
-        for reading, want in [("confirm-required", True),
-                              ("confirm-optional", False)]:
-            m = Mission([doc],
-                        resolve_open=[*COMMANDING_READINGS,
-                                      f"significance-confirm:{reading}"])
-            s = m.significance(m.meta_command(m.top, "/Sat/Sub/Cmd"))
-            self.assertEqual([x["confirm_required"] for x in s], [want, want])
+                                  "significance-confirm:confirm-optional"])
+        self.assertIn("significance-confirm", str(e.exception))
 
     def test_check_window_start_reject(self):
         """--resolve-open check-window-start:reject (undefined 144)
@@ -2586,39 +2581,39 @@ class CommandingTest(unittest.TestCase):
                                   "check-window-start:reject"])
         self.assertIn("check-window-start:reject", str(e.exception))
 
-    def test_constraints_its_own_first(self):
+    def test_constraints_the_bases_first(self):
         c = self.m.constraints(self.cmd)
         self.assertEqual(
             c,
-            [{"by": "/Sat/Sub/Cmd",
+            [{"by": "/Sat/Base",
+              "condition": compare(param("On"), "==", value("true")),
+              "arguments": [], "time_out": None, "suspendable": False,
+              "time_out_duration": None, "send_when_true": False},
+             {"by": "/Sat/Sub/Cmd",
               "condition": {
                   "kind": "all",
                   "conditions": [compare(param("Mode"), "==", value("On")),
                                  compare(param("T"), "<", value("2"))]},
               "arguments": [("Op", "7")], "time_out": "PT3S",
               "suspendable": True, "time_out_duration": seconds(3),
-              "send_when_true": True},
-             {"by": "/Sat/Base",
-              "condition": compare(param("On"), "==", value("true")),
-              "arguments": [], "time_out": None, "suspendable": False,
-              "time_out_duration": None, "send_when_true": True}])
+              "send_when_true": False}])
 
-    def test_constraint_sense_readings(self):
-        """--resolve-open constraint-sense (contradictory 64): reject
-        refuses a TransmissionConstraint, and block-when-true gives each
-        constraint as holding the command while its condition is true;
-        send-when-true, the readings', is checked above."""
+    def test_constraint_sense_yamcs(self):
+        """Contradictory 64: --match-implementation constraint-sense:yamcs
+        gives each constraint as holding the command until its condition
+        is true, as Yamcs does; the default, holding it while the
+        condition is true, is checked above. constraint-sense is no
+        longer an issue --resolve-open names."""
         doc = (MISSION / "commanding.xtce").read_bytes()
         with self.assertRaises(ValueError) as e:
             Mission([doc],
                     resolve_open=[*COMMANDING_READINGS,
-                                  "constraint-sense:reject"])
-        self.assertIn("constraint-sense:reject", str(e.exception))
-        m = Mission([doc],
-                    resolve_open=[*COMMANDING_READINGS,
                                   "constraint-sense:block-when-true"])
+        self.assertIn("constraint-sense", str(e.exception))
+        m = Mission([doc], resolve_open=COMMANDING_READINGS,
+                    match_implementation=["constraint-sense:yamcs"])
         c = m.constraints(m.meta_command(m.top, "/Sat/Sub/Cmd"))
-        self.assertEqual([x["send_when_true"] for x in c], [False, False])
+        self.assertEqual([x["send_when_true"] for x in c], [True, True])
 
     def test_the_interlock(self):
         self.assertEqual(self.m.interlock(self.cmd),

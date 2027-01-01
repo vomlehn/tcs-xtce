@@ -191,7 +191,8 @@ A command's calibrator applied forwards
    ``NumericCalibratorProc.decalibrate`` evaluates it), the Element
    Description's side of `contradictory 57
    <xtce-issues.html#contradictory-57>`__, which tcs-xtce gives with
-   ``--resolve-open command-calibrator:direct``. Checked at Yamcs 5.14.2.
+   ``--match-implementation command-calibrator:yamcs``. Checked at Yamcs
+   5.14.2.
 
 The size of a string
    Yamcs's manual says a string's ``maxSizeInBits`` "refers to the size
@@ -205,7 +206,12 @@ Inheriting through ``baseType``
    leaves out from its base type's, if that is of the same kind. That
    follows the schema's "any of which may be redefined" for attributes,
    but not the Element Description's Tables 4-1 and 4-2 for elements
-   (`contradictory 9 <xtce-issues.html#contradictory-9>`__).
+   (`contradictory 9 <xtce-issues.html#contradictory-9>`__), which
+   tcs-xtce follows; ``--match-implementation base-type-merge:yamcs``
+   copies Yamcs. ``XtceStaxReader.readParameterBaseTypeAttributes`` and
+   ``readArgumentBaseTypeAttributes`` record the base type, and
+   ``BaseDataType.Builder.setBaseType`` links the type's encoding to
+   the base type's. Checked at Yamcs 5.14.2.
 
 Arrays as aggregate members
    A ``Member`` may be of an array type, laid out packed, with no
@@ -290,9 +296,12 @@ A derived container's criteria tested before its entries
    earlier packet (``MatchCriteriaEvaluatorFactory.resolveParameter``);
    with neither, the criteria don't match. So criteria on the derived
    container's own entries are tested against an earlier packet's
-   values, one reading of `contradictory 79
-   <xtce-issues.html#contradictory-79>`__, which tcs-xtce plans as
-   ``--resolve-open forward-condition:history``. Checked at Yamcs
+   values, where tcs-xtce decodes the entries first and then tests the
+   criteria (`contradictory 17
+   <xtce-issues.html#contradictory-17>`__); copying it, under
+   ``--match-implementation``, needs the store of values across packets
+   that ``--resolve-open forward-condition:history`` is planned on.
+   Checked at Yamcs
    5.14.3-SNAPSHOT (commit 36b935a, December 2026).
 
 Relative paths searched upward
@@ -319,12 +328,12 @@ A transmission constraint holds a command until it is true
    A command with a ``TransmissionConstraint`` is held until the
    constraint's condition is true, and fails if its ``timeOut`` passes
    first (``CommandQueueManager.TransmissionConstraintChecker.check``,
-   checked at Yamcs 5.14.3-SNAPSHOT, commit 36b935a, December 2026):
-   the Element Description's reading of `contradictory 64
-   <xtce-issues.html#contradictory-64>`__. The specification and the
+   checked at Yamcs 5.14.3-SNAPSHOT, commit 36b935a, December 2026, and
+   at Yamcs 5.14.2): the Element Description's reading of `contradictory
+   64 <xtce-issues.html#contradictory-64>`__. The specification and the
    schema say the constraint may block the command while its condition
-   is true. tcs-xtce plans to report either as ``--resolve-open
-   constraint-sense``.
+   is true, as tcs-xtce reports it; ``--match-implementation
+   constraint-sense:yamcs`` reports Yamcs's reading instead.
 
 A base meta-command's verifier of a stage is kept
    When Yamcs verifies a command, ``CommandVerificationHandler`` collects

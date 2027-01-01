@@ -20,9 +20,16 @@ Locations:
   should not overlap, but if they do, assume the most severe range is to be
   applied."
 * XTCE 1.1 schema: the same, ``AlarmRangesType`` (lines 2998 and 3000).
-* 660.1-G-2: not addressed; 4.3.2.3.7.2, "StaticAlarmRanges--Fixed Ranges",
-  pp. 4-58 and 4-59, gives only nested examples.
+* 660.1-G-2: 4.3.2.3.7.2, "StaticAlarmRanges--Fixed Ranges",
+  pp. 4-58 and 4-59, gives only nested examples, in which a value in the
+  ranges of two levels is at the more severe (4.3.2.3.7.2.1 and
+  4.3.2.3.7.2.2).
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `undefined 45 in the manual
 <tcs-xtce.html#reading-undefined-45>`__.
+
+Why no option: the nesting is stated only in documentation, which can't
+make a document invalid (XTCE 1.3, 6.3, p. 16), and every meaning given to
+ranges that don't nest puts a value at the most severe level whose range
+holds it.

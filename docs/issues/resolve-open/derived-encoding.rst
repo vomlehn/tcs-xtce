@@ -1,9 +1,9 @@
 * - ``derived-encoding``
   - ``reject``
-  - Under ``base-type-merge:table-rules``, a type whose data encoding
-    differs from its base type's, apart from its calibrators and
-    transform algorithms, or that gives one where its base type has
-    none, is refused as unsupported (`contradictory 9`_).
+  - A type whose data encoding differs from its base type's, apart
+    from its calibrators and transform algorithms, or that gives one
+    where its base type has none, is refused as unsupported
+    (`contradictory 9`_).
 * -
   - ``keep-base``
   - Its data encoding is ignored, with a warning, but for its

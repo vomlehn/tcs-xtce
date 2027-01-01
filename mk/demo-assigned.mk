@@ -7,7 +7,6 @@
 # assignment fixes, generated with --resolve-open included-assignment:fixed;
 # with overlap:runtime-error too, so that a seek may only go ahead; and
 # negative-size:rest-of-packet, for binary data of size -1;
-# size-range:characters, for a string of 2 to 4 characters;
 # signed-one-bit:arithmetic, for 1-bit signed integers; bcd-size:nibbles, for
 # BCD of 12 bits; wide-calibration:double, for a calibrated integer of 128 bits;
 # float-size:any-listed-size, for 128-bit IBM and 16-bit TI floats;
@@ -19,10 +18,11 @@
 # IncludeCondition; and more, each described in the mission. The readings
 # tcs-xtce 0 took by default for the other issues it reaches, which reject would
 # refuse, are named too: algorithm-names:share to unlisted-enum:runtime-error.
-# It copies Yamcs's departures aggregate-array:yamcs and member-reference:yamcs,
-# for an aggregate member that is an array counted by the member before it,
-# and space_packet_parser's partial-byte-order:spp, for a little-endian
-# integer of 70 bits. The
+# It copies Yamcs's departures member-reference:yamcs, for an aggregate member
+# that is an array counted by the member before it, and
+# command-calibrator:yamcs, for an argument's calibrator used as written to
+# encode, and space_packet_parser's partial-byte-order:spp, for a
+# little-endian integer of 70 bits. The
 # options are in ASG_OPTS, one to a line, which the tests read too.
 ASG      := tests/mission/demo-assigned.xtce
 ASG_OPTS := tests/mission/demo-assigned.options

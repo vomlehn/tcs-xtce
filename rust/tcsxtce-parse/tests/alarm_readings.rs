@@ -98,6 +98,28 @@ fn ranges_with_alarm_conditions_follow_alarm_kinds() {
     assert_eq!(levels(&m, &[5, 12, 15]), want);
 }
 
+#[test]
+fn ranges_that_dont_nest_take_the_most_severe_level() {
+    // Undefined 45: a value in two levels' ranges is at the more severe,
+    // as the Element Description says of nested ranges (4.3.2.3.7.2.1,
+    // p. 4-58). Outside, warning below 20 or from 200, critical from 100:
+    // the warning range isn't within the critical one.
+    let text = alarmed(
+        "",
+        r#"<StaticAlarmRanges><WarningRange minExclusive="20"
+             maxExclusive="200"/><CriticalRange minExclusive="0"
+             maxExclusive="100"/></StaticAlarmRanges>"#,
+    );
+    let m = runtime(&text, "");
+    let want = [
+        "Some(Normal)",
+        "Some(Warning)",
+        "Some(Critical)",
+        "Some(Critical)",
+    ];
+    assert_eq!(levels(&m, &[50, 10, 150, 250]), want);
+}
+
 /// ChangeAlarmRanges that raise critical on a rise of 5 or more from the
 /// sample before.
 const CHANGE_CRITICAL: &str = r#"<ChangeAlarmRanges
@@ -872,22 +894,22 @@ const CHANGE_INSIDE: &str = r#"<ChangeAlarmRanges
     </ChangeAlarmRanges>"#;
 
 #[test]
-fn inside_change_ranges_follow_change_inside_order() {
-    // Incomplete 29: the schema orders a change alarm's ranges for the
-    // outside form only.
+fn inside_change_ranges_nest_as_static_ones_do() {
+    // Incomplete 29: the schema's order of a change alarm's ranges is the
+    // outside form's; inside ranges nest as AlarmRangesType says, with no
+    // option. A change of 0 is critical, 3 a warning, 10 normal.
     let two = alarmed("", CHANGE_INSIDE);
-    let one = alarmed("", CHANGE_CRITICAL);
-    assert_rejects(&two, &one, "change-inside-order:reject");
-    let got = resolved(&two, "change-inside-order:reject").unwrap_err();
-    assert!(got.contains("2 ranges of the inside form"), "{got}");
-    assert!(got.contains("(incomplete 29)"), "{got}");
-    // An outside change alarm with two ranges is taken.
-    let outside = alarmed("", &CHANGE_INSIDE.replace("inside", "outside"));
-    assert_eq!(resolved(&outside, "change-inside-order:reject"), Ok(()));
-    // outside-only: a change of 0 is critical, 3 a warning, 10 normal.
-    let m = runtime(&two, "change-inside-order:outside-only");
+    let m = runtime(&two, "");
     let want = ["Some(Normal)", "Some(Critical)", "Some(Warning)", n()];
     assert_eq!(levels(&m, &[10, 10, 13, 23]), want);
+    let e = tcsxtce_parse::resolve::Resolutions::parse([
+        "change-inside-order:outside-only",
+    ])
+    .unwrap_err();
+    assert!(
+        e.to_string().contains("no issue 'change-inside-order'"),
+        "{e}"
+    );
 }
 
 /// The level text of a normal sample.

@@ -28,3 +28,6 @@ Locations:
 
 tcs-xtce's reading: `contradictory 75 in the manual
 <tcs-xtce.html#reading-contradictory-75>`__.
+
+Why no option: the specification and the schema agree on appending; the
+Element Description settles the override, of which they say nothing.

@@ -35,5 +35,11 @@ Locations:
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `contradictory 91 in the manual
-<tcs-xtce.html#reading-contradictory-91>`__, ``--resolve-open
-significance-confirm``.
+<tcs-xtce.html#reading-contradictory-91>`__.
+
+Why no option: the specification and the schema's annotations make
+confirming the commanding system's choice, for the levels it chooses
+(XTCE 1.3 specification, 6.1.3.2.5, p. 15; XTCE 1.3 schema, lines 2071
+and 2076); only the informative Element Description makes it a rule,
+and where it contradicts the normative text, the normative text is
+followed.

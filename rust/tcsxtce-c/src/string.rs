@@ -200,8 +200,7 @@ pub fn xtce_pk_valid_utf8(s: c_slice::Ref<'_, u8>) -> bool {
     string::valid_utf8(s.as_slice())
 }
 
-/// Counts the characters (Unicode code points) of a UTF-8 string, as a
-/// SizeRangeInCharacters limits them.
+/// Counts the characters (Unicode code points) of a UTF-8 string.
 ///
 /// # Arguments
 ///
@@ -213,6 +212,32 @@ pub fn xtce_pk_valid_utf8(s: c_slice::Ref<'_, u8>) -> bool {
 #[ffi_export]
 pub fn xtce_pk_utf8_chars(s: c_slice::Ref<'_, u8>) -> usize {
     s.as_slice().iter().filter(|b| (**b & 0xC0) != 0x80).count()
+}
+
+/// Tells whether every character of a UTF-8 string has a Unicode code
+/// point in a range, as a SizeRangeInCharacters restricts a string type's
+/// character set (contradictory 8).
+///
+/// # Arguments
+///
+/// * `s`  - The string's bytes.
+/// * `lo` - The least code point allowed.
+/// * `hi` - The most code point allowed.
+///
+/// # Returns
+///
+/// True when the bytes are well-formed UTF-8 and each character's code
+/// point lies from `lo` to `hi`, both included.
+#[ffi_export]
+pub fn xtce_pk_utf8_in_range(
+    s: c_slice::Ref<'_, u8>,
+    lo: i64,
+    hi: i64,
+) -> bool {
+    core::str::from_utf8(s.as_slice()).is_ok_and(|t| {
+        t.chars()
+            .all(|c| (lo..=hi).contains(&i64::from(u32::from(c))))
+    })
 }
 
 /// Finds a string's terminator where a code unit starts.

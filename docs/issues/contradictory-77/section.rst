@@ -27,3 +27,7 @@ Locations:
 
 tcs-xtce's reading: `contradictory 77 in the manual
 <tcs-xtce.html#reading-contradictory-77>`__.
+
+Why no option: the schema's type allows the member, so the document is
+valid and a compliant tool interprets it (XTCE 1.3, 2, p. 1); the Element
+Description sides with that against ``MemberType``'s annotation.

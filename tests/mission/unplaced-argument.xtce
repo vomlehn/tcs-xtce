@@ -3,7 +3,7 @@
      no entry of the command places (undefined 171), each comparing the
      value the program gives the argument. The Makefile generates its Rust
      with argument-no-value:zero, fixed-value-check:ignore,
-     forward-condition:given-value and base-assignments:optional
+     forward-argument-condition:given-value and base-assignments:optional
      (mk/unplaced-argument.mk); rust/tests/condition_unplaced_argument.rs
      tests that Rust, generates the C and the Python itself, and reads the
      mission into the run-time codec.
@@ -33,7 +33,7 @@
      alone, Hk is given by the program, as Mode is to Set. Tail, derived
      from Head, places Hk after Head's entries: judged by Tail's own
      packet, Hk's entry comes after the condition (contradictory 79),
-     which forward-condition:given-value reads by comparing the value
+     which forward-argument-condition:given-value reads by comparing the value
      the program gives Hk, so Tail with Hk 1 and Hv 9 is 09 01, and with
      Hk 0 it is 00. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Un">

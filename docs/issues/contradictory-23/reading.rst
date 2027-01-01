@@ -2,31 +2,29 @@
 
     **Referring to a meta-command's** ``CommandContainer``
     (`contradictory 23`_). tcs-xtce allows a command's
-    ``ContainerRefEntry`` to one. A ``ContainerRefEntry`` or
-    ``BaseContainer`` in telemetry that names one is rejected
-    (``--resolve-open telemetry-command-container:reject``, its only
-    resolution): no reasonable reading exists, as telemetry holds
-    parameters, and nothing says what an argument entry decoded from
-    telemetry would be the value of. A ``CommandContainer`` of a
-    meta-command without a ``BaseMetaCommand`` that extends another
-    meta-command's is `undefined 73`_.
+    ``ContainerRefEntry`` to one. It refuses, as unsupported, a
+    telemetry container whose ``ContainerRefEntry`` or ``BaseContainer``
+    names one, and a ``CommandContainerSet`` container whose
+    ``BaseContainer`` names one, with a message saying the container is
+    private to its meta-command. A ``CommandContainer`` of a meta-command
+    that extends another meta-command's without naming it as its
+    ``BaseMetaCommand`` is refused the same way (`undefined 73`_).
 
-    A ``CommandContainerSet`` container whose ``BaseContainer`` names a
-    meta-command's ``CommandContainer`` is what the Element Description
-    calls "legal" (660.1-G-2, 4.4.6.2, p. 4-181) and the schema forbids,
-    as that container "is private" (XTCE 1.3 schema, ``MetaCommandType``,
-    line 2039); nor does either say whose arguments the extended
-    container's ``ArgumentRefEntry`` elements then hold. By default
-    tcs-xtce refuses such a container as unsupported (``--resolve-open
-    command-container-extend:reject``); tcs-xtce 0 refused it too. Under
-    ``command-container-extend:own-arguments``, which follows the Element
-    Description, a command that includes or extends the
-    ``CommandContainerSet`` container holds the extended container
-    first, its ``ArgumentRefEntry`` elements taken as that command's own
-    arguments of the same names, refusing one it hasn't, as
-    ``foreign-command-container:own-arguments`` takes them
-    (`reading-undefined-73`_); what that container extends in turn is
-    read as ``foreign-command-container`` says, and its meta-command must
-    have no ``BaseMetaCommand``. Generated code and the run-time codec
-    read it alike. A ``CommandContainerSet`` container a command repeats
-    is refused under ``own-arguments`` (see `Known limitations`_).
+    Why no option: the schema's annotation of ``MetaCommandType`` says
+    a meta-command's ``CommandContainer`` "is private except as referred
+    to in BaseMetaCommand" (XTCE 1.3 schema, line 2039; XTCE 1.2 schema,
+    line 1975), so extending it from anywhere else names something XTCE
+    doesn't let it name. The Element Description's "It is legal to use
+    NameReference to extend ... a MetaCommand/CommandContainer"
+    (660.1-G-2, 4.4.6.2, p. 4-181) doesn't contradict that: a
+    ``NameReference`` can name such a container from a meta-command that
+    extends it through ``BaseMetaCommand``, the one use the schema
+    allows. Nor does any source say whose arguments the container's
+    ``ArgumentRefEntry`` elements would hold elsewhere: telemetry has no
+    arguments, and a ``CommandContainerSet`` container belongs to no
+    meta-command. The refusal isn't a finding that the document is
+    invalid, as the rule is in an annotation, not in the schema's types;
+    it is a refusal to give the reference a meaning XTCE doesn't. It
+    replaces the ``--resolve-open`` issues
+    ``telemetry-command-container`` and ``command-container-extend``,
+    whose ``own-arguments`` reading is gone.

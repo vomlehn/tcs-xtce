@@ -39,6 +39,10 @@ Locations:
 tcs-xtce's reading: `contradictory 2 in the manual
 <tcs-xtce.html#reading-contradictory-2>`__.
 
+Why only a refusal: the 1.2 schema's annotation gives the orders an effect,
+which the Element Description's note, not being normative, can't take away;
+but no text says how that effect combines with each entry's own order.
+
 Differences between XTCE versions that bear on it: `1213-073
 <xtce-version-differences.html#v1213-073>`__, `1213-074
 <xtce-version-differences.html#v1213-074>`__.

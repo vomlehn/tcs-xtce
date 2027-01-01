@@ -30,11 +30,10 @@ Locations:
 tcs-xtce's reading: `contradictory 64 in the manual
 <tcs-xtce.html#reading-contradictory-64>`__.
 
-Its readings are ``--resolve-open constraint-sense``, with the
-resolutions ``reject`` (a meta-command that has a
-``TransmissionConstraint`` is refused), the default, ``block-when-true``
-(the command is held while the condition is true, as the specification
-and the schema say) and ``send-when-true`` (it is held until the
-condition is true, as the Element Description says, and as Yamcs does).
-tcs-xtce never acts on a constraint: it reports the reading with each one,
-for the application to apply.
+tcs-xtce never acts on a constraint: it reports with each one that the
+command is held while the condition is true, or, under
+``--match-implementation constraint-sense:yamcs``, until it is true, as
+Yamcs holds it, for the application to apply.
+
+Why no option: the specification and the schema say the same thing; only
+the informative Element Description's example says otherwise.

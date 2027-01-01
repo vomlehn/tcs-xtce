@@ -4422,8 +4422,9 @@ static void run_interface(xtce_dyn_mission *m)
 	r = xtce_dyn_store_set(m, store, mode, &d);
 	xtce_dyn_describe(&r, m, path, sizeof path);
 	check(r.status == XTCE_DYN_STATUS_SET
-	      && strcmp(path, "the value is out of range, has a number of "
-				"characters its type doesn't allow, or "
+	      && strcmp(path, "the value is out of range, has a character "
+				"whose code point its type's "
+				"SizeRangeInCharacters doesn't allow, or "
 				"doesn't match its type's "
 				"restrictionPattern") == 0,
 	      "Mode 99 is refused");
@@ -5247,14 +5248,14 @@ static void check_algorithm_inputs(const xtce_dyn_mission *m,
 	      "a CheckWindow has no inputs");
 	check(xtce_dyn_significance_condition_input(m, cmd, 1, 0, 0, &a).error
 	      == XTCE_DYN_ERROR_NO_ALGORITHM_INPUT
-	      && xtce_dyn_constraint_condition_input(m, cmd, 0, 1, 0, &a).error
+	      && xtce_dyn_constraint_condition_input(m, cmd, 1, 1, 0, &a).error
 	      == XTCE_DYN_ERROR_NO_ALGORITHM_INPUT,
 	      "comparisons in a context and a constraint have no inputs");
 	check(xtce_dyn_significance_condition_input_text(
 		      m, cmd, 1, 0, 0, XTCE_DYN_TEXT_NAME, NULL, 0, NULL).error
 	      == XTCE_DYN_ERROR_NO_ALGORITHM_INPUT
 	      && xtce_dyn_constraint_condition_input_text(
-		      m, cmd, 0, 1, 0, XTCE_DYN_TEXT_NAME, NULL, 0, NULL).error
+		      m, cmd, 1, 1, 0, XTCE_DYN_TEXT_NAME, NULL, 0, NULL).error
 	      == XTCE_DYN_ERROR_NO_ALGORITHM_INPUT,
 	      "nor their texts");
 	check(ok(xtce_dyn_verifier(m, cmd, 4, &v), m, "the failed verifier")
@@ -5305,8 +5306,7 @@ static void check_significance(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 			 "a significance")
 		      && s.level == levels[i] && s.has_context == (i == 1)
 		      && s.has_reason == (i != 1)
-		      && s.conditions == (i == 1 ? 1u : 0u) && texts
-		      && !s.confirm_required,
+		      && s.conditions == (i == 1 ? 1u : 0u) && texts,
 		      "a significance's numbers and texts");
 	}
 	if (ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Ping", &ping,
@@ -5365,40 +5365,40 @@ static void check_constraints(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	xtce_dyn_result r;
 
 	check(xtce_dyn_constraint_count(m, cmd) == 2, "two constraints");
-	check(ok(xtce_dyn_constraint(m, cmd, 0, &c), m, "its own constraint")
+	check(ok(xtce_dyn_constraint(m, cmd, 0, &c), m, "the base's")
+	      && c.conditions == 1 && c.arguments == 0 && !c.has_time_out
+	      && !c.suspendable && !c.send_when_true
+	      && says(m, cmd, CONSTRAINT, 0, 0, XTCE_DYN_TEXT_BY, "/Sat/Base")
+	      && says(m, cmd, CONSTRAINT, 0, 0, XTCE_DYN_TEXT_TIME_OUT, ""),
+	      "the base's constraint, first");
+	check(ok(xtce_dyn_constraint(m, cmd, 1, &c), m, "its own constraint")
 	      && c.conditions == 3 && c.arguments == 1 && c.has_time_out
-	      && c.suspendable && c.send_when_true
-	      && says(m, cmd, CONSTRAINT, 0, 0, XTCE_DYN_TEXT_BY,
+	      && c.suspendable && !c.send_when_true
+	      && says(m, cmd, CONSTRAINT, 1, 0, XTCE_DYN_TEXT_BY,
 		      "/Sat/Sub/Cmd")
-	      && says(m, cmd, CONSTRAINT, 0, 0, XTCE_DYN_TEXT_TIME_OUT,
+	      && says(m, cmd, CONSTRAINT, 1, 0, XTCE_DYN_TEXT_TIME_OUT,
 		      "PT3S"),
 	      "its own constraint's numbers and texts");
-	check(ok(xtce_dyn_constraint_condition(m, cmd, 0, 0, &n), m,
+	check(ok(xtce_dyn_constraint_condition(m, cmd, 1, 0, &n), m,
 		 "its condition's root")
 	      && n.kind == XTCE_DYN_CONDITION_ALL && n.children == 2
-	      && ok(xtce_dyn_constraint_condition(m, cmd, 0, 2, &n), m,
+	      && ok(xtce_dyn_constraint_condition(m, cmd, 1, 2, &n), m,
 		    "its second comparison")
 	      && n.kind == XTCE_DYN_CONDITION_COMPARE && n.op == XTCE_DYN_OP_LT
-	      && says(m, cmd, CONSTRAINT_NODE, 0, 2,
+	      && says(m, cmd, CONSTRAINT_NODE, 1, 2,
 		      XTCE_DYN_TEXT_LEFT_PARAMETER, "/Sat/T")
-	      && says(m, cmd, CONSTRAINT_NODE, 0, 2, XTCE_DYN_TEXT_VALUE, "2"),
+	      && says(m, cmd, CONSTRAINT_NODE, 1, 2, XTCE_DYN_TEXT_VALUE, "2"),
 	      "a ComparisonList: T < 2 second");
-	check(xtce_dyn_constraint_condition(m, cmd, 0, 3, &n).error
+	check(xtce_dyn_constraint_condition(m, cmd, 1, 3, &n).error
 	      == XTCE_DYN_ERROR_NO_CONDITION, "past the last node");
-	r = xtce_dyn_constraint_argument(m, cmd, 0, 0, name, sizeof name,
+	r = xtce_dyn_constraint_argument(m, cmd, 1, 0, name, sizeof name,
 					 &name_len, value, sizeof value,
 					 &value_len);
 	check(wrote(r, name, name_len, "Op")
 	      && wrote(r, value, value_len, "7"), "an argument restriction");
-	check(xtce_dyn_constraint_argument(m, cmd, 0, 1, NULL, 0, NULL, NULL,
+	check(xtce_dyn_constraint_argument(m, cmd, 1, 1, NULL, 0, NULL, NULL,
 					   0, NULL).error
 	      == XTCE_DYN_ERROR_NO_RESTRICTION, "past the last restriction");
-	check(ok(xtce_dyn_constraint(m, cmd, 1, &c), m, "the base's")
-	      && c.conditions == 1 && c.arguments == 0 && !c.has_time_out
-	      && !c.suspendable && c.send_when_true
-	      && says(m, cmd, CONSTRAINT, 1, 0, XTCE_DYN_TEXT_BY, "/Sat/Base")
-	      && says(m, cmd, CONSTRAINT, 1, 0, XTCE_DYN_TEXT_TIME_OUT, ""),
-	      "the base's constraint");
 	check(xtce_dyn_constraint(m, cmd, 2, &c).error
 	      == XTCE_DYN_ERROR_NO_CONSTRAINT, "past the last constraint");
 	check(xtce_dyn_constraint_text(m, cmd, 0, XTCE_DYN_TEXT_SCOPE, NULL, 0,
@@ -5406,11 +5406,12 @@ static void check_constraints(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	      == XTCE_DYN_ERROR_NO_TEXT, "an Interlock's text of a constraint");
 }
 
-/** Checks the readings of --resolve-open constraint-sense (contradictory
- * 64) on commanding.xtce, read with its readings but that one: reject
- * refuses its constraints, and block-when-true gives each constraint as
- * holding the command while its condition is true. send-when-true, which
- * its readings give, is checked by check_constraints.
+/** Checks contradictory 64 on commanding.xtce, read with its readings:
+ * --match-implementation constraint-sense:yamcs gives each constraint as
+ * holding the command until its condition is true, as Yamcs does, where
+ * the default, checked by check_constraints, holds it while its condition
+ * is true; and constraint-sense is no longer an issue --resolve-open
+ * names.
  *
  * @param docs      The document.
  * @param readings  Its readings, a --resolve-open value. */
@@ -5419,30 +5420,28 @@ static void check_constraint_sense(xtce_dyn_document *docs,
 {
 	char resolve[2048];
 	xtce_dyn_mission *m = NULL;
-	xtce_dyn_read_error *err = NULL;
 	xtce_dyn_node cmd;
 	xtce_dyn_constraint_info c;
 	xtce_dyn_result r;
 
-	snprintf(resolve, sizeof resolve, "%s,constraint-sense:reject",
-		 readings);
-	r = xtce_dyn_mission_read_resolved(docs, 1, resolve, &m, &err);
-	check(r.status == XTCE_DYN_STATUS_READ && m == NULL,
-	      "constraint-sense:reject refuses a TransmissionConstraint");
-	xtce_dyn_read_error_free(err);
 	snprintf(resolve, sizeof resolve,
 		 "%s,constraint-sense:block-when-true", readings);
 	r = xtce_dyn_mission_read_resolved(docs, 1, resolve, &m, NULL);
-	if (!ok(r, NULL, "read with constraint-sense:block-when-true"))
+	check(r.status == XTCE_DYN_STATUS_ARGUMENT && m == NULL,
+	      "constraint-sense is not a --resolve-open issue");
+	r = xtce_dyn_mission_read_match(docs, 1, readings,
+					"constraint-sense:yamcs", 0, NULL, &m,
+					NULL);
+	if (!ok(r, NULL, "read with constraint-sense:yamcs"))
 		return;
 	check(ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/Sub/Cmd",
 				       &cmd, NULL, 0, NULL),
 		 m, "the meta-command")
-	      && ok(xtce_dyn_constraint(m, cmd, 0, &c), m, "its own")
-	      && !c.send_when_true
-	      && ok(xtce_dyn_constraint(m, cmd, 1, &c), m, "the base's")
-	      && !c.send_when_true,
-	      "constraint-sense:block-when-true: held while true");
+	      && ok(xtce_dyn_constraint(m, cmd, 0, &c), m, "the base's")
+	      && c.send_when_true
+	      && ok(xtce_dyn_constraint(m, cmd, 1, &c), m, "its own")
+	      && c.send_when_true,
+	      "constraint-sense:yamcs: held until true");
 	xtce_dyn_mission_free(m);
 }
 
@@ -5690,11 +5689,13 @@ static void check_durations(const xtce_dyn_mission *m, xtce_dyn_node cmd)
 	      .error == XTCE_DYN_ERROR_NO_DURATION, "a window of algorithms");
 	check(xtce_dyn_verifier_duration(m, cmd, 0, 2, &d).error
 	      == XTCE_DYN_ERROR_NO_DURATION, "an end that isn't known");
-	check(ok(xtce_dyn_constraint_time_out(m, cmd, 0, &d), m,
+	/* The base's constraint comes first, with no timeOut, then the
+	 * command's own, with 3 s (contradictory 90). */
+	check(ok(xtce_dyn_constraint_time_out(m, cmd, 1, &d), m,
 		 "the constraint's timeOut")
 	      && d.fixed && d.fixed_seconds == 3,
 	      "a timeOut of 3 s");
-	check(xtce_dyn_constraint_time_out(m, cmd, 1, &d).error
+	check(xtce_dyn_constraint_time_out(m, cmd, 0, &d).error
 	      == XTCE_DYN_ERROR_NO_DURATION, "a constraint with no timeOut");
 	check(ok(xtce_dyn_alarm_suspension_time(m, cmd, 0, &d), m,
 		 "the suspension's time")
@@ -6161,9 +6162,9 @@ static void run_percent_change_baseline(const char *dir)
 		"",
 	};
 	static const char *const empty_match[] = {
-		"aggregate-array:yamcs,,json-initial:yamcs",
-		",aggregate-array:yamcs",
-		"aggregate-array:yamcs,",
+		"bit-order:yamcs,,json-initial:yamcs",
+		",bit-order:yamcs",
+		"bit-order:yamcs,",
 		"",
 	};
 	/* An --allow-behaviour value that is refused, and what its message

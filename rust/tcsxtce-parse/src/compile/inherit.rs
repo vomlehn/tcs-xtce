@@ -1,7 +1,13 @@
-//! How a type inherits from its `baseType`, as `--resolve-open base-type-merge`
-//! chooses: as the Element Description's Tables 4-1 and 4-2 say
-//! (`table-rules`), or as Yamcs reads it (`replace-or-merge`). The Python
-//! parser's `inherited` does the same.
+//! How a type inherits from its `baseType` (contradictory 9). Its XML
+//! attributes are its own where it gives them and its base type's where
+//! it doesn't, as the schema's annotation of `baseType` says a derived
+//! type "will inherit all the attributes from the baseType any of which
+//! may be redefined" (XTCE 1.3 schema, lines 3241 and 3285), though the
+//! Element Description's Table 4-2 lists some a type can't change. Its
+//! elements are inherited as the Element Description's Tables 4-1 and
+//! 4-2 (pp. 4-18 and 4-19) say, which the annotation, speaking of
+//! attributes alone, leaves to it. `--match-implementation
+//! base-type-merge:yamcs` inherits as Yamcs does instead.
 
 use crate::generated as x;
 
@@ -12,8 +18,9 @@ use crate::model::Error;
 pub(crate) struct Notes<'a> {
     /// What the type is, for messages.
     pub(crate) where_: &'a str,
-    /// Whether it inherits as the Element Description says.
-    pub(crate) green_book: bool,
+    /// Whether it inherits as Yamcs does (`--match-implementation
+    /// base-type-merge:yamcs`), rather than as XTCE says.
+    pub(crate) yamcs: bool,
     /// The warnings found, in order.
     pub(crate) warnings: Vec<String>,
     /// Whether the type gives a data encoding where its base type has
@@ -29,9 +36,7 @@ pub(crate) struct Notes<'a> {
 }
 
 /// How a data encoding that the Element Description's Table 4-1 doesn't
-/// let a type give is read, under `--resolve-open
-/// base-type-merge:table-rules`, as `--resolve-open derived-encoding`
-/// says (contradictory 9): one that differs from its base type's, apart
+/// let a type give is read, as `--resolve-open derived-encoding` says (contradictory 9): one that differs from its base type's, apart
 /// from its calibrators and transform algorithms, or one where its base
 /// type has none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -49,19 +54,6 @@ pub(crate) enum Derived {
 }
 
 impl Notes<'_> {
-    /// Notes that a type gives an attribute it can't change.
-    ///
-    /// # Arguments
-    ///
-    /// * `xml` - The attribute's name in XTCE.
-    fn fixed(&mut self, xml: &str) {
-        self.warnings.push(format!(
-            "{}: its {xml} isn't its base type's, which a type can't \
-             change (Element Description, Table 4-2): its base type's is used",
-            self.where_
-        ));
-    }
-
     /// Notes that a type gives a data encoding it can't: refused later
     /// under [`Derived::Reject`], or else warned of.
     fn encoding(&mut self) {
@@ -292,7 +284,7 @@ binary!(x::ArgumentBinaryDataEncodingType);
 ///
 /// The encoding.
 fn one<E: Encoding>(own: &E, base: &E, notes: &mut Notes) -> E {
-    if !notes.green_book {
+    if notes.yamcs {
         return own.over(base);
     }
     let rest = base.rest();
@@ -322,19 +314,14 @@ macro_rules! choice {
                 Some(C::StringDataEncoding(o)),
                 Some(C::StringDataEncoding(b)),
             ) => Some(C::StringDataEncoding(one(o, b, $notes))),
-            (Some(o), Some(b)) => {
-                if $notes.green_book {
-                    $notes.encoding();
-                    Some(b.clone())
-                } else {
-                    Some(o.clone())
-                }
+            (Some(o), _) if $notes.yamcs => Some(o.clone()),
+            (Some(_), Some(b)) => {
+                $notes.encoding();
+                Some(b.clone())
             }
             (Some(o), None) => {
-                if $notes.green_book {
-                    $notes.no_base_encoding = true;
-                }
-                if $notes.green_book && $notes.derived == Derived::KeepBase {
+                $notes.no_base_encoding = true;
+                if $notes.derived == Derived::KeepBase {
                     None
                 } else {
                     Some(o.clone())
@@ -365,30 +352,6 @@ fn unless_empty<T: Clone + PartialEq + Default>(
     }
 }
 
-/// Gives an attribute a type can't change: its base type's.
-///
-/// # Arguments
-///
-/// * `own`   - The type's attribute, if it gives one.
-/// * `base`  - Its base type's.
-/// * `xml`   - The attribute's name in XTCE.
-/// * `notes` - Where to note a type that gives another.
-///
-/// # Returns
-///
-/// The base type's attribute.
-fn fixed<T: Clone + PartialEq>(
-    own: &Option<T>,
-    base: &Option<T>,
-    xml: &str,
-    notes: &mut Notes,
-) -> Option<T> {
-    if own.is_some() && own != base {
-        notes.fixed(xml);
-    }
-    base.clone()
-}
-
 /// Puts a type's entries of a list before its base type's.
 macro_rules! prefixed {
     ($own:expr, $base:expr, $items:ident) => {
@@ -404,19 +367,14 @@ macro_rules! prefixed {
 }
 
 /// Inherits a ValidRange or ValidRangeSet: one that is empty doesn't
-/// count, and its validRangeAppliesToCalibrated is the base type's.
+/// count. One the type gives replaces its base type's whole, its
+/// validRangeAppliesToCalibrated with it: the Element Description's
+/// Table 4-2 lists that attribute among those a type can't change, but
+/// on the type, where XTCE 1.2 and 1.3 no longer have it (contradictory
+/// 9).
 macro_rules! valid {
-    ($out:ident, $t:ident, $b:ident, $f:ident, $notes:expr) => {
+    ($out:ident, $t:ident, $b:ident, $f:ident) => {
         $out.$f = unless_empty(&$t.$f, &$b.$f);
-        if let (Some(o), Some(b)) = (&mut $out.$f, &$b.$f) {
-            let applies = &b.valid_range_applies_to_calibrated;
-            o.valid_range_applies_to_calibrated = fixed(
-                &o.valid_range_applies_to_calibrated,
-                applies,
-                "validRangeAppliesToCalibrated",
-                $notes,
-            );
-        }
     };
 }
 
@@ -471,11 +429,10 @@ pub(crate) fn inherit(
     base: &XType,
     notes: &mut Notes,
 ) -> Result<XType, Error> {
-    let out = t.inherit(base);
-    let out = if notes.green_book {
-        green_book(t, base, out, notes)
+    let out = if notes.yamcs {
+        yamcs(t, base, t.inherit(base), notes)
     } else {
-        yamcs(t, base, out, notes)
+        elements(t, base, t.inherit(base), notes)
     };
     if notes.differs {
         return crate::resolve::rejected(
@@ -517,7 +474,8 @@ pub(crate) fn inherit(
     Ok(out)
 }
 
-/// Inherits as Yamcs does: what the type gives replaces its base type's,
+/// Inherits as Yamcs does, under `--match-implementation
+/// base-type-merge:yamcs`: what the type gives replaces its base type's,
 /// but for an encoding of the same kind, which takes what it leaves out
 /// from the base type's, and an empty enumeration list.
 ///
@@ -620,7 +578,8 @@ fn yamcs(t: &XType, base: &XType, mut out: XType, notes: &mut Notes) -> XType {
     out
 }
 
-/// Inherits as the Element Description's Tables 4-1 and 4-2 say.
+/// Inherits a type's elements as the Element Description's Tables 4-1
+/// and 4-2 say, its attributes being its own over its base type's.
 ///
 /// # Arguments
 ///
@@ -632,7 +591,7 @@ fn yamcs(t: &XType, base: &XType, mut out: XType, notes: &mut Notes) -> XType {
 /// # Returns
 ///
 /// The type.
-fn green_book(
+fn elements(
     t: &XType,
     base: &XType,
     mut out: XType,
@@ -675,12 +634,6 @@ fn green_book(
             ) => {
                 common!(o, t, b, StringParameterChoice, notes);
                 alarms!(o, t, b);
-                o.character_width = fixed(
-                    &t.character_width,
-                    &b.character_width,
-                    "characterWidth",
-                    notes,
-                );
             }
             (
                 P::EnumeratedParameterType(o),
@@ -700,14 +653,7 @@ fn green_book(
             ) => {
                 common!(o, t, b, IntegerParameterChoice, notes);
                 alarms!(o, t, b);
-                o.size_in_bits = fixed(
-                    &t.size_in_bits,
-                    &b.size_in_bits,
-                    "sizeInBits",
-                    notes,
-                );
-                o.signed = fixed(&t.signed, &b.signed, "signed", notes);
-                valid!(o, t, b, valid_range, notes);
+                valid!(o, t, b, valid_range);
             }
             (
                 P::BinaryParameterType(o),
@@ -724,13 +670,7 @@ fn green_book(
             ) => {
                 common!(o, t, b, FloatParameterChoice, notes);
                 alarms!(o, t, b);
-                o.size_in_bits = fixed(
-                    &t.size_in_bits,
-                    &b.size_in_bits,
-                    "sizeInBits",
-                    notes,
-                );
-                valid!(o, t, b, valid_range, notes);
+                valid!(o, t, b, valid_range);
             }
             (
                 P::BooleanParameterType(o),
@@ -739,18 +679,6 @@ fn green_book(
             ) => {
                 common!(o, t, b, BooleanParameterChoice, notes);
                 alarms!(o, t, b);
-                o.one_string_value = fixed(
-                    &t.one_string_value,
-                    &b.one_string_value,
-                    "oneStringValue",
-                    notes,
-                );
-                o.zero_string_value = fixed(
-                    &t.zero_string_value,
-                    &b.zero_string_value,
-                    "zeroStringValue",
-                    notes,
-                );
             }
             (
                 P::RelativeTimeParameterType(o),
@@ -775,12 +703,6 @@ fn green_book(
                 A::StringArgumentType(b),
             ) => {
                 common!(o, t, b, StringArgumentChoice, notes);
-                o.character_width = fixed(
-                    &t.character_width,
-                    &b.character_width,
-                    "characterWidth",
-                    notes,
-                );
             }
             (
                 A::EnumeratedArgumentType(o),
@@ -798,14 +720,7 @@ fn green_book(
                 A::IntegerArgumentType(b),
             ) => {
                 common!(o, t, b, IntegerArgumentChoice, notes);
-                o.size_in_bits = fixed(
-                    &t.size_in_bits,
-                    &b.size_in_bits,
-                    "sizeInBits",
-                    notes,
-                );
-                o.signed = fixed(&t.signed, &b.signed, "signed", notes);
-                valid!(o, t, b, valid_range_set, notes);
+                valid!(o, t, b, valid_range_set);
             }
             (
                 A::BinaryArgumentType(o),
@@ -818,13 +733,7 @@ fn green_book(
                 A::FloatArgumentType(b),
             ) => {
                 common!(o, t, b, FloatArgumentChoice, notes);
-                o.size_in_bits = fixed(
-                    &t.size_in_bits,
-                    &b.size_in_bits,
-                    "sizeInBits",
-                    notes,
-                );
-                valid!(o, t, b, valid_range_set, notes);
+                valid!(o, t, b, valid_range_set);
             }
             (
                 A::BooleanArgumentType(o),
@@ -832,18 +741,6 @@ fn green_book(
                 A::BooleanArgumentType(b),
             ) => {
                 common!(o, t, b, BooleanArgumentChoice, notes);
-                o.one_string_value = fixed(
-                    &t.one_string_value,
-                    &b.one_string_value,
-                    "oneStringValue",
-                    notes,
-                );
-                o.zero_string_value = fixed(
-                    &t.zero_string_value,
-                    &b.zero_string_value,
-                    "zeroStringValue",
-                    notes,
-                );
             }
             (
                 A::RelativeTimeArgumentType(o),
@@ -871,7 +768,7 @@ fn green_book(
 ///
 /// * `t`    - The type, as written.
 /// * `base` - Its base type, with what it inherits filled in.
-/// * `out`  - The type inherited by the base-type-merge reading, whose
+/// * `out`  - The type as inherited from its base type, whose
 ///            ValidRangeSet becomes the type's ranges, then the base's,
 ///            where both have a ValidRangeSet.
 ///

@@ -39,3 +39,7 @@ Locations:
 
 tcs-xtce's reading: `contradictory 8 in the manual
 <tcs-xtce.html#reading-contradictory-8>`__.
+
+Why no option: the normative texts disagree, and the Element Description
+sides with ``StringDataType``'s annotation, that it restricts the
+character set.

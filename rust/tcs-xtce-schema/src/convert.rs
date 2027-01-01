@@ -1712,27 +1712,20 @@ fn rules_up_12_13(
             ("byteOrder", "mostSignificantByteFirst"),
         ] {
             // Another order would change the values decoded if it
-            // applied, which XTCE's documents disagree on (contradictory
-            // 2): refused, or, under container-order:ignore, of no effect
-            // and so dropped as descriptive, as the Green Book has it.
+            // applied, and nothing says how it would combine with each
+            // entry's own (contradictory 2): refused, the one reading.
             if let Some(v) = take_attr(e, a) {
                 if v.trim() != default {
                     let what = format!(
-                        "its {a} is {v}, and XTCE 1.2 gives a \
-                         container's BinaryEncoding an order that the \
-                         Green Book says has no effect, each entry using \
-                         its own, where XTCE 1.3 has no place for one \
+                        "its {a} is {v}: XTCE 1.2 says a container's \
+                         BinaryEncoding may change the byte order, but \
+                         not how that combines with each entry's own \
+                         order, and XTCE 1.3 has no place for one \
                          (contradictory 2)"
                     );
-                    if cx
-                        .point("container-order", e.id, &here, &what, out)
-                        .is_some()
-                    {
-                        out.push(Record::Lost(format!(
-                            "{here}: @{a}=\"{v}\", of no effect under \
-                             container-order:ignore"
-                        )));
-                    }
+                    // A point whose one reading is reject always refuses.
+                    let _ =
+                        cx.point("container-order", e.id, &here, &what, out);
                 }
             }
         }
@@ -2659,14 +2652,12 @@ mod tests {
                 assert!(o.lost.is_empty(), "{:?}", o.lost);
                 continue;
             }
+            // container-order has one reading, reject, so the
+            // conversion refuses both orders without asking.
             let d = doc(Version::V1_2, &inside);
-            let key = reading_key("container-order");
             let o = convert(&d, Version::V1_3, &Answers::new());
             assert!(!o.done());
-            assert!(o.needs.iter().all(|n| n.key == key), "{:?}", o.needs);
-            let mut a = Answers::new();
-            a.insert(key.clone(), "reject".to_string());
-            let o = convert(&d, Version::V1_3, &a);
+            assert!(o.needs.is_empty(), "{:?}", o.needs);
             assert!(o.lost.is_empty(), "{:?}", o.lost);
             let refused = o
                 .refused
@@ -2674,12 +2665,16 @@ mod tests {
                 .filter(|r| r.contains("container-order"))
                 .count();
             assert_eq!(refused, 2, "{:?}", o.refused);
-            a.insert(key, "ignore".to_string());
+            // The reading ignore is gone.
+            let mut a = Answers::new();
+            a.insert(reading_key("container-order"), "ignore".to_string());
             let o = convert(&d, Version::V1_3, &a);
-            assert!(o.done(), "{:?} {:?}", o.refused, o.needs);
-            assert_eq!(o.lost.len(), 2, "{:?}", o.lost);
-            let text = o.doc.unwrap().write();
-            assert!(!text.contains("bitOrder"), "{text}");
+            assert!(!o.done());
+            assert!(
+                o.refused.iter().any(|r| r.contains("isn't a reading")),
+                "{:?}",
+                o.refused
+            );
         }
     }
 

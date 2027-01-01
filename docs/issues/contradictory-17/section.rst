@@ -41,3 +41,8 @@ Locations:
 
 tcs-xtce's reading: `contradictory 17 in the manual
 <tcs-xtce.html#reading-contradictory-17>`__.
+
+Why no option: the specification's sentence can be read as a purpose or
+as a limit, the schema says nothing of whose entries the criteria
+compare, and the Green Book is clear that they may compare the
+container's own.

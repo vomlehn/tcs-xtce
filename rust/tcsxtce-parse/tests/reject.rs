@@ -251,25 +251,6 @@ fn boolean_values_rejects_a_value_the_two_forms_differ_on() {
 }
 
 #[test]
-fn base_type_rejects_what_the_two_inheritances_differ_on() {
-    // A data encoding restated in part: replaced whole by the Element
-    // Description's tables, attribute by attribute by the schema's
-    // reading (contradictory 9).
-    let base = r#"<IntegerParameterType name="B" signed="true">
-        <IntegerDataEncoding sizeInBits="8" encoding="twosComplement"/>
-        </IntegerParameterType>"#;
-    let partial = format!(
-        r#"{base}<IntegerParameterType name="T" baseType="B">
-        <IntegerDataEncoding sizeInBits="16"/></IntegerParameterType>"#
-    );
-    let whole = format!(
-        r#"{base}<IntegerParameterType name="T" baseType="B"
-        initialValue="1"/>"#
-    );
-    assert_rejects_types(&partial, &whole, "base-type-merge:reject");
-}
-
-#[test]
 fn valid_range_rejects_what_the_encoding_can_put_outside() {
     // Refused or taken when decoding (contradictory 34).
     let int = |max: u32| {

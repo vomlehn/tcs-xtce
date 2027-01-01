@@ -6,10 +6,9 @@
     SpaceSystem share one namespace, so two of one name are an issue, and
     a container reference names the nearest container of the name,
     whichever kind it is. A telemetry container can't hold a command's
-    container, and a ``CommandContainerSet`` container extends a
-    meta-command's only as ``--resolve-open command-container-extend``
-    says (`contradictory 23`_); both are refused as unsupported by
-    default.
+    container, and a ``CommandContainerSet`` container can't extend a
+    meta-command's: both are refused as unsupported, the meta-command's
+    container being private to it (`contradictory 23`_).
 
     Why no option: the specification and the schemas leave open which
     container names share a namespace, and the Element Description settles

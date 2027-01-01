@@ -146,9 +146,10 @@ pub enum PacketError {
     /// When decoding, an include condition in `container`, `condition`,
     /// compares an argument that decoding doesn't hold where the
     /// condition is: one whose entry comes after it in the command, under
-    /// `--resolve-open forward-condition:given-value` (contradictory 79),
-    /// or one no entry places (undefined 171). Such a command can be
-    /// built, from the values a program gives, but not decoded.
+    /// `--resolve-open forward-argument-condition:given-value`
+    /// (contradictory 79), or one no entry places (undefined 171). Such a
+    /// command can be built, from the values a program gives, but not
+    /// decoded.
     Undecodable {
         container: &'static str,
         condition: &'static str,
@@ -772,8 +773,9 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
             "{n} can't be decoded: its include condition {second} compares \
              an argument that decoding doesn't hold where the condition is, \
              one whose entry comes after the condition in the command, \
-             under \u{2}--resolve-open forward-condition:given-value, or \
-             one no entry places; each tests the \
+             under \u{2}--resolve-open \
+             forward-argument-condition:given-value, or one no entry \
+             places; each tests the \
              value a program gives when it builds such a command, and \
              can't decode one"
         ),
@@ -834,7 +836,7 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
         "OutOfRange" => write!(
             f,
             "value of {n} is outside its valid range, its encoding, its \
-             allowed number of characters or its restrictionPattern"
+             allowed characters or its restrictionPattern"
         ),
         "InvalidString" => write!(f, "invalid string in {n}"),
         "TooLong" => write!(f, "{n} is too long for its encoding"),
@@ -859,9 +861,9 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
             f,
             "the engineering value of {n} can't be packed, as that needs its \
              calibrator inverted, which tcs-xtce doesn't do here (nor, under \
-             \u{2}--resolve-open command-calibrator:direct, which inverts a \
-             command's calibrator for decoding, can its raw value be \
-             decoded). Of a telemetry type's calibrator, XTCE doesn't say \
+             \u{2}--match-implementation command-calibrator:yamcs, which \
+             inverts an argument's calibrator for decoding, can its raw \
+             value be decoded). Of a telemetry type's calibrator, XTCE doesn't say \
              whether encoding inverts it (undefined 158): \
              \u{2}--resolve-open calibrator-inverse:reject, the default, \
              refuses to, and \u{1}--resolve-open calibrator-inverse:invert \

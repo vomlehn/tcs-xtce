@@ -559,7 +559,7 @@ fn member_counted(a_init: &str) -> String {
 }
 
 /// The departures that read a member as an array's count, as Yamcs does.
-const YAMCS: &str = "aggregate-array:yamcs,member-reference:yamcs";
+const YAMCS: &str = "member-reference:yamcs";
 
 /// Gives the initial value of the argument A of the command Go.
 ///

@@ -31,3 +31,9 @@ Locations:
 
 tcs-xtce's reading: `contradictory 57 in the manual
 <tcs-xtce.html#reading-contradictory-57>`__.
+
+Why no option: every normative text that gives a calibrator's direction
+runs it from the raw value to the engineering value, with no exception
+for commands (XTCE 1.3 schema, lines 2815, 4055 and 4148); only the
+informative Element Description reverses it, and where it contradicts
+the normative text, the normative text is followed.

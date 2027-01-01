@@ -197,15 +197,13 @@ codec's field names:
   two ``None`` when not given;
 - a significance: ``by``, ``context`` (a condition, or ``None`` for a
   default), ``reason`` (``None`` when not given, ``""`` when given
-  empty), ``level`` (``"normal"`` and so on), ``at_risk`` and
-  ``confirm_required`` (whether sending the command waits for someone
-  to confirm it, as ``--resolve-open significance-confirm`` reads it);
+  empty), ``level`` (``"normal"`` and so on) and ``at_risk``;
 - a transmission constraint: ``by``, ``condition``, ``arguments`` (a
   list of ``(argument, value)``), ``time_out`` (``None`` when not given),
   ``suspendable``, ``time_out_duration`` (a duration, ``None`` when
   not given) and ``send_when_true`` (whether the command is held until
-  the condition is true, rather than while it is, as ``--resolve-open
-  constraint-sense`` reads it);
+  the condition is true, as ``--match-implementation
+  constraint-sense:yamcs`` reads it, rather than while it is);
 - an Interlock: ``by``, ``scope``, ``wait_for`` (``"complete"`` and so
   on, as the schema's VerifierEnumerationType names them), ``percent``
   (``None`` when not given) and ``suspendable``;
@@ -270,7 +268,7 @@ them under ``block-packets:joined``.
 
 ``Mission.units(slot)`` gives the Units of the UnitSet of a slot's type
 (for a member or element, its own type's), in document order, as
-inherited from a base type as ``--resolve-open base-type-merge`` reads it
+inherited from a base type as the Element Description's Table 4-1 says
 (contradictory 9); none for a type with no UnitSet or a time.  Each is a
 ``dict``: ``text``, the Unit's content as written; ``power``, a
 ``float``, 1.0 when not given; ``factor``, a ``str`` as written, ``"1"``
@@ -301,7 +299,7 @@ its name), ``"Message"``, ``"MetaCommand"``, ``"Parameter"``,
 ``"ParameterType"``, ``"Service"``, ``"SpaceSystem"`` and ``"Stream"``.
 ``Mission.ancillary_data(item)`` gives the AncillaryData of its
 AncillaryDataSet in document order (a type's as inherited from its base
-type, as ``--resolve-open base-type-merge`` reads it; a container's,
+type, as the Element Description's Table 4-1 says; a container's,
 command container's or meta-command's its own and then each base's,
 nearest first, incomplete 33), each a ``dict``:
 ``name``, ``value`` (its text, as written), ``mime_type``

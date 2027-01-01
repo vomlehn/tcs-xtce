@@ -1,18 +1,20 @@
 //! Checks the readings of points XTCE leaves open about calibrators that
 //! `--resolve-open` chooses: a MathOperationCalibrator's
 //! ThisParameterOperand (`calibrator-this`), a spline's order
-//! (`spline-order`), which way a command's calibrator runs
-//! (`command-calibrator`) and which value a calibrated type's ValidRange
-//! applies to (`valid-range-domain`): each default refusal, and each
-//! other reading's effect on the run-time codec.
+//! (`spline-order`): each default refusal, and each other reading's
+//! effect on the run-time codec; and the points once chosen so and now
+//! settled: which way a command's calibrator runs (contradictory 57) and
+//! which value a calibrated type's ValidRange applies to (contradictory
+//! 35).
 
 mod xtce;
 
 use tcsxtce_parse::buffer::Buffer;
-use tcsxtce_parse::dynxtce::{Datum, Mission};
+use tcsxtce_parse::dynxtce::{numbered, Datum, Mission, SetError};
+use tcsxtce_parse::resolve::Resolutions;
 use xtce::{
-    assert_default_rejects, assert_rejects, command, decoded, mission,
-    resolved, runtime, typed,
+    assert_rejects, command, decoded, mission, resolved, runtime, typed,
+    TCSXTCE_0,
 };
 
 /// A mission whose parameter X is a float held as an 8-bit unsigned
@@ -281,23 +283,66 @@ fn received(m: &Mission, data: &[u8]) -> Result<String, String> {
     ))
 }
 
+/// Reads a document with the run-time codec, copying Yamcs's reading of
+/// a command's calibrator (`--match-implementation
+/// command-calibrator:yamcs`).
+///
+/// # Arguments
+///
+/// * `text`  - The document.
+/// * `flags` - A `--resolve-open` value, or nothing for none.
+///
+/// # Returns
+///
+/// The mission, or why it was refused, as text.
+fn yamcs(text: &str, flags: &str) -> Result<Mission, String> {
+    let given = Some(flags).filter(|f| !f.is_empty());
+    let mut resolve =
+        Resolutions::parse([TCSXTCE_0].into_iter().chain(given)).unwrap();
+    resolve
+        .match_implementations(["command-calibrator:yamcs"])
+        .unwrap();
+    Mission::read_from_with(numbered([text.as_bytes()]), &resolve)
+        .map_err(|e| e.to_string())
+}
+
+/// The readings of the other open points that meta-command C, with a
+/// calibrated float argument type held as an integer, with no
+/// sizeInBits, reaches: the type's size (ambiguous 25), how its raw value
+/// is rounded (undefined 14), a value outside its ValidRange (contradictory
+/// 34) and an argument sent with no value (undefined 37), for the tests
+/// that read it with this version's defaults otherwise.
+const OTHER_POINTS: [&str; 4] = [
+    "float-type-size:encoding-size",
+    "calibrated-rounding:half-up",
+    "valid-range:runtime-error",
+    "argument-no-value:zero",
+];
+
 #[test]
-fn a_calibrated_argument_follows_command_calibrator() {
-    // Contradictory 57: the schema maps a calibrator from the raw value to
-    // the engineering value, the Element Description the other way.
-    let linear = poly(&[(1.0, 0), (2.0, 1)]);
-    let text = commanded("Float", &linear);
-    let identity = commanded("Float", &poly(&[(1.0, 1)]));
-    assert_rejects(&text, &identity, "command-calibrator:reject");
-    let got = resolved(&text, "command-calibrator:reject").unwrap_err();
-    assert!(got.contains("(contradictory 57)"), "{got}");
-    assert!(got.contains("invert, direct"), "{got}");
-    // invert: 1 + 2 * raw is 7 for raw 3.
-    let m = runtime(&text, "command-calibrator:invert");
+fn a_calibrated_argument_is_inverted_to_encode() {
+    // Contradictory 57: every normative text maps a calibrator from the
+    // raw value to the engineering value, so encoding inverts it: 1 + 2 *
+    // raw is 7 for raw 3, with no option.
+    let text = commanded("Float", &poly(&[(1.0, 0), (2.0, 1)]));
+    let m = runtime(&text, "");
     assert_eq!(sent(&m, Datum::Float(7.0)), Ok(vec![3]));
     assert_eq!(received(&m, &[3]), Ok("Float(7.0)".into()));
-    // direct: raw is 1 + 2 * 7.
-    let m = runtime(&text, "command-calibrator:direct");
+    // The defaults but for the other points A's type reaches.
+    let m = Mission::read_from_with(
+        numbered([text.as_bytes()]),
+        &Resolutions::parse(OTHER_POINTS).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(sent(&m, Datum::Float(7.0)), Ok(vec![3]));
+    let e = Resolutions::parse(["command-calibrator:direct"]).unwrap_err();
+    assert!(
+        e.to_string()
+            .contains("command-calibrator is a departure from XTCE"),
+        "{e}"
+    );
+    // Yamcs evaluates it on the engineering value: raw is 1 + 2 * 7.
+    let m = yamcs(&text, "").unwrap();
     assert_eq!(sent(&m, Datum::Float(7.0)), Ok(vec![15]));
     assert_eq!(received(&m, &[15]), Ok("Float(7.0)".into()));
 }
@@ -359,69 +404,55 @@ fn sent_parameter(m: &Mission, p: f64) -> Result<Vec<u8>, String> {
 }
 
 #[test]
-fn a_command_parameter_types_calibrator_follows_command_calibrator() {
-    // Contradictory 57 covers the parameter types of CommandMetaData too:
-    // the Element Description's command calibrators are theirs as well.
+fn a_command_parameter_types_calibrator_is_inverted_to_encode() {
+    // A CommandMetaData parameter type's calibrator is inverted to encode
+    // too, under --match-implementation command-calibrator:yamcs as well,
+    // as Yamcs's reading was checked for argument types only.
     let text = command_parameter(true);
-    let telemetry = command_parameter(false);
-    assert_rejects(&text, &telemetry, "command-calibrator:reject");
-    let got = resolved(&text, "command-calibrator:reject").unwrap_err();
-    assert!(
-        got.contains("a parameter type in a CommandMetaData"),
-        "{got}"
-    );
-    assert!(got.contains("(contradictory 57)"), "{got}");
-    // invert: 1 + 2 * raw is 7 for raw 3.
-    let m = runtime(&text, "command-calibrator:invert");
+    let m = runtime(&text, "");
     assert_eq!(sent_parameter(&m, 7.0), Ok(vec![3]));
-    // direct: raw is 1 + 2 * 7.
-    let m = runtime(&text, "command-calibrator:direct");
-    assert_eq!(sent_parameter(&m, 7.0), Ok(vec![15]));
+    let m = yamcs(&text, "").unwrap();
+    assert_eq!(sent_parameter(&m, 7.0), Ok(vec![3]));
     // A TelemetryMetaData parameter type's is read by calibrator-inverse
     // instead (undefined 158): refused under reject, and inverted under
-    // invert, whatever command-calibrator says.
-    let m = runtime(
-        &telemetry,
-        "command-calibrator:direct,calibrator-inverse:reject",
-    );
+    // invert.
+    let telemetry = command_parameter(false);
+    let m = runtime(&telemetry, "calibrator-inverse:reject");
     let got = sent_parameter(&m, 7.0).unwrap_err();
     assert!(got.contains("calibrator-inverse:invert"), "{got}");
-    let both = "command-calibrator:direct,calibrator-inverse:invert";
-    let m = runtime(&telemetry, both);
+    let m = runtime(&telemetry, "calibrator-inverse:invert");
     assert_eq!(sent_parameter(&m, 7.0), Ok(vec![3]));
 }
 
 #[test]
-fn a_calibrated_integer_argument_held_as_a_float_follows_command_calibrator() {
+fn a_calibrated_integer_argument_held_as_a_float_is_inverted_to_encode() {
     // Undefined 65, read as an integer argument in an integer encoding
     // is: its calibrator follows contradictory 57, not undefined 158.
     let float = r#"FloatDataEncoding sizeInBits="32""#;
     let linear = poly(&[(1.0, 0), (2.0, 1)]);
     let text = commanded_in("Integer", float, &linear);
-    let got = resolved(&text, "command-calibrator:reject").unwrap_err();
-    assert!(got.contains("(contradictory 57)"), "{got}");
     let one = 1f32.to_be_bytes().to_vec();
     let seven = 7f32.to_be_bytes().to_vec();
-    // invert: 1 + 2 * raw is 3 for raw 1.0.
-    let m = runtime(&text, "command-calibrator:invert");
+    // 1 + 2 * raw is 3 for raw 1.0.
+    let m = runtime(&text, "");
     assert_eq!(sent(&m, Datum::Int(3)), Ok(one.clone()));
     assert_eq!(received(&m, &one), Ok("Int(3)".into()));
-    // direct: raw is 1 + 2 * 3.
-    let m = runtime(&text, "command-calibrator:direct");
+    // Yamcs: raw is 1 + 2 * 3.
+    let m = yamcs(&text, "").unwrap();
     assert_eq!(sent(&m, Datum::Int(3)), Ok(seven.clone()));
     assert_eq!(received(&m, &seven), Ok("Int(3)".into()));
 }
 
 #[test]
-fn a_direct_calibrator_need_not_invert_to_encode() {
-    // direct evaluates the curve to encode, so a square encodes, and
+fn yamcs_s_calibrator_need_not_invert_to_encode() {
+    // Yamcs evaluates the curve to encode, so a square encodes, and
     // decoding, which inverts it, fails.
     let square = commanded("Float", &poly(&[(1.0, 2)]));
-    let m = runtime(&square, "command-calibrator:direct");
+    let m = yamcs(&square, "").unwrap();
     assert_eq!(sent(&m, Datum::Float(3.0)), Ok(vec![9]));
     let got = received(&m, &[9]).unwrap_err();
     assert!(got.contains("invert"), "{got}");
-    let m = runtime(&square, "command-calibrator:invert");
+    let m = runtime(&square, "");
     let got = sent(&m, Datum::Float(3.0)).unwrap_err();
     assert!(got.contains("invert"), "{got}");
     assert_eq!(received(&m, &[9]), Ok("Float(81.0)".into()));
@@ -430,25 +461,21 @@ fn a_direct_calibrator_need_not_invert_to_encode() {
 #[test]
 fn a_calibrator_that_is_its_own_inverse_is_read_either_way() {
     // 10 - x is its own inverse: on an integer, both readings give the
-    // same bits; on a float, a zero's sign may differ.
-    let flip = poly(&[(10.0, 0), (-1.0, 1)]);
-    let int = commanded("Integer", &flip);
-    let float = commanded("Float", &flip);
-    assert_rejects(&float, &int, "command-calibrator:reject");
-    for reading in ["command-calibrator:invert", "command-calibrator:direct"] {
-        let m = runtime(&int, reading);
-        assert_eq!(sent(&m, Datum::Int(3)), Ok(vec![7]), "{reading}");
-        assert_eq!(received(&m, &[7]), Ok("Int(3)".into()), "{reading}");
+    // same bits.
+    let int = commanded("Integer", &poly(&[(10.0, 0), (-1.0, 1)]));
+    for m in [runtime(&int, ""), yamcs(&int, "").unwrap()] {
+        assert_eq!(sent(&m, Datum::Int(3)), Ok(vec![7]));
+        assert_eq!(received(&m, &[7]), Ok("Int(3)".into()));
     }
 }
 
 #[test]
-fn a_calibrated_time_argument_is_not_read_directly() {
+fn a_calibrated_time_argument_is_not_read_as_yamcs_reads_it() {
     // tcs-xtce can't apply a time's scale to a curve read backwards.
     let text = commanded("RelativeTime", &poly(&[(1.0, 0), (2.0, 1)]));
-    assert_eq!(resolved(&text, "command-calibrator:invert"), Ok(()));
-    let got = resolved(&text, "command-calibrator:direct").unwrap_err();
-    assert!(got.contains("give command-calibrator:invert"), "{got}");
+    assert_eq!(resolved(&text, ""), Ok(()));
+    let got = yamcs(&text, "").map(|_| ()).unwrap_err();
+    assert!(got.contains("leave that option out"), "{got}");
 }
 
 /// A mission with a meta-command C whose one argument, A, is a float held
@@ -490,69 +517,82 @@ fn ranged(cal: bool) -> String {
     )
 }
 
-#[test]
-fn a_calibrated_valid_range_follows_valid_range_domain() {
-    // Contradictory 35: the schema applies the range to the calibrated
-    // value, the Element Description in places to the raw value.
-    let text = ranged(true);
-    assert_rejects(&text, &ranged(false), "valid-range-domain:reject");
-    let got = resolved(&text, "valid-range-domain:reject").unwrap_err();
-    assert!(got.contains("(contradictory 35)"), "{got}");
-    assert_default_rejects(&text, "valid-range-domain");
-    /// Gives what encoding or decoding gave as text, "outside" for a
-    /// value outside the range.
-    ///
-    /// # Arguments
-    ///
-    /// * `r` - What it gave.
-    ///
-    /// # Returns
-    ///
-    /// The text.
-    fn out<T: std::fmt::Debug>(r: Result<T, String>) -> String {
-        match r {
-            Ok(v) => format!("{v:?}"),
-            Err(e) if e.contains("outside") => "outside".into(),
-            Err(e) => e,
-        }
+/// Gives what encoding or decoding gave as text, "outside" for a value
+/// outside the range.
+///
+/// # Arguments
+///
+/// * `r` - What it gave.
+///
+/// # Returns
+///
+/// The text.
+fn out<T: std::fmt::Debug>(r: Result<T, String>) -> String {
+    match r {
+        Ok(v) => format!("{v:?}"),
+        Err(e) if e.contains("outside") => "outside".into(),
+        Err(e) => e,
     }
-    // raw: 30 is raw 3, inside; 70 is raw 7, outside; 54 is raw 5.4,
-    // which the encoding rounds to 5, inside.
-    let m = runtime(&text, "valid-range-domain:raw");
+}
+
+#[test]
+fn a_calibrated_valid_range_applies_to_the_calibrated_value() {
+    // Contradictory 35: validRangeAppliesToCalibrated, true by default,
+    // applies the range to the calibrated value: 3 is inside, and 30, raw
+    // 3, outside. The default options read it so too, with no option.
+    for m in [
+        runtime(&ranged(true), ""),
+        // The defaults but for the other points AT reaches.
+        Mission::read_from_with(
+            numbered([ranged(true).as_bytes()]),
+            &Resolutions::parse(OTHER_POINTS).unwrap(),
+        )
+        .unwrap(),
+    ] {
+        assert_eq!(out(sent(&m, Datum::Float(3.0))), "[0]");
+        assert_eq!(out(received(&m, &[3])), "outside");
+    }
+    let marked = ranged(true).replace(
+        "<ValidRangeSet>",
+        r#"<ValidRangeSet validRangeAppliesToCalibrated="true">"#,
+    );
+    let m = runtime(&marked, "");
+    assert_eq!(out(sent(&m, Datum::Float(3.0))), "[0]");
+    let e = Resolutions::parse(["valid-range-domain:raw"]).unwrap_err();
+    assert!(
+        e.to_string().contains("no issue 'valid-range-domain'"),
+        "{e}"
+    );
+}
+
+#[test]
+fn a_raw_valid_range_applies_to_the_raw_value() {
+    // validRangeAppliesToCalibrated="false": 30 is raw 3, inside; 70 is
+    // raw 7, outside; 54 is raw 5.4, which the encoding rounds to 5,
+    // inside. tcs-xtce 0 left such a range unchecked.
+    let text = ranged(true).replace(
+        "<ValidRangeSet>",
+        r#"<ValidRangeSet validRangeAppliesToCalibrated="false">"#,
+    );
+    let m = runtime(&text, "");
     assert_eq!(out(sent(&m, Datum::Float(30.0))), "[3]");
     assert_eq!(out(sent(&m, Datum::Float(54.0))), "[5]");
     assert_eq!(out(sent(&m, Datum::Float(70.0))), "outside");
     assert_eq!(out(received(&m, &[3])), "\"Float(30.0)\"");
     assert_eq!(out(received(&m, &[7])), "outside");
-    // calibrated: 3 is inside, and 30, raw 3, outside (setting it is
-    // refused, before encoding).
-    let m = runtime(&text, "valid-range-domain:calibrated");
-    assert_eq!(out(sent(&m, Datum::Float(3.0))), "[0]");
-    assert_eq!(out(received(&m, &[3])), "outside");
-}
-
-#[test]
-fn a_raw_only_valid_range_is_refused_under_calibrated() {
-    // valid-range-domain:calibrated checks a range against the
-    // calibrated value only, so one marked validRangeAppliesToCalibrated
-    // "false" would never be checked: it is refused, naming the reading
-    // that checks it. tcs-xtce 0 left it unchecked, and so its pin does.
-    let text = ranged(true).replace(
-        "<ValidRangeSet>",
-        r#"<ValidRangeSet validRangeAppliesToCalibrated="false">"#,
-    );
-    let got = resolved(&text, "valid-range-domain:calibrated").unwrap_err();
-    assert!(got.contains("give valid-range-domain:raw"), "{got}");
-    assert!(got.contains("unsupported"), "{got}");
-    assert_eq!(resolved(&text, "valid-range-domain:raw"), Ok(()));
-    assert_eq!(resolved(&text, "valid-range-domain:tcsxtce-0"), Ok(()));
     // Without a calibrator the raw value is the calibrated one, and the
-    // range is checked.
+    // range is checked as soon as the value is set.
     let plain = ranged(false).replace(
         "<ValidRangeSet>",
         r#"<ValidRangeSet validRangeAppliesToCalibrated="false">"#,
     );
-    assert_eq!(resolved(&plain, "valid-range-domain:calibrated"), Ok(()));
+    let m = runtime(&plain, "");
+    let c = m.meta_command(m.top(), "/Sat/C").unwrap();
+    let mut store = m.store();
+    assert_eq!(
+        store.set(m.argument(c, "A").unwrap(), Datum::Float(7.0)),
+        Err(SetError::OutOfRange)
+    );
 }
 
 /// A MathOperationCalibrator giving the raw value modulo a constant.

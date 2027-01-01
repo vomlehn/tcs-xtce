@@ -1,6 +1,6 @@
 /* Tests of the codecs generated from tests/mission/forward-given.xtce with
- * --resolve-open forward-condition:given-value (contradictory 79): Set's
- * Payload is sent only when Mode, whose entry comes after it, is 2.
+ * --resolve-open forward-argument-condition:given-value (contradictory
+ * 79): Set's Payload is sent only when Mode, whose entry comes after it, is 2.
  * Encoding tests the Mode the program gives; decoding any Set fails with
  * XTCE_PK_UNDECODABLE, as Mode isn't read yet where the condition is.
  * Back, with Mode's entry first, encodes and decodes alike.  The Makefile

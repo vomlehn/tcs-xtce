@@ -13,13 +13,12 @@
      resolution negative-size:rest-of-packet (also in the Makefile) reads as
      Yamcs does: SetRest's Rest is the rest of the packet, and SetCounted's
      Counted is what its decoding algorithm takes, a length byte and that
-     many bytes, with Tail after it. SetCallSign sends a string of 2 to 4
-     characters, which the resolution size-range:characters (also in the
-     Makefile) reads its SizeRangeInCharacters as: up to 16 bytes of
-     UTF-8, as a character may be up to 4. SetTag sends a tag of two
-     capital letters and a digit, which its restrictionPattern, anchored
-     at both ends as it may match a part of the string, allows alone.
-     SetBits sends three
+     many bytes, with Tail after it. SetCallSign sends a string of
+     printable ASCII characters other than a space, code points 33 to 126,
+     as its SizeRangeInCharacters restricts its character set. SetTag
+     sends a tag of two capital letters and a digit, which its
+     restrictionPattern, anchored at both ends as it may match a part of
+     the string, allows alone. SetBits sends three
      1-bit signed integers, two's complement, sign-magnitude and ones'
      complement, which the resolution signed-one-bit:arithmetic (also in
      the Makefile) reads by each encoding's arithmetic: 0 or -1, and 0 for
@@ -29,9 +28,9 @@
      sends a 128-bit integer calibrated from 96 bits, which the resolution
      wide-calibration:double (also in the Makefile) calibrates in doubles;
      its calibrator gives the raw value, 2^-40 times the value, from the
-     value, as the resolution command-calibrator:direct (also in the
-     Makefile) reads an argument's, so that the value is 2^40 times the
-     raw value.
+     value, as Yamcs reads an argument's, which the option
+     match-implementation command-calibrator:yamcs (also in the Makefile)
+     copies, so that the value is 2^40 times the raw value.
      SetFloats sends a 128-bit IBM float and a 16-bit TI one, sizes the
      schema gives only other formats, which the resolution
      float-size:any-listed-size (also in the Makefile) takes as the Green Book
@@ -56,9 +55,9 @@
      size-absent:runtime-error (also in the Makefile) makes an error when
      the argument is absent. SetBatches sends Yamcs's test command
      array-in-array-arg.xml: arrays of an aggregate whose member is an
-     array counted by the member before it, which the departures
-     aggregate-array:yamcs and member-reference:yamcs (also in the
-     Makefile) lay out and bind as Yamcs does; the member giving a count
+     array counted by the member before it, which tcs-xtce lays out
+     packed and the departure member-reference:yamcs (also in the
+     Makefile) binds as Yamcs does; the member giving a count
      may be left out, to be filled in from the array's length. SetGroup
      sends an aggregate whose member is an aggregate holding an array
      counted by a member of the outer aggregate, which Yamcs finds by
@@ -102,13 +101,10 @@
      Unflip and Flip XOR with 0x5A, and its sum8 of FlA is FlS, checked
      before the transform. Hollow repeats Empty,
      which has no entries, so that only the copies' offsets take bits.
-     Joined's CommandContainer extends Shared's, another meta-command's,
-     which the resolution foreign-command-container:own-arguments (also
-     in the Makefile) reads as holding Joined's own argument JoinA.
-     Named, whose BaseMetaCommand is NamedBase, extends NamedOther's
-     container instead, which the resolution command-base-other:named
-     (also in the Makefile) reads as its only base: NamedBase's container
-     isn't sent. SendBox includes SumBox, whose sum8 of BoxA is BoxS.
+     Named, whose BaseMetaCommand is NamedBase, extends
+     NamedOtherContainer, of the CommandContainerSet, which holds NoA,
+     instead, which the resolution command-base-other:named (also in the
+     Makefile) reads as its only base: NamedBase's container isn't sent. SendBox includes SumBox, whose sum8 of BoxA is BoxS.
      OpSum's OpY is calibrated by adding OpS, its checksum field, as
      received. HoldSum includes SumKid once, whose base SumBase's sum8 of
      KidA is KidS, as it would be in a packet extending SumBase; HoldFlip
@@ -270,6 +266,7 @@
       </AbsoluteTimeParameterType>
     </ParameterTypeSet>
     <ParameterSet>
+      <Parameter name="NoA" parameterTypeRef="U8"/>
       <Parameter name="RawData" parameterTypeRef="U8"/>
       <Parameter name="RawSum" parameterTypeRef="S8"/>
       <Parameter name="CutA" parameterTypeRef="U8"/>
@@ -948,7 +945,7 @@
             <LeadingSize sizeInBitsOfSizeTag="32"/>
           </Variable>
         </StringDataEncoding>
-        <SizeRangeInCharacters minInclusive="2" maxInclusive="4"/>
+        <SizeRangeInCharacters minInclusive="33" maxInclusive="126"/>
       </StringArgumentType>
       <IntegerArgumentType name="Twos1" signed="true">
         <IntegerDataEncoding sizeInBits="1" encoding="twosComplement"/>
@@ -1587,28 +1584,6 @@
           </EntryList>
         </CommandContainer>
       </MetaCommand>
-      <MetaCommand name="Shared" abstract="true">
-        <ArgumentList>
-          <Argument name="JoinA" argumentTypeRef="U8"/>
-        </ArgumentList>
-        <CommandContainer name="SharedContainer">
-          <EntryList>
-            <ArgumentRefEntry argumentRef="JoinA"/>
-          </EntryList>
-        </CommandContainer>
-      </MetaCommand>
-      <MetaCommand name="Joined">
-        <ArgumentList>
-          <Argument name="JoinA" argumentTypeRef="U8"/>
-          <Argument name="JoinB" argumentTypeRef="U8"/>
-        </ArgumentList>
-        <CommandContainer name="JoinedContainer">
-          <EntryList>
-            <ArgumentRefEntry argumentRef="JoinB"/>
-          </EntryList>
-          <BaseContainer containerRef="SharedContainer"/>
-        </CommandContainer>
-      </MetaCommand>
       <MetaCommand name="NamedBase" abstract="true">
         <ArgumentList>
           <Argument name="NbA" argumentTypeRef="U8"/>
@@ -1619,20 +1594,9 @@
           </EntryList>
         </CommandContainer>
       </MetaCommand>
-      <MetaCommand name="NamedOther" abstract="true">
-        <ArgumentList>
-          <Argument name="NoA" argumentTypeRef="U8"/>
-        </ArgumentList>
-        <CommandContainer name="NamedOtherContainer">
-          <EntryList>
-            <ArgumentRefEntry argumentRef="NoA"/>
-          </EntryList>
-        </CommandContainer>
-      </MetaCommand>
       <MetaCommand name="Named">
         <BaseMetaCommand metaCommandRef="NamedBase"/>
         <ArgumentList>
-          <Argument name="NoA" argumentTypeRef="U8"/>
           <Argument name="NdX" argumentTypeRef="U8"/>
         </ArgumentList>
         <CommandContainer name="NamedContainer">
@@ -1666,5 +1630,12 @@
         </CommandContainer>
       </MetaCommand>
     </MetaCommandSet>
+    <CommandContainerSet>
+      <CommandContainer name="NamedOtherContainer">
+        <EntryList>
+          <ParameterRefEntry parameterRef="NoA"/>
+        </EntryList>
+      </CommandContainer>
+    </CommandContainerSet>
   </CommandMetaData>
 </SpaceSystem>

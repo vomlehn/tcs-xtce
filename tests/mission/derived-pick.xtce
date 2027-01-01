@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Containers derived from one whose criteria may hold together, and one
      whose criteria compare its own entries, for the derived-match
-     (undefined 24) and forward-condition:decode-then-test (contradictory
-     17) readings of resolve-open. The Makefile generates its Rust with
-     forward-condition:decode-then-test and derived-match:first, and with
+     (undefined 24) readings of resolve-open and criteria tested once a
+     container's own entries are decoded (contradictory 17). The Makefile
+     generates its Rust with derived-match:first, and with
      derived-match:most-derived; rust/tests/derived_pick.rs tests them,
      and generates its C and Python and reads it into the run-time codec
      itself.

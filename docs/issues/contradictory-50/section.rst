@@ -32,3 +32,8 @@ Locations:
 
 tcs-xtce's reading: `contradictory 50 in the manual
 <tcs-xtce.html#reading-contradictory-50>`__.
+
+Why row-major is the default: the schema states what the definitions mean,
+and the Element Description, which is informative, can't make that depend
+on an agreement made outside the document; column-major stays as a setting
+for data exchanged under such an agreement.

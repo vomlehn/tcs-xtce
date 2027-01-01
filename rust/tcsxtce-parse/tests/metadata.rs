@@ -361,9 +361,8 @@ fn a_non_string_has_no_character_width() {
 }
 
 /// A mission whose derived type gives AncillaryData over its base type's,
-/// which the readings of `--resolve-open base-type-merge` inherit
-/// differently: `table-rules` gives its own and then its base type's, as
-/// the Element Description says; `replace-or-merge` its own alone.
+/// which it inherits as the Element Description's Table 4-1 says: its
+/// own, then its base type's (contradictory 9).
 const DERIVED_DOC: &str = r#"<SpaceSystem
     xmlns="http://www.omg.org/spec/XTCE/20250214" name="Demo">
   <TelemetryMetaData>
@@ -394,19 +393,14 @@ const DERIVED_DOC: &str = r#"<SpaceSystem
 </SpaceSystem>"#;
 
 #[test]
-fn a_derived_types_ancillary_data_follow_base_type_merge() {
-    let m = read(DERIVED_DOC, &["base-type-merge:table-rules"]).unwrap();
+fn a_derived_types_ancillary_data_come_before_its_base_types() {
+    let m = read(DERIVED_DOC, &[]).unwrap();
     assert_eq!(
         ancillary(&m, ItemKind::ParameterType, "/Demo/Derived"),
         [
             ("own", "d", "text/plain", None),
             ("base", "b", "text/plain", None)
         ]
-    );
-    let m = read(DERIVED_DOC, &["base-type-merge:replace-or-merge"]).unwrap();
-    assert_eq!(
-        ancillary(&m, ItemKind::ParameterType, "/Demo/Derived"),
-        [("own", "d", "text/plain", None)]
     );
 }
 

@@ -18,9 +18,9 @@
     so ``> 1`` and ``< 2`` are refused even of an integer, and refuses
     whatever it can't show to be exclusive. A set holding where one of
     several alternatives does (``ORedConditions``) is exclusive with
-    another where every alternative is. Under
-    ``forward-condition:decode-then-test`` (`reading-contradictory-17`_),
-    criteria comparing each container's own entries count two entries as
+    another where every alternative is. Criteria comparing each
+    container's own entries (`reading-contradictory-17`_) count two
+    entries as
     one value where each lies the same number of bits after the base's
     entries, after entries of a fixed size, with the same type: the two
     then read the same bits the same way. An entry at another place, of

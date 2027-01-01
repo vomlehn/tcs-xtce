@@ -501,11 +501,6 @@ pub struct xtce_dyn_significance_info {
     pub has_reason: bool,
     /// The number of nodes of its context's condition; 0 for a default.
     pub conditions: usize,
-    /// Whether the commanding system must have it confirmed before it
-    /// sends the command, as `--resolve-open significance-confirm`
-    /// reads it: true under `confirm-required`, false under
-    /// `confirm-optional`.
-    pub confirm_required: bool,
 }
 
 /// One node of a condition, as `xtce_dyn_verifier_condition` and
@@ -574,8 +569,8 @@ pub struct xtce_dyn_constraint_info {
     /// Whether it may be suspended.
     pub suspendable: bool,
     /// Whether the command is held until the condition is true
-    /// (`--resolve-open constraint-sense:send-when-true`), rather than
-    /// while it is true (`constraint-sense:block-when-true`).
+    /// (`--match-implementation constraint-sense:yamcs`), rather than
+    /// while it is true, as XTCE says.
     pub send_when_true: bool,
 }
 
@@ -1424,7 +1419,7 @@ fn write_input_text(
 }
 
 /// Gives how many verifiers a meta-command has: its bases' combined with
-/// its own as `--resolve-open verifier-inheritance` reads them.
+/// its own as contradictory 66 says.
 ///
 /// # Arguments
 ///
@@ -1829,7 +1824,6 @@ pub fn xtce_dyn_significance(
                     has_context: s.context.is_some(),
                     has_reason: s.reason.is_some(),
                     conditions: s.context.as_ref().map_or(0, nodes),
-                    confirm_required: s.confirm_required,
                 })
             })
             .map(|s| give(out, s)),
@@ -2456,8 +2450,7 @@ fn suspension_text(
 }
 
 /// Gives how many transmission constraints a meta-command has, its own
-/// and its bases', in the order `--resolve-open sending-inheritance`
-/// reads (contradictory 90).
+/// and its bases', each base's first (contradictory 90).
 ///
 /// # Arguments
 ///
@@ -2817,8 +2810,7 @@ pub fn xtce_dyn_interlock_text(
 }
 
 /// Gives how many parameters to set a meta-command has: its bases'
-/// combined with its own as `--resolve-open
-/// parameter-to-set-inheritance` reads them.
+/// combined with its own as contradictory 75 says.
 ///
 /// # Arguments
 ///

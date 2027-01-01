@@ -588,8 +588,8 @@ fn a_block_and_a_meta_command_may_share_a_name() {
     let noop = m.meta_command(m.top(), "/Sat/Noop").unwrap();
     assert_eq!(m.block_step_command(b, 0), noop);
     // The option has gone.
-    let e = refused_under(&doc(&sat, ""), &["block-names:separate"]);
-    assert!(e.contains("block-names"), "{e}");
+    let e = Resolutions::parse(["block-names:separate"]).unwrap_err();
+    assert!(e.to_string().contains("no issue 'block-names'"), "{e}");
 }
 
 /// Makes a document of [`doc`]'s, with Init, a meta-command whose one

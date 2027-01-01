@@ -3379,14 +3379,13 @@ pub enum Refusal {
     Unlisted,
     /// A value outside its type's valid ranges: OutOfRange.
     OutOfRange,
-    /// A string with fewer or more characters (Unicode code points) than
-    /// its SizeRangeInCharacters allows under `--resolve-open
-    /// size-range:characters`, or that doesn't match its
-    /// restrictionPattern: OutOfRange.
+    /// A string with a character whose Unicode code point is outside the
+    /// range its SizeRangeInCharacters gives (contradictory 8), or that
+    /// doesn't match its restrictionPattern: OutOfRange.
     Text {
-        /// The least and most characters, `i64::MAX` for no most, if the
-        /// type limits them.
-        chars: Option<(i64, i64)>,
+        /// The least and most code point of each character, `i64::MAX`
+        /// for no most, if the type limits them.
+        code_points: Option<(i64, i64)>,
         /// The place of the pattern's automaton in the mission's
         /// `patterns`, if the type has one.
         pattern: Option<usize>,
@@ -3409,37 +3408,12 @@ pub fn pattern_name(prefix: &str, i: usize) -> String {
     format!("{prefix}{i}")
 }
 
-/// Builds the test that a count of characters is outside a
-/// SizeRangeInCharacters, leaving out a bound that refuses nothing.
-///
-/// # Arguments
-///
-/// * `n`  - The expression for the count.
-/// * `lo` - The least characters.
-/// * `hi` - The most, `i64::MAX` for no most.
-/// * `or` - The language's "or" operator.
-///
-/// # Returns
-///
-/// The test, which holds when the count is outside; `None` if no count
-/// is.
-pub fn chars_outside(n: &str, lo: i64, hi: i64, or: &str) -> Option<String> {
-    let mut tests = Vec::new();
-    if lo > 0 {
-        tests.push(format!("{n} < {lo}"));
-    }
-    if hi != i64::MAX {
-        tests.push(format!("{n} > {hi}"));
-    }
-    (!tests.is_empty()).then(|| tests.join(&format!(" {or} ")))
-}
-
 /// Says which values of a type the generated code refuses: an enumerated
 /// value no label lists, unless `--resolve-open unlisted-enum:accept` was
 /// given; an integer or float outside its valid ranges, which
 /// encoding always refuses and decoding refuses unless `--resolve-open
-/// valid-range:accept` was given; and a string with fewer or more
-/// characters than its SizeRangeInCharacters allows, or that doesn't
+/// valid-range:accept` was given; and a string with a character whose
+/// code point its SizeRangeInCharacters doesn't allow, or that doesn't
 /// match its restrictionPattern, which decoding and encoding both refuse.
 ///
 /// # Arguments
@@ -3463,9 +3437,9 @@ pub fn refusal(vt: &VType, mission: &Mission, encode: bool) -> Option<Refusal> {
                 .position(|q| Arc::ptr_eq(q, p))
                 .expect("a pattern the mission lists")
         });
-        return (vt.chars.is_some() || pattern.is_some()).then_some(
+        return (vt.code_points.is_some() || pattern.is_some()).then_some(
             Refusal::Text {
-                chars: vt.chars,
+                code_points: vt.code_points,
                 pattern,
             },
         );

@@ -7,9 +7,8 @@
 //! the specification and schema leave it open (undefined 57), the
 //! Interlock the nearest one's and the derived command's suspensions
 //! first, one replacing a base's for the same parameter; transmission
-//! constraints in the order `--resolve-open sending-inheritance` reads
-//! (contradictory 90); and parameters to set as `--resolve-open
-//! parameter-to-set-inheritance` reads them (contradictory 75).
+//! constraints and parameters to set appended to the base's, as the
+//! specification and the schema say (contradictory 90 and 75).
 
 use crate::generated as x;
 use crate::model::{
@@ -26,8 +25,8 @@ use super::{prefixed, qname, Compiler, Key, Result};
 /// What a meta-command gives about sending it, with its bases'.
 #[derive(Debug, Default)]
 pub(super) struct Sending {
-    /// Its transmission constraints, in the order `--resolve-open
-    /// sending-inheritance` reads (contradictory 90).
+    /// Its transmission constraints, each base's before its own, the
+    /// furthest base's first (contradictory 90).
     pub(crate) constraints: Vec<Constraint>,
     /// Its Interlock, its own or its nearest base's.
     pub(crate) interlock: Option<Interlock>,
@@ -105,23 +104,16 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if a name doesn't resolve or a value doesn't fit its
-    /// type; Rejected, where `--resolve-open interlock-scope`,
-    /// `sending-inheritance` or `parameter-to-set-inheritance` is left to
+    /// type; Rejected, where `--resolve-open interlock-scope` is left to
     /// refuse what the document gives.
     pub(super) fn sending(&mut self, chain: &[Key]) -> Result<Sending> {
-        if self.resolve.is("sending-inheritance", "reject") {
-            self.reject_sending_inheritance(chain)?;
-        }
         let mut out = Sending::default();
-        // The Element Description's Table 4-20 puts a meta-command's own
-        // first; the schema appends them to its base's (contradictory 90).
-        let base_first = self.resolve.is("sending-inheritance", "base-first");
-        for i in 0..chain.len() {
-            let k = if base_first {
-                &chain[chain.len() - 1 - i]
-            } else {
-                &chain[i]
-            };
+        // A derived meta-command's constraints are "Appended to the
+        // TramsmissionConstraint List of the base command" (XTCE 1.3
+        // schema, line 2394), the furthest base's first; the Element
+        // Description's Table 4-20, which puts them first, is informative
+        // (contradictory 90).
+        for k in chain.iter().rev() {
             out.constraints.extend(self.constraints(k)?);
         }
         out.interlock = self.interlock(chain)?;
@@ -129,7 +121,7 @@ impl<'a> Compiler<'a> {
         for k in chain {
             lists.push(self.own_to_set(k)?);
         }
-        out.to_set = self.inherit_to_set(&chain[0], lists)?;
+        out.to_set = Self::inherit_to_set(lists);
         for k in chain {
             for s in self.own_suspensions(k)? {
                 if !out
@@ -142,49 +134,6 @@ impl<'a> Compiler<'a> {
             }
         }
         Ok(out)
-    }
-
-    /// Rejects, as `--resolve-open sending-inheritance:reject` asks, a
-    /// meta-command along whose chain more than one meta-command gives
-    /// transmission constraints, whose order the schema and the Element
-    /// Description's Table 4-20 give differently (contradictory 90): the
-    /// schema appends a derived meta-command's constraints to its base's,
-    /// and the Element Description puts them before its base's. Where one
-    /// meta-command alone gives them, both orders are the same.
-    ///
-    /// # Arguments
-    ///
-    /// * `chain` - The meta-command's key, then each base's in turn.
-    ///
-    /// # Errors
-    ///
-    /// Unsupported, if it is rejected.
-    fn reject_sending_inheritance(&self, chain: &[Key]) -> Result<()> {
-        let giving: Vec<&Key> = chain
-            .iter()
-            .filter(|k| {
-                let mc = &self.mcs.get(k).unwrap().1;
-                mc.transmission_constraint_list
-                    .as_ref()
-                    .is_some_and(|l| !l.transmission_constraint.is_empty())
-            })
-            .collect();
-        let [nearer, further, ..] = giving.as_slice() else {
-            return Ok(());
-        };
-        rejected(
-            "sending-inheritance",
-            &format!("meta-command {}", qname(&chain[0])),
-            &format!(
-                "meta-commands {} and {}, along its chain of base \
-                 meta-commands, each give a TransmissionConstraintList, and \
-                 the schema appends a derived meta-command's constraints to \
-                 its base's, where the Element Description's Table 4-20 \
-                 puts them before its base's (contradictory 90)",
-                qname(nearer),
-                qname(further)
-            ),
-        )
     }
 
     /// Reads a meta-command's own transmission constraints.
@@ -200,25 +149,16 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if a name doesn't resolve, a value doesn't fit its type,
-    /// or a timeOut isn't a duration; Unsupported, for any constraint,
-    /// under `--resolve-open constraint-sense:reject`, the default.
+    /// or a timeOut isn't a duration.
     fn constraints(&mut self, key: &Key) -> Result<Vec<Constraint>> {
         let (path, mc) = self.mcs.get(key).unwrap().clone();
         let Some(list) = &mc.transmission_constraint_list else {
             return Ok(Vec::new());
         };
-        if self.resolve.is("constraint-sense", "reject") {
-            return rejected(
-                "constraint-sense",
-                &format!("meta-command {}", qname(key)),
-                "a TransmissionConstraint, which the specification and the \
-                 schema say holds the command while its condition is true, \
-                 and the Element Description until it is true \
-                 (contradictory 64)",
-            );
-        }
-        let send_when_true =
-            self.resolve.is("constraint-sense", "send-when-true");
+        // The specification and the schema hold the command while the
+        // condition is true (XTCE 1.3, 6.1.3.2.4, p. 15; XTCE 1.3 schema,
+        // line 2367; contradictory 64); Yamcs holds it until it is true.
+        let send_when_true = self.resolve.departs("constraint-sense").is_some();
         let scope = self.arg_scope(key, &[])?;
         let mut out = Vec::new();
         for (i, c) in list.transmission_constraint.iter().enumerate() {
@@ -277,10 +217,11 @@ impl<'a> Compiler<'a> {
     /// Invalid, if scopeToSpaceSystem names no SpaceSystem; Rejected, for
     /// an inherited one without it from another SpaceSystem, under
     /// `--resolve-open interlock-scope:reject`, the default, and for a
-    /// verificationProgressPercentage at a stage other than queued or
-    /// executing, under `progress-stage:reject`, the default, and at
-    /// queued, under `interlock-progress-queued:reject`, its only
-    /// resolution.
+    /// verificationProgressPercentage at queued, under
+    /// `interlock-progress-queued:reject`, its only resolution. A
+    /// percentage at a stage other than queued or executing has no
+    /// effect (XTCE 1.3 schema, line 2244), and is left out with a
+    /// warning.
     fn interlock(&mut self, chain: &[Key]) -> Result<Option<Interlock>> {
         let key = &chain[0];
         let Some((k, il)) = chain.iter().find_map(|k| {
@@ -346,32 +287,17 @@ impl<'a> Compiler<'a> {
                 ),
             );
         }
-        if il.verification_progress_percentage.is_some()
-            && !PERCENT_STAGES.contains(&wait)
-            && self.resolve.is("progress-stage", "reject")
-        {
-            return rejected(
-                "progress-stage",
-                &format!("meta-command {}", qname(key)),
-                &format!(
-                    "the Interlock of meta-command {} has a \
-                     verificationProgressPercentage with \
-                     verificationToWaitFor {}, which the schema says \
-                     applies only to queued or executing while the \
-                     Element Description sets no such limit \
-                     (contradictory 67)",
-                    qname(&k),
-                    wait.as_str()
-                ),
-            );
-        }
-        if il.verification_progress_percentage.is_some()
-            && !PERCENT_STAGES.contains(&wait)
-        {
+        // The schema's annotation says the percentage "Only applies when
+        // the verificationToWaitFor attribute is 'queued' or
+        // 'executing'" (XTCE 1.3 schema, line 2244; contradictory 67): at
+        // another stage it has no effect, so it isn't reported.
+        let applies = PERCENT_STAGES.contains(&wait);
+        if il.verification_progress_percentage.is_some() && !applies {
             self.warn(format!(
                 "{where_}: verificationProgressPercentage with \
                  verificationToWaitFor {}, where the schema says it applies \
-                 only to queued or executing; it is reported as given",
+                 only to queued or executing; it has no effect, and is left \
+                 out",
                 wait.as_str()
             ));
         }
@@ -379,7 +305,7 @@ impl<'a> Compiler<'a> {
             by: qname(&k),
             scope,
             wait_for: wait.as_str().to_string(),
-            percent: il.verification_progress_percentage,
+            percent: il.verification_progress_percentage.filter(|_| applies),
             suspendable: il.suspendable.unwrap_or(false),
         }))
     }
@@ -595,92 +521,40 @@ impl<'a> Compiler<'a> {
         Ok(out)
     }
 
-    /// Combines the parameters to set along a meta-command's chain, as
-    /// `--resolve-open parameter-to-set-inheritance` reads them where
-    /// more than one gives some (contradictory 75).
+    /// Combines the parameters to set along a meta-command's chain
+    /// (contradictory 75): "New Parameters to Set are appended to the Base
+    /// Command list" (XTCE 1.3, 6.1.3.2.9, p. 15; XTCE 1.3 schema, line
+    /// 2282), the root's first. A derived command's entry for a parameter
+    /// a base sets overrides the base's, as the Element Description's
+    /// Table 4-20 says (660.1-G-2, p. 4-165), where the normative texts
+    /// say nothing of it; being the derived command's, it goes among the
+    /// derived command's entries, the base's dropped.
     ///
     /// # Arguments
     ///
-    /// * `key`   - The meta-command's key.
     /// * `lists` - Each one's own, the meta-command's first and then each
     ///             base's in turn.
     ///
     /// # Returns
     ///
     /// The combined list.
-    ///
-    /// # Errors
-    ///
-    /// Rejected, under `reject`, the default, where more than one gives
-    /// some.
-    fn inherit_to_set(
-        &self,
-        key: &Key,
-        lists: Vec<Vec<ParameterToSet>>,
-    ) -> Result<Vec<ParameterToSet>> {
-        let givers: Vec<&String> = lists
-            .iter()
-            .filter(|l| !l.is_empty())
-            .map(|l| &l[0].by)
-            .collect();
-        if givers.len() < 2 {
-            return Ok(lists.into_iter().flatten().collect());
-        }
-        let how = self.resolve.get("parameter-to-set-inheritance");
-        if how == "base-first-in-place" || how == "base-first-moved" {
-            // "New Parameters to Set are appended to the Base Command
-            // list" (XTCE 1.2 specification, 6.1.3.2.9, p. 15): the root's
-            // first. A derived command's entry for a parameter a base sets
-            // overrides the base's, as Table 4-20 says under every reading:
-            // it takes the base's place, or goes after the base's entries,
-            // the base's dropped.
-            let mut out: Vec<ParameterToSet> = Vec::new();
-            for level in lists.into_iter().rev() {
-                // The bases' entries, which this level's may override.
-                let mut before = out.len();
-                for p in level {
-                    let at = out[..before]
-                        .iter()
-                        .position(|o| same(&o.parameter, &p.parameter));
-                    match at {
-                        Some(i) if how == "base-first-in-place" => out[i] = p,
-                        Some(i) => {
-                            out.remove(i);
-                            before -= 1;
-                            out.push(p);
-                        }
-                        None => out.push(p),
-                    }
-                }
-            }
-            return Ok(out);
-        }
-        if how == "own-first-replace" {
-            // The derived command's first, each replacing a base's for
-            // the same parameter.
-            let mut out: Vec<ParameterToSet> = Vec::new();
-            for p in lists.into_iter().flatten() {
-                if !out.iter().any(|o| same(&o.parameter, &p.parameter)) {
-                    out.push(p);
-                }
-            }
-            return Ok(out);
-        }
-        rejected(
-            "parameter-to-set-inheritance",
-            &format!("meta-command {}", qname(key)),
-            &format!(
-                "it and its base {} both give parameters to set, which the \
-                 specification appends to the base's and the Element \
-                 Description puts first, replacing the base's for the same \
-                 parameter (contradictory 75)",
-                givers[1..]
+    fn inherit_to_set(lists: Vec<Vec<ParameterToSet>>) -> Vec<ParameterToSet> {
+        let mut out: Vec<ParameterToSet> = Vec::new();
+        for level in lists.into_iter().rev() {
+            // The bases' entries, which this level's may override.
+            let mut before = out.len();
+            for p in level {
+                let at = out[..before]
                     .iter()
-                    .map(|g| g.as_str())
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ),
-        )
+                    .position(|o| same(&o.parameter, &p.parameter));
+                if let Some(i) = at {
+                    out.remove(i);
+                    before -= 1;
+                }
+                out.push(p);
+            }
+        }
+        out
     }
 
     /// Reads a meta-command's own parameters whose alarms it suspends.

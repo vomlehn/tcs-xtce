@@ -10,9 +10,8 @@ use tcsxtce_parse::dynxtce::Datum;
 use tcsxtce_parse::resolve::{Resolutions, ISSUES};
 use tcsxtce_parse::setting::Spelling;
 use xtce::{
-    assert_default_rejects, assert_invalid, assert_rejected, assert_rejects,
-    dim, fixed, mission, resolved, round_trip, runtime, try_compile_with,
-    Options, U8_ARG,
+    assert_invalid, assert_rejected, assert_rejects, dim, fixed, mission,
+    resolved, round_trip, runtime, try_compile_with, Options, U8_ARG,
 };
 
 /// The telemetry of the tests: 8-bit parameters N, A, S and C, a 16-bit
@@ -327,8 +326,9 @@ fn a_matched_container_size_extends_the_overlay() {
 // --- L16: CommandContainers named from elsewhere -------------------------
 
 #[test]
-fn telemetry_naming_a_command_container_is_rejected() {
-    // Contradictory 23: telemetry has no values for M's arguments.
+fn telemetry_naming_a_command_container_is_refused() {
+    // Contradictory 23: M's container is private to M (XTCE 1.3 schema,
+    // line 2039).
     let doc = mission(
         r#"<ContainerSet><SequenceContainer name="P"><EntryList>
           <ContainerRefEntry containerRef="MC"/></EntryList>
@@ -341,9 +341,9 @@ fn telemetry_naming_a_command_container_is_rejected() {
               </CommandContainer></MetaCommand></MetaCommandSet>"#
         ),
     );
-    assert_rejected(&doc, "telemetry-command-container:reject");
     let got = resolved(&doc, "").unwrap_err();
-    assert!(got.contains("(contradictory 23)"), "{got}");
+    assert!(got.contains("private to that meta-command"), "{got}");
+    assert!(got.contains("line 2039"), "{got}");
 }
 
 /// M1, abstract, whose container holds its A, and M2, of A and B, whose
@@ -380,22 +380,11 @@ const A_B: &str = r#"<Argument name="A" argumentTypeRef="U8"/>
     <Argument name="B" argumentTypeRef="U8"/>"#;
 
 #[test]
-fn another_commands_container_is_rejected_by_default() {
-    // Undefined 73: whose A M1C holds.
-    assert_rejected(&foreign(A_B), "foreign-command-container:reject");
+fn another_commands_container_is_private_to_it() {
+    // Undefined 73: M1's container is private to M1, and M2 doesn't
+    // name M1 as its BaseMetaCommand (XTCE 1.3 schema, line 2039).
     let got = resolved(&foreign(A_B), "").unwrap_err();
-    assert!(got.contains("(undefined 73)"), "{got}");
-}
-
-#[test]
-fn another_commands_container_holds_own_arguments() {
-    let flags = "foreign-command-container:own-arguments";
-    let m = runtime(&foreign(A_B), flags);
-    assert_eq!(round_trip(&m, "/Sat/M2", true, &[1, 2]).unwrap(), [1, 2]);
-    // M2 without an A of its own.
-    let only_b = r#"<Argument name="B" argumentTypeRef="U8"/>"#;
-    let got = resolved(&foreign(only_b), flags).unwrap_err();
-    assert!(got.contains("'A'"), "{got}");
+    assert!(got.contains("private to that meta-command"), "{got}");
 }
 
 // --- L17: nextEntry with nothing after it --------------------------------
@@ -623,7 +612,11 @@ fn a_multi_dimensional_array_follows_array_order() {
     let text = grid(&two, "[1][0]", "");
     let flat = grid(&dim(&fixed(0), &fixed(5)), "[1]", "");
     assert_rejects(&text, &flat, "array-order:reject");
-    assert_default_rejects(&text, "array-order");
+    // The default is row-major, which the document means (contradictory
+    // 50).
+    try_compile_with(&[&text], &Options::current(""))
+        .map_err(|e| e.render(Spelling::CommandLine))
+        .unwrap();
     let data = [1u8, 2, 3, 4, 5, 6];
     for (reading, at10, at01, node) in [
         // The last index fastest: [1][0] is the 4th, [0][1] the 2nd.

@@ -38,3 +38,7 @@ Locations:
 
 tcs-xtce's reading: `contradictory 66 in the manual
 <tcs-xtce.html#reading-contradictory-66>`__.
+
+Why no option: every normative text appends a derived command's verifiers;
+on Execution verifiers, where the specification and the schema disagree,
+the Element Description sides with the specification.

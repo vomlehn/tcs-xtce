@@ -43,3 +43,10 @@ Locations:
 
 tcs-xtce's reading: `contradictory 23 in the manual
 <tcs-xtce.html#reading-contradictory-23>`__.
+
+Why no option: the schema's annotation makes a meta-command's
+``CommandContainer`` private but for a meta-command that names it
+through ``BaseMetaCommand`` (XTCE 1.3 schema, line 2039), and the
+Element Description's "legal" extension is read as that one use; a
+reference from anywhere else names nothing XTCE lets it name, and is
+refused, though the document isn't invalid.

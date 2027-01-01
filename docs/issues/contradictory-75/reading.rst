@@ -1,20 +1,22 @@
 75. .. _reading-contradictory-75:
 
     **Where a base meta-command's parameters to set go**
-    (`contradictory 75`_). Where only one meta-command along the chain
-    gives parameters to set, they are taken as they are. Where more than
-    one does, the document is rejected (``--resolve-open
-    parameter-to-set-inheritance:reject``). Under every other reading a
-    derived command's entry for a parameter that a base also sets
-    overrides the base's, as the Element Description's Table 4-20 says,
-    which the specification and the schemas leave unsaid.
-    ``parameter-to-set-inheritance:base-first-in-place`` appends each
-    derived command's to its base's, as the specification and the
-    schemas say, an overriding entry taking the place of the base's;
-    ``base-first-moved`` appends them too, an overriding entry going
-    after all the base's and the base's being dropped; and
-    ``own-first-replace`` puts the derived command's first, each
-    replacing a base's for the same parameter, as Table 4-20 says.
-    The reading ``base-first-all``, which appended them and kept every
-    base's entry, overridden or not, was removed, as Table 4-20's
-    overriding holds under every reading.
+    (`contradictory 75`_). A derived meta-command's parameters to set are
+    appended to its base's, the furthest base's first. A derived
+    command's entry for a parameter that a base also sets overrides the
+    base's: the base's is dropped, and the derived command's stays among
+    its own, after all the base's.
+
+    Why no option: "New Parameters to Set are appended to the Base
+    Command list", the specification says (XTCE 1.3, 6.1.3.2.9, p. 15),
+    and the schema says the same (XTCE 1.3 schema, line 2282); only the
+    informative Element Description's Table 4-20 puts them first
+    (660.1-G-2, p. 4-165), and where it contradicts the normative text,
+    the normative text is followed. The normative texts say nothing of
+    two entries for one parameter, and there Table 4-20, which says the
+    derived command's overrides the base's, is followed; being the
+    derived command's entry, it is appended with the rest of them, as
+    no text keeps it in the place of the base's. The ``--resolve-open``
+    issue ``parameter-to-set-inheritance``, with its ``reject``,
+    ``base-first-in-place`` and ``own-first-replace`` readings, is gone;
+    ``base-first-moved`` is what tcs-xtce does.

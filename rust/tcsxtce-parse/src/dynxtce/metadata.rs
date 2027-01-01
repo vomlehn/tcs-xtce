@@ -543,9 +543,9 @@ impl Mission {
     /// Gives the AncillaryData of an item's AncillaryDataSet, in
     /// document order, each with the schemas' default `mimeType`,
     /// `text/plain`, where it leaves it out. A type's are as inherited
-    /// from its base type: its own, then its base type's, as
-    /// `--resolve-open base-type-merge` reads a type (contradictory 9). A
-    /// container's, command container's or meta-command's are its own,
+    /// from its base type: its own, then its base type's, as the Element
+    /// Description's Table 4-1 says (contradictory 9). A container's,
+    /// command container's or meta-command's are its own,
     /// then each base's, nearest first, as the Green Book's Tables 4-19
     /// and 4-20 have them (incomplete 33); entries of the same name are
     /// all kept. Any other item's are its own.

@@ -792,3 +792,52 @@ fn check_field_reject_refuses_a_field_not_of_whole_bytes() {
     assert_eq!(round_trip(&m, &good).unwrap(), good);
     assert!(bad_checksum(round_trip(&m, &[0x82])));
 }
+
+/// [`wide_sum`]'s packet with a CRC-8 (polynomial 07) in K over A and B,
+/// reflecting its data and its remainder.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn reflected_crc() -> String {
+    wide_sum().replace(
+        r#"<Checksum name="sum16" parameterRef="K"/>"#,
+        r#"<CRC width="8" parameterRef="K" reflectData="true"
+             reflectRemainder="true"><Polynomial>07</Polynomial></CRC>"#,
+    )
+}
+
+#[test]
+fn a_crc_converted_from_xtce_1_2_reflects_bits_with_no_option() {
+    // Ambiguous 11 and 109: XTCE 1.2's CRCType annotation reverses the
+    // bit order of the data and of the result, so a CRC of a document
+    // converted from 1.2 reflects bits, with no option; XTCE 1.3's
+    // reflectData and reflectRemainder stay open, refused by default.
+    let text = reflected_crc();
+    let read = |from: Option<&str>| {
+        let mut doc = tcsxtce_parse::Document::from_bytes(text.as_bytes())
+            .unwrap();
+        if let Some(v) = from {
+            doc.set_converted_from(v);
+        }
+        Mission::from_documents_with(
+            &[("p.xtce".into(), doc)],
+            &Resolutions::parse([OCTETS]).unwrap(),
+        )
+    };
+    let got = read(None).map(|_| ()).unwrap_err();
+    let got = got.render(Spelling::CommandLine);
+    assert!(got.contains("data-reflect:reject"), "{got}");
+    let m = read(Some("1.2")).unwrap();
+    // 01 00 reflected is 80 00, whose CRC-8 is 0xB6, 0x6D reflected;
+    // unreflected it would be 0x15.
+    let p = [0x01, 0x00, 0x6D];
+    assert_eq!(round_trip(&m, &p).unwrap(), p);
+    assert!(bad_checksum(round_trip(&m, &[0x01, 0x00, 0x15])));
+    // The same as the 1.3 readings that reflect bits give.
+    let bits = run_time(
+        &text,
+        &["data-reflect:reflect-bits", "remainder-reflect:bit-reflect"],
+    );
+    assert_eq!(round_trip(&bits, &p).unwrap(), p);
+}

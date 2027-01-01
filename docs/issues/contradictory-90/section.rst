@@ -33,5 +33,8 @@ Locations:
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `contradictory 90 in the manual
-<tcs-xtce.html#reading-contradictory-90>`__, ``--resolve-open
-sending-inheritance``.
+<tcs-xtce.html#reading-contradictory-90>`__.
+
+Why no option: the schema says the derived command's constraints are
+appended, and the specification says nothing against it; only the
+informative Element Description puts them first.

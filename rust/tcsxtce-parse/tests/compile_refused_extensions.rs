@@ -278,7 +278,7 @@ fn member_after_slash() {
 }
 
 #[test]
-fn array_member() {
+fn array_member_is_taken() {
     let text = mission(
         &format!(
             r#"<ParameterTypeSet>{U8}
@@ -299,14 +299,8 @@ fn array_member() {
         ),
         "",
     );
-    assert_unsupported(
-        &text,
-        "member V is of array type /Sat/Pair, which the schema allows \
-         but MemberType's documentation says is \"not supported\" \
-         (contradictory 77): make the member not an array, or give \
-         --resolve-open aggregate-array:allow or --match-implementation \
-         aggregate-array:yamcs",
-    );
+    // Not refused: laid out packed, as any member (contradictory 77).
+    compile(&text);
 }
 
 /// P, of a string S whose size names `_yamcs_ignore`, which Yamcs is told

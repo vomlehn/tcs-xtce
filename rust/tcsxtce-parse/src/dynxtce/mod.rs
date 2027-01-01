@@ -229,9 +229,7 @@ pub struct Options {
     /// value, by its parameter's path, such as `/S/Name`: a parameter
     /// whose type has no data encoding, which no packet holds, and whose
     /// string or binary value nothing else bounds. Such a value takes its
-    /// room, in order, from its type's SizeRangeInCharacters
-    /// `maxInclusive` under `--resolve-open size-range:characters`, four
-    /// bytes a character; from the room given here; or, with
+    /// room, in order, from the room given here; or, with
     /// [`Options::dynamic_allocations`], from nothing, starting empty and
     /// growing. A mission with such a value that has none of them is
     /// refused when it is read, naming each parameter
@@ -883,10 +881,7 @@ fn session_rooms(
                     "\u{2}--session-room gives room to parameter {path}, \
                      whose values take none from it: only a parameter whose \
                      type has no data encoding, holding a string or binary \
-                     value that nothing in its type bounds, takes it, and a \
-                     string whose type's SizeRangeInCharacters gives a \
-                     maxInclusive takes its room from that. Leave {path} \
-                     out"
+                     value, takes it. Leave {path} out"
                 )
                 .into(),
             ));
@@ -907,10 +902,8 @@ fn session_rooms(
              them, and a string or binary value that nothing bounds: the \
              run-time codec makes every value's room when the mission is \
              read, and allocates nothing afterwards unless told to, so it \
-             needs the most each may hold. Give a string's type a \
-             SizeRangeInCharacters with a maxInclusive, read under \
-             \u{1}--resolve-open size-range:characters (four bytes a \
-             character); state each parameter's room in bytes in \
+             needs the most each may hold. State each parameter's room \
+             in bytes in \
              \u{1}--session-room; or read the mission with \
              \u{1}--dynamic-allocations, under which such values start \
              empty and grow"
@@ -4760,8 +4753,8 @@ impl Mission {
     }
 
     /// Gives a meta-command's verifiers, as data: its bases' combined with
-    /// its own as `--resolve-open verifier-inheritance` reads them, in the
-    /// schema's order of stages. Evaluating them is the application's.
+    /// its own as contradictory 66 says, in the schema's order of stages.
+    /// Evaluating them is the application's.
     ///
     /// # Arguments
     ///
@@ -4780,9 +4773,8 @@ impl Mission {
     }
 
     /// Gives a meta-command's transmission constraints, as data: its own
-    /// and its bases', in the order `--resolve-open sending-inheritance`
-    /// reads (contradictory 90). Checking them before sending the command
-    /// is the application's.
+    /// and its bases', each base's first (contradictory 90). Checking them
+    /// before sending the command is the application's.
     ///
     /// # Arguments
     ///
@@ -4821,8 +4813,7 @@ impl Mission {
     }
 
     /// Gives a meta-command's parameters to set, as data: its bases'
-    /// combined with its own as `--resolve-open
-    /// parameter-to-set-inheritance` reads them (contradictory 75).
+    /// combined with its own as contradictory 75 says.
     /// Setting them is the application's.
     ///
     /// # Arguments

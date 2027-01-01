@@ -126,9 +126,14 @@ fn the_encoding_check_is_made_whether_or_not_the_range_is() {
 
 #[test]
 fn a_raw_range_applies_to_the_raw_value_when_set() {
-    // Under valid-range-domain:raw the range is the raw value's, so raw
-    // 101 is refused although its calibrated value, 91, is in it.
-    let m = runtime(&ranged(SHIFT), "valid-range-domain:raw");
+    // With validRangeAppliesToCalibrated="false" the range is the raw
+    // value's, so raw 101 is refused although its calibrated value, 91,
+    // is in it.
+    let raw = ranged(SHIFT).replace(
+        "<ValidRange ",
+        r#"<ValidRange validRangeAppliesToCalibrated="false" "#,
+    );
+    let m = runtime(&raw, "");
     let x = m.parameter(m.top(), "/Sat/X").unwrap();
     let mut store = m.store();
     let e = store.set_raw(x, Datum::Int(101)).unwrap_err();
@@ -142,10 +147,10 @@ fn a_raw_range_applies_to_the_raw_value_when_set() {
 
 #[test]
 fn a_calibrated_range_checks_the_raw_values_calibrated_value_when_packed() {
-    // Under valid-range-domain:calibrated the range is the calibrated
-    // value's: raw 5 calibrates to -5, outside it, which packing refuses;
-    // raw 110 calibrates to 100, inside it.
-    let m = runtime(&ranged(SHIFT), "valid-range-domain:calibrated");
+    // By default the range is the calibrated value's: raw 5 calibrates to
+    // -5, outside it, which packing refuses; raw 110 calibrates to 100,
+    // inside it.
+    let m = runtime(&ranged(SHIFT), "");
     let x = m.parameter(m.top(), "/Sat/X").unwrap();
     let mut store = m.store();
     store.set_raw(x, Datum::Int(5)).unwrap();

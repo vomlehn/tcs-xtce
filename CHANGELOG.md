@@ -820,6 +820,147 @@ how to get the old behaviour back where there is a way.
   each its own key, and the annotation that may say otherwise can't make
   a document invalid (ambiguous 19, in [the issues document][issues]). A
   step or reference with the name means the meta-command.
+- An XTCE 1.2 container whose `BinaryEncoding` gives a `bitOrder` or
+  `byteOrder` other than the default is always refused: `--resolve-open
+  container-order:ignore` is gone, as the 1.2 schema says such an order
+  may change the byte order, which the Green Book's "should be ignored"
+  can't overrule, and nothing says how it would combine with each
+  entry's own (contradictory 2, in [the issues document][issues]).
+  `reject` stays, the point's only resolution.
+- A static alarm's ranges that don't nest are taken as written, a value
+  in the ranges of several levels being at the most severe, and
+  `--resolve-open alarm-nesting` is gone with its reading `most-severe`,
+  which is now what tcs-xtce always does: only the schema's
+  documentation says the ranges nest, and documentation can't make a
+  document invalid (undefined 45, in [the issues document][issues]).
+- `--resolve-open array-order` defaults to `row-major`, not `reject`: the
+  schema says the document means row-major order, and the Green Book's
+  leaving the order to the parties gives way to it (contradictory 50, in
+  [the issues document][issues]). `reject` and `column-major` stay, the
+  latter for data exchanged under an agreement made outside the
+  document.
+- An Interlock's `verificationProgressPercentage` with a stage other
+  than `queued` or `executing` has no effect: the Interlock is reported
+  without it (`percent` is `None`), with a warning, and `--resolve-open
+  progress-stage` is gone with its reading `as-given`, which reported it
+  as given. The schema's annotation says it "Only applies when the
+  verificationToWaitFor attribute is 'queued' or 'executing'", and the
+  Green Book's example pairing it with `complete` gives way
+  (contradictory 67, in [the issues document][issues]).
+- `--resolve-open time-no-encoding:invalid` is gone: a time type without
+  an `Encoding` is valid, as only the schema's documentation says it
+  must have one, and documentation can't make a document invalid
+  (contradictory 12, in [the issues document][issues]). `reject`, the
+  only resolution, still refuses one a packet lays out.
+- A meta-command's `CommandContainer` named from anywhere but a
+  meta-command whose `BaseMetaCommand` is its own -- by a telemetry
+  container, a `CommandContainerSet` container, or another
+  meta-command's container -- is refused with no option, the message
+  saying the container is private to its meta-command (XTCE 1.3 schema,
+  line 2039). The `--resolve-open` issues
+  `telemetry-command-container`, `command-container-extend` and
+  `foreign-command-container` are gone, with the `own-arguments`
+  readings of the latter two. In the assigned demo, `Joined`, which
+  used one, is removed, and `Named` extends a `CommandContainerSet`
+  container in place of another meta-command's.
+- A command's calibrator, an argument type's or a `CommandMetaData`
+  parameter type's, always maps the raw value to the engineering value,
+  as every normative text says (XTCE 1.3 schema, lines 2815, 4055 and
+  4148), so encoding inverts it; `--resolve-open command-calibrator`
+  is gone. Yamcs's reading, an argument type's calibrator evaluated on
+  the engineering value, is `--match-implementation
+  command-calibrator:yamcs` (checked at Yamcs 5.14.2), which the
+  assigned demo now gives in place of `command-calibrator:direct`.
+- A calibrated type's `ValidRange` or `ValidRangeSet` applies to the
+  value its `validRangeAppliesToCalibrated` names, as the schema gives
+  it: the calibrated value when it is left out or `true`, the raw value
+  when it is `false` (XTCE 1.3 schema, lines 3569, 3642, 3796 and
+  3813). `--resolve-open valid-range-domain` is gone, with its
+  `tcsxtce-0` pin, which left a range marked `false` unchecked, as
+  tcs-xtce 0 did; such a range is now checked against the raw value.
+- A meta-command's significance is taken with no option, whether it must
+  be confirmed before sending being the commanding system's choice, as
+  the specification and the schema say (XTCE 1.3, 6.1.3.2.5, p. 15;
+  schema lines 2071 and 2076). `--resolve-open significance-confirm`
+  is gone, and so is the `confirm_required` field that reported its
+  reading: from `Significance` in Rust and C++, from C's
+  `xtce_dyn_significance_info`, and from the significance `dict` in
+  Python.
+- An aggregate's member of an array type is taken, laid out packed as any
+  member, as the schema's type allows and the Element Description sides
+  with (660.1-G-2, 4.3.2.4.11.2, p. 4-110), against `MemberType`'s
+  "currently not supported" (XTCE 1.3 schema, line 3672).
+  `--resolve-open aggregate-array` is gone, and so is
+  `--match-implementation aggregate-array:yamcs`, which now did what
+  tcs-xtce does; the assigned demo no longer gives it.
+- A transmission constraint is reported as holding its command while its
+  condition is true (`send_when_true` false), as the specification and
+  the schema say (XTCE 1.3, 6.1.3.2.4, p. 15; schema line 2367).
+  `--resolve-open constraint-sense` is gone, with its `tcsxtce-0`
+  pin, `send-when-true`. Yamcs's reading, holding the command until
+  the condition is true, is `--match-implementation
+  constraint-sense:yamcs` (checked at Yamcs 5.14.2).
+- A derived meta-command's transmission constraints, parameters to set
+  and Complete verifiers are appended to its bases', as the
+  specification and the schema say (XTCE 1.3, 6.1.3.2.8 and 6.1.3.2.9,
+  p. 15; schema lines 2282, 2394 and 2422); its own Execution verifier
+  replaces its base's, as the specification and the Element
+  Description's Table 4-20 say; a same-named Complete verifier is kept
+  beside its base's; and its entry for a parameter a base also sets
+  replaces the base's, among its own entries, as Table 4-20 says.
+  `--resolve-open verifier-inheritance`,
+  `parameter-to-set-inheritance` and `sending-inheritance` are gone,
+  and with the last its `tcsxtce-0` pin, `inherit`, which put a
+  command's own constraints first; `commanding.xtce`'s readings no
+  longer give it, so its constraints now come base first.
+- A `ChangeAlarmRanges` of the inside form with more than one range is
+  taken, its ranges nesting as a static alarm's inside ranges do, the
+  schema's order of a change alarm's ranges being the outside form's, as
+  the Element Description reads a change alarm's `rangeForm`
+  (660.1-G-2, 4.3.2.3.7.6, p. 4-62). `--resolve-open
+  change-inside-order` is gone; its `tcsxtce-0` pin was what
+  tcs-xtce now does.
+- A string type's `SizeRangeInCharacters` is taken, with no option, as
+  the range of Unicode code points each of its characters must have, as
+  `StringDataType`'s annotation says ("restricts the character set",
+  XTCE 1.3 schema, line 3744) and the Element Description sides with
+  (660.1-G-2, 4.3.2.4.2.8, p. 4-71). `--resolve-open size-range` is
+  gone, with its `characters` reading, which took it as the least and
+  most characters. A string session variable no longer takes its room
+  from it, and needs `--session-room` or `--dynamic-allocations`;
+  the generated C calls the new runtime function
+  `xtce_pk_utf8_in_range`; `OutOfRange`'s message says "its allowed
+  characters" in place of "its allowed number of characters"; and the
+  assigned demo's call sign is printable ASCII but a space, of any
+  length, in place of 2 to 4 characters.
+- In a document written in XTCE 1.2, a CRC's `reflectData` and
+  `reflectRemainder` reverse bits, with no option, the one meaning
+  XTCE 1.2 gives them (XTCE 1.2 schema, lines 3737 and 3738);
+  `--resolve-open data-reflect` and `remainder-reflect` now apply to
+  XTCE 1.3 documents alone. As XTCE 1.2 gives a container's CRC no
+  `parameterRef`, no XTCE 1.2 CRC is computed yet (undefined 104).
+  `tcsxtce_parse::Document` gains `set_converted_from` and
+  `converted_from`, which the `tcs-xtce` command sets on a document
+  it converts.
+- `--resolve-open forward-condition` is split in three. A derived
+  container's `RestrictionCriteria` on its own entries are tested once
+  those entries are decoded, with no option, as the Green Book reads
+  them where the specification's sentence is ambiguous (660.1-G-2, 5.8.3,
+  p. 5-29; contradictory 17): what `decode-then-test` did. A telemetry
+  condition on a value decoded after it stays `forward-condition`,
+  whose one reading is `reject`. A command's `IncludeCondition` on a
+  later argument is the new issue `forward-argument-condition`, with
+  `reject` and `given-value`, which was
+  `forward-condition:given-value`.
+- `--resolve-open base-type-merge` is gone (contradictory 9). A derived
+  type's XML attributes, such as `sizeInBits` and `signed`, are its
+  own where it gives them, as the schema's annotation of `baseType`
+  says any may be redefined (XTCE 1.3 schema, lines 3241 and 3285), and
+  its elements are inherited as the Element Description's Tables 4-1 and
+  4-2 say. Both `table-rules`, the `tcsxtce-0` pin, which kept the
+  base type's attributes, and `replace-or-merge`, Yamcs's reading, are
+  gone; `--match-implementation base-type-merge:yamcs` reads types as
+  Yamcs does, and `tests/samples_check.py` uses it.
 
 ### Added
 

@@ -206,13 +206,14 @@ class AssignedTest(unittest.TestCase):
             b = s.encode()
             return len(b).to_bytes(4, "big") + b
 
-        # Characters, not bytes: three in six bytes, and four in twelve.
-        for s in ["ab", "\u00e9\u20acx", "\u20ac" * 4]:
+        # Its SizeRangeInCharacters restricts the character set
+        # (contradictory 8): code points 33 to 126, whatever the length.
+        for s in ["a", "W1AW", "K9~X-ABCDEFGHIJ"]:
             p = asg.SetCallSign(call_sign=s)
             self.assertEqual(p.to_bytes(), packet(s))
             self.assertEqual(asg.SetCallSign.decode(packet(s)), p)
-        # Too few, and too many in only ten bytes.
-        for s in ["a", "\u00e9" * 5]:
+        # A space, code point 32, and an e with an acute accent, 233.
+        for s in ["W1 AW", "\u00e9"]:
             with self.assertRaises(PacketError) as e:
                 asg.SetCallSign(call_sign=s).to_bytes()
             self.assertEqual(e.exception.kind, "OutOfRange")
@@ -353,11 +354,6 @@ class AssignedTest(unittest.TestCase):
         data = p.to_bytes()
         self.assertEqual(data, bytes([3, 0, 0, 5]))
         self.assertEqual(asg.Hollow.decode(data), p)
-
-    def test_another_commands_container_holds_own_arguments(self):
-        p = asg.Joined(join_a=1, join_b=2)
-        self.assertEqual(p.to_bytes(), bytes([1, 2]))
-        self.assertEqual(asg.Joined.decode(bytes([1, 2])), p)
 
     def test_a_named_base_is_the_only_base(self):
         p = asg.Named(no_a=1, nd_x=2)

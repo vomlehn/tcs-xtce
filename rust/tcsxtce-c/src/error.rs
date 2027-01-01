@@ -74,9 +74,9 @@ pub const XTCE_PK_EXCLUDED: c_int = 21;
 pub const XTCE_PK_UNTERMINATED: c_int = 22;
 /// When decoding, an include condition compares an argument decoding
 /// doesn't hold where the condition is, one whose entry comes after it in
-/// the command (`--resolve-open forward-condition:given-value`) or one no
-/// entry places (undefined 171): such a command can be built but not
-/// decoded.
+/// the command (`--resolve-open forward-argument-condition:given-value`)
+/// or one no entry places (undefined 171): such a command can be built
+/// but not decoded.
 pub const XTCE_PK_UNDECODABLE: c_int = 23;
 /// A value can't be shown as text as its type's NumberFormat asks: under
 /// a `reject` reading of one of the `--resolve-open` settings of

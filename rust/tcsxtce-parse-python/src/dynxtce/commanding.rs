@@ -355,9 +355,7 @@ pub fn verifier<'py>(
 /// # Returns
 ///
 /// Its `by`, `context` (its condition, or `None` for a default),
-/// `reason` (`None` when not given), `level`, `at_risk` and
-/// `confirm_required` (whether sending the command waits for someone to
-/// confirm it, as `--resolve-open significance-confirm` reads it).
+/// `reason` (`None` when not given), `level` and `at_risk`.
 ///
 /// # Errors
 ///
@@ -373,7 +371,6 @@ pub fn significance<'py>(
     d.set_item("reason", s.reason.as_deref())?;
     d.set_item("level", &s.level)?;
     d.set_item("at_risk", &s.at_risk)?;
-    d.set_item("confirm_required", s.confirm_required)?;
     Ok(d)
 }
 
@@ -391,7 +388,7 @@ pub fn significance<'py>(
 /// `time_out_duration`, the timeOut read, as [`duration`] gives it
 /// (`None` if not given), and `send_when_true`, whether the command is
 /// held until the condition is true rather than while it is
-/// (`--resolve-open constraint-sense`).
+/// (`--match-implementation constraint-sense:yamcs`).
 ///
 /// # Errors
 ///

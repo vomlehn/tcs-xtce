@@ -33,3 +33,7 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 109 in the manual
 <tcs-xtce.html#reading-ambiguous-109>`__.
+
+Why no option for XTCE 1.2 documents: XTCE 1.2's schema gives the
+attribute no annotation of its own, and ``CRCType``'s annotation reverses
+the bit order; the point stays open for XTCE 1.3 documents.

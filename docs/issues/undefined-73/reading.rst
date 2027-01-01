@@ -1,17 +1,17 @@
 73. .. _reading-undefined-73:
 
     **Another meta-command's** ``CommandContainer`` **extended**
-    (`undefined 73`_). A
-    ``CommandContainer`` of a meta-command without a ``BaseMetaCommand``
-    whose ``BaseContainer`` names another meta-command's
-    ``CommandContainer`` is rejected by default (``--resolve-open
-    foreign-command-container:reject``). ``foreign-command-container:own-arguments``
-    takes the extended container's ``ArgumentRefEntry``
-    elements as the extending meta-command's arguments of the same names,
-    as a ``CommandContainerSet`` container's are, refusing one it hasn't;
-    what that container extends in turn is taken the same way, and its
-    ``RestrictionCriteria`` fix or check values as a command's own do.
-    The other meta-command must have no ``BaseMetaCommand`` itself, as
-    the reading doesn't say where its argument assignments would go.
-    A command that includes such a meta-command's container reads it the
-    same way.
+    (`undefined 73`_). A ``CommandContainer`` whose ``BaseContainer``
+    names the ``CommandContainer`` of a meta-command other than its
+    ``BaseMetaCommand`` is refused as unsupported, with a message saying
+    that container is private to its meta-command; a command that
+    includes such a meta-command's container is refused the same way.
+
+    Why no option: the schema makes a meta-command's ``CommandContainer``
+    private but for a meta-command that names it through
+    ``BaseMetaCommand`` (XTCE 1.3 schema, line 2039), as
+    `reading-contradictory-23`_ says, so the case this issue asks about,
+    whose arguments such a container holds, doesn't arise in a document
+    that keeps that rule. The ``--resolve-open`` issue
+    ``foreign-command-container``, whose ``own-arguments`` reading took
+    them as the extending meta-command's, is gone.

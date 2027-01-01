@@ -20,10 +20,8 @@
        ``ContainerRefEntry`` includes (once, repeated, or in a command).
        Anywhere else it is refused, naming ``own-entries``: a packet's
        own container; a meta-command's ``CommandContainer``; the container
-       a ``CommandContainer`` extends through its ``BaseContainer``; a
-       ``BaseMetaCommand``'s container; and another meta-command's
-       ``CommandContainer`` that one extends under
-       ``command-container-extend:own-arguments``. Those are inheritance,
+       a ``CommandContainer`` extends through its ``BaseContainer``; and a
+       ``BaseMetaCommand``'s container. Those are inheritance,
        not inclusion, and their bases' entries are read on their own.
 
      Where a base's ``ErrorDetectCorrect`` may run into the derived
@@ -56,8 +54,6 @@
        ``BaseContainer``, where that container is itself derived;
      * a ``BaseMetaCommand``'s ``CommandContainer`` that has a
        ``BaseContainer``, in a command that includes the derived one;
-     * another meta-command's ``CommandContainer`` extended under
-       ``command-container-extend:own-arguments``;
      * an included abstract container's transform, which no longer
        covers the derived containers matched after it.
 

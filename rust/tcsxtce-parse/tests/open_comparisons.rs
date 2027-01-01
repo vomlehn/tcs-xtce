@@ -428,7 +428,8 @@ fn a_condition_on_a_value_decoded_after_it_is_an_issue() {
 }
 
 #[test]
-fn restriction_criteria_on_the_derived_containers_own_entry_are_an_issue() {
+fn restriction_criteria_on_the_derived_containers_own_entry_are_read_after_it()
+{
     // D's criteria compare its own entry, ID, which follows its base's.
     let text = mission(
         &format!(
@@ -445,11 +446,17 @@ fn restriction_criteria_on_the_derived_containers_own_entry_are_an_issue() {
         ),
         "",
     );
-    assert_unsupported(&text, "contradictory 17 and 79)");
     // Decoding ID first and then testing it reads them as the Green Book
-    // does.
-    let got = resolved(&text, "forward-condition:decode-then-test");
-    assert_eq!(got, Ok(()));
+    // does, with no option (contradictory 17).
+    assert_eq!(resolved(&text, ""), Ok(()));
+    let e = tcsxtce_parse::resolve::Resolutions::parse([
+        "forward-condition:decode-then-test",
+    ])
+    .unwrap_err();
+    assert!(
+        e.to_string().contains("no resolution 'decode-then-test'"),
+        "{e}"
+    );
 }
 
 /// A document whose P holds F, then B when F is 1, then A, then C when the

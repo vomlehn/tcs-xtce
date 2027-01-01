@@ -1,5 +1,5 @@
-//! Tests of `--resolve-open forward-condition:given-value` (contradictory
-//! 79), on `tests/mission/forward-given.xtce`: a command argument's
+//! Tests of `--resolve-open forward-argument-condition:given-value`
+//! (contradictory 79), on `tests/mission/forward-given.xtce`: a command argument's
 //! IncludeCondition that compares an argument whose entry comes after it
 //! tests, when the command is built, the value the program gives, and
 //! decoding such a command fails with Undecodable, in the run-time codec
@@ -12,7 +12,8 @@ mod xtce;
 
 mod support;
 
-/// The mission's Rust, generated with `forward-condition:given-value`.
+/// The mission's Rust, generated with
+/// `forward-argument-condition:given-value`.
 #[path = "mission/forward_given.rs"]
 mod fwd;
 
@@ -26,7 +27,8 @@ use xtce::{compile_with, try_compile_with, Options};
 
 /// The readings the mission is read with: given-value, and an argument
 /// the program gives no value sent as zero (undefined 37).
-const GIVEN: &str = "forward-condition:given-value,argument-no-value:zero";
+const GIVEN: &str =
+    "forward-argument-condition:given-value,argument-no-value:zero";
 
 /// Reads the mission.
 ///
@@ -111,29 +113,33 @@ fn unpack(m: &dynxtce::Mission, name: &str, bytes: &str) -> String {
 
 #[test]
 fn the_default_refuses_it_naming_given_value() {
-    for flags in [
-        "argument-no-value:zero",
-        "forward-condition:decode-then-test,argument-no-value:zero",
-    ] {
-        let got = match try_compile_with(&[&doc()], &Options::current(flags)) {
-            Err(e) => e.render(Spelling::CommandLine),
-            Ok(_) => panic!("{flags}: compiled"),
-        };
-        assert!(got.contains("meta-command /Fwd/Set"), "{got}");
-        assert!(
-            got.contains(
-                "compares argument 'Mode', whose entry comes after it in \
-                 the command"
-            ),
-            "{got}"
-        );
-        assert!(
-            got.contains("--resolve-open forward-condition:given-value"),
-            "{got}"
-        );
-        assert!(!got.contains("not decoded before it"), "{got}");
-        assert!(!got.contains("other resolution"), "{got}");
-    }
+    let flags = "argument-no-value:zero";
+    let got = match try_compile_with(&[&doc()], &Options::current(flags)) {
+        Err(e) => e.render(Spelling::CommandLine),
+        Ok(_) => panic!("{flags}: compiled"),
+    };
+    assert!(got.contains("meta-command /Fwd/Set"), "{got}");
+    assert!(
+        got.contains(
+            "compares argument 'Mode', whose entry comes after it in \
+             the command"
+        ),
+        "{got}"
+    );
+    assert!(
+        got.contains(
+            "--resolve-open forward-argument-condition:reject rejects it"
+        ),
+        "{got}"
+    );
+    assert!(
+        got.contains(
+            "forward-argument-condition its other resolution, given-value"
+        ),
+        "{got}"
+    );
+    assert!(!got.contains("not decoded before it"), "{got}");
+    assert!(!got.contains("decode-then-test"), "{got}");
 }
 
 #[test]
@@ -150,7 +156,7 @@ fn the_run_time_codec_builds_but_does_not_decode() {
         let got = unpack(&m, set, bytes);
         assert!(got.starts_with("error Undecodable: /Fwd/Set"), "{got}");
         assert!(got.contains("Mode == 2"), "{got}");
-        assert!(got.contains("forward-condition:given-value"), "{got}");
+        assert!(got.contains("forward-argument-condition:given-value"), "{got}");
     }
     let cmd = m.meta_command(m.top(), set).unwrap();
     let mut scratch = m.scratch();

@@ -1541,7 +1541,10 @@ fn an_input_reading_a_raw_value_with_no_engineering_value_is_refused() {
         ),
         "{s}"
     );
-    assert!(s.contains("give valid-range:accept"), "{s}");
+    assert!(
+        s.contains(r#"give Resolutions::parse(["valid-range:accept"])"#),
+        "{s}"
+    );
     // Without the mission, the numbers are named.
     let d = e.to_string();
     assert!(d.contains("input name number"), "{d}");
@@ -2258,21 +2261,22 @@ fn a_string_has_the_characters_its_size_range_allows() {
         b
     };
     let mut scratch = m.scratch();
-    // Characters, not bytes: three in six bytes, and four in twelve.
-    for s in ["ab", "é€x", "€€€€"] {
+    // Its SizeRangeInCharacters restricts the character set
+    // (contradictory 8): code points 33 to 126, whatever the length.
+    for s in ["a", "W1AW", "K9~X-ABCDEFGHIJ"] {
         let mut store = m.store();
         store.set(slot, Datum::Str(s)).unwrap();
         assert_eq!(pack(&m, cmd, &store).unwrap(), packet(s), "{s}");
         m.unpack(cmd, &packet(s), &mut scratch).unwrap();
     }
-    // Too few, and too many in only ten bytes: refused as soon as they
-    // are set, as a number outside its valid range is, not only when
-    // packed.
-    for s in ["a", "ééééé"] {
+    // A space, code point 32, and an e with an acute accent, 233: refused
+    // as soon as they are set, as a number outside its valid range is,
+    // not only when packed.
+    for s in ["W1 AW", "é"] {
         let mut store = m.store();
         let e = store.set(slot, Datum::Str(s)).unwrap_err();
         assert_eq!(e, SetError::OutOfRange, "{s}");
-        assert!(e.to_string().contains("number of characters"), "{e}");
+        assert!(e.to_string().contains("SizeRangeInCharacters"), "{e}");
         let e = m.unpack(cmd, &packet(s), &mut scratch).unwrap_err();
         assert!(format!("{e:?}").contains("OutOfRange"), "{s}: {e:?}");
     }

@@ -357,11 +357,11 @@ fn match_implementation_refuses_empty_values_and_items() {
     let demo = demo();
     for (bad, says) in [
         (
-            "--match-implementation=aggregate-array:yamcs,,json-initial:yamcs",
+            "--match-implementation=bit-order:yamcs,,json-initial:yamcs",
             "item 2",
         ),
-        ("--match-implementation=,aggregate-array:yamcs", "item 1"),
-        ("--match-implementation=aggregate-array:yamcs,", "item 2"),
+        ("--match-implementation=,bit-order:yamcs", "item 1"),
+        ("--match-implementation=bit-order:yamcs,", "item 2"),
         ("--match-implementation=", "a value is empty"),
     ] {
         let (status, _, err) = tcs_xtce(&[&demo, "-", "--lang", "rust", bad]);

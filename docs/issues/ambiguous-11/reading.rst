@@ -19,3 +19,13 @@
     given to the CRC last byte first. The size of the words, which XTCE
     never gives, and what follows from it are `incomplete 23`_, with
     settings of their own (see `reading-incomplete-23`_).
+
+    In a document written in XTCE 1.2, which tcs-xtce converts to XTCE
+    1.3 to read (see `Reading XTCE 1.2`_), ``reflectData="true"``
+    reflects the bits of each byte, whatever ``--resolve-open
+    data-reflect`` says. Why no option there: XTCE 1.2's ``reflectData``
+    has no annotation of its own (XTCE 1.2 schema, line 3747), and the
+    only text that gives it a meaning is ``CRCType``'s annotation, which
+    reverses "the bit order in the incoming data" (lines 3737 and 3738).
+    The attribute's annotation that calls it an endianness is new in
+    XTCE 1.3, and so the point stays open for 1.3 documents alone.

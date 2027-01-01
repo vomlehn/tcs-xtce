@@ -120,8 +120,10 @@ fn base_type_inheritance() {
         r#"<ParameterRefEntry parameterRef="X"/>
            <ParameterRefEntry parameterRef="Y"/>"#,
     );
-    // The Element Description: C keeps I's encoding and signed, with a
-    // warning for each, and F has both labels.
+    // C's own signed, an attribute, which the schema lets it redefine,
+    // with no warning; I's encoding, an element, which the Element
+    // Description's Table 4-1 doesn't let it change, with a warning, its
+    // 16 bits unsigned; and F has both labels (contradictory 9).
     let m = read(&doc, "");
     assert_eq!(
         decoded(&m, &[0xff, 0xff, 0x01], &["X", "Y"]),
@@ -130,9 +132,24 @@ fn base_type_inheritance() {
             format!("{:?}", Datum::Enum(1)),
         ]
     );
-    assert_eq!(m.warnings().len(), 2, "{:?}", m.warnings());
-    // As Yamcs reads it: C's own 8 bits, and F only B.
-    let m = read(&doc, "base-type-merge:replace-or-merge");
+    assert_eq!(m.warnings().len(), 1, "{:?}", m.warnings());
+    assert!(
+        m.warnings()[0].contains("data encoding"),
+        "{:?}",
+        m.warnings()
+    );
+    // The point is settled: its old readings are gone.
+    for gone in ["base-type-merge:replace-or-merge", "base-type-merge:reject"] {
+        let e = Resolutions::parse([gone]).unwrap_err().to_string();
+        assert!(
+            e.contains("base-type-merge is a departure from XTCE"),
+            "{e}"
+        );
+    }
+    // As Yamcs reads it: C's own 8 bits, unsigned, and F only B.
+    let mut r = Resolutions::parse(xtce::given(["all:tcsxtce-0", ""])).unwrap();
+    r.match_implementations(["base-type-merge:yamcs"]).unwrap();
+    let m = Mission::read_from_with(numbered([doc.as_bytes()]), &r).unwrap();
     assert_eq!(
         decoded(&m, &[0xff, 0x02], &["X", "Y"]),
         [
@@ -162,11 +179,6 @@ fn base_type_calibrators_and_missing_encodings() {
         decoded(&m, &[0x03], &["X"]),
         [format!("{:?}", Datum::Int(6))]
     );
-    let m = read(&doc, "base-type-merge:replace-or-merge");
-    assert_eq!(
-        decoded(&m, &[0x00, 0x03], &["X"]),
-        [format!("{:?}", Datum::Int(6))]
-    );
     // A type may not give an encoding its base type hasn't got.
     let bare = container(
         r#"<IntegerParameterType name="I"/>
@@ -180,7 +192,6 @@ fn base_type_calibrators_and_missing_encodings() {
         "{}",
         refusal(&bare, "")
     );
-    assert_eq!(refusal(&bare, "base-type-merge:replace-or-merge"), "");
 }
 
 /// Gives the alarm level of the one parameter of a decoded packet of P.

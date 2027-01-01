@@ -2318,7 +2318,7 @@ fn c_unescape(
     Ok(out)
 }
 
-/// Says in words how many characters a SizeRangeInCharacters allows.
+/// Says in words which code points a SizeRangeInCharacters allows.
 ///
 /// # Arguments
 ///
@@ -2327,12 +2327,12 @@ fn c_unescape(
 ///
 /// # Returns
 ///
-/// The words, such as "1 to 256 characters".
-pub(crate) fn chars_text(lo: i64, hi: i64) -> String {
+/// The words, such as "code points 32 to 126".
+pub(crate) fn code_points_text(lo: i64, hi: i64) -> String {
     if hi == i64::MAX {
-        format!("{lo} or more characters")
+        format!("code points {lo} or more")
     } else {
-        format!("{lo} to {hi} characters")
+        format!("code points {lo} to {hi}")
     }
 }
 
@@ -2523,7 +2523,7 @@ pub(crate) fn scalar_initial(
 }
 
 /// Checks a string initialValue, its escapes read, against its type: it
-/// must fit its field, have as many characters as the type's
+/// must fit its field, have only characters whose code points the type's
 /// SizeRangeInCharacters allows, and match its restrictionPattern.
 ///
 /// # Arguments
@@ -2539,7 +2539,8 @@ pub(crate) fn scalar_initial(
 /// # Errors
 ///
 /// Invalid, if it has a character its character set can't hold, doesn't
-/// fit, has too few or too many characters, or doesn't match the pattern.
+/// fit, has a character outside the code points the type allows, or
+/// doesn't match the pattern.
 pub(crate) fn string_initial(vt: &VType, s: &str, here: &str) -> Result<Lit> {
     let charset = match &vt.enc {
         Encoding::String(e) => e.charset.as_str(),
@@ -2576,16 +2577,18 @@ pub(crate) fn string_initial(vt: &VType, s: &str, here: &str) -> Result<Lit> {
             vt.key
         ));
     }
-    if let Some((lo, hi)) = vt.chars {
-        let n = s.chars().count() as i64;
-        if n < lo || n > hi {
+    if let Some((lo, hi)) = vt.code_points {
+        if let Some(c) = s.chars().find(|&c| !(lo..=hi).contains(&(c as i64))) {
             return invalid(format!(
-                "{here}: value {} has {n} character{}, outside the {} \
-                 that type {}'s SizeRangeInCharacters allows: give one \
-                 whose length is in that range",
+                "{here}: value {} has the character {} (U+{:04X}, code \
+                 point {}), outside the {} that type {}'s \
+                 SizeRangeInCharacters allows: give one whose characters \
+                 are all in that range",
                 repr(s),
-                if n == 1 { "" } else { "s" },
-                chars_text(lo, hi),
+                repr(&c.to_string()),
+                c as u32,
+                c as u32,
+                code_points_text(lo, hi),
                 vt.key
             ));
         }
@@ -4393,25 +4396,19 @@ impl Compiler<'_> {
             // The Green Book says a condition can't refer forward, and
             // gives an example that does (contradictory 79).
             if !r.arg && self.ahead.contains(&pkey) && self.restricting {
-                // Criteria on its own entries, which decode-then-test
-                // reads (contradictory 17); given-value reads command
-                // conditions alone.
-                return crate::resolve::rejected_offering(
-                    "forward-condition",
-                    where_,
-                    &format!(
-                        "its RestrictionCriteria compare {pkey}, one of its \
-                         own entries, which the packet decodes after them; \
-                         XTCE 1.3 says criteria constrain entries \"from the \
-                         parent Container\", while the Green Book reads them \
-                         on the container's own entries too (5.8.3, p. \
-                         5-29, and its example in 4.3.4.9.3, p. 4-151), \
-                         though it says a condition \"cannot refer \
-                         'forward'\" (5.8.4; contradictory 17 and 79): \
-                         compare a value of the base instead"
-                    ),
-                    &["decode-then-test"],
-                );
+                // Criteria on its own entries, which a derived container
+                // tests once they are decoded (contradictory 17); a
+                // container compiled where that can't be done, such as
+                // one a ContainerRefEntry includes, is refused.
+                return unsupported(format!(
+                    "{where_}: its RestrictionCriteria compare {pkey}, one \
+                     of its own entries, which the packet decodes after \
+                     them; tcs-xtce tests such criteria once a derived \
+                     container's own entries are decoded (contradictory \
+                     17), but not for a container that a ContainerRefEntry \
+                     includes or that dynamic-match picks: compare a value \
+                     of the base instead"
+                ));
             }
             if !r.arg && self.ahead.contains(&pkey) {
                 return crate::resolve::rejected_only(
@@ -5483,7 +5480,7 @@ impl Compiler<'_> {
 
     /// Refuses a command entry's IncludeCondition on an argument whose
     /// entry comes after it in the command (contradictory 79), as
-    /// `--resolve-open forward-condition:reject` does, offering
+    /// `--resolve-open forward-argument-condition:reject` does, offering
     /// `given-value`; or, under `given-value`, where the later entry is
     /// repeated or holds part of an array, which it doesn't read.
     ///
@@ -5501,19 +5498,19 @@ impl Compiler<'_> {
     /// Always Unsupported.
     fn later_argument<T>(&self, name: &str, where_: &str) -> Result<T> {
         let name = repr(name);
-        if self.resolve.is("forward-condition", "given-value") {
+        if self.resolve.is("forward-argument-condition", "given-value") {
             return unsupported(format!(
                 "{where_}: an IncludeCondition compares argument {name}, \
                  whose entry comes after it in the command and is repeated \
                  or holds only part of an array; \u{2}--resolve-open \
-                 forward-condition:given-value compares the value the \
+                 forward-argument-condition:given-value compares the value the \
                  program gives an argument only where its later entry \
                  holds it whole and once: compare a value encoded before \
                  the condition, or give {name} such an entry"
             ));
         }
         crate::resolve::rejected_offering(
-            "forward-condition",
+            "forward-argument-condition",
             where_,
             &format!(
                 "an IncludeCondition compares argument {name}, whose entry \

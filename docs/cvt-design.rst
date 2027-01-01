@@ -334,12 +334,10 @@ designation made at setup allows it. The table follows the store:
 - **Strings and binary values** have the room their encoding gives,
   as now. A string or binary *session variable* has no encoding to
   give one; today its room is zero, so it can hold nothing. Room for
-  it comes from, in order: its type's ``SizeRangeInCharacters``
-  maximum, under ``--resolve-open size-range:characters`` only (four
-  bytes a character in UTF-8); else a size in bytes the program states
+  it comes from, in order: a size in bytes the program states
   for that parameter when the mission is read (``Options::session_room``);
   else dynamic allocations. Without any of them, the mission is refused
-  when it is read, naming every such parameter and the three ways
+  when it is read, naming every such parameter and the two ways
   (`D5`_). A value longer than its room is refused when it is
   recorded, as ``Store::set`` refuses one now, and never cut short.
 - **Arrays with no largest size** have no slots and are kept whole, as
@@ -879,6 +877,9 @@ D5. **Room for session strings and binary values.** Decided 2026-12-26,
     as recommended: from ``SizeRangeInCharacters`` under
     ``size-range:characters``, else a size the program states, else
     dynamic allocations, else refused, the refusal naming all three.
+    Since 2026-12-31 the first is gone: a ``SizeRangeInCharacters``
+    restricts a string's character set, not its length (contradictory
+    8), and the refusal names the other two.
     The alternative, room for the longest literal the document gives the
     parameter, would let a later set fail at run time. Where the stated
     size lives was decided on 2026-12-28 (Q-D5-room, option 2), and is

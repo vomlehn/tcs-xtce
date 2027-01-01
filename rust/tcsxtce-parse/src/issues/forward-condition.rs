@@ -1,13 +1,9 @@
-// A criterion or IncludeCondition on a value the packet decodes after
-// it (contradictory 79): refused; or, for a derived container's
-// criteria on its own entries (contradictory 17) only, those entries
-// decoded first and the criteria tested then; or, for a command
-// argument's IncludeCondition on an argument whose entry comes later
-// only, the value the program gives tested when the command is built,
-// and decoding such a command refused. A telemetry IncludeCondition,
-// an IndirectParameterRefEntry and a lookup's criteria are refused
-// under all three.
-issue(
-    "forward-condition",
-    &["reject", "decode-then-test", "given-value"],
-)
+// A telemetry criterion or IncludeCondition on a value the packet
+// decodes after it (contradictory 79): refused, the one reading; a
+// history reading, the parameter's value from the last packet that held
+// it, is planned for an IncludeCondition. An IndirectParameterRefEntry
+// and a lookup's criteria have no other reasonable reading. A derived
+// container's criteria on its own entries (contradictory 17) are tested
+// once the entries are decoded, with no option; a command's
+// IncludeCondition on a later argument is forward-argument-condition.
+issue("forward-condition", &["reject"])

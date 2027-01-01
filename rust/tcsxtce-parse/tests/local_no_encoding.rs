@@ -20,7 +20,8 @@ use tcsxtce_parse::setting::Spelling;
 /// Makes a document: SpaceSystem `Sat`, with local parameters of types
 /// without a data encoding, `Count` (an unsigned integer), `Level` (a
 /// float), `Ready` (a boolean), `Mode` (an enumeration), `Name` (a string
-/// of at most 8 characters), `Free` (a string of any length), `Blob`
+/// of printable ASCII characters), `Free` (a string of any characters),
+/// `Blob`
 /// (binary data), `Span` (a relative time), `At` (an absolute time),
 /// `Rec` (an aggregate of a CountType `n` and a NameType `s`) and `Arr`
 /// (an array of three CountTypes), `Coded` (an aggregate of a CountType
@@ -60,7 +61,7 @@ fn doc(entries: &str, cmd: &str) -> String {
           <Enumeration value="1" label="On"/>
         </EnumerationList></EnumeratedParameterType>
       <StringParameterType name="NameType">
-        <SizeRangeInCharacters minInclusive="0" maxInclusive="8"/>
+        <SizeRangeInCharacters minInclusive="32" maxInclusive="126"/>
       </StringParameterType>
       <StringParameterType name="FreeType"/>
       <BinaryParameterType name="BlobType"/>
@@ -152,10 +153,9 @@ fn to_set(parameter: &str, value: &str) -> String {
 }
 
 /// Reads a document with every open point at its default but those
-/// given, and `size-range:characters`: every type is checked, used or
-/// not, and a SizeRangeInCharacters is refused by default (contradictory
-/// 8). `Free` and `Blob`, which nothing else bounds, are given 16 bytes
-/// of room each (`Options::session_room`).
+/// given: every type is checked, used or not. `Name`, `Free`, `Blob` and
+/// `Rec`, which hold strings or binary data that nothing else bounds, are
+/// given 16 bytes of room each (`Options::session_room`).
 ///
 /// # Arguments
 ///
@@ -170,12 +170,17 @@ fn to_set(parameter: &str, value: &str) -> String {
 ///
 /// The error's text, if the document is refused.
 fn read(text: &str, resolve: &[&str]) -> Result<Mission, String> {
-    read_opts(
-        text,
-        resolve,
-        rooms(&[("/Sat/Free", 16), ("/Sat/Blob", 16)]),
-    )
+    read_opts(text, resolve, rooms(&ROOMS))
 }
+
+/// The room, in bytes, [`read`] gives each parameter that holds a string
+/// or binary data.
+const ROOMS: [(&str, usize); 4] = [
+    ("/Sat/Name", 16),
+    ("/Sat/Free", 16),
+    ("/Sat/Blob", 16),
+    ("/Sat/Rec", 16),
+];
 
 /// Gives session rooms by path.
 ///
@@ -211,12 +216,7 @@ fn read_opts(
     room: BTreeMap<String, usize>,
 ) -> Result<Mission, String> {
     let opts = Options {
-        resolve: Resolutions::parse(
-            ["size-range:characters"]
-                .into_iter()
-                .chain(resolve.iter().copied()),
-        )
-        .unwrap(),
+        resolve: Resolutions::parse(resolve.iter().copied()).unwrap(),
         session_room: room,
         ..Options::default()
     };
@@ -410,9 +410,9 @@ fn a_raw_comparison_of_an_unencoded_member_is_refused() {
 
 #[test]
 fn strings_times_arrays_and_aggregates_without_encodings_may_be_compared() {
-    // A string's SizeRangeInCharacters bounds it, read as characters
-    // (contradictory 8, as read gives); a time holds its seconds; an
-    // array's or an aggregate's parts are bounded as they would be alone.
+    // A string has the room read states for it; a time holds its seconds;
+    // an array's or an aggregate's parts are bounded as they would be
+    // alone.
     for (parameter, value, resolve) in [
         ("Name", "abc", None),
         ("Span", "PT5S", None),
@@ -448,7 +448,7 @@ fn an_unbounded_string_or_binary_without_an_encoding_is_refused() {
     // Nothing but an encoding bounds them, and tcs-xtce gives every value
     // its room before it runs: the refusal says what to give the type.
     for (parameter, value, add) in [
-        ("Free", "abc", "a SizeRangeInCharacters with a maxInclusive"),
+        ("Free", "abc", "give the type a data encoding"),
         ("Blob", "0102", "a BinaryDataEncoding with a SizeInBits"),
     ] {
         let text = doc("", &compared(parameter, value, false));
@@ -467,20 +467,23 @@ fn an_unbounded_string_or_binary_without_an_encoding_is_refused() {
 #[test]
 fn every_unbounded_session_variable_is_refused_when_the_mission_is_read() {
     // None is set or compared: each still needs its room for the table.
+    // A SizeRangeInCharacters bounds a string's characters, not its
+    // length (contradictory 8), so Name needs room too.
     let e = read_opts(&doc("", ""), &[], BTreeMap::new()).unwrap_err();
-    assert!(e.contains("parameters /Sat/Free, /Sat/Blob have"), "{e}");
-    assert!(e.contains("--resolve-open size-range:characters"), "{e}");
+    assert!(
+        e.contains("parameters /Sat/Name, /Sat/Free, /Sat/Blob, /Sat/Rec have"),
+        "{e}"
+    );
+    assert!(!e.contains("SizeRangeInCharacters"), "{e}");
     assert!(e.contains("session_room"), "{e}");
     assert!(e.contains("dynamic_allocations"), "{e}");
-    let e =
-        read_opts(&doc("", ""), &[], rooms(&[("/Sat/Free", 4)])).unwrap_err();
-    assert!(e.contains("parameter /Sat/Blob has"), "{e}");
+    let e = read_opts(&doc("", ""), &[], rooms(&ROOMS[..3])).unwrap_err();
+    assert!(e.contains("parameter /Sat/Rec has"), "{e}");
 }
 
 #[test]
 fn dynamic_allocations_give_an_unbounded_session_variable_its_room() {
     let opts = Options {
-        resolve: Resolutions::parse(["size-range:characters"]).unwrap(),
         dynamic_allocations: true,
         ..Options::default()
     };
@@ -499,7 +502,12 @@ fn a_stated_room_bounds_a_session_string_in_bytes() {
     let m = read_opts(
         &doc("", ""),
         &[],
-        rooms(&[("/Sat/Free", 4), ("/Sat/Blob", 2)]),
+        rooms(&[
+            ("/Sat/Name", 4),
+            ("/Sat/Free", 4),
+            ("/Sat/Blob", 2),
+            ("/Sat/Rec", 4),
+        ]),
     )
     .unwrap();
     let cvt = m.cvt().unwrap();
@@ -518,38 +526,33 @@ fn a_stated_room_bounds_a_session_string_in_bytes() {
 }
 
 #[test]
-fn size_range_in_characters_gives_four_bytes_a_character() {
-    // Name's type holds at most 8 characters: 32 bytes.
+fn size_range_in_characters_restricts_the_characters() {
+    // Contradictory 8: Name's type allows code points 32 to 126 only.
     let m = read(&doc("", ""), &[]).unwrap();
     let cvt = m.cvt().unwrap();
     let name = m.parameter(m.top(), "/Sat/Name").unwrap();
-    let most = "\u{1f600}".repeat(8);
-    assert_eq!(most.len(), 32);
-    cvt.set(name, Datum::Str(&most), Time(1), Origin::Operator)
+    cvt.set(name, Datum::Str("Sat 1"), Time(1), Origin::Operator)
         .unwrap();
+    for bad in ["\u{e9}", "a\tb"] {
+        let got = cvt.set(name, Datum::Str(bad), Time(2), Origin::Operator);
+        assert!(matches!(got, Err(CvtError::Set { .. })), "{bad}: {got:?}");
+    }
 }
 
 #[test]
 fn a_stated_room_for_no_parameter_is_refused() {
-    let e = read_opts(
-        &doc("", ""),
-        &[],
-        rooms(&[("/Sat/Free", 4), ("/Sat/Blob", 2), ("/Sat/Nope", 4)]),
-    )
-    .unwrap_err();
+    let e =
+        read_opts(&doc("", ""), &[], rooms(&[("/Sat/Nope", 4)])).unwrap_err();
     assert!(e.contains("session_room names /Sat/Nope"), "{e}");
     assert!(e.contains("no parameter of the mission"), "{e}");
 }
 
 #[test]
 fn a_stated_room_a_parameter_does_not_take_is_refused() {
-    // Name's room comes from its SizeRangeInCharacters.
-    let e = read_opts(
-        &doc("", ""),
-        &[],
-        rooms(&[("/Sat/Free", 4), ("/Sat/Blob", 2), ("/Sat/Name", 4)]),
-    )
-    .unwrap_err();
-    assert!(e.contains("room to parameter /Sat/Name"), "{e}");
-    assert!(e.contains("Leave /Sat/Name out"), "{e}");
+    // Count, an integer, takes no room.
+    let mut given = ROOMS.to_vec();
+    given.push(("/Sat/Count", 4));
+    let e = read_opts(&doc("", ""), &[], rooms(&given)).unwrap_err();
+    assert!(e.contains("room to parameter /Sat/Count"), "{e}");
+    assert!(e.contains("Leave /Sat/Count out"), "{e}");
 }

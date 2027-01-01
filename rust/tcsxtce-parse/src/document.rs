@@ -164,6 +164,9 @@ pub struct Document {
     /// Where each place in the input came from, when includes were put
     /// in place in it; `None` when the input is the document as read.
     origins: Option<Arc<Origins>>,
+    /// The earlier XTCE version, such as `1.2`, the document was written
+    /// in and converted from; `None` for a document written in XTCE 1.3.
+    converted_from: Option<String>,
 }
 
 impl Default for Document {
@@ -200,6 +203,7 @@ impl Document {
             output: Buffer::with_capacity(output),
             indent: true,
             origins: None,
+            converted_from: None,
         }
     }
 
@@ -371,6 +375,27 @@ impl Document {
     /// The origins, or `None` when the input is the document as read.
     pub fn origins(&self) -> Option<&Arc<Origins>> {
         self.origins.as_ref()
+    }
+
+    /// Records that the document was written in an earlier XTCE version
+    /// and converted to XTCE 1.3, so that a point that version settles
+    /// and XTCE 1.3 leaves open is read as the earlier version says.
+    ///
+    /// # Arguments
+    ///
+    /// * `version` - The version, such as `1.2`.
+    pub fn set_converted_from(&mut self, version: &str) {
+        self.converted_from = Some(version.to_string());
+    }
+
+    /// Says which earlier XTCE version the document was converted from.
+    ///
+    /// # Returns
+    ///
+    /// The version, such as `1.2`, or `None` for a document written in
+    /// XTCE 1.3.
+    pub fn converted_from(&self) -> Option<&str> {
+        self.converted_from.as_deref()
     }
 
     /// Replaces the root by deserializing everything `reader` yields.

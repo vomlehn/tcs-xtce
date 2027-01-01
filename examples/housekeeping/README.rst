@@ -264,7 +264,7 @@ that they print the same thing:
    decode at 44: 7 bytes -> Status{packet_length=5, heater_on=true, temperature=-20.0, bus_voltage=26.875, heater_power=12.734375}
    decode at 51: 5 bytes -> Status{packet_length=3, heater_on=false, temperature=5.0, bus_voltage=28.0, heater_power=none}
    encode Status{packet_length=5, heater_on=true, temperature=20.0, bus_voltage=28.0, heater_power=none} -> error:Missing (HeaterPower has no value, but its include condition requires one)
-   encode Status{packet_length=3, heater_on=false, temperature=300.0, bus_voltage=28.0, heater_power=none} -> error:OutOfRange (value of Temperature is outside its valid range, its encoding, its allowed number of characters or its restrictionPattern)
+   encode Status{packet_length=3, heater_on=false, temperature=300.0, bus_voltage=28.0, heater_power=none} -> error:OutOfRange (value of Temperature is outside its valid range, its encoding, its allowed characters or its restrictionPattern)
    decode 0005125c (cut short) -> error:Truncated (packet too short for BusVoltage)
    decode 00040478e200 (PacketLength one too many) -> error:Trailing (the bytes given go on after the packet of /Housekeeping/Status ends, which --resolve-open trailing-data:runtime-error refuses: give the packet's bytes alone, or decode it with decode_prefix, which gives the bytes it took; --resolve-open trailing-data:ignore-trailing ignores the bytes after it)
    housekeeping: Rust, C, C++ and Python output identical

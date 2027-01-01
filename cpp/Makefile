@@ -375,7 +375,8 @@ $(BUILD)/negative_raw_test_cxx: tests/negative_raw_test.c $(NR_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -o $@
 
-# The codecs generated with --resolve-open forward-condition:given-value.
+# The codecs generated with --resolve-open
+# forward-argument-condition:given-value.
 FG_DEPS := tests/mission/forward_given.h include/tcsxtce.h $(TCSXTCE_LIB)
 
 $(BUILD)/forward_given_test: tests/forward_given_test.c $(FG_DEPS) | $(BUILD)

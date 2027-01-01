@@ -30,9 +30,8 @@
     (`reading-undefined-14`_), refusing one the type's own size and
     signedness can't hold with ``OutOfRange``. Encoding takes the integer
     back through the calibrator, as ``--resolve-open calibrator-inverse``
-    says of a telemetry type (`reading-undefined-158`_) and
-    ``--resolve-open command-calibrator`` of a command's
-    (`reading-contradictory-57`_), and the float encoding holds the
+    says of a telemetry type (`reading-undefined-158`_) and always for a
+    command's (`reading-contradictory-57`_), and the float encoding holds the
     result. A constant's ``initialValue`` is compared as the value a
     packet holds for it, as any calibrated integer's is
     (`reading-undefined-176`_).

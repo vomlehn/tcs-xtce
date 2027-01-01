@@ -16,7 +16,8 @@ sender has and a receiver of the packet doesn't, or nothing, or whether
 such a document is wrong. The specification says nothing of it.
 
 An argument whose entry comes after the condition is `contradictory
-79`_'s, ``--resolve-open forward-condition``, and no part of this issue.
+79`_'s, ``--resolve-open forward-argument-condition``, and no part of
+this issue.
 
 Locations:
 

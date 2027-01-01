@@ -685,42 +685,19 @@ fn size_ranged(range: &str, attrs: &str) -> String {
 }
 
 #[test]
-fn a_size_range_in_characters_is_refused_by_default() {
-    // Its documents read it three ways (contradictory 8).
-    let text = size_ranged(r#"minInclusive="1" maxInclusive="3""#, "");
-    let got = unsupported(&text);
-    assert!(
-        got.contains("type /Sat/S: a SizeRangeInCharacters"),
-        "{got}"
-    );
-    assert!(got.contains("(contradictory 8)"), "{got}");
-    assert!(got.contains("size-range:reject rejects it"), "{got}");
-    assert!(got.contains("its other resolution, characters"), "{got}");
-}
-
-/// Compiles a document under `--resolve-open size-range:characters`.
-///
-/// # Arguments
-///
-/// * `text` - The document.
-///
-/// # Returns
-///
-/// The mission.
-fn by_characters(text: &str) -> tcsxtce_parse::model::Mission {
-    compile_with(&[text], &Options::resolving("size-range:characters"))
-}
-
-#[test]
-fn a_size_range_in_characters_limits_characters_on_request() {
+fn a_size_range_in_characters_gives_the_code_points_allowed() {
+    // Contradictory 8: it restricts the character set, each character's
+    // code point lying in its range, with no option.
     for (range, want) in [
-        (r#"minInclusive="1" maxInclusive="3""#, (1, 3)),
-        (r#"maxInclusive="3""#, (0, 3)),
+        (r#"minInclusive="32" maxInclusive="126""#, (32, 126)),
+        (r#"maxInclusive="127""#, (0, 127)),
         (r#"minInclusive="2""#, (2, i64::MAX)),
     ] {
-        let m = by_characters(&size_ranged(range, ""));
-        assert_eq!(field_vt(&m, 0).chars, Some(want), "{range}");
+        let m = compile(&size_ranged(range, ""));
+        assert_eq!(field_vt(&m, 0).code_points, Some(want), "{range}");
     }
+    let e = Resolutions::parse(["size-range:characters"]).unwrap_err();
+    assert!(e.to_string().contains("no issue 'size-range'"), "{e}");
 }
 
 #[test]
@@ -728,38 +705,37 @@ fn a_size_range_in_characters_that_allows_nothing_is_refused() {
     for (range, want) in [
         (
             r#"minInclusive="-1""#,
-            "minInclusive -1, but a string can't",
+            "minInclusive -1, but it gives the range of the Unicode code \
+             points",
         ),
         (
             r#"minInclusive="3" maxInclusive="2""#,
-            "minInclusive 3 above maxInclusive 2, so no string fits",
+            "minInclusive 3 above maxInclusive 2, so no character's code \
+             point",
         ),
     ] {
         let text = size_ranged(range, "");
-        let got = try_compile_with(
-            &[&text],
-            &Options::resolving("size-range:characters"),
-        )
-        .expect_err("refused")
-        .render(Spelling::CommandLine);
+        let got = try_compile_with(&[&text], &Options::default())
+            .expect_err("refused")
+            .render(Spelling::CommandLine);
         assert!(got.contains(want), "{range}: {got}");
     }
 }
 
 #[test]
 fn an_initial_value_outside_the_size_range_is_refused() {
-    let range = r#"minInclusive="2" maxInclusive="3""#;
-    // Characters, not bytes: two characters in four bytes are taken.
-    by_characters(&size_ranged(range, r#" initialValue="éé""#));
-    let text = size_ranged(range, r#" initialValue="a""#);
-    let got = try_compile_with(
-        &[&text],
-        &Options::resolving("size-range:characters"),
-    )
-    .expect_err("refused")
-    .render(Spelling::CommandLine);
+    // ASCII only: "ab" is taken, whatever its length; "é" is refused.
+    let range = r#"minInclusive="0" maxInclusive="127""#;
+    compile(&size_ranged(range, r#" initialValue="ab""#));
+    let text = size_ranged(range, r#" initialValue="é""#);
+    let got = try_compile_with(&[&text], &Options::default())
+        .expect_err("refused")
+        .render(Spelling::CommandLine);
     assert!(
-        got.contains("has 1 character, outside the 2 to 3 characters"),
+        got.contains(
+            "(U+00E9, code point 233), outside the code points 0 to \
+             127"
+        ),
         "{got}"
     );
 }

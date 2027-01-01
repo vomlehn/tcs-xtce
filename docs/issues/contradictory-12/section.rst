@@ -36,3 +36,7 @@ Locations:
 
 tcs-xtce's reading: `contradictory 12 in the manual
 <tcs-xtce.html#reading-contradictory-12>`__.
+
+Why such a type is valid: the annotation is documentation, the element is
+optional and no appinfo rule requires it, and only the schema and its
+appinfo rules make a document invalid (XTCE 1.3, 6.3, p. 16).

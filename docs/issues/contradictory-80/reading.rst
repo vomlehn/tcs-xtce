@@ -13,7 +13,9 @@
     base, a reading of tcs-xtce's own where nothing says more: the packet
     is that container's entries, then its own, and the
     ``BaseMetaCommand``'s container isn't included, though its arguments
-    and argument assignments are still inherited. Another meta-command's
-    container named so is then read as `undefined 73`_ says, under
-    ``foreign-command-container``. A command that includes such a
-    meta-command's container reads it the same way.
+    and argument assignments are still inherited. The container named
+    must be one the meta-command may extend, such as a
+    ``CommandContainerSet`` container or a telemetry container: another
+    meta-command's is private to it, and refused (`undefined 73`_). A
+    command that includes such a meta-command's container reads it the
+    same way.

@@ -842,6 +842,19 @@ between XTCE versions <xtce-version-differences.html>`__. A refusal also
 names ``tcs-xtcee convert FILE --to 1.3``, which converts the document
 for good, asking for what it can't decide.
 
+**What XTCE 1.2 settles and XTCE 1.3 leaves open.** A CRC's
+``reflectData`` and ``reflectRemainder`` reverse bits in an XTCE 1.2
+document, the one meaning XTCE 1.2 gives them, whatever ``--resolve-open
+data-reflect`` and ``remainder-reflect`` say; XTCE 1.3 leaves them open
+(`reading-ambiguous-11`_, `reading-ambiguous-109`_). XTCE 1.2 gives a
+container's CRC no ``parameterRef``, though, so tcs-xtce computes no
+XTCE 1.2 CRC: it refuses one, or drops it under ``--resolve-open
+check-location:ignore`` (`undefined 104`_), and the reading is ready for
+when one is placed. ``tcs-xtcee convert`` keeps the attributes
+as they are, so a document converted for good needs
+``data-reflect:reflect-bits`` and ``remainder-reflect:bit-reflect`` to be
+read as it was meant.
+
 **Descriptive items left out.** Names, descriptions and ancillary data
 that XTCE 1.3 has no place for are left out, as they change no value.
 tcs-xtce says how many in a note on standard error; ``--list-dropped``
@@ -1322,12 +1335,10 @@ slot by its path, into the caller's buffer.
 **Session variables.** A parameter whose type has no data encoding is
 one no packet holds, a session variable (660.1-G-2, 5.10, p. 5-30), and the
 table gives it an entry like any other. Its value's room is known from
-its type, but for a string or binary value nothing in the type may
-bound: a string type without a ``SizeRangeInCharacters`` ``maxInclusive``
-(or one read without ``--resolve-open size-range:characters``), and any
-binary type. Such a value takes its room, in order, from its type's
-``SizeRangeInCharacters`` ``maxInclusive`` under ``size-range:characters``,
-four bytes of UTF-8 a character; from ``Options::session_room``, the room
+its type, but for a string or binary value nothing in the type bounds
+it: a ``SizeRangeInCharacters`` restricts a string's characters, not
+its length (see `contradictory 8`_). Such a value takes its room, in
+order, from ``Options::session_room``, the room
 in bytes the program states for the parameter by its path, such as
 ``/S/Name`` (a string's in bytes of UTF-8, not characters); or, with
 ``Options::dynamic_allocations``, from nothing, starting empty and
@@ -1904,8 +1915,8 @@ have no such sentence.
 member, named like packet fields (snake_case, with a trailing ``_`` for
 reserved names). Members are encoded one after another in the order of
 the ``MemberList`` and may have any supported type, including other
-aggregates, and arrays with ``--resolve-open aggregate-array:allow`` or
-``--match-implementation aggregate-array:yamcs``. In Rust the struct derives ``Debug``, ``Clone``,
+aggregates, and arrays (see `reading-contradictory-77`_). In Rust the
+struct derives ``Debug``, ``Clone``,
 ``PartialEq`` and ``Default``. In Python it is a dataclass, and a field
 of an aggregate type defaults to a new instance. In C, each type is
 declared after the types it contains. Errors in a member name the
@@ -2484,10 +2495,10 @@ formats the message.
    * - ``OutOfRange``
      - A value doesn't fit its encoding or is outside its type's
        ``ValidRange`` (or an argument's ``ValidRangeSet``; `contradictory 34`_),
-       or a binary value is too short, or a string has fewer or more
-       characters than its ``SizeRangeInCharacters`` allows (under
-       ``--resolve-open size-range:characters``), or doesn't match its
-       ``restrictionPattern`` (`undefined 18`_)
+       or a binary value is too short, or a string has a character whose
+       code point its ``SizeRangeInCharacters`` doesn't allow (see
+       `contradictory 8`_), or doesn't match its ``restrictionPattern``
+       (`undefined 18`_)
    * - ``InvalidString``
      - A string isn't valid in its character set, or contains its
        termination character
@@ -2559,10 +2570,10 @@ formats the message.
    * - ``Undecodable``
      - Decoding reaches an include condition that compares an argument
        it doesn't hold there: with ``--resolve-open
-       forward-condition:given-value``, one whose entry comes after the
-       condition in the command (`contradictory 79`_); or one no entry
-       places, where decoding a command that has such an argument always
-       fails (`undefined 171`_). Such a command can be
+       forward-argument-condition:given-value``, one whose entry comes
+       after the condition in the command (`contradictory 79`_); or one
+       no entry places, where decoding a command that has such an
+       argument always fails (`undefined 171`_). Such a command can be
        built but not decoded (``XTCE_PK_UNDECODABLE``, 23, in C)
    * - ``Unformattable``
      - A value can't be shown as text as its type's ``NumberFormat``
@@ -3520,9 +3531,7 @@ words:
 
 An array's dimension has one size for all its elements (see "Arrays"
 under `Supported XTCE`_), so lines of different lengths can't be one
-array, and an aggregate member can't be an array without
-``--resolve-open aggregate-array:allow`` (see "Aggregates"), so
-each line is a copy of a container,
+array, so each line is a copy of a container,
 ``Line``, holding ``WordCount`` and the array ``Words``, which
 ``Paragraph`` repeats ``LineCount`` times:
 
@@ -3648,7 +3657,7 @@ documents, records three packets after it, and decodes them again as a
    set digest: the same for rover.xtce, dt.xtce, pus.xtce
    ...
    decode at 55: 14 bytes -> Event{ccsds_version=0, ccsds_apid=100, ccsds_seq_flags=3, ccsds_seq_count=2, pus_version=2, pus_time_ref=0, pus_counter=2, event=OVERHEAT, event_data=85}
-   encode Hk{..., left_turns=1001, right_turns=0} -> error:OutOfRange (value of left-turns is outside its valid range, its encoding, its allowed number of characters or its restrictionPattern)
+   encode Hk{..., left_turns=1001, right_turns=0} -> error:OutOfRange (value of left-turns is outside its valid range, its encoding, its allowed characters or its restrictionPattern)
 
 See the `split-mission README <../examples/split-mission/index.html>`__
 for more.
@@ -4098,25 +4107,26 @@ Parameter and argument types
    Integer, Float, Enumerated, Boolean, String, Binary, AbsoluteTime,
    RelativeTime, Array and Aggregate. A type with a ``baseType``
    inherits from its base type, which must be the same kind of type,
-   possibly in another document, as the Element Description's Tables 4-1
-   and 4-2 say: what it leaves out, or gives empty, is its base type's;
-   what else it gives replaces its base type's, whole, but its
-   enumerations, context alarms, context calibrators and ancillary data
-   come before its base type's. It can't change its base type's data
-   encoding, apart from its calibrators and transform algorithms, nor its
-   ``sizeInBits``, ``signed``, ``characterWidth``, ``oneStringValue``,
-   ``zeroStringValue`` or ``validRangeAppliesToCalibrated``: what it gives
-   of these attributes is replaced by its base type's, with a warning. A
-   data encoding it gives that differs from its base type's, apart from
-   its calibrators and transform algorithms, or that it gives where its
-   base type has none, is refused, or read as ``--resolve-open
-   derived-encoding`` says (see `reading-contradictory-9`_). A time
-   type's ``Encoding`` is likewise its base type's. ``--resolve-open
-   base-type-merge:replace-or-merge`` inherits as Yamcs does instead (see
-   `Resolving open issues: --resolve-open`_). An integer or float argument
-   type's ``ValidRangeSet``, where its base type has one too, replaces it
-   or comes before it as ``--resolve-open valid-range-inheritance``
-   says (see `reading-contradictory-81`_).
+   possibly in another document (see `reading-contradictory-9`_). Its
+   XML attributes, such as ``sizeInBits``, ``signed``,
+   ``characterWidth``, ``oneStringValue`` and ``zeroStringValue``, are
+   its own where it gives them and its base type's where it doesn't, as
+   the schema lets it redefine any of them. Its elements are inherited as
+   the Element Description's Tables 4-1 and 4-2 say: what it leaves out,
+   or gives empty, is its base type's; what else it gives replaces its
+   base type's, whole, with the attributes on it, but its enumerations,
+   context alarms, context calibrators and ancillary data come before its
+   base type's. It can't change its base type's data encoding, apart from
+   its calibrators and transform algorithms: a data encoding it gives
+   that differs from its base type's, apart from those, or that it gives
+   where its base type has none, is refused, or read as ``--resolve-open
+   derived-encoding`` says. A time type's ``Encoding`` is likewise its
+   base type's. ``--match-implementation base-type-merge:yamcs`` inherits
+   as Yamcs does instead (see `Documents written for other
+   implementations`_). An integer or float argument type's
+   ``ValidRangeSet``, where its base type has one too, replaces it or
+   comes before it as ``--resolve-open valid-range-inheritance`` says
+   (see `reading-contradictory-81`_).
 
    An enumeration's labels may not share a value: XTCE says its
    "values cannot be duplicated" and must not "overlap in the mappings",
@@ -4156,14 +4166,12 @@ Aggregates
    the aggregate: the demo's ``ScaledPair`` has a ``Value`` that
    ``ScaleMode`` chooses the calibrator of.
 
-   A member may not be an array. The documentation of ``MemberType`` in
-   the XTCE 1.2 and 1.3 schemas says "References to an array data type
-   is currently not supported", though the schemas accept such a member
-   and the Element Description allows one (`contradictory 77`_);
-   tcs-xtce refuses one as unsupported by default, and ``--resolve-open
-   aggregate-array:allow`` or ``--match-implementation
-   aggregate-array:yamcs`` lays it out as Yamcs does, packed. With
-   ``member-reference:yamcs`` too, a command's array may be counted by
+   A member may be an array, laid out packed as any member, as Yamcs
+   lays it out too, though the documentation of ``MemberType`` in the
+   XTCE 1.2 and 1.3 schemas says "References to an array data type is
+   currently not supported" (see `reading-contradictory-77`_). With
+   ``--match-implementation member-reference:yamcs``, a command's array
+   may be counted by
    a member before it of its aggregate, or of an aggregate around that,
    as in Yamcs's test document ``array-in-array-arg.xml``; a counting
    member of the same aggregate may be left out, to be filled in from the
@@ -4429,16 +4437,14 @@ Calibrators
    "Rounding to an integer" below says.
 
    The calibrator of an argument type, or of a parameter type in a
-   ``CommandMetaData``, is refused by default, as XTCE's documents
-   disagree on which way it runs (`contradictory 57`_), unless
-   it is its own inverse. Under ``--resolve-open
-   command-calibrator:invert`` it runs from the raw value to the
-   engineering value, as above, and encoding inverts it whatever
-   ``calibrator-inverse`` says; under ``command-calibrator:direct`` it
-   runs from the engineering value to the raw value, so encoding
-   evaluates it, whatever its kind, and decoding inverts it, which works
-   for the calibrators above and fails with ``NotInvertible`` for others.
-   The assigned demo's ``SetScaled`` is read so.
+   ``CommandMetaData``, runs from the raw value to the engineering value,
+   as above, and encoding inverts it whatever ``calibrator-inverse``
+   says (`reading-contradictory-57`_). Under ``--match-implementation
+   command-calibrator:yamcs`` an argument type's runs from the
+   engineering value to the raw value instead, so encoding evaluates it,
+   whatever its kind, and decoding inverts it, which works for the
+   calibrators above and fails with ``NotInvertible`` for others. The
+   assigned demo's ``SetScaled`` is read so.
 
    A ``PolynomialCalibrator`` term's power is its ``exponent``, whatever
    its place: terms may be left out, as for a power whose coefficient is
@@ -4569,11 +4575,11 @@ Calibrators
    A raw value set with ``Store.set_raw`` is checked against its type's
    ``ValidRange`` (an argument type's ``ValidRangeSet``) by default, as
    encoding an engineering value checks it, and refused with
-   ``OutOfRange`` outside it: a range ``--resolve-open
-   valid-range-domain:raw`` applies to the raw value, or the range of a
-   type with no calibrator, whose raw value is its engineering value, is
+   ``OutOfRange`` outside it: a range that applies to the raw value
+   (``validRangeAppliesToCalibrated="false"``), or the range of a type
+   with no calibrator, whose raw value is its engineering value, is
    checked when the value is set; a range that applies to the calibrated
-   value (``valid-range-domain:calibrated``) is checked when the packet
+   value (the attribute left out or ``true``) is checked when the packet
    is packed, against the value the calibrator gives the raw value,
    calibrated and rounded as decoding the same bits would, since a
    calibrator may read the packet's other values; a raw value the
@@ -4623,7 +4629,7 @@ Rounding to an integer
    refused; -0.003 V is raw -0.3, which rounds half up to 0, and is
    written as 0; -0.006 V is raw -0.6, which rounds to -1, and is
    refused. So does the check of a raw value against its type's
-   ``ValidRange`` under ``--resolve-open valid-range-domain:raw``.
+   ``ValidRange`` where it applies to the raw value.
    tcs-xtce 0.8.1 and earlier made such a value 0, decoded or encoded. A
    float, or a time in seconds, encoded in an integer encoding without a
    calibrator is truncated towards zero (2.7 is 2, -2.7 is -2), as
@@ -4637,17 +4643,12 @@ Rounding to an integer
    Rounding means a value may not survive encoding: in the demo,
    ``RecordCount`` is ``-4 + raw / 2``, so 1 encodes as raw 10 but raw 9
    decodes as 1 too. The type's ``ValidRange`` (an argument type's
-   ``ValidRangeSet``) applies to the calibrated value under
-   ``--resolve-open valid-range-domain:calibrated``, which refuses, as
-   unsupported, a calibrated type whose range or set has
-   ``validRangeAppliesToCalibrated="false"``, since it would never check
-   it (its ``tcsxtce-0`` pin ignores such a range, as tcs-xtce 0 did).
-   A size or count taken from it is bounded through the calibrator.
-   Under ``valid-range-domain:raw`` it applies to the raw
-   value instead, whatever ``validRangeAppliesToCalibrated`` says:
-   decoding checks the raw value read, and encoding the raw value the
-   inverted calibrator gives, rounded as an integer encoding rounds it
-   (see `reading-contradictory-35`_).
+   ``ValidRangeSet``) applies to the calibrated value, unless it has
+   ``validRangeAppliesToCalibrated="false"``, and a size or count taken
+   from it is bounded through the calibrator. With ``false`` it applies
+   to the raw value instead: decoding checks the raw value read, and
+   encoding the raw value the inverted calibrator gives, rounded as an
+   integer encoding rounds it (see `reading-contradictory-35`_).
 
    Encoding an integer or a float outside its type's ``ValidRange``, or an
    argument outside every range of its ``ValidRangeSet``, fails with
@@ -4729,9 +4730,9 @@ Strings
    UTF-8. In the demo, ``Reply`` has ``Code`` (3 bytes) and ``Note``
    (``NoteSize`` bytes).
 
-   A ``SizeRangeInCharacters`` is taken under ``--resolve-open
-   size-range:characters`` only, as the least and most characters a
-   value may have (see `contradictory 8`_). A ``restrictionPattern`` is
+   A ``SizeRangeInCharacters`` gives the least and most Unicode code
+   point each of a value's characters may have, restricting the
+   character set (see `contradictory 8`_). A ``restrictionPattern`` is
    a regular expression a part of the value must match, as the Element
    Description's examples have it, in the syntax of a string alarm's
    ``matchPattern``; one outside that syntax is refused (see
@@ -5435,8 +5436,8 @@ Commands
    entries) are included as in telemetry. A ``CommandContainer`` of a
    meta-command without a ``BaseMetaCommand`` may extend such a container
    through its ``BaseContainer``. A ``CommandContainerSet`` container
-   that extends a meta-command's ``CommandContainer`` is read only under
-   ``--resolve-open command-container-extend:own-arguments`` (see
+   that extends a meta-command's ``CommandContainer`` is refused, that
+   container being private to its meta-command (see
    `reading-contradictory-23`_). A ``CommandContainerSet`` container is
    also a container of its own, as the Green Book calls the set
    "identical in construction to TelemetryMetaData/ContainerSet"
@@ -5485,17 +5486,15 @@ Commands
    copy: the demo's ``SetManyLimits`` sends ``LimitsCount`` copies of
    ``Limits``' container, each with a ``LimitKind`` of 7.
 
-   A ``CommandContainer`` of a meta-command without a ``BaseMetaCommand``
-   may also extend another meta-command's, through its
-   ``BaseContainer``; XTCE doesn't say whose arguments the extended
-   container then holds, and it is refused unless ``--resolve-open
-   foreign-command-container:own-arguments`` takes them as the
-   extending meta-command's, by name (see `reading-undefined-73`_).
+   A ``CommandContainer`` may extend another meta-command's only where
+   that meta-command is its ``BaseMetaCommand``: anywhere else it is
+   refused, as the container is private to its meta-command (see
+   `reading-undefined-73`_).
    A ``CommandContainer`` of a meta-command with a ``BaseMetaCommand``
    that extends a container other than its ``BaseMetaCommand``'s is
    refused unless ``--resolve-open command-base-other:named`` takes the
    container it names as its only base (see `reading-contradictory-80`_).
-   Both readings, and ``command-container-base``'s, hold for an included
+   That reading, and ``command-container-base``'s, hold for an included
    meta-command's container as for a command's own.
 
    The ``ErrorDetectCorrect`` checks of a container a command includes,
@@ -5529,11 +5528,10 @@ Verifiers and significance
    the chain of base meta-commands, its own first; each with its
    context's condition, ``reasonForWarning`` (``None`` when
    not given, which the schemas give no default, told from one given
-   empty), ``consequenceLevel`` (see `reading-contradictory-63`_), the
-   SpaceSystem at risk (see `reading-undefined-54`_) and whether sending
-   the command waits for someone to confirm it, as ``--resolve-open
-   significance-confirm`` says (see `reading-contradictory-91`_: by
-   default a meta-command with a significance is refused),
+   empty), ``consequenceLevel`` (see `reading-contradictory-63`_) and
+   the SpaceSystem at risk (see `reading-undefined-54`_); whether it
+   must be confirmed is the commanding system's choice (see
+   `reading-contradictory-91`_),
    ``Mission::default_significance`` the one that holds by default, the
    meta-command's own or its nearest base's, which
    ``Mission::default_significances`` gives too (see
@@ -5568,10 +5566,9 @@ Sending a command
    checked, never acted on. ``Mission::constraints`` gives each
    transmission constraint's condition, ``ArgumentRestrictionList``,
    ``timeOut`` and ``suspendable``, and whether the command is held until
-   the condition is true or while it is, as ``--resolve-open
-   constraint-sense`` reads it (see `reading-contradictory-64`_), its own
-   and each base's in the order ``--resolve-open sending-inheritance``
-   gives them (see `reading-contradictory-90`_);
+   the condition is true or while it is (see
+   `reading-contradictory-64`_), each base's before its own, the
+   furthest base's first (see `reading-contradictory-90`_);
    ``Mission::interlock`` the ``Interlock`` of the command or its
    nearest base, with the SpaceSystem it holds back (see
    `reading-undefined-58`_), the stage to wait for, the percentage and
@@ -5619,8 +5616,8 @@ Sending a command
    included, until that point's other readings are built. A
    ``verificationProgressPercentage`` given with a stage other than
    ``queued`` or ``executing``, which the schema says it doesn't apply
-   to, is reported as given, with a warning, under ``--resolve-open
-   progress-stage:as-given`` (see `contradictory 67`_); one with
+   to, has no effect: the ``Interlock`` is reported without it, with a
+   warning (see `reading-contradictory-67`_); one with
    ``queued`` is refused, as a queued command has no progress to
    measure (see `reading-contradictory-93`_).
    The C
@@ -7049,15 +7046,16 @@ Medium priority
      received telemetry table" (5.8.3, p. 5-29). It needs a store of each
      parameter's last value across packets, the store a history reading
      of ``instance-past`` would need too. Until then, such an
-     ``IncludeCondition`` is refused under every resolution of
-     ``forward-condition``. ``history`` would also read a derived
-     container's ``RestrictionCriteria`` on its own entries, coming after
-     ``decode-then-test`` among their resolutions: the criteria would be
-     tested before the derived container's entries are decoded, against
-     the value each names from the last packet that held it, as Yamcs
-     tests them (see `Issues with other XTCE implementations
-     <xtce-implementation-issues.html#yamcs>`__). Evidence: none; core;
-     cost: medium.
+     ``IncludeCondition`` is refused, ``reject`` being
+     ``forward-condition``'s only reading. The same store would let
+     ``--match-implementation`` copy Yamcs's reading of a derived
+     container's ``RestrictionCriteria`` on its own entries, which tests
+     them before the derived container's entries are decoded, against
+     the value each names from the last packet that held it (see `Issues
+     with other XTCE implementations
+     <xtce-implementation-issues.html#yamcs>`__), where tcs-xtce decodes
+     the entries first (`reading-contradictory-17`_). Evidence: none;
+     core; cost: medium.
    * The Green Book's reading of a condition on a parameter the packet
      doesn't carry before it (`undefined 168`_) in the generated codecs:
      the parameter's last recorded value, from "a conceptual value
@@ -7337,8 +7335,8 @@ Ignored, without a warning
      out, ``Uncalibrated`` or ``Raw``, as written: see
      `reading-undefined-145`_) and ``description``, the defaults
      being the XTCE 1.2 and 1.3 schemas'. A type with no ``UnitSet``, or
-     with an empty one, has its base type's, read as ``--resolve-open
-     base-type-merge`` says (see `contradictory 9`_); one with none at
+     with an empty one, has its base type's, as the Element
+     Description's Table 4-1 says (see `contradictory 9`_); one with none at
      all, and a time, array or aggregate type, has none. They are
      resolved when the mission is read, so asking allocates nothing.
      The C bridge gives the same through ``xtce_dyn_unit_count(m,
@@ -7372,7 +7370,7 @@ Ignored, without a warning
        ``Mission::ancillary_data(item)`` gives its ``AncillaryData`` in
        document order, each an ``AncillaryData`` (``name``, ``value``,
        ``mime_type``, ``"text/plain"`` when left out, and ``href``): a
-       type's as inherited, as ``--resolve-open base-type-merge`` says
+       type's as inherited, as the Element Description's Table 4-1 says
        (`contradictory 9`_); a container's, command container's or
        meta-command's its own and then each base's, nearest first, as
        the Element Description has them (`incomplete 33`_); and any
@@ -7518,17 +7516,11 @@ Known limitations
   packet gives the array a largest size; one held only in a repeated
   container's copies, as ``BatchValues`` is in ``Batches``, is reached
   through the copies' slots (``Batch[0].BatchValues[1]``).
-* Under ``--resolve-open command-container-extend:own-arguments``, a
-  ``CommandContainerSet`` container that extends a meta-command's
-  ``CommandContainer`` is refused as unsupported where a command repeats
-  it: tcs-xtce doesn't yet place that container's arguments in each
-  copy.
-* Under ``--resolve-open command-calibrator:direct``, a command's time
-  type, an argument type or a ``CommandMetaData``'s parameter type, with
-  a calibrator is refused as unsupported: its units, ``scale``
-  and ``offset`` follow the calibrator, and tcs-xtce can't yet combine
-  them with a calibrator read from the engineering value to the raw
-  value. A calibrator that is its own inverse is read either way.
+* Under ``--match-implementation command-calibrator:yamcs``, a time
+  argument type with a calibrator is refused as unsupported: its units,
+  ``scale`` and ``offset`` follow the calibrator, and tcs-xtce can't yet
+  combine them with a calibrator read from the engineering value to the
+  raw value. A calibrator that is its own inverse is read either way.
 * Some readings are read by the run-time codec but not yet held by the
   generated code, and generating code for a mission that relies on one
   is refused: ``--resolve-open boolean-value:string`` for any boolean
@@ -7748,8 +7740,11 @@ a packet holds or a program gives relies on them, never the document (see
 `reading-undefined-97`_, `reading-undefined-102`_,
 `reading-undefined-92`_ and `reading-undefined-47`_).
 
-``reject`` is the default of every issue that has it but two, each an
-exception the user approved. ``path-scope`` defaults to ``upward``,
+``reject`` is the default of every issue that has it but these, each an
+exception the user approved. ``array-order`` defaults to ``row-major``,
+as the schema says the document means; its other settings serve data
+exchanged under an agreement made outside the document
+(`reading-contradictory-50`_). ``path-scope`` defaults to ``upward``,
 looking for a relative path from each enclosing SpaceSystem as Yamcs
 does, although the Element Description reads as ``exact``: the user
 chose to follow Yamcs here, an exception both to following the Element
@@ -7770,7 +7765,7 @@ version had; issues added later keep their defaults, and a later item
 for an issue overrides it, as in ``all:tcsxtce-0,overlap:reject``.
 ``tcsxtce-0`` gives the defaults of every version before 1.0, which
 read some issues another way by default; 1.0 made ``reject`` the
-default of every issue that has one but the two above, and the table
+default of every issue that has one but those above, and the table
 below notes each issue whose default differed before it. ``tcsxtce-1`` gives 1.0's defaults. Only a major
 version may be named: a minor number, a version newer than the one
 running, and, for one issue, a version older than the issue are errors
@@ -7911,21 +7906,12 @@ departure given two implementations that depart differently.
        its name alone, with no type, so its values aren't checked.
        Without it, the reference is unresolved, as XTCE defines only the
        documents' parameters.
-   * - ``aggregate-array``
-     - ``yamcs``
-     - Lays out an aggregate's member of an array type, packed, with no
-       alignment or padding, as Yamcs does, and as ``--resolve-open
-       aggregate-array:allow`` does too. Without either, such a member is
-       refused as unsupported, as ``MemberType``'s documentation says it
-       is "not supported" (`contradictory 77`_).
    * - ``member-reference``
      - ``yamcs``
      - In a command, an ``ArgumentInstanceRef`` that gives the count of an
        array in an aggregate, naming a member of an aggregate around the
        array, is read as that member of each value of the aggregate, as
-       Yamcs does since 5.11.9 (with ``aggregate-array:yamcs``, or
-       ``--resolve-open aggregate-array:allow``, as only an array member
-       has such a count): the aggregates are searched
+       Yamcs does since 5.11.9: the aggregates are searched
        innermost first, and a member found is used even if an argument
        has the same name. A member given must match its array's length;
        one left out (``None``, or its ``has_`` flag false in C) is filled
@@ -7954,8 +7940,7 @@ departure given two implementations that depart differently.
        does this. Yamcs's other parts of that step, verifiers that need
        command attributes and verifiers changed when the command is sent,
        are Yamcs's own and not copied. Without it, verifiers are combined
-       as ``--resolve-open verifier-inheritance`` says
-       (`reading-contradictory-66`_); the two can't both be given.
+       as `reading-contradictory-66`_ says.
    * - ``json-initial``
      - ``yamcs``
      - In an array's or an aggregate's JSON ``initialValue``, reads a
@@ -7997,9 +7982,8 @@ departure given two implementations that depart differently.
        made only where the list is missing, never happens. Checked in
        Yamcs's ``BaseDataType.java`` (lines 24, 35-36 and 86), at Yamcs
        5.14.3-SNAPSHOT (commit 36b935a, December 2026). Without it, a
-       type with no units of its own has its base type's, as every
-       ``--resolve-open base-type-merge`` reading has it
-       (`contradictory 9`_).
+       type with no units of its own has its base type's, as the Element
+       Description's Table 4-1 has it (`contradictory 9`_).
    * - ``include-condition-outside-packet``
      - ``yamcs``
      - Takes a comparison in a telemetry entry's ``IncludeCondition`` on a
@@ -8113,6 +8097,41 @@ departure given two implementations that depart differently.
        forwards, are not copied. Given with ``--resolve-open
        spline-point-order:step-above`` it agrees; with another reading of
        ``spline-point-order`` it is an error.
+   * - ``constraint-sense``
+     - ``yamcs``
+     - Reports each transmission constraint as holding its command until
+       its condition is true (``send_when_true`` true), as Yamcs 5.14.2
+       does: its ``CommandQueueManager.TransmissionConstraintChecker.check``
+       keeps a command pending while a constraint's criteria don't match.
+       This is the Element Description's reading (660.1-G-2, 4.4.5.3.2,
+       p. 4-171); the specification and the schema hold the command
+       while the condition is true (`reading-contradictory-64`_).
+   * - ``command-calibrator``
+     - ``yamcs``
+     - Evaluates an argument type's calibrator on the engineering value
+       to give the raw value, and inverts it to decode, as Yamcs 5.14.2
+       does: its ``ArgumentTypeProcessor.decalibrate`` takes the
+       calibrator decoding uses from ``ProcessorData.getDecalibrator``,
+       and ``NumericCalibratorProc.decalibrate`` evaluates it. This is
+       the Element Description's reading (660.1-G-2, 4.4.2.1, p. 4-160),
+       against the schema's, which tcs-xtce follows
+       (`reading-contradictory-57`_). It covers argument types only: a
+       ``CommandMetaData``'s parameter types are read as the schema
+       says. A time argument's calibrator is refused under it (see
+       `Known limitations`_).
+   * - ``base-type-merge``
+     - ``yamcs``
+     - Inherits a type from its ``baseType`` as Yamcs 5.14.2 does: what
+       the type gives replaces its base type's, elements as well as
+       attributes, but for a data encoding of the same kind as its base
+       type's, whose parts it gives replace the base type's one by one,
+       and an empty enumeration list, which is its base type's; a data
+       encoding where the base type has none is allowed. Yamcs's
+       ``XtceStaxReader`` records the base type and
+       ``BaseDataType.Builder.setBaseType`` links the type's encoding to
+       the base type's. Without it, the type's attributes are its own and
+       its elements are inherited as the Element Description's Tables
+       4-1 and 4-2 say (`reading-contradictory-9`_).
 
 The generated code's header names the departures copied. The run-time
 codec takes the same values: in Rust, ``Resolutions::match_implementations``
@@ -8211,7 +8230,6 @@ the Element Description say, and documents written for them rely on it.
 statement or issue it bears on.
 Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it::
 
-   --resolve-open=base-type-merge:replace-or-merge
    --resolve-open=command-container-base:extend,negative-size:rest-of-packet
    --resolve-open=calibrated-rounding:half-up,path-scope:upward
    --resolve-open=check-window-start:window-origin
@@ -8304,13 +8322,14 @@ page names it.
        NaN for.
    * - A command's calibrator applied forwards
      - Takes Yamcs's reading of `contradictory 57`_ with
-       ``--resolve-open command-calibrator:direct``.
+       ``--match-implementation command-calibrator:yamcs``.
    * - The size of a string
      - Reads it the same way: the size tag and terminator are inside
        ``maxSizeInBits`` (`undefined 12`_).
    * - Inheriting through ``baseType``
-     - Takes Yamcs's reading, the schema's side of `contradictory 9`_,
-       with ``--resolve-open base-type-merge:replace-or-merge``.
+     - Takes Yamcs's reading of `contradictory 9`_, which lets a type
+       redefine its base type's elements too, with
+       ``--match-implementation base-type-merge:yamcs``.
    * - Instance 0
      - Neither of the ``instance-zero`` resolutions copies both of
        Yamcs's readings (`contradictory 28`_).

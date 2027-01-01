@@ -43,3 +43,8 @@ Locations:
 
 tcs-xtce's reading: `undefined 73 in the manual
 <tcs-xtce.html#reading-undefined-73>`__.
+
+Why no option: a meta-command's ``CommandContainer`` is private but for
+a meta-command that names it through ``BaseMetaCommand`` (XTCE 1.3
+schema, line 2039), so no meta-command without one may extend another's
+container, and whose arguments it would hold doesn't arise.

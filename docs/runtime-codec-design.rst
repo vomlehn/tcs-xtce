@@ -48,8 +48,9 @@ these differences:
   raw value encoding the fixed value gives.
 - A raw value set with ``Store::set_raw`` is checked against its type's
   valid ranges by default, as an engineering value is
-  (``interp::check_raw_valid``): against the ranges ``--resolve-open
-  valid-range-domain:raw`` gives the raw value, or, for a type with no
+  (``interp::check_raw_valid``): against the ranges that apply to the
+  raw value (``validRangeAppliesToCalibrated="false"``), or, for a type
+  with no
   calibrator, its ranges, when it is set; against the ranges of a
   calibrated value, through the calibrator, as decoding the same bits
   would calibrate and round it, only when the packet is packed, since a

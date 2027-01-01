@@ -26,3 +26,7 @@ Locations:
 
 tcs-xtce's reading: `contradictory 67 in the manual
 <tcs-xtce.html#reading-contradictory-67>`__.
+
+Why no option: the annotation, which gives meaning though it can't make a
+document invalid, says the attribute doesn't apply at other stages; the
+Element Description's example, being informative, gives way to it.

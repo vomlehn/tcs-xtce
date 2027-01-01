@@ -93,35 +93,30 @@ fn refused(text: &str, reading: &'static str, want: &[&str]) {
 
 #[test]
 fn an_unused_type_is_refused() {
-    // A calibrator and a ValidRange, which contradictory 35 reads two
-    // ways, in a type no parameter has.
+    // A float held as text, whose form undefined 19 leaves open, in a type
+    // no parameter has.
     let t = r#"
-        <FloatParameterType name="T"><IntegerDataEncoding sizeInBits="8">
-          <DefaultCalibrator><PolynomialCalibrator>
-            <Term coefficient="10" exponent="1"/>
-          </PolynomialCalibrator></DefaultCalibrator></IntegerDataEncoding>
-          <ValidRange minInclusive="1" maxInclusive="5"/>
-        </FloatParameterType>"#;
+        <FloatParameterType name="T"><StringDataEncoding>
+          <Variable maxSizeInBits="256"><TerminationChar>00</TerminationChar>
+          </Variable></StringDataEncoding></FloatParameterType>"#;
     refused(
         &with_unused(t, "", "", ""),
-        "valid-range-domain:reject",
-        &["/Sat/T", "valid-range-domain:reject rejects it"],
+        "number-text:reject",
+        &["/Sat/T", "number-text:reject rejects it"],
     );
 }
 
 #[test]
 fn an_unused_argument_type_is_refused() {
     let t = r#"<ArgumentTypeSet>
-        <FloatArgumentType name="T"><IntegerDataEncoding sizeInBits="8">
-          <DefaultCalibrator><PolynomialCalibrator>
-            <Term coefficient="10" exponent="1"/>
-          </PolynomialCalibrator></DefaultCalibrator></IntegerDataEncoding>
-          <ValidRangeSet><ValidRange minInclusive="1" maxInclusive="5"/>
-          </ValidRangeSet></FloatArgumentType></ArgumentTypeSet>"#;
+        <FloatArgumentType name="T"><StringDataEncoding>
+          <Variable maxSizeInBits="256"><TerminationChar>00</TerminationChar>
+          </Variable></StringDataEncoding></FloatArgumentType>
+        </ArgumentTypeSet>"#;
     refused(
         &with_unused("", "", "", t),
-        "valid-range-domain:reject",
-        &["/Sat/T", "valid-range-domain:reject rejects it"],
+        "number-text:reject",
+        &["/Sat/T", "number-text:reject rejects it"],
     );
 }
 

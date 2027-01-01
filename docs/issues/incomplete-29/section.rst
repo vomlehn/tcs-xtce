@@ -44,5 +44,8 @@ Locations:
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `incomplete 29 in the manual
-<tcs-xtce.html#reading-incomplete-29>`__, ``--resolve-open
-change-inside-order``.
+<tcs-xtce.html#reading-incomplete-29>`__.
+
+Why no option: the Element Description reads a change alarm's
+``rangeForm`` as a static alarm's, making the schema's order the outside
+form's.

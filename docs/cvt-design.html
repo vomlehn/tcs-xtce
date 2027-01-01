@@ -719,12 +719,10 @@ is looked up by name while packets are decoded.</li>
 <li><strong>Strings and binary values</strong> have the room their encoding gives,
 as now. A string or binary <em>session variable</em> has no encoding to
 give one; today its room is zero, so it can hold nothing. Room for
-it comes from, in order: its type's <tt class="docutils literal">SizeRangeInCharacters</tt>
-maximum, under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-range:characters</span></tt> only (four
-bytes a character in UTF-8); else a size in bytes the program states
+it comes from, in order: a size in bytes the program states
 for that parameter when the mission is read (<tt class="docutils literal"><span class="pre">Options::session_room</span></tt>);
 else dynamic allocations. Without any of them, the mission is refused
-when it is read, naming every such parameter and the three ways
+when it is read, naming every such parameter and the two ways
 (<a class="reference internal" href="#d5">D5</a>). A value longer than its room is refused when it is
 recorded, as <tt class="docutils literal"><span class="pre">Store::set</span></tt> refuses one now, and never cut short.</li>
 <li><strong>Arrays with no largest size</strong> have no slots and are kept whole, as
@@ -1251,6 +1249,9 @@ none, or an allocation per swap.</dd>
 <dd>as recommended: from <tt class="docutils literal">SizeRangeInCharacters</tt> under
 <tt class="docutils literal"><span class="pre">size-range:characters</span></tt>, else a size the program states, else
 dynamic allocations, else refused, the refusal naming all three.
+Since 2026-12-31 the first is gone: a <tt class="docutils literal">SizeRangeInCharacters</tt>
+restricts a string's character set, not its length (contradictory
+8), and the refusal names the other two.
 The alternative, room for the longest literal the document gives the
 parameter, would let a later set fail at run time. Where the stated
 size lives was decided on 2026-12-28 (Q-D5-room, option 2), and is

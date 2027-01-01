@@ -1324,8 +1324,8 @@ fn own_inverse(cal: &Calibrator, int: bool) -> bool {
 }
 
 /// Makes a command calibrator one that gives the raw value from the
-/// engineering value, as `--resolve-open command-calibrator:direct` reads
-/// it: each polynomial, spline or math operation, a context calibrator's
+/// engineering value, as `--match-implementation command-calibrator:yamcs`
+/// reads it: each polynomial, spline or math operation, a context calibrator's
 /// each, becomes [`Calibrator::Direct`].
 ///
 /// # Arguments
@@ -1759,73 +1759,31 @@ impl Compiler<'_> {
     }
 
     /// Settles which value a calibrated type's ValidRange (or an argument
-    /// type's ValidRangeSet) applies to, as `--resolve-open
-    /// valid-range-domain` says (contradictory 35): the calibrated value,
-    /// as the schema says, leaves the type as it is; the raw value, as
-    /// the Element Description says, moves its ranges to `valid_raw`,
-    /// whatever its validRangeAppliesToCalibrated says. The calibrated
-    /// value refuses a range marked validRangeAppliesToCalibrated="false",
-    /// which it would leave unchecked, unless a `tcsxtce-0` pin chose it,
-    /// as tcs-xtce 0 left it so.
+    /// type's ValidRangeSet) applies to, as its
+    /// validRangeAppliesToCalibrated says (contradictory 35): the
+    /// calibrated value where it is true or left out, which leaves the
+    /// type as it is; the raw value where it is false, which moves its
+    /// ranges to `valid_raw`. The schema gives the attribute and its
+    /// default, true (XTCE 1.3 schema, lines 3569, 3642, 3796 and 3813),
+    /// and the Element Description's passages that apply ranges to the
+    /// raw value are read as the case the attribute gives.
     ///
     /// # Arguments
     ///
-    /// * `t`      - The XTCE type.
-    /// * `vt`     - Its compiled type, with its calibrator and its bands.
-    /// * `where_` - What the type is, for the message.
-    ///
-    /// # Errors
-    ///
-    /// Unsupported, under `valid-range-domain:reject`, the default, for a
-    /// type with both a calibrator and a ValidRange; and under
-    /// `valid-range-domain:calibrated`, for one whose range is marked
-    /// validRangeAppliesToCalibrated="false".
-    fn valid_domain(
-        &self,
-        t: &XType,
-        vt: &mut VType,
-        where_: &str,
-    ) -> Result<()> {
-        let ranged = t.valid_ranges().is_some_and(|v| !v.ranges().is_empty());
-        if vt.calibrator.is_none() || !ranged {
-            return Ok(());
-        }
-        match self.resolve.get("valid-range-domain") {
-            "reject" => rejected(
-                "valid-range-domain",
-                where_,
-                "it has a calibrator and a ValidRange, which applies to the \
-                 calibrated value as the schema says, and to the raw value \
-                 as the Element Description says in places (contradictory \
-                 35)",
-            ),
-            "raw" => {
-                vt.valid = Vec::new();
-                vt.valid_range = None;
-                vt.valid_raw = bands(t, None);
-                Ok(())
-            }
-            _ => {
-                let raw_only = t.valid_ranges().is_some_and(|v| {
-                    v.ranges()
-                        .iter()
-                        .any(|r| r.applies_to_calibrated == Some(false))
-                });
-                let pinned = self.resolve.pinned("valid-range-domain");
-                if raw_only && pinned != Some(0) {
-                    return unsupported(format!(
-                        "{where_}: its ValidRange (or ValidRangeSet) has \
-                         validRangeAppliesToCalibrated=\"false\", so it \
-                         applies to the raw value, but \x02--resolve-open \
-                         valid-range-domain:calibrated checks ranges only \
-                         against the calibrated value and would never \
-                         check this one; give valid-range-domain:raw, \
-                         which checks it against the raw value, or remove \
-                         validRangeAppliesToCalibrated=\"false\""
-                    ));
-                }
-                Ok(())
-            }
+    /// * `t`  - The XTCE type.
+    /// * `vt` - Its compiled type, with its calibrator and its bands.
+    fn valid_domain(&self, t: &XType, vt: &mut VType) {
+        let Some(v) = t.valid_ranges() else {
+            return;
+        };
+        let raw = v
+            .ranges()
+            .iter()
+            .any(|r| r.applies_to_calibrated == Some(false));
+        if vt.calibrator.is_some() && raw {
+            vt.valid = Vec::new();
+            vt.valid_range = None;
+            vt.valid_raw = bands(t, None);
         }
     }
 
@@ -2209,10 +2167,8 @@ impl Compiler<'_> {
             Some(p) => Some(Arc::new(restriction_pattern(p, &where_)?)),
             None => None,
         };
-        let chars = match size_range {
-            Some(r) => {
-                Some(size_range_in_characters(r, &self.resolve, &where_)?)
-            }
+        let code_points = match size_range {
+            Some(r) => Some(size_range_in_characters(r, &where_)?),
             None => None,
         };
         let base = kind
@@ -2254,11 +2210,11 @@ impl Compiler<'_> {
                     dynamic: self.value_dynamic,
                     runtime: self.table,
                 };
-                let enc = value_encoding(&t, &base, chars, room, &where_);
-                if enc.is_err() && room.unbounded(&base, chars) {
+                let enc = value_encoding(&t, &base, room, &where_);
+                if enc.is_err() && room.unbounded(&base) {
                     self.unbounded_value = true;
                 }
-                if room.takes_stated(&base, chars) {
+                if room.takes_stated(&base) {
                     self.room_used = true;
                 }
                 ("no encoding", enc?, None)
@@ -2272,7 +2228,7 @@ impl Compiler<'_> {
         let refuse_inverse = self.refuses_inverse(key, table, cal.as_ref());
         let cal = if self.commanded(key, table) {
             let int = base == "Integer";
-            self.command_calibrator(cal, &enc, int, false, &where_)?
+            self.command_calibrator(cal, &enc, int, false, table, &where_)?
         } else {
             cal
         };
@@ -2323,7 +2279,7 @@ impl Compiler<'_> {
                 // The type's sizeInBits is a hint, which never changes the
                 // value the encoding and calibrator give (ambiguous 25).
                 vt.valid = valid_bands(&t, &vt, calibrated);
-                self.valid_domain(&t, &mut vt, &where_)?;
+                self.valid_domain(&t, &mut vt);
             }
             "Integer" | "Enumerated" | "Boolean" => {
                 let text = matches!(vt.enc, Encoding::String(_));
@@ -2447,7 +2403,7 @@ impl Compiler<'_> {
                     // the raw encoding (contradictory 54).
                     vt.valid_range = integer_range(&t, calibrated);
                     vt.valid = valid_bands(&t, &vt, calibrated);
-                    self.valid_domain(&t, &mut vt, &where_)?;
+                    self.valid_domain(&t, &mut vt);
                 }
             }
             "String" => {
@@ -2485,7 +2441,7 @@ impl Compiler<'_> {
                     b.dyn_bits = false;
                 }
                 vt.kind = "string".into();
-                vt.chars = chars;
+                vt.code_points = code_points;
                 vt.pattern = pattern;
             }
             _ => {
@@ -2559,8 +2515,9 @@ impl Compiler<'_> {
     }
 
     /// Fills in what a type inherits from its baseType, if it has one,
-    /// which must be the same kind of type, as `--resolve-open base-type-merge`
-    /// chooses (see the `inherit` module), noting its warnings.
+    /// which must be the same kind of type: its attributes as the schema
+    /// says and its elements as the Element Description's tables do
+    /// (contradictory 9; see the `inherit` module), noting its warnings.
     ///
     /// # Arguments
     ///
@@ -2607,12 +2564,8 @@ impl Compiler<'_> {
         let mut seen2 = seen.to_vec();
         seen2.push(key.clone());
         let base = self.inherited(&bkey, table, &seen2)?;
-        let reject = self.resolve.is("base-type-merge", "reject");
         use super::inherit::Derived;
-        // Under base-type-merge:reject the two readings are compared as
-        // tcs-xtce 0 read them, and refused where they differ.
         let derived = match self.resolve.get("derived-encoding") {
-            _ if reject => Derived::Version0,
             "keep-base"
                 if self.resolve.pinned("derived-encoding").is_some() =>
             {
@@ -2623,44 +2576,13 @@ impl Compiler<'_> {
         };
         let mut notes = super::inherit::Notes {
             where_: &where_,
-            green_book: reject
-                || self.resolve.is("base-type-merge", "table-rules"),
+            yamcs: self.resolve.departs("base-type-merge").is_some(),
             warnings: Vec::new(),
             no_base_encoding: false,
             derived,
             differs: false,
         };
-        let out = super::inherit::inherit(&t, &base, &mut notes);
-        if reject {
-            // Both readings, compared: rejected where they differ.
-            let mut yamcs = super::inherit::Notes {
-                where_: &where_,
-                green_book: false,
-                warnings: Vec::new(),
-                no_base_encoding: false,
-                derived,
-                differs: false,
-            };
-            let other = super::inherit::inherit(&t, &base, &mut yamcs);
-            let same = match (&out, &other) {
-                (Ok(a), Ok(b)) => a == b,
-                (Err(_), Err(_)) => true,
-                _ => false,
-            };
-            if !same {
-                return rejected(
-                    "base-type-merge",
-                    &where_,
-                    &format!(
-                        "it inherits from its baseType {} differently as \
-                         the Element Description's tables and as the \
-                         schema have it (contradictory 9)",
-                        qname(&bkey)
-                    ),
-                );
-            }
-        }
-        let mut out = out?;
+        let mut out = super::inherit::inherit(&t, &base, &mut notes)?;
         // Contradictory 81: an argument type's ValidRanges override its
         // base type's, or come before them. Bounding them by the base
         // type's is no reading: XTCE 1.2 and 1.3 have an argument's ranges
@@ -2684,10 +2606,8 @@ impl Compiler<'_> {
                     );
                 }
                 // Contradictory 81 with 9: prepending ranges on raw values
-                // to ranges on calibrated ones means nothing, whichever
-                // base-type-merge reading
-                // gives the type's validRangeAppliesToCalibrated: the
-                // merged set applies to one kind of value only.
+                // to ranges on calibrated ones means nothing: the merged
+                // set applies to one kind of value only.
                 let domain = |x: &XType| {
                     x.valid_ranges().and_then(|v| v.applies_to_calibrated())
                 };
@@ -2734,9 +2654,9 @@ impl Compiler<'_> {
     /// # Arguments
     ///
     /// * `key`        - The type's key.
-    /// * `table`      - The table it is in: an argument type's calibrator, or
-    ///                  a CommandMetaData parameter type's, is read as
-    ///                  `--resolve-open command-calibrator` says.
+    /// * `table`      - The table it is in: an argument type's calibrator is
+    ///                  read as `--match-implementation command-calibrator`
+    ///                  says.
     /// * `base`       - `AbsoluteTime` or `RelativeTime`.
     /// * `t`          - The XTCE type, with what it inherits.
     /// * `path`       - The key of the SpaceSystem it is defined in.
@@ -2756,7 +2676,8 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if it has no encoding, its reference time is invalid,
     /// a string or binary time has units, scale or offset, or an argument
-    /// type's calibrator is refused as `command-calibrator` says.
+    /// type's calibrator is refused under `--match-implementation
+    /// command-calibrator:yamcs`.
     #[allow(clippy::type_complexity)] // the pair BinEnc::transform holds
     #[allow(clippy::too_many_arguments)] // a time type's parts and context
     fn time_type(
@@ -2781,22 +2702,11 @@ impl Compiler<'_> {
             "relative"
         };
         let Some(enc) = enc else {
-            // The schema says a time type "must have a data encoding set"
-            // (contradictory 12): under time-no-encoding:invalid an issue
-            // in the document wherever the type is, used or not; else
-            // refused where a packet lays it out, and left for there while
+            // The schema's annotation says a time type "must have a data
+            // encoding set" (contradictory 12), but, being documentation,
+            // can't make the document invalid: refused where a packet lays
+            // it out, as nothing gives its bits, and left for there while
             // every type is checked.
-            if self.resolve.is("time-no-encoding", "invalid") {
-                return invalid(format!(
-                    "{where_}: a time type without an Encoding, which the \
-                     schema's annotation says a time type must have even \
-                     when it \"is not telemetered\", as \x02--resolve-open \
-                     time-no-encoding:invalid reads it (contradictory \
-                     12): give the type an Encoding, or give \
-                     time-no-encoding:reject to take it where no packet \
-                     lays it out"
-                ));
-            }
             if value_only {
                 // A value only read or set holds its seconds, which a
                 // double holds whatever they are: with no Encoding there
@@ -2832,7 +2742,7 @@ impl Compiler<'_> {
         let (mut enc_v, cal) = self.encoding(e, path, where_)?;
         let refuse_inverse = self.refuses_inverse(key, table, cal.as_ref());
         let cal = if self.commanded(key, table) {
-            self.command_calibrator(cal, &enc_v, false, true, where_)?
+            self.command_calibrator(cal, &enc_v, false, true, table, where_)?
         } else {
             cal
         };
@@ -3058,7 +2968,8 @@ impl Compiler<'_> {
             return invalid(format!("{where_}: array without dimensions"));
         }
         // Which dimension varies fastest (contradictory 50): the last, as
-        // the schema says, or the first, by agreement, as the Element
+        // the schema says the document means, or the first, for data
+        // exchanged under an agreement made outside it, as the Element
         // Description allows; listed last first then (see ArrayEnc).
         let column_major = dims.len() > 1
             && match self.resolve.get("array-order") {
@@ -3067,11 +2978,13 @@ impl Compiler<'_> {
                         "array-order",
                         where_,
                         &format!(
-                            "an array of {} dimensions, whose elements are \
-                             in row-major order (the last dimension's index \
-                             changing fastest) as the schema says, or in \
-                             column-major order as the Element Description \
-                             allows by agreement (contradictory 50)",
+                            "an array of {} dimensions, whose elements the \
+                             document lays out in row-major order (the last \
+                             dimension's index changing fastest), as the \
+                             schema says, and which an agreement made \
+                             outside the document may lay out in \
+                             column-major order, as the Element Description \
+                             allows (contradictory 50)",
                             dims.len()
                         ),
                     );
@@ -3473,29 +3386,11 @@ impl Compiler<'_> {
                     qname(&mkey)
                 ));
             }
-            if matches!(mt.enc, Encoding::Array(_))
-                && self.resolve.is("aggregate-array", "reject")
-                && self.resolve.departs("aggregate-array").is_none()
-            {
-                // XTCE's MemberType: "References to an array data type is
-                // currently not supported" (XTCE 1.3 schema, line 3672), though
-                // the schema allows one (contradictory 77).
-                return crate::resolve::rejected(
-                    "aggregate-array",
-                    where_,
-                    &format!(
-                        "member {} is of array type {}, which the schema \
-                         allows but MemberType's documentation says is \
-                         \"not supported\" (contradictory 77): make the \
-                         member not an array, or give \x01--resolve-open \
-                         aggregate-array:allow or \x01--match-implementation \
-                         aggregate-array:yamcs to lay it out packed, as \
-                         Yamcs does",
-                        m.name,
-                        qname(&mkey)
-                    ),
-                );
-            }
+            // A member of an array type is laid out packed, as any member
+            // (contradictory 77): the schema's type allows it, and the
+            // Element Description sides with that against MemberType's
+            // "currently not supported" (XTCE 1.3 schema, line 3672;
+            // 660.1-G-2, 4.3.2.4.11.2, p. 4-110).
             // The member's initialValue takes precedence over its type's,
             // as a parameter's does.
             let initial = match &m.initial_value {
@@ -4942,11 +4837,9 @@ impl Compiler<'_> {
         })))
     }
 
-    /// Says whether a type is a command's, whose calibrator
-    /// `--resolve-open command-calibrator` reads (contradictory 57): an
-    /// argument type, or a parameter type a CommandMetaData defines, as
-    /// the Element Description's text on command calibrators covers
-    /// both.
+    /// Says whether a type is a command's, whose calibrator encoding
+    /// always takes back (contradictory 57): an argument type, or a
+    /// parameter type a CommandMetaData defines.
     ///
     /// # Arguments
     ///
@@ -4966,8 +4859,8 @@ impl Compiler<'_> {
     /// Says whether encoding a type's engineering value refuses to take
     /// it back through the calibrator the document gives it, as
     /// `--resolve-open calibrator-inverse:reject` asks of a telemetry
-    /// type's (undefined 158). A command's type, whose calibrator
-    /// `command-calibrator` reads, never does.
+    /// type's (undefined 158). A command's type, whose calibrator encoding
+    /// always takes back (contradictory 57), never does.
     ///
     /// # Arguments
     ///
@@ -4990,13 +4883,16 @@ impl Compiler<'_> {
     }
 
     /// Reads a command's type's calibrator, an argument type's or a
-    /// CommandMetaData parameter type's, as `--resolve-open
-    /// command-calibrator` says (contradictory 57): the schema maps the
-    /// raw value to the engineering value, so that encoding inverts the
-    /// curve (`invert`); the Element Description maps the engineering
-    /// value to the raw value, so that encoding evaluates it (`direct`).
-    /// A calibrator that is its own inverse is kept as it is, as the two
-    /// give it the same values.
+    /// CommandMetaData parameter type's. Every normative text has a
+    /// calibrator map the raw value to the engineering value, commands'
+    /// too, so that encoding inverts the curve (XTCE 1.3 schema, lines
+    /// 2815, 4055 and 4148; contradictory 57), and it is kept as it is.
+    /// Under `--match-implementation command-calibrator:yamcs` an
+    /// argument type's maps the engineering value to the raw value
+    /// instead, so that encoding evaluates it, as Yamcs 5.14.2 does
+    /// (`ArgumentTypeProcessor.decalibrate` with the calibrator
+    /// `ProcessorData.getDecalibrator` gives). A calibrator that is its
+    /// own inverse is kept as it is, as the two give it the same values.
     ///
     /// # Arguments
     ///
@@ -5005,6 +4901,8 @@ impl Compiler<'_> {
     /// * `int`    - Whether its engineering value is an integer.
     /// * `time`   - Whether it is a time, whose units, scale and offset
     ///              follow the calibrator.
+    /// * `table`  - The table the type is in: only an argument type's is
+    ///              read as Yamcs reads it.
     /// * `where_` - What it is, for the message.
     ///
     /// # Returns
@@ -5013,45 +4911,34 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, under `reject`, if the readings give it different
-    /// values, and under `direct`, for a time's, which tcs-xtce can't
-    /// combine with the time's scale and offset.
+    /// Unsupported, under `--match-implementation command-calibrator:yamcs`,
+    /// for a time's, which tcs-xtce can't combine with the time's scale and
+    /// offset.
     fn command_calibrator(
         &self,
         cal: Option<Calibrator>,
         enc: &Encoding,
         int: bool,
         time: bool,
+        table: TypeTable,
         where_: &str,
     ) -> Result<Option<Calibrator>> {
         let Some(cal) = cal else {
             return Ok(None);
         };
-        let how = self.resolve.get("command-calibrator");
+        let yamcs = matches!(table, TypeTable::Arg)
+            && self.resolve.departs("command-calibrator").is_some();
         let same = matches!(enc, Encoding::Int(_)) && own_inverse(&cal, int);
-        if how == "invert" || same {
+        if !yamcs || same {
             return Ok(Some(cal));
-        }
-        if how == "reject" {
-            return rejected(
-                "command-calibrator",
-                where_,
-                "a command's type, an argument type or a parameter type \
-                 in a CommandMetaData, has a calibrator, which the schema \
-                 reads from the raw value to the engineering value, so that \
-                 encoding inverts it, and the Element Description from the \
-                 engineering value to the raw value, so that encoding \
-                 evaluates it, which gives other bits unless it is its own \
-                 inverse (contradictory 57)",
-            );
         }
         if time {
             return unsupported(format!(
-                "{where_}: a command's time type with a calibrator, under \
-                 \x02--resolve-open command-calibrator:direct: tcs-xtce can't \
-                 yet apply a time's units, scale and offset to a calibrator \
-                 read from the engineering value to the raw value; give \
-                 command-calibrator:invert, or remove the calibrator"
+                "{where_}: a time argument type with a calibrator, under \
+                 \x02--match-implementation command-calibrator:yamcs: \
+                 tcs-xtce can't yet apply a time's units, scale and offset \
+                 to a calibrator read from the engineering value to the raw \
+                 value; leave that option out, or remove the calibrator"
             ));
         }
         Ok(Some(direct_curve(cal)))
@@ -5965,14 +5852,13 @@ fn lookup_size(path: &Key, l: LookupList) -> DynSize {
 /// `signed`, 32 and true by default; a float type's its `sizeInBits`,
 /// where given, else a 64-bit float, which holds every value of a
 /// smaller one; an enumeration's its labels' values, which a 64-bit
-/// integer holds; a boolean's 0 and 1; and a string type's the strings
-/// of at most its SizeRangeInCharacters' `maxInclusive` characters, held
-/// as UTF-8, up to 4 bytes each. A binary type has no attribute that
-/// bounds its size. No packet holds the encoding: the types packets lay
-/// out refuse a type without one.
+/// integer holds; and a boolean's 0 and 1. A string or binary type has no
+/// attribute that bounds its size: a string type's SizeRangeInCharacters
+/// restricts its character set, not its length (contradictory 8). No
+/// packet holds the encoding: the types packets lay out refuse a type
+/// without one.
 ///
-/// For the run-time codec, a string with no `maxInclusive` and a binary
-/// value take their room, in order, from the room the program states for
+/// For the run-time codec, a string and a binary value take their room, in order, from the room the program states for
 /// the parameter, and else from dynamic allocations, under which they
 /// start empty and grow (`docs/cvt-design.rst`, D5); without either, they
 /// are refused.
@@ -5982,9 +5868,7 @@ fn lookup_size(path: &Key, l: LookupList) -> DynSize {
 /// * `t`      - The type.
 /// * `base`   - Its kind without `ParameterType` or `ArgumentType`, such
 ///              as `Integer`.
-/// * `chars`  - A string type's least and most characters, as its
-///              SizeRangeInCharacters gives them, if it has one.
-/// * `room`   - The other sources of room for a string or binary value.
+/// * `room`   - The sources of room for a string or binary value.
 /// * `where_` - What the type is, for messages.
 ///
 /// # Returns
@@ -5993,14 +5877,13 @@ fn lookup_size(path: &Key, l: LookupList) -> DynSize {
 ///
 /// # Errors
 ///
-/// Unsupported, for a string type without a `maxInclusive` and for a
-/// binary type, whose values nothing but an encoding bounds, where
+/// Unsupported, for a string or binary type, whose values nothing but an
+/// encoding bounds, where
 /// `room` gives no room either, saying what to give; for any other kind,
 /// which [`Compiler::vtype_inner`] doesn't compile here.
 fn value_encoding(
     t: &XType,
     base: &str,
-    chars: Option<(i64, i64)>,
     room: Room,
     where_: &str,
 ) -> Result<Encoding> {
@@ -6044,18 +5927,8 @@ fn value_encoding(
         "Enumerated" => Ok(int(64, true)),
         "Boolean" => Ok(int(1, false)),
         "String" => {
-            // At most 4 bytes of UTF-8 a character.
-            let most = chars
-                .map(|(_, hi)| hi)
-                .filter(|&hi| hi != i64::MAX)
-                .and_then(|hi| hi.checked_mul(32))
-                .or(other);
-            let Some(max_bits) = most else {
-                return unbounded(
-                    "string",
-                    "a SizeRangeInCharacters with a maxInclusive, or a data \
-                     encoding",
-                );
+            let Some(max_bits) = other else {
+                return unbounded("string", "a data encoding");
             };
             Ok(Encoding::String(StringEnc {
                 fixed_bits: None,
@@ -6112,45 +5985,31 @@ impl Room {
         }
     }
 
-    /// Says whether a type of a kind, with what its SizeRangeInCharacters
-    /// gives, has a value that no source of room bounds.
+    /// Says whether a type of a kind has a value that no source of room
+    /// bounds.
     ///
     /// # Arguments
     ///
-    /// * `base`  - The kind, such as `String`.
-    /// * `chars` - A string type's least and most characters, if given.
+    /// * `base` - The kind, such as `String`.
     ///
     /// # Returns
     ///
     /// Whether it has.
-    fn unbounded(self, base: &str, chars: Option<(i64, i64)>) -> bool {
-        let bounded = chars.is_some_and(|(_, hi)| hi != i64::MAX);
-        match base {
-            "String" => !bounded && self.bits().is_none(),
-            "Binary" => self.bits().is_none(),
-            _ => false,
-        }
+    fn unbounded(self, base: &str) -> bool {
+        matches!(base, "String" | "Binary") && self.bits().is_none()
     }
 
-    /// Says whether a type of a kind, with what its SizeRangeInCharacters
-    /// gives, takes its room from the room stated.
+    /// Says whether a type of a kind takes its room from the room stated.
     ///
     /// # Arguments
     ///
-    /// * `base`  - The kind, such as `String`.
-    /// * `chars` - A string type's least and most characters, if given.
+    /// * `base` - The kind, such as `String`.
     ///
     /// # Returns
     ///
     /// Whether it does.
-    fn takes_stated(self, base: &str, chars: Option<(i64, i64)>) -> bool {
-        let bounded = chars.is_some_and(|(_, hi)| hi != i64::MAX);
-        self.stated.is_some()
-            && match base {
-                "String" => !bounded,
-                "Binary" => true,
-                _ => false,
-            }
+    fn takes_stated(self, base: &str) -> bool {
+        self.stated.is_some() && matches!(base, "String" | "Binary")
     }
 }
 
@@ -6425,52 +6284,43 @@ pub(crate) fn byte_order(
     Ok((lsb, Order::List(sig)))
 }
 
-/// Reads a string type's SizeRangeInCharacters, as `--resolve-open
-/// size-range` says: XTCE's documents give it three meanings, a length in
-/// characters, a length in bits and a range of code points
-/// (contradictory 8).
+/// Reads a string type's SizeRangeInCharacters as the range of Unicode
+/// code points each of its characters must lie in (contradictory 8):
+/// `StringDataType`'s annotation says it "restricts the character set",
+/// a value not meeting it being invalid (XTCE 1.3 schema, line 3744), and
+/// the Element Description says it clips the character set to a Unicode
+/// range (660.1-G-2, 4.3.2.4.2.8, p. 4-71).
 ///
 /// # Arguments
 ///
-/// * `r`       - The SizeRangeInCharacters.
-/// * `resolve` - The resolutions.
-/// * `where_`  - What the type is, for messages.
+/// * `r`      - The SizeRangeInCharacters.
+/// * `where_` - What the type is, for messages.
 ///
 /// # Returns
 ///
-/// The least and most characters, `i64::MAX` for no most.
+/// The least and most code points, `i64::MAX` for no most.
 ///
 /// # Errors
 ///
-/// Invalid, under `size-range:reject`, the default; and if the least is
-/// negative or more than the most.
+/// Invalid, if the least is negative or more than the most.
 fn size_range_in_characters(
     r: &x::IntegerRangeType,
-    resolve: &Resolutions,
     where_: &str,
 ) -> Result<(i64, i64)> {
-    if resolve.is("size-range", "reject") {
-        return rejected(
-            "size-range",
-            where_,
-            "a SizeRangeInCharacters, which XTCE's documents read as a \
-             length in characters, a length in bits or a range of \
-             character codes (contradictory 8)",
-        );
-    }
     let lo = r.min_inclusive.unwrap_or(0);
     let hi = r.max_inclusive.unwrap_or(i64::MAX);
     if lo < 0 {
         return invalid(format!(
-            "{where_}: SizeRangeInCharacters has minInclusive {lo}, but a \
-             string can't have fewer than 0 characters: give 0 or more"
+            "{where_}: SizeRangeInCharacters has minInclusive {lo}, but it \
+             gives the range of the Unicode code points a character may \
+             have, and no code point is below 0: give 0 or more"
         ));
     }
     if lo > hi {
         return invalid(format!(
             "{where_}: SizeRangeInCharacters has minInclusive {lo} above \
-             maxInclusive {hi}, so no string fits: give a minInclusive no \
-             more than the maxInclusive"
+             maxInclusive {hi}, so no character's code point is in its \
+             range: give a minInclusive no more than the maxInclusive"
         ));
     }
     Ok((lo, hi))

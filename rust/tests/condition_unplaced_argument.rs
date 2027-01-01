@@ -40,7 +40,7 @@ const TAG: &str = "condition-unplaced-argument";
 /// 79, for Tail), and a derived meta-command that assigns only some of
 /// its base's arguments.
 const OTHERS: &str = "argument-no-value:zero,fixed-value-check:ignore,\
-                      forward-condition:given-value,\
+                      forward-argument-condition:given-value,\
                       base-assignments:optional";
 
 /// [`OTHERS`], but with contradictory 79's default, which refuses a
@@ -478,7 +478,8 @@ fn yamcs_is_a_departure_from_what_xtce_settles() {
 #[test]
 fn an_argument_placed_after_the_condition_is_no_part_of_it() {
     // k's entry comes after the condition: contradictory 79's
-    // forward-condition, not this point, under every reading of it.
+    // forward-argument-condition, not this point, under every reading of
+    // it.
     let entries = format!(
         r#"<ArgumentRefEntry argumentRef="v">{K_IS_ONE}</ArgumentRefEntry>
            <ArgumentRefEntry argumentRef="k"/>"#
@@ -606,7 +607,7 @@ fn a_derived_command_placing_such_an_argument_is_contradictory_79() {
          IncludeCondition of a base meta-command compares, after the \
          condition",
         "(contradictory 79)",
-        "--resolve-open forward-condition:reject rejects it",
+        "--resolve-open forward-argument-condition:reject rejects it",
         "given-value",
     ] {
         assert!(got.contains(part), "{part}: {got}");

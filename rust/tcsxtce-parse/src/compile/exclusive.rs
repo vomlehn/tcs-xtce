@@ -274,8 +274,7 @@ fn may_hold<'r>(
 
 /// Where a container derived from another reads a value it compares: the
 /// container, the criteria being bound to its own entries, and so read
-/// after them, as `--resolve-open forward-condition:decode-then-test`
-/// reads them (contradictory 17).
+/// after them (contradictory 17).
 type Within<'n> = Option<&'n Shared<Node>>;
 
 impl Compiler<'_> {

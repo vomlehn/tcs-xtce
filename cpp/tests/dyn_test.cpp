@@ -1212,9 +1212,10 @@ void run_interface(const tcsxtce::Mission& m) {
 	auto bad = store->set(m, *mode_slot, xtce_dyn_enum_datum(99));
 	check(!bad && bad.error().status() == XTCE_DYN_STATUS_SET &&
 		      m.message(bad.error()) ==
-			      "the value is out of range, has a number of "
-			      "characters its type doesn't allow, or doesn't "
-			      "match its type's restrictionPattern",
+			      "the value is out of range, has a character "
+			      "whose code point its type's "
+			      "SizeRangeInCharacters doesn't allow, or "
+			      "doesn't match its type's restrictionPattern",
 	      "Mode 99 is refused");
 	expect(store->set(m, *seq, xtce_dyn_int_datum(7)), "SeqCount 7",
 	       &m);
@@ -1419,7 +1420,7 @@ void check_sending(const tcsxtce::Mission& m, xtce_dyn_node cmd,
 	if (!expect(c, "the constraints", &m)) return;
 	check(c->size() == 2, "two constraints");
 	if (c->size() == 2) {
-		const auto& own = (*c)[0];
+		const auto& own = (*c)[1];
 		check(own.by == "/Sat/Sub/Cmd" && own.time_out == "PT3S" &&
 			      own.time_out_duration &&
 			      own.time_out_duration->fixed_seconds == 3 &&
@@ -1431,7 +1432,7 @@ void check_sending(const tcsxtce::Mission& m, xtce_dyn_node cmd,
 			      own.arguments[0].first == "Op" &&
 			      own.arguments[0].second == "7",
 		      "its own constraint");
-		const auto& base = (*c)[1];
+		const auto& base = (*c)[0];
 		check(base.by == "/Sat/Base" && !base.time_out &&
 			      !base.time_out_duration &&
 			      !base.suspendable && base.arguments.empty() &&
@@ -1634,8 +1635,7 @@ void run_commanding(const std::string& dir) {
 		      (*s)[0].at_risk == "/Sat/Sub" && !(*s)[0].context &&
 		      (*s)[1].level == XTCE_DYN_LEVEL_CRITICAL &&
 		      !(*s)[1].reason &&
-		      (*s)[1].context && (*s)[1].context->value == "4" &&
-		      !(*s)[0].confirm_required && !(*s)[1].confirm_required,
+		      (*s)[1].context && (*s)[1].context->value == "4",
 	      "the significances in force, the default first");
 	auto d = m->default_significance(*cmd);
 	check(d && *d && (*d)->reason == "own", "its own default");

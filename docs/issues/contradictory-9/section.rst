@@ -51,9 +51,20 @@ Locations:
 tcs-xtce's reading: `contradictory 9 in the manual
 <tcs-xtce.html#reading-contradictory-9>`__.
 
-Beside ``--resolve-open base-type-merge`` is ``--resolve-open
-derived-encoding``, for a data encoding under
-``base-type-merge:table-rules``, with the resolutions ``reject`` (a
+Why no option: the schema's annotation, the one normative statement on
+the point, speaks of attributes, the XSD's word for XML attributes, and
+lets a derived type redefine any of them; so a derived type's own
+attributes win, and the rows of the Element Description's Table 4-2 that
+say otherwise for ``sizeInBits``, ``signed``, ``oneStringValue``,
+``zeroStringValue`` and ``characterWidth`` give way to it. The
+annotation says nothing of child elements, which the Element
+Description's Tables 4-1 and 4-2 settle, and tcs-xtce inherits them as
+the tables say. ``--match-implementation base-type-merge:yamcs`` reads
+types as Yamcs does instead.
+
+Beside it is ``--resolve-open derived-encoding``, for a data encoding
+the Element Description's Table 4-1 doesn't let a derived type give,
+with the resolutions ``reject`` (a
 derived type whose data encoding differs from its base type's, apart
 from its calibrators and transform algorithms, or that gives one where
 its base type has none, is refused), the default, and ``keep-base``

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Commands whose argument entries have include conditions, for the
-     forward-condition:given-value reading (contradictory 79). The
+     forward-argument-condition:given-value reading (contradictory 79). The
      Makefile generates its Rust and C with given-value and
      argument-no-value:zero;
      rust/tests/forward_given.rs tests the Rust, generates its Python and

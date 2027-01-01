@@ -154,8 +154,11 @@ pub fn read(
     let (text, new_starts) = converted.write_with_starts();
     let parts = parts(&new_starts, &starts);
     let origins = Origins::mapped(DocumentName::file(path), &original, &parts);
-    let doc = Document::read_mapped(text.as_bytes(), origins, resolve)
+    let mut doc = Document::read_mapped(text.as_bytes(), origins, resolve)
         .map_err(|e| e.to_string())?;
+    // A point XTCE 1.2 settles and XTCE 1.3 leaves open, such as what a
+    // CRC's reflectData does, is read as XTCE 1.2 says.
+    doc.set_converted_from(&from.to_string());
     Ok(Some(Older {
         doc,
         version: from,

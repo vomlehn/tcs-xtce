@@ -54,8 +54,12 @@ pub const NO_REJECT: [&str; 5] = [
 /// size and decodes it, an exception the user made to the rule that the
 /// most restrictive reading is the default; its
 /// tcsxtce-0 pin gives `reject`, as tcs-xtce 0 dropped such a frame
-/// without a word, which no reading does.
-pub const REJECT_NOT_DEFAULT: [&str; 2] = ["frame-too-long", "path-scope"];
+/// without a word, which no reading does; `array-order` (contradictory
+/// 50, 2026-12-31) lays an array out row by row, as the schema says the
+/// document means, its other settings serving only data exchanged under
+/// an agreement made outside the document.
+pub const REJECT_NOT_DEFAULT: [&str; 3] =
+    ["array-order", "frame-too-long", "path-scope"];
 
 /// Rows of [`NOT_IMPLEMENTED`] or [`NOT_BUILT`] by issue: each tag with
 /// its rows, each a resolution and why, as build.rs writes them from the
@@ -335,12 +339,6 @@ pub const DEPARTURES: &[Departure] = &[
                     define",
     },
     Departure {
-        tag: "aggregate-array",
-        implementations: &[("yamcs", "packed")],
-        statement: "an aggregate's member is not an array, as MemberType \
-                    says",
-    },
-    Departure {
         tag: "member-reference",
         implementations: &[("yamcs", "sibling")],
         statement: "a DynamicValue's reference names a parameter or an \
@@ -372,8 +370,8 @@ pub const DEPARTURES: &[Departure] = &[
         tag: "unit-inheritance",
         implementations: &[("yamcs", "never")],
         statement: "a type with a baseType and no UnitSet of its own has \
-                    its base type's, as every --resolve-open \
-                    base-type-merge reading has it",
+                    its base type's, as the Element Description's Table \
+                    4-1 has it",
     },
     // The Green Book reads an IncludeCondition's reference that no entry
     // of the packet answers as the parameter's last recorded value
@@ -450,13 +448,52 @@ pub const DEPARTURES: &[Departure] = &[
         statement: "XTCE doesn't say which of two spline points at one \
                     raw value applies there (undefined 118)",
     },
+    // Yamcs holds a command until each TransmissionConstraint's condition
+    // is true (contradictory 64): 5.14.2's
+    // CommandQueueManager.TransmissionConstraintChecker.check leaves the
+    // command pending while a constraint's criteria don't match.
+    Departure {
+        tag: "constraint-sense",
+        implementations: &[("yamcs", "send-when-true")],
+        statement: "a TransmissionConstraint holds the command while its \
+                    condition is true (XTCE 1.3, 6.1.3.2.4)",
+    },
+    // Yamcs evaluates an argument type's calibrator on the engineering
+    // value to encode (contradictory 57): 5.14.2's
+    // ArgumentTypeProcessor.decalibrate takes the calibrator
+    // ProcessorData.getDecalibrator gives, the one decoding uses, and
+    // NumericCalibratorProc.decalibrate evaluates it, as the Element
+    // Description reads a command's calibrator.
+    Departure {
+        tag: "command-calibrator",
+        implementations: &[("yamcs", "direct")],
+        statement: "a calibrator maps the raw value to the engineering \
+                    value, an argument type's too, so that encoding \
+                    inverts it (XTCE 1.3 schema, line 2815)",
+    },
+    // Yamcs inherits a type from its baseType with what the type gives
+    // replacing its base type's, elements too, but for a data encoding of
+    // the same kind, merged part by part, and an empty enumeration list,
+    // which inherits the base type's (contradictory 9): 5.14.2's
+    // XtceStaxReader.readParameterBaseTypeAttributes and
+    // readArgumentBaseTypeAttributes record the base type, and
+    // BaseDataType.Builder.setBaseType (lines 136-141) links the type's
+    // encoding to the base's. tcs-xtce read it so as --resolve-open
+    // base-type-merge:replace-or-merge before the point was settled.
+    Departure {
+        tag: "base-type-merge",
+        implementations: &[("yamcs", "replace-or-merge")],
+        statement: "a derived type may redefine its base type's attributes \
+                    (XTCE 1.3 schema, line 3241), and its elements are \
+                    inherited as the Element Description's Tables 4-1 and \
+                    4-2 say",
+    },
 ];
 
 /// The issues whose resolution does what a departure's implementation
 /// does, so that `--resolve-open` and `--match-implementation` may both
 /// give them: each the tag, the resolution and the implementation.
-const AGREEING: [(&str, &str, &str); 2] = [
-    ("aggregate-array", "allow", "yamcs"),
+const AGREEING: [(&str, &str, &str); 1] = [
     ("spline-point-order", "step-above", "yamcs"),
 ];
 
@@ -1578,8 +1615,8 @@ mod tests {
     #[test]
     fn parses_and_refuses() {
         let r = Resolutions::parse([
-            "overlap:runtime-error, base-type-merge:replace-or-merge",
-            "base-type-merge:reject",
+            "overlap:runtime-error, array-order:column-major",
+            "array-order:row-major",
         ])
         .unwrap();
         assert_eq!(r.changed(), ["overlap:runtime-error"]);
@@ -1615,16 +1652,10 @@ mod tests {
     #[test]
     fn empty_match_implementation_values_and_items_are_refused() {
         for (bad, says) in [
-            (
-                "aggregate-array:yamcs,,json-initial:yamcs",
-                "item 2 is empty",
-            ),
-            (",aggregate-array:yamcs", "item 1 is empty"),
-            ("aggregate-array:yamcs,", "item 2 is empty"),
-            (
-                "aggregate-array:yamcs, ,json-initial:yamcs",
-                "item 2 is empty",
-            ),
+            ("bit-order:yamcs,,json-initial:yamcs", "item 2 is empty"),
+            (",bit-order:yamcs", "item 1 is empty"),
+            ("bit-order:yamcs,", "item 2 is empty"),
+            ("bit-order:yamcs, ,json-initial:yamcs", "item 2 is empty"),
             ("", "a value is empty"),
             ("  ", "a value is empty"),
         ] {
@@ -1641,7 +1672,7 @@ mod tests {
         // An empty value among good ones is refused too, and no value at
         // all is fine.
         assert!(Resolutions::default()
-            .match_implementations(["aggregate-array:yamcs", ""])
+            .match_implementations(["bit-order:yamcs", ""])
             .is_err());
         assert!(Resolutions::default()
             .match_implementations(std::iter::empty())
@@ -1714,6 +1745,7 @@ mod tests {
             // The default of each of REJECT_NOT_DEFAULT, as the user
             // approved it.
             let first = match is.tag {
+                "array-order" => "row-major",
                 "frame-too-long" => "truncate",
                 "path-scope" => "upward",
                 t => {
@@ -2147,7 +2179,7 @@ mod tests {
         r.match_implementations(["container-size:yamcs"]).unwrap();
         assert_eq!(r.departs("bit-order"), Some("ignore"));
         assert_eq!(r.departs("container-size"), Some("unpadded"));
-        assert_eq!(r.departs("aggregate-array"), None);
+        assert_eq!(r.departs("json-initial"), None);
         assert_eq!(
             r.matched(),
             ["bit-order:yamcs", "bit-order:spp", "container-size:yamcs"]

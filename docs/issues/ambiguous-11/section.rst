@@ -43,3 +43,7 @@ the words whose bytes are ordered, which XTCE never gives: `incomplete
 Differences between XTCE versions that bear on it: `1213-027
 <xtce-version-differences.html#v1213-027>`__, `1213-028
 <xtce-version-differences.html#v1213-028>`__.
+
+Why no option for XTCE 1.2 documents: XTCE 1.2's schema gives the
+attribute no annotation of its own, and ``CRCType``'s annotation reverses
+the bit order; the point stays open for XTCE 1.3 documents.

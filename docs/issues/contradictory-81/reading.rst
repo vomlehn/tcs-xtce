@@ -13,14 +13,12 @@
     parent content". A ``ValidRangeSet`` with no ranges
     isn't valid XTCE, as the schema requires at least one ``ValidRange``
     in it, and is refused when the document is read. Its
-    ``validRangeAppliesToCalibrated`` is as ``--resolve-open
-    base-type-merge`` reads it (see `reading-contradictory-9`_): its base
-    type's under ``table-rules``, its own under ``replace-or-merge``.
-    Under ``prepend``, a type whose ranges apply to calibrated values
-    where its base type's apply to raw ones, or the other way, is refused
-    as unsupported under either reading: the set it gives applies to one
-    kind of value only, so one set's ranges would be checked against the
-    other kind of value. Give both the same
+    ``validRangeAppliesToCalibrated`` is its own (see
+    `reading-contradictory-9`_). Under ``prepend``, a type whose ranges
+    apply to calibrated values where its base type's apply to raw ones,
+    or the other way, is refused as unsupported: the set it gives
+    applies to one kind of value only, so one set's ranges would be
+    checked against the other kind of value. Give both the same
     ``validRangeAppliesToCalibrated``, or the resolution ``override``.
 
     Bounding the type's ranges by its base type's is no reading. The

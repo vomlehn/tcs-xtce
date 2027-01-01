@@ -454,7 +454,7 @@ fn interop_13(doc: &str) -> String {
 
 /// What makes tcs-xtce read as Yamcs does, as the manual lists it: the
 /// open points Yamcs reads its own way, and its departures from XTCE.
-const YAMCS: &str = "fixed-value-short:yamcs,base-type-merge:replace-or-merge,\
+const YAMCS: &str = "fixed-value-short:yamcs,base-type-merge:yamcs,\
                      command-container-base:extend,alarm-bounds:yamcs,\
                      calibrated-rounding:half-up,path-scope:upward,\
                      element-namespace:yamcs,bit-order:yamcs,\
@@ -2065,7 +2065,8 @@ fn fixed_value_check() {
 }
 
 /// A command C of one argument A, of type AT: a number held as an 8-bit
-/// unsigned integer, ten times its raw value, valid from 1 to 5.
+/// unsigned integer, ten times its raw value, its raw value valid from 1
+/// to 5.
 ///
 /// # Arguments
 ///
@@ -2082,7 +2083,8 @@ fn ranged_command(kind: &str) -> String {
                 <IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>
                 <PolynomialCalibrator><Term coefficient="10" exponent="1"/>
                 </PolynomialCalibrator></DefaultCalibrator>
-                </IntegerDataEncoding><ValidRangeSet><ValidRange
+                </IntegerDataEncoding><ValidRangeSet
+                validRangeAppliesToCalibrated="false"><ValidRange
                 minInclusive="1" maxInclusive="5"/></ValidRangeSet>
                 </{kind}ArgumentType></ArgumentTypeSet><MetaCommandSet>
                 <MetaCommand name="C"><ArgumentList><Argument name="A"
@@ -2096,8 +2098,9 @@ fn ranged_command(kind: &str) -> String {
 
 #[test]
 fn valid_range_domain() {
-    // Contradictory 35, in generated code: under raw, A's range applies
-    // to its raw value, which encoding rounds (54 is raw 5.4, written 5).
+    // Contradictory 35, in generated code: A's range, marked
+    // validRangeAppliesToCalibrated="false", applies to its raw value,
+    // which encoding rounds (54 is raw 5.4, written 5).
     for (kind, a) in [("Float", "30.0"), ("Integer", "30")] {
         let doc = ranged_command(kind);
         let script = format!(
@@ -2108,14 +2111,14 @@ print(sat.C.decode(bytes.fromhex(\"03\")).a)
 print(attempt(lambda: sat.C.decode(bytes.fromhex(\"07\"))))
 "
         );
-        if let Some(got) = in_python(&doc, "valid-range-domain:raw", &script) {
+        if let Some(got) = in_python(&doc, "", &script) {
             assert_eq!(
                 got,
                 ["03", "05", "error OutOfRange", a, "error OutOfRange"],
                 "{kind}"
             );
         }
-        let m = generated(&doc, "valid-range-domain:raw");
+        let m = generated(&doc, "");
         let code = c::emit(&m, "test.xtce", None).unwrap();
         assert!(code.contains("double raw"), "{kind}");
         if have_cc() {
@@ -2173,7 +2176,8 @@ for (where, level) in p.alarms():
     }
     let got = refused(&doc, "array-order:reject");
     assert!(got.contains("(contradictory 50)"), "{got}");
-    assert_default_rejects(&doc, "array-order");
+    // This version's default is row-major, which the document means.
+    assert_eq!(Resolutions::default().get("array-order"), "row-major");
 }
 
 #[test]
@@ -2250,8 +2254,11 @@ fn base_type_doc() -> String {
 #[test]
 fn base_type() {
     let doc = base_type_doc();
-    // The Element Description's Tables 4-1 and 4-2: C's encoding and
-    // signed="true" don't change I's, and F has both labels.
+    // Contradictory 9: C's signed="true", an attribute, is its own, as
+    // the schema lets a derived type redefine one, with no warning; its
+    // encoding, an element, doesn't change I's 16 unsigned bits, as the
+    // Element Description's Table 4-1 says, and F has both labels, as its
+    // Table 4-2 does.
     let script = r#"p = sat.P.decode(bytes.fromhex("ffff01"))
 print(p.x, p.y.name)
 print(sat.P(x=1, y=sat.F.B).to_bytes().hex())
@@ -2261,23 +2268,17 @@ print(sat.P(x=1, y=sat.F.B).to_bytes().hex())
     }
     let m = generated(&doc, "");
     assert!(
-        m.warnings
-            .iter()
-            .any(|w| w.contains("signed isn't its base type's")),
+        !m.warnings.iter().any(|w| w.contains("signed")),
         "{:?}",
         m.warnings
     );
-    // As Yamcs reads it: C's encoding is 8 bits, and F has only its own
-    // label.
-    let script = r#"p = sat.P.decode(bytes.fromhex("ff02"))
-print(p.x, p.y.name)
-print(hasattr(sat.F, "A"))
-"#;
-    if let Some(got) =
-        in_python(&doc, "base-type-merge:replace-or-merge", script)
-    {
-        assert_eq!(got, ["255 B", "False"]);
-    }
+    assert!(
+        m.warnings
+            .iter()
+            .any(|w| w.contains("data encoding it gives isn't")),
+        "{:?}",
+        m.warnings
+    );
 }
 
 #[test]
@@ -2306,12 +2307,6 @@ fn base_type_calibrators() {
         "{:?}",
         m.warnings
     );
-    let script = "print(sat.P.decode(bytes.fromhex(\"0003\")).x)\n";
-    if let Some(got) =
-        in_python(&doc, "base-type-merge:replace-or-merge", script)
-    {
-        assert_eq!(got, ["6"]);
-    }
     // A type may not give an encoding its base type hasn't got.
     let bare = container(
         r#"<IntegerParameterType name="I"/><IntegerParameterType name="C"
@@ -2322,7 +2317,6 @@ fn base_type_calibrators() {
     );
     let got = refused(&bare, "");
     assert!(got.contains("its base type has none"), "{got}");
-    generated(&bare, "base-type-merge:replace-or-merge");
 }
 
 #[test]
@@ -2803,8 +2797,8 @@ fn command_base() {
 #[test]
 fn command_calibrator() {
     // Contradictory 57: y = 1 + 2x maps the raw value to the engineering
-    // value as the schema reads it, and the engineering value to the raw
-    // value as the Element Description does.
+    // value, as every normative text reads it, and the engineering value
+    // to the raw value as Yamcs reads an argument's.
     let doc = mission(
         "",
         r#"<ArgumentTypeSet><FloatArgumentType name="F">
@@ -2820,10 +2814,7 @@ fn command_calibrator() {
     );
     let script = "b = sat.C(a=7.0).to_bytes()\nprint(b.hex())\n\
                   print(sat.C.decode(b).a)\n";
-    for (flags, want) in [
-        ("command-calibrator:invert", "03"),
-        ("command-calibrator:direct", "0f"),
-    ] {
+    for (flags, want) in [("", "03"), ("command-calibrator:yamcs", "0f")] {
         if let Some(got) = in_python(&doc, flags, script) {
             assert_eq!(got, [want, "7.0"], "{flags}");
         }
@@ -2833,13 +2824,10 @@ fn command_calibrator() {
             support::assert_compiles(&cs, &["c", "c++"]);
         }
     }
-    let got = refused(&doc, "command-calibrator:reject");
-    assert!(got.contains("(contradictory 57)"), "{got}");
-    assert_default_rejects(&doc, "command-calibrator");
 }
 
 #[test]
-fn command_container_extend() {
+fn command_container_extend_is_refused() {
     // Contradictory 23: Shared, of the CommandContainerSet, extends
     // Hdr's own CommandContainer; Ping extends Shared.
     let doc = mission(
@@ -2860,19 +2848,11 @@ fn command_container_extend() {
             <BaseContainer containerRef="HdrC"/></CommandContainer>
             </CommandContainerSet>"#,
     );
-    let flags = "command-container-extend:own-arguments";
-    let script = "b = sat.Ping(op=5, n=9).to_bytes()\nprint(b.hex())\n\
-                  print(sat.Ping.decode(b).op)\n";
-    if let Some(got) = in_python(&doc, flags, script) {
-        assert_eq!(got, ["0509", "5"]);
-    }
-    let m = generated(&doc, flags);
-    let cs = c::emit(&m, "test.xtce", None).unwrap();
-    if support::have_cc() {
-        support::assert_compiles(&cs, &["c", "c++"]);
-    }
-    let got = refused(&doc, "command-container-extend:reject");
-    assert!(got.contains("(contradictory 23)"), "{got}");
+    // Hdr's container is private to Hdr (XTCE 1.3 schema, line 2039):
+    // refused, with no option.
+    let got = refused(&doc, "");
+    assert!(got.contains("private to that meta-command"), "{got}");
+    assert!(!got.contains("--resolve-open"), "{got}");
 }
 
 #[test]
@@ -3932,9 +3912,8 @@ fn derived_matches_some_value_meets_together_are_refused() {
 
 /// A mission whose abstract container Base holds H, an 8-bit value, and
 /// CA and CB derive from it, each where an ID is 1 and 2: the ID Base
-/// holds after H, or, with `own`, an ID each holds first itself, as
-/// `--resolve-open forward-condition:decode-then-test` reads criteria on
-/// a container's own entries (contradictory 17).
+/// holds after H, or, with `own`, an ID each holds first itself, its
+/// criteria tested once it is decoded (contradictory 17).
 ///
 /// # Arguments
 ///
@@ -3990,22 +3969,13 @@ fn id_doc(own: bool, before: &str, cb_id: &str) -> String {
 
 #[test]
 fn derived_ids_read_from_one_place_exclude_each_other() {
-    // ID == 1 and ID == 2 of the ID Base holds, under each
-    // forward-condition reading.
+    // ID == 1 and ID == 2 of the ID Base holds.
+    let flags = "derived-match:reject";
     let doc = id_doc(false, "", "ID");
-    for flags in [
-        "derived-match:reject",
-        "derived-match:reject,forward-condition:decode-then-test",
-    ] {
-        let m = generated(&doc, flags);
-        assert!(
-            m.nodes.iter().all(|n| n.get(&m.recs).error.is_none()),
-            "{flags}"
-        );
-    }
+    let m = generated(&doc, flags);
+    assert!(m.nodes.iter().all(|n| n.get(&m.recs).error.is_none()));
     // Each holding its own ID, at the same place, of the same type: the
     // two read the same bits the same way.
-    let flags = "derived-match:reject,forward-condition:decode-then-test";
     let doc = id_doc(true, "", "ID");
     let m = generated(&doc, flags);
     assert!(m.nodes.iter().all(|n| n.get(&m.recs).error.is_none()));
@@ -4029,10 +3999,6 @@ fn derived_ids_read_from_one_place_exclude_each_other() {
             .collect();
         assert_eq!(got.join(" "), want, "{data}");
     }
-    // Under forward-condition:reject criteria on their own entries are
-    // refused for that, before derived-match.
-    let got = refused(&doc, "derived-match:reject");
-    assert!(got.contains("forward-condition"), "{got}");
     // An ID at another place, or of another type, may hold 1 where the
     // other holds 2.
     for doc in [
@@ -5636,7 +5602,7 @@ fn a_type_without_a_data_encoding() {
         got.contains("(contradictory 12)")
             && got
                 .contains("--resolve-open time-no-encoding:reject rejects it")
-            && got.contains("its other resolution, invalid"),
+            && got.contains("tcs-xtce has no reading of it"),
         "{got}"
     );
     for flags in ["time-no-encoding:tcsxtce-0", "all:tcsxtce-0"] {
@@ -5646,35 +5612,21 @@ fn a_type_without_a_data_encoding() {
 }
 
 #[test]
-fn time_no_encoding_invalid_refuses_every_such_type() {
+fn time_no_encoding_is_refused_only_where_laid_out() {
     // The schema's annotation says a time type must have an Encoding even
-    // when it isn't telemetered (contradictory 12): time-no-encoding:invalid
-    // makes one an issue in the document, laid out in a packet or local.
+    // when it isn't telemetered (contradictory 12), but documentation
+    // can't make a document invalid: one no packet lays out is read, and
+    // the reading invalid is gone.
     let (types, params) = NO_ENCODING;
     let a = r#"<ParameterRefEntry parameterRef="A"/>"#;
-    let t = r#"<ParameterRefEntry parameterRef="Tl"/>"#;
-    for entries in [a, t] {
-        let doc = container(types, params, entries, "");
-        let got = invalid_under(&doc, "time-no-encoding:invalid");
-        assert!(
-            got.contains("a time type without an Encoding")
-                && got.contains("time-no-encoding:invalid")
-                && got.contains("(contradictory 12)"),
-            "{got}"
-        );
-    }
-    // A time type with an Encoding is read alike.
-    let encoded = types.replace(
-        r#"<AbsoluteTimeParameterType name="T"/>"#,
-        r#"<AbsoluteTimeParameterType name="T"><Encoding>
-        <IntegerDataEncoding sizeInBits="32"/></Encoding>
-        <ReferenceTime><Epoch>TAI</Epoch></ReferenceTime>
-        </AbsoluteTimeParameterType>"#,
-    );
-    generated(
-        &container(&encoded, params, a, ""),
+    let doc = container(types, params, a, "");
+    generated(&doc, "");
+    let e = tcsxtce_parse::dynxtce::Resolutions::parse([
         "time-no-encoding:invalid",
-    );
+    ])
+    .unwrap_err()
+    .to_string();
+    assert!(e.contains("no resolution 'invalid'"), "{e}");
 }
 
 /// A container P of T, a time held as one byte that algorithms Untick and
@@ -5896,49 +5848,36 @@ const AGGREGATE_ARRAY: (&str, &str, &str) = (
 
 #[test]
 fn aggregate_array() {
+    // Contradictory 77: packed, as any member, with no option.
     let (types, params, entries) = AGGREGATE_ARRAY;
     let doc = container(types, params, entries, "");
-    let got = refused(&doc, "");
-    assert!(
-        got.contains("(contradictory 77)")
-            && got.contains("--resolve-open aggregate-array:allow")
-            && got.contains("--match-implementation aggregate-array:yamcs"),
-        "{got}"
-    );
-    assert!(got.contains("its other resolution, allow"), "{got}");
-    // aggregate-array:reject given with the departure is refused; allow,
-    // which agrees with it, is not.
-    let both = |flag: &str| {
-        let mut r = Resolutions::parse([flag]).unwrap();
-        r.match_implementations(["aggregate-array:yamcs"])
-            .map_err(|e| e.render(Spelling::CommandLine))
-    };
-    let got = both("aggregate-array:reject").unwrap_err();
-    assert!(got.contains("given to --resolve-open too"), "{got}");
-    both("aggregate-array:allow").unwrap();
-    // Packed, as Yamcs lays it out, under either or both.
-    for flags in [
-        "aggregate-array:yamcs",
-        "aggregate-array:allow",
-        "aggregate-array:allow,aggregate-array:yamcs",
-    ] {
-        let script = r#"p = sat.P.decode(bytes([1, 2, 3]))
+    for gone in ["aggregate-array:allow", "aggregate-array:reject"] {
+        let got = Resolutions::parse([gone]).unwrap_err().to_string();
+        assert!(got.contains("no issue 'aggregate-array'"), "{got}");
+    }
+    let mut r = Resolutions::default();
+    let got = r
+        .match_implementations(["aggregate-array:yamcs"])
+        .unwrap_err()
+        .to_string();
+    assert!(got.contains("aggregate-array"), "{got}");
+    let flags = "";
+    let script = r#"p = sat.P.decode(bytes([1, 2, 3]))
 print(p.hdr.k, p.hdr.v)
 print(p.to_bytes().hex())
 "#;
-        if let Some(got) = in_python(&doc, flags, script) {
-            assert_eq!(got, ["1 [2, 3]", "010203"], "{flags}");
-        }
-        let m = generated(&doc, flags);
-        if have_cc() {
-            assert_compiles(&c::emit(&m, "test.xtce", None).unwrap(), &["c"]);
-        }
-        rust::emit(&m, "test.xtce", true);
-        let rm = runtime(&doc, flags);
-        let names = ["/Sat/Hdr.V[1]".to_string()];
-        let got = unpacked(&rm, "/Sat/P", &[1, 2, 3], &names, debug);
-        assert_eq!(got, Ok(vec!["Int(3)".into()]), "{flags}");
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["1 [2, 3]", "010203"], "{flags}");
     }
+    let m = generated(&doc, flags);
+    if have_cc() {
+        assert_compiles(&c::emit(&m, "test.xtce", None).unwrap(), &["c"]);
+    }
+    rust::emit(&m, "test.xtce", true);
+    let rm = runtime(&doc, flags);
+    let names = ["/Sat/Hdr.V[1]".to_string()];
+    let got = unpacked(&rm, "/Sat/P", &[1, 2, 3], &names, debug);
+    assert_eq!(got, Ok(vec!["Int(3)".into()]), "{flags}");
 }
 
 /// Yamcs's test document array-in-array-arg.xml, in XTCE 1.3's namespace:
@@ -6002,7 +5941,7 @@ fn member_reference() {
     let doc = array_in_array("", LENGTH_FIRST);
     // XTCE's reference names an argument, and cmd1 has none of that name:
     // the refusal names the option that reads it as Yamcs does.
-    let got = refused(&doc, "aggregate-array:yamcs");
+    let got = refused(&doc, "");
     assert!(
         got.contains(
             "an array in aggregate type /Sat/aggr_type is counted by \
@@ -6012,7 +5951,7 @@ fn member_reference() {
         "{got}"
     );
     // Yamcs reads it as the member; its test's packet.
-    let flags = "aggregate-array:yamcs,member-reference:yamcs";
+    let flags = "member-reference:yamcs";
     let script = r#"c = sat.Cmd1(outer_array=[
     sat.AggrType(2, [0xAB, 0xCD]), sat.AggrType(1, [0x88])])
 print(c.to_bytes().hex())
@@ -6101,13 +6040,13 @@ fn nested_count(outer: &str) -> String {
 
 #[test]
 fn member_reference_searches_enclosing_aggregates() {
-    let flags = "aggregate-array:yamcs,member-reference:yamcs";
+    let flags = "member-reference:yamcs";
     let doc = nested_count(
         r#"<Member name="N" typeRef="U8"/>
         <Member name="In" typeRef="Inner"/>"#,
     );
     // Not a member of Inner, so Yamcs looks in Outer, around it.
-    let got = refused(&doc, "aggregate-array:yamcs");
+    let got = refused(&doc, "");
     assert!(
         got.contains("aggregate type /Sat/Outer")
             && got.contains("member-reference:yamcs"),
@@ -8736,8 +8675,7 @@ const DERIVED_ENCODING_MAIN: &str = r#"int main(void)
 
 #[test]
 fn derived_encoding() {
-    // Under base-type-merge:table-rules, a derived type's data encoding
-    // that differs from its base type's: refused by default, or the base
+    // A derived type's data encoding that differs from its base type's: refused by default, or the base
     // type's used, in the generated Python run, the C run, the Rust
     // emitted and the run-time codec (contradictory 9).
     let doc = derived_encoding_doc(false);
@@ -8782,9 +8720,6 @@ print(sat.P(x=3).to_bytes().hex())
     // (incomplete 3).
     let got = refused(&bare, "derived-encoding:keep-base");
     assert!(got.contains("a type without a data encoding"), "{got}");
-    // Under base-type-merge:replace-or-merge the issue doesn't arise.
-    generated(&doc, "base-type-merge:replace-or-merge");
-    generated(&bare, "base-type-merge:replace-or-merge");
 }
 
 #[test]

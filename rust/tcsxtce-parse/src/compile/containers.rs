@@ -517,49 +517,32 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if it names none; Unsupported, if it names a container of
-    /// a CommandContainerSet or a MetaCommand, which telemetry can't hold:
-    /// a meta-command's CommandContainer as `--resolve-open
-    /// telemetry-command-container:reject` says (contradictory 23). Under
-    /// `tc_family`, Unsupported for a meta-command's CommandContainer,
-    /// whose arguments a container decoded on its own has no values for.
+    /// a CommandContainerSet, which telemetry can't hold, or a
+    /// meta-command's CommandContainer, which is private to its
+    /// meta-command (contradictory 23), under `tc_family` too.
     pub(crate) fn container_key(
         &self,
         ref_: &str,
         path: &[String],
     ) -> Result<Key> {
         let key = self.any_container_key(ref_, path)?;
+        let where_ = || {
+            format!(
+                "container reference {} in {}",
+                repr(ref_.trim()),
+                qname(path)
+            )
+        };
         if self.tc_family {
             if self.tc_containers.contains(&key) {
                 return Ok(key);
             }
-            return unsupported(format!(
-                "container reference {} in {} names the CommandContainer {} \
-                 of a meta-command, whose arguments a container decoded on \
-                 its own has no values for",
-                repr(ref_.trim()),
-                qname(path),
-                qname(&key)
-            ));
+            return self.private_container(&key, &where_());
         }
         if !self.containers.contains(&key) {
-            let where_ = format!(
-                "container reference {} in {}",
-                repr(ref_.trim()),
-                qname(path)
-            );
+            let where_ = where_();
             if self.mc_containers.contains_key(&key) {
-                return crate::resolve::rejected(
-                    "telemetry-command-container",
-                    &where_,
-                    &format!(
-                        "telemetry names the CommandContainer {} of a \
-                         meta-command, which the schema makes private to \
-                         commands and the Element Description lets other \
-                         containers name (contradictory 23); telemetry has \
-                         no values for its arguments",
-                        qname(&key)
-                    ),
-                );
+                return self.private_container(&key, &where_);
             }
             return unsupported(format!(
                 "{where_} names the command container {}, which telemetry \
@@ -1843,7 +1826,7 @@ impl<'a> Compiler<'a> {
         // The values its size may come from, read before it.
         let before = scope.len();
         // A derived container is its bases' entries, then its own.
-        let (chain, _) = self.include_chain(&ckey, stack, where_, false)?;
+        let chain = self.include_chain(&ckey, stack, where_, false)?;
         let be = inc.binary_encoding.as_ref();
         let what = format!("{where_}: container {}", qname(&ckey));
         let inherits = inherits_entries(&chain);
@@ -3377,29 +3360,22 @@ impl<'a> Compiler<'a> {
     ///
     /// # Returns
     ///
-    /// (SpaceSystem key, container, key) of each, the root first; and,
-    /// for a container a command may include whose root extends a
-    /// meta-command's CommandContainer, as `--resolve-open
-    /// command-container-extend:own-arguments` lets it (contradictory 23),
-    /// that CommandContainer's key in `mc_containers`, which the caller
-    /// must place before the chain.
+    /// (SpaceSystem key, container, key) of each, the root first.
     ///
     /// # Errors
     ///
     /// Cycle, if a container includes itself; Unsupported, if a base
-    /// doesn't resolve, or, under `command-container-extend:reject`, is a
-    /// meta-command's CommandContainer.
-    #[allow(clippy::type_complexity)] // the chain and a key
+    /// doesn't resolve, or is a meta-command's CommandContainer, which is
+    /// private to its meta-command.
     pub(crate) fn include_chain(
         &mut self,
         ckey: &Key,
         stack: &[Key],
         where_: &str,
         tc: bool,
-    ) -> Result<(Vec<(Key, &'a x::SequenceContainerType, Key)>, Option<Key>)>
-    {
+    ) -> Result<Vec<(Key, &'a x::SequenceContainerType, Key)>> {
         let got = self.chain_of(ckey, stack, where_, tc)?;
-        for (_, _, k) in &got.0 {
+        for (_, _, k) in &got {
             self.reach(super::Checked::Container, k);
         }
         Ok(got)
@@ -3422,15 +3398,13 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// As [`Compiler::include_chain`].
-    #[allow(clippy::type_complexity)] // the chain and a key
     fn chain_of(
         &self,
         ckey: &Key,
         stack: &[Key],
         where_: &str,
         tc: bool,
-    ) -> Result<(Vec<(Key, &'a x::SequenceContainerType, Key)>, Option<Key>)>
-    {
+    ) -> Result<Vec<(Key, &'a x::SequenceContainerType, Key)>> {
         let table = self.container_table(tc);
         let mut chain: Vec<(Key, &'a x::SequenceContainerType, Key)> =
             Vec::new();
@@ -3451,14 +3425,15 @@ impl<'a> Compiler<'a> {
             match &c.base_container {
                 None => {
                     chain.reverse();
-                    return Ok((chain, None));
+                    return Ok(chain);
                 }
                 Some(b) if tc => {
                     let k = self.any_container_key(&b.container_ref, &path)?;
                     if self.mc_containers.contains_key(&k) {
-                        self.refuse_command_container_extend(&key, &k)?;
-                        chain.reverse();
-                        return Ok((chain, Some(k)));
+                        return self.private_container(
+                            &k,
+                            &format!("container {}", qname(&key)),
+                        );
                     }
                     key = k;
                 }
@@ -3467,41 +3442,36 @@ impl<'a> Compiler<'a> {
         }
     }
 
-    /// Refuses a CommandContainerSet container that extends a
-    /// meta-command's CommandContainer, which the schema makes private to
-    /// its meta-command and the Element Description calls legal
-    /// (contradictory 23), unless `--resolve-open
-    /// command-container-extend:own-arguments` reads it.
+    /// Refuses a reference to a meta-command's CommandContainer from
+    /// anywhere but a meta-command whose BaseMetaCommand names that
+    /// meta-command: the schema makes the container private to it, "not
+    /// visible to other containers" (XTCE 1.3 schema, line 2039;
+    /// contradictory 23, undefined 73). The rule is documentation, so the
+    /// document is not invalid, but the reference names nothing XTCE
+    /// lets it name, and has no meaning.
     ///
     /// # Arguments
     ///
-    /// * `ckey` - The CommandContainerSet container's key.
-    /// * `bc`   - The key of the CommandContainer it extends.
+    /// * `bc`     - The key of the CommandContainer named.
+    /// * `where_` - What names it, for the message.
     ///
     /// # Errors
     ///
-    /// Unsupported, under `command-container-extend:reject`.
-    fn refuse_command_container_extend(
+    /// Always Unsupported, saying the container is private.
+    pub(crate) fn private_container<T>(
         &self,
-        ckey: &Key,
         bc: &Key,
-    ) -> Result<()> {
-        if !self.resolve.is("command-container-extend", "reject") {
-            return Ok(());
-        }
-        crate::resolve::rejected(
-            "command-container-extend",
-            &format!("container {}", qname(ckey)),
-            &format!(
-                "it extends {}, the CommandContainer of meta-command {}, \
-                 which the schema makes private to that meta-command and \
-                 the Element Description calls legal to extend \
-                 (contradictory 23); nor does either say whose arguments \
-                 that container's ArgumentRefEntry elements then hold",
-                qname(bc),
-                qname(self.mc_containers.get(bc).unwrap())
-            ),
-        )
+        where_: &str,
+    ) -> Result<T> {
+        unsupported(format!(
+            "{where_} names {}, the CommandContainer of meta-command {}, \
+             which is private to that meta-command: XTCE lets only a \
+             meta-command whose BaseMetaCommand names it extend it, and no \
+             other container refer to it (XTCE 1.3 schema, line 2039); \
+             name a container of a CommandContainerSet instead",
+            qname(bc),
+            qname(self.mc_containers.get(bc).unwrap())
+        ))
     }
 
     /// Gives the Seek that ends an entry `es.offset` bits before the end
@@ -4311,19 +4281,7 @@ impl<'a> Compiler<'a> {
         // A derived container's copy is its bases' entries, then its own,
         // and each base's RestrictionCriteria must hold of it, as for a
         // container included once.
-        let (chain, command_base) =
-            self.include_chain(ckey, stack, where_, tc)?;
-        if let Some(bc) = command_base {
-            return unsupported(format!(
-                "{what}: its container extends {}, the CommandContainer of \
-                 meta-command {}, which \x02--resolve-open \
-                 command-container-extend:own-arguments reads only for a \
-                 container included once, not repeated: tcs-xtce doesn't yet \
-                 place that container's arguments in each copy",
-                qname(&bc),
-                qname(self.mc_containers.get(&bc).unwrap())
-            ));
-        }
+        let chain = self.include_chain(ckey, stack, where_, tc)?;
         // The checks of the containers included in a copy, which cover
         // the copy's bytes, not the packet's.
         let pending = self.included_checks.len();
@@ -5725,7 +5683,6 @@ impl<'a> Compiler<'a> {
         let nkey = node.get(&self.recs).key.clone();
         let mut base = None;
         let mut scope: Vec<Shared<Local>> = Vec::new();
-        let later = self.resolve.is("forward-condition", "decode-then-test");
         // RestrictionCriteria compiled after its own entries.
         let mut deferred = None;
         if let Some(bc) = &sc.base_container {
@@ -5767,11 +5724,11 @@ impl<'a> Compiler<'a> {
                 match crit {
                     Ok(crit) => node.get_mut(&mut self.recs).criteria = crit,
                     // Criteria on its own entries are compiled once they
-                    // are, as --resolve-open
-                    // forward-condition:decode-then-test reads them
-                    // (contradictory 17).
-                    Err(_) if later => deferred = Some(rc),
-                    Err(e) => return Err(e),
+                    // are, the entries decoded first and the criteria
+                    // tested then, as the Green Book reads them (5.8.3,
+                    // p. 5-29; contradictory 17); any other fault is
+                    // found again then.
+                    Err(_) => deferred = Some(rc),
                 }
                 if let Some(nc) = &rc.next_container {
                     // It also depends on the container that follows it in
@@ -5788,7 +5745,7 @@ impl<'a> Compiler<'a> {
         if sc.base_container.is_some() {
             // Its checks cover the packet from its start, and its transform
             // only its own entries (undefined 159 and 160).
-            let (chain, _) = self.chain_of(key, &[], &where_, false)?;
+            let chain = self.chain_of(key, &[], &where_, false)?;
             let inherits = inherits_entries(&chain);
             if has_transform(be) {
                 self.own_transform(be, inherits, false, false, &where_)?;
@@ -6608,8 +6565,8 @@ fn float_rounded(
 /// rounded to an integer (the user, 2026-12-26), as
 /// `--resolve-open calibrator-inverse:invert` takes a calibrator back
 /// (undefined 158; the user, 2026-12-28). A command's type, whose
-/// calibrator `command-calibrator` reads, is taken back under either
-/// reading of `calibrator-inverse`, as encoding takes it back.
+/// calibrator encoding always takes back (contradictory 57), is taken
+/// back under either reading of `calibrator-inverse`.
 ///
 /// # Arguments
 ///

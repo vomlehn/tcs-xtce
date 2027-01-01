@@ -123,8 +123,7 @@ const PARAMS: &str = r#"
 /// tcs-xtce 0's, which take every form the tests write.
 const OLD: &str = "all:tcsxtce-0,json-dimensions:nested";
 
-/// Reads the test mission with readings of `--resolve-open`, and
-/// `aggregate-array:allow`.
+/// Reads the test mission with readings of `--resolve-open`.
 ///
 /// # Arguments
 ///
@@ -146,8 +145,7 @@ fn read(readings: &str) -> Mission {
         &format!("<ParameterTypeSet>{types}</ParameterTypeSet>{PARAMS}"),
         "",
     );
-    // The aggregate holds an array, which needs a reading of its own.
-    let r = Resolutions::parse([readings, "aggregate-array:allow"]).unwrap();
+    let r = Resolutions::parse([readings]).unwrap();
     Mission::read_from_with(numbered([doc.as_bytes()]), &r).unwrap()
 }
 

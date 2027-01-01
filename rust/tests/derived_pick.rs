@@ -1,6 +1,6 @@
-//! Tests of `--resolve-open forward-condition:decode-then-test`
-//! (contradictory 17), which tests a derived container's criteria on its
-//! own entries once they are decoded, and of `derived-match:most-derived`
+//! Tests of a derived container's criteria on its own entries, tested
+//! once they are decoded (contradictory 17), and of
+//! `derived-match:most-derived`
 //! (undefined 24 and 36), which takes the derived container or
 //! meta-command reached through the most derivations: in the run-time
 //! codec and in the generated Rust, C and Python, on
@@ -12,13 +12,11 @@ mod xtce;
 
 mod support;
 
-/// The mission's Rust, generated with `forward-condition:decode-then-test`
-/// and `derived-match:first`.
+/// The mission's Rust, generated with `derived-match:first`.
 #[path = "mission/derived_first.rs"]
 mod first;
 
-/// The mission's Rust, generated with `forward-condition:decode-then-test`
-/// and `derived-match:most-derived`.
+/// The mission's Rust, generated with `derived-match:most-derived`.
 #[path = "mission/derived_deepest.rs"]
 mod deepest;
 
@@ -33,25 +31,23 @@ use tcsxtce_parse::setting::Spelling;
 use xtce::{compile_with, try_compile_with, Options};
 
 /// The readings the mission is read with in every test but those of the
-/// defaults: decode-then-test, a packet that a container derived from one
+/// defaults: a packet that a container derived from one
 /// that isn't abstract matches taken as the derived one, one of
 /// derived-match's, the bytes after a packet left, as a packet shorter
 /// than the bytes given is (undefined 92), and a value criteria fix filled
 /// in when the program leaves it unset (incomplete 7).
-const FIRST: &str = "forward-condition:decode-then-test,\
-                     non-abstract-base:derived,derived-match:first,\
+const FIRST: &str = "non-abstract-base:derived,derived-match:first,\
                      trailing-data:ignore-trailing,\
                      restriction-encode:fill-missing";
 
 /// The same, with derived-match:most-derived.
-const DEEPEST: &str = "forward-condition:decode-then-test,\
-                       non-abstract-base:derived,derived-match:most-derived,\
+const DEEPEST: &str = "non-abstract-base:derived,derived-match:most-derived,\
                        trailing-data:ignore-trailing,\
                        restriction-encode:fill-missing";
 
 /// The same, with derived-match:runtime-error.
-const RUNTIME: &str = "forward-condition:decode-then-test,\
-                       non-abstract-base:derived,derived-match:runtime-error,\
+const RUNTIME: &str = "non-abstract-base:derived,\
+                       derived-match:runtime-error,\
                        trailing-data:ignore-trailing,\
                        restriction-encode:fill-missing";
 
@@ -186,23 +182,19 @@ fn shown<P: std::fmt::Display>(
 }
 
 #[test]
-fn the_defaults_refuse_both_points() {
+fn the_defaults_refuse_derived_matches() {
     let text = doc();
     let got = match try_compile_with(&[&text], &Options::current("")) {
         Err(e) => e.render(Spelling::CommandLine),
         Ok(_) => panic!("compiled with the defaults"),
     };
-    // Tagged's criteria on its own entry, offering decode-then-test.
+    // Tagged's criteria on its own entry are read after it, with no
+    // option (contradictory 17).
     assert!(
-        got.contains("its RestrictionCriteria compare /Pick/Tag"),
+        !got.contains("its RestrictionCriteria compare /Pick/Tag"),
         "{got}"
     );
-    assert!(got.contains("forward-condition:reject rejects it"), "{got}");
-    assert!(
-        got.contains("give --resolve-open forward-condition:decode-then-test"),
-        "{got}"
-    );
-    assert!(!got.contains("given-value"), "{got}");
+    assert!(!got.contains("forward-condition"), "{got}");
     // Narrow, which isn't abstract and which Narrower derives from.
     assert!(got.contains("container /Pick/Narrow: it isn't"), "{got}");
     assert!(got.contains("other resolutions, derived, base"), "{got}");
@@ -220,8 +212,9 @@ fn the_defaults_refuse_both_points() {
 
 #[test]
 fn an_include_condition_on_a_later_value_stays_refused() {
-    // decode-then-test reads a derived container's criteria alone: an
-    // IncludeCondition on a value decoded after it has no reading.
+    // A derived container's criteria on its own entries are read after
+    // them, but an IncludeCondition on a value decoded after it has no
+    // reading.
     let text = xtce::mission(
         r#"<ParameterTypeSet><IntegerParameterType name="U8"
         signed="false"><IntegerDataEncoding sizeInBits="8"/>
@@ -235,14 +228,12 @@ fn an_include_condition_on_a_later_value_stays_refused() {
         </EntryList></SequenceContainer></ContainerSet>"#,
         "",
     );
-    for flags in ["", "forward-condition:decode-then-test"] {
-        let got = match try_compile_with(&[&text], &Options::current(flags)) {
-            Err(e) => e.render(Spelling::CommandLine),
-            Ok(_) => panic!("{flags}: compiled"),
-        };
-        assert!(got.contains("tcs-xtce has no reading of it"), "{got}");
-        assert!(!got.contains("decode-then-test"), "{got}");
-    }
+    let got = match try_compile_with(&[&text], &Options::current("")) {
+        Err(e) => e.render(Spelling::CommandLine),
+        Ok(_) => panic!("compiled"),
+    };
+    assert!(got.contains("tcs-xtce has no reading of it"), "{got}");
+    assert!(!got.contains("decode-then-test"), "{got}");
 }
 
 #[test]

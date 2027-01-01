@@ -410,8 +410,9 @@ a node fixes, such as an ArgumentAssignment's, set raw, must be the
 raw value encoding the fixed value gives.</li>
 <li>A raw value set with <tt class="docutils literal"><span class="pre">Store::set_raw</span></tt> is checked against its type's
 valid ranges by default, as an engineering value is
-(<tt class="docutils literal"><span class="pre">interp::check_raw_valid</span></tt>): against the ranges <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">valid-range-domain:raw</span></tt> gives the raw value, or, for a type with no
+(<tt class="docutils literal"><span class="pre">interp::check_raw_valid</span></tt>): against the ranges that apply to the
+raw value (<tt class="docutils literal"><span class="pre">validRangeAppliesToCalibrated=&quot;false&quot;</span></tt>), or, for a type
+with no
 calibrator, its ranges, when it is set; against the ranges of a
 calibrated value, through the calibrator, as decoding the same bits
 would calibrate and round it, only when the packet is packed, since a

@@ -189,10 +189,6 @@ fn views(set: &x::VerifierSetType) -> Vec<VerifierView<'_>> {
     out
 }
 
-/// The stages a meta-command may give several verifiers of, which
-/// `--resolve-open verifier-inheritance` combines with its base's.
-const LISTED: [&str; 2] = ["Execution", "Complete"];
-
 /// The order of the stages, as the schema gives them.
 const STAGES: [&str; 8] = [
     "TransferredToRange",
@@ -266,8 +262,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if a name doesn't resolve or a value doesn't fit its
-    /// type; Rejected, where `--resolve-open verifier-inheritance`,
-    /// `space-system-at-risk`, `significance-confirm`,
+    /// type; Rejected, where `--resolve-open space-system-at-risk`,
     /// `stage-without-verifier`, `set-on-failed` or
     /// `set-on-failed-unverified` is left to refuse what the document
     /// gives.
@@ -320,28 +315,6 @@ impl<'a> Compiler<'a> {
         }
         let mut significance: Vec<Significance> = default.into_iter().collect();
         significance.append(&mut contexts);
-        // Whether sending a command with a significance waits for someone
-        // to confirm it (contradictory 91): a context's stands in for the
-        // default when its context holds, so each raises the question.
-        if !significance.is_empty()
-            && self.resolve.is("significance-confirm", "reject")
-        {
-            let mut by: Vec<&str> =
-                significance.iter().map(|s| s.by.as_str()).collect();
-            by.dedup();
-            return crate::resolve::rejected(
-                "significance-confirm",
-                &format!("meta-command {}", qname(key)),
-                &format!(
-                    "it has a significance, given by {}: the Element \
-                     Description has every command with a \
-                     DefaultSignificance wait for someone to confirm it \
-                     before it goes out, while the specification leaves \
-                     that to each commanding system (contradictory 91)",
-                    by.join(", ")
-                ),
-            );
-        }
         let mut verifiers: Vec<Verifier> = Vec::new();
         let first_found =
             self.resolve.departs("verifier-inheritance").is_some();
@@ -350,7 +323,7 @@ impl<'a> Compiler<'a> {
             verifiers = if first_found {
                 first_of_each_stage(verifiers, own)
             } else {
-                self.inherit_verifiers(key, verifiers, own)?
+                Self::inherit_verifiers(verifiers, own)
             };
         }
         let mut sending = self.sending(&chain)?;
@@ -499,9 +472,6 @@ impl<'a> Compiler<'a> {
                     .as_str()
                     .to_string(),
                 at_risk,
-                confirm_required: self
-                    .resolve
-                    .is("significance-confirm", "confirm-required"),
             },
             s.space_system_at_risk.is_some(),
         ))
@@ -686,86 +656,38 @@ impl<'a> Compiler<'a> {
         Ok(out)
     }
 
-    /// Combines a meta-command's own verifiers with its base's, as
-    /// `--resolve-open verifier-inheritance` reads it (contradictory
-    /// 66). A stage of one verifier takes the meta-command's own over its
-    /// base's, as every reading does.
+    /// Combines a meta-command's own verifiers with its base's
+    /// (contradictory 66): its own Complete verifiers are added after the
+    /// base's, as the specification and the schema say ("added to" the
+    /// base's, XTCE 1.3, 6.1.3.2.8, p. 15; "appended", XTCE 1.3 schema,
+    /// line 2422), same-named ones kept beside them; a verifier of any
+    /// other stage, Execution too, takes the place of the base's, as the
+    /// specification says ("All others will override") and the Green
+    /// Book's Table 4-20 sides with (660.1-G-2, p. 4-165).
     ///
     /// # Arguments
     ///
-    /// * `key`  - The meta-command whose verifiers are being read.
     /// * `base` - The base's verifiers, combined with its own bases'.
     /// * `own`  - The meta-command's own.
     ///
     /// # Returns
     ///
     /// The verifiers, in the schema's order of stages.
-    ///
-    /// # Errors
-    ///
-    /// Rejected, with `reject`, the default, where both give Complete
-    /// verifiers or both give Execution verifiers.
     fn inherit_verifiers(
-        &self,
-        key: &Key,
         base: Vec<Verifier>,
         own: Vec<Verifier>,
-    ) -> Result<Vec<Verifier>> {
-        let r = |s: &str| self.resolve.is("verifier-inheritance", s);
+    ) -> Vec<Verifier> {
         let mut out = Vec::new();
         for stage in STAGES {
-            let b: Vec<&Verifier> =
-                base.iter().filter(|v| v.stage == stage).collect();
+            let b = base.iter().filter(|v| v.stage == stage);
             let o: Vec<&Verifier> =
                 own.iter().filter(|v| v.stage == stage).collect();
-            let picked: Vec<&Verifier> = if b.is_empty() || o.is_empty() {
-                b.into_iter().chain(o).collect()
-            } else if !LISTED.contains(&stage) {
-                o
-            } else if r("base-first-all")
-                || (r("base-first-complete") && stage == "Complete")
-            {
-                // "added to" the base's, its own after them.
-                b.into_iter().chain(o).collect()
-            } else if r("base-first-complete") {
-                o
-            } else if r("own-first-complete") && stage == "Complete" {
-                // Its own first; a base's of the same name is overridden.
-                let named = |v: &Verifier| {
-                    !v.name.is_empty() && o.iter().any(|w| w.name == v.name)
-                };
-                o.iter()
-                    .copied()
-                    .chain(b.into_iter().filter(|v| !named(v)))
-                    .collect()
-            } else if r("own-first-complete") {
-                o
-            } else {
-                return crate::resolve::rejected(
-                    "verifier-inheritance",
-                    &format!("meta-command {}", qname(key)),
-                    &format!(
-                        "it and its base meta-command {} both give {stage} \
-                         verifiers, which the schema adds to the base's, \
-                         the specification {} and the Green Book {} \
-                         (contradictory 66)",
-                        b[0].by,
-                        if stage == "Complete" {
-                            "adds to the base's"
-                        } else {
-                            "puts in place of the base's"
-                        },
-                        if stage == "Complete" {
-                            "puts first, overriding those of the same name"
-                        } else {
-                            "puts in place of the base's"
-                        }
-                    ),
-                );
-            };
-            out.extend(picked.into_iter().cloned());
+            if o.is_empty() || stage == "Complete" {
+                out.extend(b.cloned());
+            }
+            out.extend(o.into_iter().cloned());
         }
-        Ok(out)
+        out
     }
 
     /// Checks a verifier's argument restriction: that the meta-command has

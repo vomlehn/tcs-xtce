@@ -1102,8 +1102,8 @@ pub struct Compiler<'a> {
     /// The argument types.
     pub(crate) atypes: Table<(Key, XType)>,
     /// The keys of the parameter types a CommandMetaData defines, whose
-    /// calibrators `--resolve-open command-calibrator` reads as it reads
-    /// an argument type's.
+    /// calibrators encoding always takes back, as an argument type's
+    /// (contradictory 57).
     pub(crate) command_ptypes: std::collections::HashSet<Key>,
     /// The sequence containers.
     pub(crate) containers: Table<(Key, &'a x::SequenceContainerType)>,
@@ -1336,9 +1336,8 @@ pub struct Compiler<'a> {
     pub(crate) tc_family: bool,
     /// Whether the RestrictionCriteria of a container derived from
     /// another are being compiled, against its base's values: a value of
-    /// its own entries they compare is refused as `--resolve-open
-    /// forward-condition:reject` refuses it, which `decode-then-test`
-    /// reads.
+    /// its own entries they compare fails, and the criteria are compiled
+    /// again once the entries are (contradictory 17).
     pub(crate) restricting: bool,
     /// The condition being compiled, for the refusal of one that tests a
     /// parameter its packet doesn't carry before it as not yet supported
@@ -1362,10 +1361,11 @@ pub struct Compiler<'a> {
     pub(crate) table_reads: Vec<crate::model::TableRead>,
     /// While a command entry's IncludeCondition is compiled, the keys of
     /// the arguments whose entries come after it in the same entry list,
-    /// each with, under `--resolve-open forward-condition:given-value`,
-    /// the Local its first such entry encodes, made ahead so that the
-    /// condition compares the value the program gives (contradictory
-    /// 79); `None` under the other readings, or for an entry that is
+    /// each with, under `--resolve-open
+    /// forward-argument-condition:given-value`, the Local its first such
+    /// entry encodes, made ahead so that the condition compares the value
+    /// the program gives (contradictory 79); `None` under the other
+    /// readings, or for an entry that is
     /// repeated or holds part of an array. Empty at any other time.
     pub(crate) later_args: HashMap<String, Option<Shared<crate::model::Local>>>,
     /// While a meta-command is compiled, the arguments its entries'
@@ -1679,6 +1679,24 @@ impl<'a> Compiler<'a> {
         self.roots
             .iter()
             .position(|r| key.first().is_some_and(|k| *k == r.name))
+    }
+
+    /// Says whether a definition is in a document written in XTCE 1.2
+    /// and converted to XTCE 1.3, where a point XTCE 1.2 settles and
+    /// XTCE 1.3 leaves open is read as XTCE 1.2 says.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The definition's key, whose first name is its document's
+    ///           root SpaceSystem.
+    ///
+    /// # Returns
+    ///
+    /// Whether it is.
+    pub(crate) fn converted_from_12(&self, key: &[String]) -> bool {
+        self.doc_of(key)
+            .and_then(|d| self.sources.get(d))
+            .is_some_and(|s| s.converted_from.as_deref() == Some("1.2"))
     }
 
     /// Refuses documents with elements outside XTCE 1.3's namespace,
@@ -3108,6 +3126,9 @@ pub struct SourceDocument {
     /// `behaviour` feature refuses unless `--allow-behaviour` allows
     /// them.
     pub(crate) behaviour: Vec<crate::behaviour::Found>,
+    /// The earlier XTCE version, such as `1.2`, it was written in and
+    /// converted from; `None` for a document written in XTCE 1.3.
+    pub(crate) converted_from: Option<String>,
 }
 
 impl SourceDocument {
@@ -3132,6 +3153,7 @@ impl SourceDocument {
             foreign: crate::namespace::first_foreign(text),
             origins: None,
             behaviour: behaviour_of(text),
+            converted_from: None,
         }
     }
 
@@ -3148,7 +3170,7 @@ impl SourceDocument {
     ///
     /// The description.
     pub fn of(name: DocumentName, doc: &crate::Document) -> SourceDocument {
-        match doc.origins() {
+        let mut out = match doc.origins() {
             None => Self::new(name, doc.input().as_ref()),
             Some(o) => SourceDocument {
                 name,
@@ -3156,8 +3178,11 @@ impl SourceDocument {
                 foreign: o.foreign().cloned(),
                 origins: Some(o.clone()),
                 behaviour: behaviour_of(doc.input().as_ref()),
+                converted_from: None,
             },
-        }
+        };
+        out.converted_from = doc.converted_from().map(str::to_string);
+        out
     }
 
     /// Says where a place in the document is: the file it came from,

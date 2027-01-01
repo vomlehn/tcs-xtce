@@ -127,12 +127,8 @@ fn an_element_of_such_an_array_in_an_aggregate_is_not_yet_supported() {
             "",
         );
     for reading in ["reject", "refuse-if-short"] {
-        let flags: &'static str = Box::leak(
-            format!(
-                "aggregate-array:allow,assignment-variable-element:{reading}"
-            )
-            .into(),
-        );
+        let flags: &'static str =
+            Box::leak(format!("assignment-variable-element:{reading}").into());
         let got = match xtce::try_compile_with(
             &[&doc],
             &xtce::Options::resolving(flags),

@@ -731,9 +731,8 @@ impl Mission {
                         "the value it calibrates to, or the raw value \
                          itself, is outside what the type holds",
                         "; or, if the raw value is outside the type's \
-                         ValidRange under \x02--resolve-open \
-                         valid-range-domain:raw, give valid-range:accept \
-                         to take it",
+                         ValidRange, which applies to the raw value, give \
+                         \x01--resolve-open valid-range:accept to take it",
                     ),
                     "Calibration" => {
                         ("no calibrator of the type gives one for it", "")
@@ -1526,9 +1525,9 @@ impl fmt::Display for SetError {
                 write!(f, "the slot holds {want} values")
             }
             SetError::OutOfRange => f.write_str(
-                "the value is out of range, has a number of characters \
-                 its type doesn't allow, or doesn't match its type's \
-                 restrictionPattern",
+                "the value is out of range, has a character whose code \
+                 point its type's SizeRangeInCharacters doesn't allow, or \
+                 doesn't match its type's restrictionPattern",
             ),
             SetError::Foreign => f.write_str("a slot of another mission"),
             SetError::Count { want } => {
@@ -2599,8 +2598,8 @@ pub(crate) fn timed_datum<'v>(v: &'v Val, vt: &VType) -> Datum<'v> {
 /// Encode, if such a float isn't a number or is infinite; OutOfRange, if
 /// it is outside the type's valid ranges, isn't one of an enumeration's
 /// values (unless `unlisted-enum:accept` was given), or is a string with
-/// fewer or more characters than its SizeRangeInCharacters allows, or
-/// that doesn't match its restrictionPattern.
+/// a character whose code point its SizeRangeInCharacters doesn't allow,
+/// or that doesn't match its restrictionPattern.
 pub(crate) fn check_datum(
     vt: &VType,
     value: Datum<'_>,
@@ -3048,8 +3047,8 @@ impl Store {
     /// calibrated. It is checked against its encoding, and, unless
     /// [`Store::skip_raw_range_check`] turned that check off, against the
     /// type's valid ranges, as encoding an engineering value checks it:
-    /// the ranges `--resolve-open valid-range-domain:raw` applies to the
-    /// raw value, or, for a type with no calibrator, its ranges, are
+    /// the ranges that apply to the raw value
+    /// (`validRangeAppliesToCalibrated="false"`), or, for a type with no calibrator, its ranges, are
     /// checked now; ranges that apply to the calibrated value are
     /// checked when the packet is packed, against the value the
     /// calibrator gives, since a calibrator may read the packet's other
@@ -3531,7 +3530,8 @@ impl Mission {
     /// Unsupported, if it is of a kind the codec doesn't run yet; Foreign,
     /// for another mission's node or scratch; Packet, with Undecodable, if
     /// it is a command whose include condition compares an argument that
-    /// comes after it (`--resolve-open forward-condition:given-value`).
+    /// comes after it (`--resolve-open
+    /// forward-argument-condition:given-value`).
     pub fn measure(
         &self,
         node: NodeId,

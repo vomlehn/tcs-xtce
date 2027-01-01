@@ -4,22 +4,24 @@
     tcs-xtce gives a transmission constraint to the application as data
     and never acts on it (see Sending a command under `Supported
     XTCE`_), so the reading is one it reports: each constraint carries
-    ``send_when_true``, which says whether the application is to hold
-    the command until the condition is true or while it is true.
+    ``send_when_true``, false, which says the application is to hold the
+    command while the condition is true. ``--match-implementation
+    constraint-sense:yamcs`` makes it true, holding the command until the
+    condition is true, as Yamcs does: its
+    ``CommandQueueManager.TransmissionConstraintChecker.check`` keeps a
+    command pending while a constraint's criteria don't match (checked at
+    Yamcs 5.14.2). The Rust, C and Python run-time interfaces report it
+    alike; the generated code holds no transmission constraints.
 
-    By default tcs-xtce refuses as unsupported a meta-command that has a
-    ``TransmissionConstraint``, its own or one it inherits
-    (``--resolve-open constraint-sense:reject``), as only there does the
-    point arise. ``constraint-sense:block-when-true`` reports that the
-    command is held while the condition is true (``send_when_true``
-    false), as the specification's description of
-    ``TransmissionConstraintList`` and the schema's annotation of it say.
-    ``constraint-sense:send-when-true`` reports that it is held until the
-    condition is true (``send_when_true`` true), as the Element
-    Description says, and as Yamcs does: its command queue keeps a command
-    waiting until each constraint's criteria hold (Yamcs 5.14,
-    ``CommandQueueManager``). tcs-xtce 0 reported the condition without a
-    reading, describing it as one "that must hold before the command may
-    be sent", so ``constraint-sense:tcsxtce-0`` and ``all:tcsxtce-0`` give
-    ``send-when-true``. The Rust, C and Python run-time interfaces report
-    it alike; the generated code holds no transmission constraints.
+    Why no option: the specification and the schema's annotation of
+    ``TransmissionConstraintList`` say the same thing, that a constraint
+    "may block the transmission of the command if the constraint
+    condition is true" (XTCE 1.3, 6.1.3.2.4, p. 15; XTCE 1.3 schema, line
+    2367); only the informative Element Description's example holds the
+    command until its condition is true (660.1-G-2, 4.4.5.3.2, p.
+    4-171), and where it contradicts the normative text, the normative
+    text is followed. The ``--resolve-open`` issue ``constraint-sense``,
+    with its ``reject`` and ``send-when-true`` readings, is gone, and so
+    is its ``tcsxtce-0`` pin, ``send-when-true``: tcs-xtce 0 described
+    the condition as one "that must hold before the command may be
+    sent".

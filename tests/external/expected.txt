@@ -19,7 +19,7 @@ yamcs/array-arg.xml: schema valid; loaded by the binding
   digest 5808891066e8f3bf3844df02bb64302984d90c578a3d390c429c89527a3b5c08
 yamcs/array-in-array-arg.xml: schema valid; loaded by the binding
   0 packets, 1 not supported
-    unsupported: 54:13: /ArrayInArrayArgTest/cmd1: type /ArrayInArrayArgTest/aggr_type: member inner_array is of array type /ArrayInArrayArgTest/inner_array, which the schema allows but MemberType's documentation says is "not supported" (contradictory 77): make the member not an array, or give --resolve-open aggregate-array:allow or --match-implementation aggregate-array:yamcs to lay it out packed, as Yamcs does. XTCE leaves how to read this open; --resolve-open aggregate-array:reject rejects it: change the document, or give aggregate-array its other resolution, allow
+    unsupported: 54:13: /ArrayInArrayArgTest/cmd1: meta-command /ArrayInArrayArgTest/cmd1: an array in aggregate type /ArrayInArrayArgTest/aggr_type is counted by ArgumentInstanceRef 'inner_array_length', which names no argument of the command but a member of an aggregate around the array. XTCE's ArgumentInstanceRef names an argument; give --match-implementation member-reference:yamcs to read it as the member, as Yamcs does
   digest d8473b158baf06c55ca45d64fc9f0e61376cc5d5f1754f6db5f6a62ea1bff958
 yamcs/array-tm.xml: schema valid; loaded by the binding
   4 packets, 0 not supported

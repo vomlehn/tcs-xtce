@@ -642,8 +642,9 @@ fn valid_test(vt: &VType, x: &str) -> String {
 /// kind of `PacketError` that refuses it otherwise: one outside its valid
 /// ranges, `OutOfRange`, which encoding always refuses and decoding
 /// refuses unless `--resolve-open valid-range:accept` was given; a string
-/// with fewer or more characters than its SizeRangeInCharacters allows,
-/// or that doesn't match its restrictionPattern, `OutOfRange` too; and an
+/// with a character whose code point its SizeRangeInCharacters doesn't
+/// allow, or that doesn't match its restrictionPattern, `OutOfRange` too;
+/// and an
 /// enumerated value no label lists, `InvalidValue`, unless
 /// `--resolve-open unlisted-enum:accept` was given.
 ///
@@ -665,16 +666,20 @@ fn refusal(
     mission: &Mission,
 ) -> Option<(String, &'static str)> {
     Some(match common::refusal(vt, mission, encode)? {
-        Refusal::Text { chars, pattern } => {
+        Refusal::Text {
+            code_points,
+            pattern,
+        } => {
             let mut tests = Vec::new();
-            if let Some((lo, hi)) = chars {
-                match (lo > 0, hi != i64::MAX) {
-                    (true, true) => {
-                        tests.push(format!("{lo} <= len({x}) <= {hi}"))
-                    }
-                    (false, true) => tests.push(format!("len({x}) <= {hi}")),
-                    (true, false) => tests.push(format!("len({x}) >= {lo}")),
-                    (false, false) => {}
+            if let Some((lo, hi)) = code_points {
+                let test = match (lo > 0, hi != i64::MAX) {
+                    (true, true) => Some(format!("{lo} <= ord(c) <= {hi}")),
+                    (false, true) => Some(format!("ord(c) <= {hi}")),
+                    (true, false) => Some(format!("ord(c) >= {lo}")),
+                    (false, false) => None,
+                };
+                if let Some(t) = test {
+                    tests.push(format!("all({t} for c in {x})"));
                 }
             }
             if let Some(i) = pattern {
@@ -1551,9 +1556,8 @@ impl<'m> Cx<'m> {
     }
 
     /// Wraps the expression for a calibrated value's raw value, a float,
-    /// so that it raises OutOfRange where `--resolve-open
-    /// valid-range-domain:raw` applies the type's ValidRange to the raw
-    /// value and the value lies outside it: decoding, unless
+    /// so that it raises OutOfRange where the type's ValidRange applies
+    /// to the raw value (`validRangeAppliesToCalibrated="false"`) and the value lies outside it: decoding, unless
     /// `valid-range:accept` takes it; encoding, always, on the value
     /// rounded as an integer encoding rounds it.
     ///

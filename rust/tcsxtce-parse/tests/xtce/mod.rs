@@ -666,8 +666,10 @@ pub fn assert_rejected(text: &str, reject: &'static str) {
     }
 }
 
-/// Says whether an issue's default was another reading than `reject`
-/// in tcs-xtce 0.
+/// Says whether an issue's default in tcs-xtce 0 was another reading
+/// than its default now, which is `reject` for most issues but not all:
+/// `array-order`'s, for one, is `row-major`, its reading in tcs-xtce 0
+/// too.
 ///
 /// # Arguments
 ///
@@ -675,12 +677,12 @@ pub fn assert_rejected(text: &str, reject: &'static str) {
 ///
 /// # Returns
 ///
-/// Whether `tcsxtce-0` gives another reading.
+/// Whether `tcsxtce-0` gives another reading than the default.
 pub fn was_other(tag: &str) -> bool {
     ISSUES
         .iter()
         .find(|is| is.tag == tag)
-        .is_some_and(|is| is.versions[0] != "reject")
+        .is_some_and(|is| is.versions[0] != is.resolutions[0])
 }
 
 /// Asserts that an issue's `reject` rejects one document and takes

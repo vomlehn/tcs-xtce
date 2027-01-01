@@ -857,7 +857,7 @@ fn a_1_2_prefixed_integer_reads_as_its_value() {
 }
 
 #[test]
-fn a_1_2_containers_own_bit_order_is_refused_or_ignored() {
+fn a_1_2_containers_own_bit_order_is_refused() {
     container_order(NS12, &[]);
 }
 

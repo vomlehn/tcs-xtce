@@ -5,12 +5,12 @@
 
 # Commands whose argument entries have include conditions, one comparing
 # an argument whose entry comes after it (contradictory 79). Its Rust and
-# C are generated with --resolve-open forward-condition:given-value and
-# argument-no-value:zero, for
+# C are generated with --resolve-open
+# forward-argument-condition:given-value and argument-no-value:zero, for
 # rust/tests/forward_given.rs and cpp/tests/forward_given_test.c; the Rust
 # test generates its Python itself.
 FG       := tests/mission/forward-given.xtce
-FG_RES   := forward-condition:given-value,argument-no-value:zero
+FG_RES   := forward-argument-condition:given-value,argument-no-value:zero
 FG_GEN   := rust/tests/mission/forward_given.rs \
             cpp/tests/mission/forward_given.h
 
