@@ -3046,13 +3046,13 @@ impl Store {
     /// Gives a slot a raw value, which packing writes as it is: it is not
     /// calibrated. It is checked against its encoding, and, unless
     /// [`Store::skip_raw_range_check`] turned that check off, against the
-    /// type's valid ranges, as encoding an engineering value checks it:
-    /// the ranges that apply to the raw value
-    /// (`validRangeAppliesToCalibrated="false"`), or, for a type with no calibrator, its ranges, are
-    /// checked now; ranges that apply to the calibrated value are
-    /// checked when the packet is packed, against the value the
-    /// calibrator gives, since a calibrator may read the packet's other
-    /// values. The slot has no engineering value until one is set or
+    /// type's valid ranges, as encoding an engineering value checks it: the
+    /// ranges that apply to the raw value
+    /// (`validRangeAppliesToCalibrated="false"`), or, for a type with no
+    /// calibrator, its ranges, are checked now; ranges that apply to the
+    /// calibrated value are checked when the packet is packed, against the
+    /// value the calibrator gives, since a calibrator may read the packet's
+    /// other values. The slot has no engineering value until one is set or
     /// unpacked.
     ///
     /// # Arguments

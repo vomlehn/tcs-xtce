@@ -26,8 +26,8 @@
    where it gives another, gives way to it. The annotation says nothing
    of child elements, and the Element Description's Tables 4-1 and 4-2
    (pp. 4-18 and 4-19) say how each is inherited, so tcs-xtce follows
-   them there. Earlier versions offered ``--resolve-open
-   base-type-merge`` with the readings ``table-rules``, the Element
+   them there. Earlier versions offered the ``--resolve-open`` issue
+   ``base-type-merge``, with the readings ``table-rules``, the Element
    Description's tables for attributes and elements alike, and
    ``replace-or-merge``, Yamcs's; each contradicted one of the two
    sources, and both are gone. ``--match-implementation
@@ -37,9 +37,9 @@
 
    A derived type's data encoding that differs from its base type's,
    apart from its calibrators and transform algorithms, or that it gives
-   where its base type has none, is refused as unsupported by default (``--resolve-open
-   derived-encoding:reject``), as the schema lets a type give one and the
-   Element Description's Table 4-1 doesn't. ``derived-encoding:keep-base``
+   where its base type has none, is refused as unsupported by default
+   (``--resolve-open derived-encoding:reject``), as the schema lets a
+   type give one and the Element Description's Table 4-1 doesn't. ``derived-encoding:keep-base``
    ignores it, with a warning, but for its calibrators and transform
    algorithms: its base type's is used, and where its base type has none
    the type has none either. tcs-xtce 0 ignored one that differs, as

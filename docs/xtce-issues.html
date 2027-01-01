@@ -6388,6 +6388,10 @@ says whose arguments the other container's entries are when no
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-73">undefined 73 in the manual</a>.</p>
+<p>Why no option: a meta-command's <tt class="docutils literal">CommandContainer</tt> is private but for
+a meta-command that names it through <tt class="docutils literal">BaseMetaCommand</tt> (XTCE 1.3
+schema, line 2039), so no meta-command without one may extend another's
+container, and whose arguments it would hold doesn't arise.</p>
 </div>
 <div class="section" id="undefined-80-moved-to-contradictory-80">
 <span id="undefined-80"></span><h3>Undefined 80: Moved to contradictory 80</h3>
@@ -6479,7 +6483,8 @@ one no entry places gives: the value the command was sent with, which a
 sender has and a receiver of the packet doesn't, or nothing, or whether
 such a document is wrong. The specification says nothing of it.</p>
 <p>An argument whose entry comes after the condition is <a class="reference internal" href="#contradictory-79">contradictory
-79</a>'s, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition</span></tt>, and no part of this issue.</p>
+79</a>'s, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-argument-condition</span></tt>, and no part of
+this issue.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
@@ -7004,11 +7009,17 @@ ranges are a subset of less severe ranges (inside)&quot;.</li>
 should not overlap, but if they do, assume the most severe range is to be
 applied.&quot;</li>
 <li>XTCE 1.1 schema: the same, <tt class="docutils literal">AlarmRangesType</tt> (lines 2998 and 3000).</li>
-<li>660.1-G-2: not addressed; 4.3.2.3.7.2, &quot;StaticAlarmRanges--Fixed Ranges&quot;,
-pp. 4-58 and 4-59, gives only nested examples.</li>
+<li>660.1-G-2: 4.3.2.3.7.2, &quot;StaticAlarmRanges--Fixed Ranges&quot;,
+pp. 4-58 and 4-59, gives only nested examples, in which a value in the
+ranges of two levels is at the more severe (4.3.2.3.7.2.1 and
+4.3.2.3.7.2.2).</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-45">undefined 45 in the manual</a>.</p>
+<p>Why no option: the nesting is stated only in documentation, which can't
+make a document invalid (XTCE 1.3, 6.3, p. 16), and every meaning given to
+ranges that don't nest puts a value at the most severe level whose range
+holds it.</p>
 </div>
 <div class="section" id="undefined-46-raw-values-no-label-lists-in-an-alarm">
 <span id="undefined-46"></span><h3>Undefined 46: Raw values no label lists, in an alarm</h3>
@@ -9784,8 +9795,10 @@ rangeForm--Outside/Inside&quot;, p. 4-62, that the two forms read
 consistently with the static ranges'; neither gives an order.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
-<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-29">incomplete 29 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">change-inside-order</span></tt>.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-29">incomplete 29 in the manual</a>.</p>
+<p>Why no option: the Element Description reads a change alarm's
+<tt class="docutils literal">rangeForm</tt> as a static alarm's, making the schema's order the outside
+form's.</p>
 </div>
 <div class="section" id="incomplete-30-a-change-per-second-over-spanofinterestinseconds">
 <span id="incomplete-30"></span><h3>Incomplete 30: A change per second over <tt class="docutils literal">spanOfInterestInSeconds</tt></h3>
@@ -10600,6 +10613,9 @@ the words whose bytes are ordered, which XTCE never gives: <a class="reference i
 23</a>. <tt class="docutils literal">reflectRemainder</tt> is a separate point
 (<a class="reference internal" href="#ambiguous-109">ambiguous 109</a>), with its own option, <tt class="docutils literal"><span class="pre">remainder-reflect</span></tt>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-027">1213-027</a>, <a class="reference external" href="xtce-version-differences.html#v1213-028">1213-028</a>.</p>
+<p>Why no option for XTCE 1.2 documents: XTCE 1.2's schema gives the
+attribute no annotation of its own, and <tt class="docutils literal">CRCType</tt>'s annotation reverses
+the bit order; the point stays open for XTCE 1.3 documents.</p>
 </div>
 <div class="section" id="ambiguous-20-which-bits-of-a-container-a-segment-holds">
 <span id="ambiguous-20"></span><h3>Ambiguous 20: Which bits of a container a segment holds</h3>
@@ -10787,6 +10803,9 @@ of the output data, true=little, false=big.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-109">ambiguous 109 in the manual</a>.</p>
+<p>Why no option for XTCE 1.2 documents: XTCE 1.2's schema gives the
+attribute no annotation of its own, and <tt class="docutils literal">CRCType</tt>'s annotation reverses
+the bit order; the point stays open for XTCE 1.3 documents.</p>
 </div>
 <div class="section" id="ambiguous-114-what-badframestoautoinvert-counts">
 <span id="ambiguous-114"></span><h3>Ambiguous 114: What <tt class="docutils literal">badFramesToAutoInvert</tt> counts</h3>
@@ -10924,6 +10943,9 @@ p. 3-2, lists neither.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-19">ambiguous 19 in the manual</a>.</p>
+<p>Why no option: only schema validation and the appinfo rules make a
+document invalid (XTCE 1.3, 6.3, p. 16); the two keys keep the names apart,
+and the annotation is documentation, so a shared name is valid.</p>
 </div>
 <div class="section" id="ambiguous-110-whether-a-blockmetacommand-is-one-packet-or-one-per-step">
 <span id="ambiguous-110"></span><h3>Ambiguous 110: Whether a <tt class="docutils literal">BlockMetaCommand</tt> is one packet or one per step</h3>
@@ -11357,6 +11379,9 @@ should be ignored.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-2">contradictory 2 in the manual</a>.</p>
+<p>Why only a refusal: the 1.2 schema's annotation gives the orders an effect,
+which the Element Description's note, not being normative, can't take away;
+but no text says how that effect combines with each entry's own order.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-073">1213-073</a>, <a class="reference external" href="xtce-version-differences.html#v1213-074">1213-074</a>.</p>
 </div>
 <div class="section" id="contradictory-3-the-form-of-a-byte-order-list">
@@ -11496,6 +11521,10 @@ major order.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-50">contradictory 50 in the manual</a>.</p>
+<p>Why row-major is the default: the schema states what the definitions mean,
+and the Element Description, which is informative, can't make that depend
+on an agreement made outside the document; column-major stays as a setting
+for data exchanged under such an agreement.</p>
 </div>
 </div>
 <div class="section" id="types-and-encodings-3">
@@ -11692,6 +11721,9 @@ octal representation.&quot;, with the example <tt class="docutils literal"><span
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-8">contradictory 8 in the manual</a>.</p>
+<p>Why no option: the normative texts disagree, and the Element Description
+sides with <tt class="docutils literal">StringDataType</tt>'s annotation, that it restricts the
+character set.</p>
 </div>
 <div class="section" id="contradictory-9-inheriting-a-type-through-basetype">
 <span id="contradictory-9"></span><h3>Contradictory 9: Inheriting a type through <tt class="docutils literal">baseType</tt></h3>
@@ -11740,9 +11772,19 @@ specifies a different value.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-9">contradictory 9 in the manual</a>.</p>
-<p>Beside <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-type-merge</span></tt> is <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">derived-encoding</span></tt>, for a data encoding under
-<tt class="docutils literal"><span class="pre">base-type-merge:table-rules</span></tt>, with the resolutions <tt class="docutils literal">reject</tt> (a
+<p>Why no option: the schema's annotation, the one normative statement on
+the point, speaks of attributes, the XSD's word for XML attributes, and
+lets a derived type redefine any of them; so a derived type's own
+attributes win, and the rows of the Element Description's Table 4-2 that
+say otherwise for <tt class="docutils literal">sizeInBits</tt>, <tt class="docutils literal">signed</tt>, <tt class="docutils literal">oneStringValue</tt>,
+<tt class="docutils literal">zeroStringValue</tt> and <tt class="docutils literal">characterWidth</tt> give way to it. The
+annotation says nothing of child elements, which the Element
+Description's Tables 4-1 and 4-2 settle, and tcs-xtce inherits them as
+the tables say. <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">base-type-merge:yamcs</span></tt> reads
+types as Yamcs does instead.</p>
+<p>Beside it is <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">derived-encoding</span></tt>, for a data encoding
+the Element Description's Table 4-1 doesn't let a derived type give,
+with the resolutions <tt class="docutils literal">reject</tt> (a
 derived type whose data encoding differs from its base type's, apart
 from its calibrators and transform algorithms, or that gives one where
 its base type has none, is refused), the default, and <tt class="docutils literal"><span class="pre">keep-base</span></tt>
@@ -11855,6 +11897,9 @@ DataEncodings are optional&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-12">contradictory 12 in the manual</a>.</p>
+<p>Why such a type is valid: the annotation is documentation, the element is
+optional and no appinfo rule requires it, and only the schema and its
+appinfo rules make a document invalid (XTCE 1.3, 6.3, p. 16).</p>
 </div>
 <div class="section" id="contradictory-13-a-context-with-no-calibrator">
 <span id="contradictory-13"></span><h3>Contradictory 13: A context with no calibrator</h3>
@@ -12585,6 +12630,11 @@ its third bullet, as quoted.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-57">contradictory 57 in the manual</a>.</p>
+<p>Why no option: every normative text that gives a calibrator's direction
+runs it from the raw value to the engineering value, with no exception
+for commands (XTCE 1.3 schema, lines 2815, 4055 and 4148); only the
+informative Element Description reverses it, and where it contradicts
+the normative text, the normative text is followed.</p>
 </div>
 <div class="section" id="contradictory-77-an-aggregate-member-that-is-an-array">
 <span id="contradictory-77"></span><h3>Contradictory 77: An aggregate member that is an array</h3>
@@ -12610,6 +12660,9 @@ ArrayParameterType in XTCE 1.2 now&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-77">contradictory 77 in the manual</a>.</p>
+<p>Why no option: the schema's type allows the member, so the document is
+valid and a compliant tool interprets it (XTCE 1.3, 2, p. 1); the Element
+Description sides with that against <tt class="docutils literal">MemberType</tt>'s annotation.</p>
 </div>
 <div class="section" id="contradictory-81-how-an-argument-type-s-validrangeset-inherits">
 <span id="contradictory-81"></span><h3>Contradictory 81: How an argument type's <tt class="docutils literal">ValidRangeSet</tt> inherits</h3>
@@ -12988,6 +13041,10 @@ both its EntryList and any inherited entries&quot;.</li>
 <li>660.0-B-2: as XTCE 1.2, pp. 25 and 19.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-17">contradictory 17 in the manual</a>.</p>
+<p>Why no option: the specification's sentence can be read as a purpose or
+as a limit, the schema says nothing of whose entries the criteria
+compare, and the Green Book is clear that they may compare the
+container's own.</p>
 </div>
 <div class="section" id="contradictory-18-nextcontainer">
 <span id="contradictory-18"></span><h3>Contradictory 18: <tt class="docutils literal">NextContainer</tt></h3>
@@ -13648,6 +13705,12 @@ in the EntryList&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-23">contradictory 23 in the manual</a>.</p>
+<p>Why no option: the schema's annotation makes a meta-command's
+<tt class="docutils literal">CommandContainer</tt> private but for a meta-command that names it
+through <tt class="docutils literal">BaseMetaCommand</tt> (XTCE 1.3 schema, line 2039), and the
+Element Description's &quot;legal&quot; extension is read as that one use; a
+reference from anywhere else names nothing XTCE lets it name, and is
+refused, though the document isn't invalid.</p>
 </div>
 <div class="section" id="contradictory-24-whether-argumentassignmentlist-is-required">
 <span id="contradictory-24"></span><h3>Contradictory 24: Whether <tt class="docutils literal">ArgumentAssignmentList</tt> is required</h3>
@@ -13827,8 +13890,13 @@ ContextSignificanceList&quot;, p. 15, as quoted.</li>
 Element&quot;, p. 4-172, which says nothing of confirming.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
-<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-91">contradictory 91 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">significance-confirm</span></tt>.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-91">contradictory 91 in the manual</a>.</p>
+<p>Why no option: the specification and the schema's annotations make
+confirming the commanding system's choice, for the levels it chooses
+(XTCE 1.3 specification, 6.1.3.2.5, p. 15; XTCE 1.3 schema, lines 2071
+and 2076); only the informative Element Description makes it a rule,
+and where it contradicts the normative text, the normative text is
+followed.</p>
 </div>
 <div class="section" id="contradictory-64-which-way-a-transmission-constraint-works">
 <span id="contradictory-64"></span><h3>Contradictory 64: Which way a transmission constraint works</h3>
@@ -13856,14 +13924,12 @@ as quoted.</li>
 <li>660.0-B-2: as XTCE 1.2, p. 25.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-64">contradictory 64 in the manual</a>.</p>
-<p>Its readings are <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">constraint-sense</span></tt>, with the
-resolutions <tt class="docutils literal">reject</tt> (a meta-command that has a
-<tt class="docutils literal">TransmissionConstraint</tt> is refused), the default, <tt class="docutils literal"><span class="pre">block-when-true</span></tt>
-(the command is held while the condition is true, as the specification
-and the schema say) and <tt class="docutils literal"><span class="pre">send-when-true</span></tt> (it is held until the
-condition is true, as the Element Description says, and as Yamcs does).
-tcs-xtce never acts on a constraint: it reports the reading with each one,
-for the application to apply.</p>
+<p>tcs-xtce never acts on a constraint: it reports with each one that the
+command is held while the condition is true, or, under
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">constraint-sense:yamcs</span></tt>, until it is true, as
+Yamcs holds it, for the application to apply.</p>
+<p>Why no option: the specification and the schema say the same thing; only
+the informative Element Description's example says otherwise.</p>
 </div>
 <div class="section" id="contradictory-90-the-order-of-a-base-meta-command-s-transmission-constraints">
 <span id="contradictory-90"></span><h3>Contradictory 90: The order of a base meta-command's transmission constraints</h3>
@@ -13895,8 +13961,10 @@ p. 4-164: <tt class="docutils literal">TransmissionConstraintList</tt>, &quot;Ch
 parent's content if present&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
-<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-90">contradictory 90 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">sending-inheritance</span></tt>.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-90">contradictory 90 in the manual</a>.</p>
+<p>Why no option: the schema says the derived command's constraints are
+appended, and the specification says nothing against it; only the
+informative Element Description puts them first.</p>
 </div>
 <div class="section" id="contradictory-65-a-transmission-constraint-s-timeout">
 <span id="contradictory-65"></span><h3>Contradictory 65: A transmission constraint's <tt class="docutils literal">timeOut</tt></h3>
@@ -13958,6 +14026,9 @@ pp. 4-164 and 4-165.</li>
 <li>660.0-B-2: as XTCE 1.2, p. 25.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-66">contradictory 66 in the manual</a>.</p>
+<p>Why no option: every normative text appends a derived command's verifiers;
+on Execution verifiers, where the specification and the schema disagree,
+the Element Description sides with the specification.</p>
 </div>
 <div class="section" id="contradictory-67-verificationprogresspercentage-at-other-stages">
 <span id="contradictory-67"></span><h3>Contradictory 67: <tt class="docutils literal">verificationProgressPercentage</tt> at other stages</h3>
@@ -13982,6 +14053,9 @@ annotation (line 2244).</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-67">contradictory 67 in the manual</a>.</p>
+<p>Why no option: the annotation, which gives meaning though it can't make a
+document invalid, says the attribute doesn't apply at other stages; the
+Element Description's example, being informative, gives way to it.</p>
 </div>
 <div class="section" id="contradictory-93-verificationprogresspercentage-with-queued">
 <span id="contradictory-93"></span><h3>Contradictory 93: <tt class="docutils literal">verificationProgressPercentage</tt> with <tt class="docutils literal">queued</tt></h3>
@@ -14089,6 +14163,8 @@ overrides the parent's.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-75">contradictory 75 in the manual</a>.</p>
+<p>Why no option: the specification and the schema agree on appending; the
+Element Description settles the override, of which they say nothing.</p>
 </div>
 <div class="section" id="contradictory-76-how-a-block-s-step-gives-argument-values">
 <span id="contradictory-76"></span><h3>Contradictory 76: How a block's step gives argument values</h3>
@@ -14599,6 +14675,10 @@ reverse calibration&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-35">contradictory 35 in the manual</a>.</p>
+<p>Why no option: the schema lets each document say which value a range
+applies to, with <tt class="docutils literal">validRangeAppliesToCalibrated</tt> and its default,
+<tt class="docutils literal">true</tt>; the Element Description's raw-value passages are informative,
+and describe the case the attribute's <tt class="docutils literal">false</tt> gives.</p>
 </div>
 <div class="section" id="contradictory-38-usecalibratedvalue-false-for-parameters-and-commands">
 <span id="contradictory-38"></span><h3>Contradictory 38: <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> for parameters and commands</h3>

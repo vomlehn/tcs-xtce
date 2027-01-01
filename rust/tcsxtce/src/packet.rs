@@ -863,8 +863,8 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
              calibrator inverted, which tcs-xtce doesn't do here (nor, under \
              \u{2}--match-implementation command-calibrator:yamcs, which \
              inverts an argument's calibrator for decoding, can its raw \
-             value be decoded). Of a telemetry type's calibrator, XTCE doesn't say \
-             whether encoding inverts it (undefined 158): \
+             value be decoded). Of a telemetry type's calibrator, XTCE \
+             doesn't say whether encoding inverts it (undefined 158): \
              \u{2}--resolve-open calibrator-inverse:reject, the default, \
              refuses to, and \u{1}--resolve-open calibrator-inverse:invert \
              inverts it. Where it is inverted, tcs-xtce inverts a \

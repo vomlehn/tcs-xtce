@@ -1,11 +1,10 @@
 //! Tests of `--resolve-open forward-argument-condition:given-value`
-//! (contradictory 79), on `tests/mission/forward-given.xtce`: a command argument's
-//! IncludeCondition that compares an argument whose entry comes after it
-//! tests, when the command is built, the value the program gives, and
-//! decoding such a command fails with Undecodable, in the run-time codec
-//! and in the generated Rust and Python; cpp/tests/forward_given_test.c
-//! runs the generated C. The Makefile generates the Rust; the Python is
-//! generated here.
+//! (contradictory 79), on `tests/mission/forward-given.xtce`: a command
+//! argument's IncludeCondition that compares an argument whose entry comes
+//! after it tests, when the command is built, the value the program gives, and
+//! decoding such a command fails with Undecodable, in the run-time codec and in
+//! the generated Rust and Python; cpp/tests/forward_given_test.c runs the
+//! generated C. The Makefile generates the Rust; the Python is generated here.
 
 #[path = "../tcsxtce-parse/tests/xtce/mod.rs"]
 mod xtce;
@@ -156,7 +155,10 @@ fn the_run_time_codec_builds_but_does_not_decode() {
         let got = unpack(&m, set, bytes);
         assert!(got.starts_with("error Undecodable: /Fwd/Set"), "{got}");
         assert!(got.contains("Mode == 2"), "{got}");
-        assert!(got.contains("forward-argument-condition:given-value"), "{got}");
+        assert!(
+            got.contains("forward-argument-condition:given-value"),
+            "{got}"
+        );
     }
     let cmd = m.meta_command(m.top(), set).unwrap();
     let mut scratch = m.scratch();

@@ -2595,9 +2595,10 @@ impl<'m> CEmitter<'m> {
 
     // -- reading and writing one value --
 
-    /// Sets `dst` to `x` calibrated. Where the type's ValidRange applies
-    /// to the raw value (`validRangeAppliesToCalibrated="false"`), a raw value outside it fails with XTCE_PK_OUT_OF_RANGE
-    /// first, unless `valid-range:accept` takes it.
+    /// Sets `dst` to `x` calibrated. Where the type's ValidRange applies to the
+    /// raw value (`validRangeAppliesToCalibrated="false"`), a raw value outside
+    /// it fails with XTCE_PK_OUT_OF_RANGE first, unless `valid-range:accept`
+    /// takes it.
     ///
     /// # Arguments
     ///
@@ -2726,10 +2727,10 @@ impl<'m> CEmitter<'m> {
         );
     }
 
-    /// Declares `double y`, the raw value whose calibration is `y`; where
-    /// the type's ValidRange applies to the raw value
-    /// (`validRangeAppliesToCalibrated="false"`), one outside it, rounded as an integer
-    /// encoding rounds it, fails with XTCE_PK_OUT_OF_RANGE.
+    /// Declares `double y`, the raw value whose calibration is `y`; where the
+    /// type's ValidRange applies to the raw value
+    /// (`validRangeAppliesToCalibrated="false"`), one outside it, rounded as an
+    /// integer encoding rounds it, fails with XTCE_PK_OUT_OF_RANGE.
     ///
     /// # Arguments
     ///

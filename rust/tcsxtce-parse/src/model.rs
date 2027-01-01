@@ -3020,8 +3020,8 @@ pub struct VType {
     pub valid: Vec<Band>,
     /// The bands a calibrated type's raw value must lie in, where its
     /// ValidRange applies to the raw value instead
-    /// (`validRangeAppliesToCalibrated="false"`) (`valid` is then empty); checked
-    /// where `valid` would be, on the raw value decoded, and on the raw
+    /// (`validRangeAppliesToCalibrated="false"`) (`valid` is then empty);
+    /// checked where `valid` would be, on the raw value decoded, and on the raw
     /// value encoded, rounded as its encoding rounds it.
     pub valid_raw: Vec<Band>,
     /// The aggregate type a bound copy copies.

@@ -8675,9 +8675,9 @@ const DERIVED_ENCODING_MAIN: &str = r#"int main(void)
 
 #[test]
 fn derived_encoding() {
-    // A derived type's data encoding that differs from its base type's: refused by default, or the base
-    // type's used, in the generated Python run, the C run, the Rust
-    // emitted and the run-time codec (contradictory 9).
+    // A derived type's data encoding that differs from its base type's: refused
+    // by default, or the base type's used, in the generated Python run, the C
+    // run, the Rust emitted and the run-time codec (contradictory 9).
     let doc = derived_encoding_doc(false);
     let got = refused(&doc, "derived-encoding:reject");
     assert!(got.contains("type /Sat/C"), "{got}");

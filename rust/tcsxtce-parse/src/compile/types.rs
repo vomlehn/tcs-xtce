@@ -5858,10 +5858,10 @@ fn lookup_size(path: &Key, l: LookupList) -> DynSize {
 /// packet holds the encoding: the types packets lay out refuse a type
 /// without one.
 ///
-/// For the run-time codec, a string and a binary value take their room, in order, from the room the program states for
-/// the parameter, and else from dynamic allocations, under which they
-/// start empty and grow (`docs/cvt-design.rst`, D5); without either, they
-/// are refused.
+/// For the run-time codec, a string and a binary value take their room, in
+/// order, from the room the program states for the parameter, and else from
+/// dynamic allocations, under which they start empty and grow
+/// (`docs/cvt-design.rst`, D5); without either, they are refused.
 ///
 /// # Arguments
 ///

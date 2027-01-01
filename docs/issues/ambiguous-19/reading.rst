@@ -15,5 +15,6 @@
     invalid based on the name attribute of MetaCommand and
     BlockMetaCommand" (line 1992), is a documentation annotation, which
     gives meaning but can't make a document invalid. Earlier versions
-    refused such a name by default, with ``--resolve-open
-    block-names:separate`` to allow it; the option is gone.
+    refused such a name by default, with the ``--resolve-open`` issue
+    ``block-names`` and its reading ``separate`` to allow it; the issue
+    is gone.

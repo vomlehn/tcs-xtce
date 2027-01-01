@@ -815,8 +815,8 @@ fn a_crc_converted_from_xtce_1_2_reflects_bits_with_no_option() {
     // reflectData and reflectRemainder stay open, refused by default.
     let text = reflected_crc();
     let read = |from: Option<&str>| {
-        let mut doc = tcsxtce_parse::Document::from_bytes(text.as_bytes())
-            .unwrap();
+        let mut doc =
+            tcsxtce_parse::Document::from_bytes(text.as_bytes()).unwrap();
         if let Some(v) = from {
             doc.set_converted_from(v);
         }

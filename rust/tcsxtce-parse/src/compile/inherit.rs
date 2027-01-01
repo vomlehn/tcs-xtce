@@ -35,10 +35,10 @@ pub(crate) struct Notes<'a> {
     pub(crate) differs: bool,
 }
 
-/// How a data encoding that the Element Description's Table 4-1 doesn't
-/// let a type give is read, as `--resolve-open derived-encoding` says (contradictory 9): one that differs from its base type's, apart
-/// from its calibrators and transform algorithms, or one where its base
-/// type has none.
+/// How a data encoding that the Element Description's Table 4-1 doesn't let a
+/// type give is read, as `--resolve-open derived-encoding` says (contradictory
+/// 9): one that differs from its base type's, apart from its calibrators and
+/// transform algorithms, or one where its base type has none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Derived {
     /// Refused as unsupported (`derived-encoding:reject`).

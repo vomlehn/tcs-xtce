@@ -1266,7 +1266,8 @@ fn invert(
 /// # Errors
 ///
 /// As [`apply`]'s; OutOfRange, if the raw value lies outside the type's
-/// ValidRange where it applies to the raw value, unless `valid-range:accept` takes it.
+/// ValidRange where it applies to the raw value, unless `valid-range:accept`
+/// takes it.
 fn calibrate(vt: &VType, x: f64, vals: &dyn Look) -> pk::Result<f64> {
     if !vals.rules().accept_out_of_range {
         check_raw(vt, x)?;
@@ -7145,17 +7146,16 @@ pub(crate) fn check_valid(vt: &VType, v: &Val) -> pk::Result<()> {
     }
 }
 
-/// Checks a raw value a program gave, which packing writes as it is,
-/// against its type's valid ranges, as encoding checks an engineering
-/// value: against the ranges that apply to the raw value
-/// (`validRangeAppliesToCalibrated="false"`); for a type with no calibrator, whose raw
-/// value is its engineering value, against its ranges; and for a
-/// calibrated type whose ranges apply to the calibrated value, against
-/// them, through its calibrator, as decoding the same bits would
-/// calibrate and round it, where `vals` is given. Without `vals`, as when
-/// a value is set, outside any packet, a calibrated value is left for
-/// packing to check, since a calibrator may read the packet's other
-/// values.
+/// Checks a raw value a program gave, which packing writes as it is, against
+/// its type's valid ranges, as encoding checks an engineering value: against
+/// the ranges that apply to the raw value
+/// (`validRangeAppliesToCalibrated="false"`); for a type with no calibrator,
+/// whose raw value is its engineering value, against its ranges; and for a
+/// calibrated type whose ranges apply to the calibrated value, against them,
+/// through its calibrator, as decoding the same bits would calibrate and round
+/// it, where `vals` is given. Without `vals`, as when a value is set, outside
+/// any packet, a calibrated value is left for packing to check, since a
+/// calibrator may read the packet's other values.
 ///
 /// # Arguments
 ///

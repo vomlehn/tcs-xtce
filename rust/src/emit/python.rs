@@ -1555,11 +1555,11 @@ impl<'m> Cx<'m> {
         }
     }
 
-    /// Wraps the expression for a calibrated value's raw value, a float,
-    /// so that it raises OutOfRange where the type's ValidRange applies
-    /// to the raw value (`validRangeAppliesToCalibrated="false"`) and the value lies outside it: decoding, unless
-    /// `valid-range:accept` takes it; encoding, always, on the value
-    /// rounded as an integer encoding rounds it.
+    /// Wraps the expression for a calibrated value's raw value, a float, so
+    /// that it raises OutOfRange where the type's ValidRange applies to the raw
+    /// value (`validRangeAppliesToCalibrated="false"`) and the value lies
+    /// outside it: decoding, unless `valid-range:accept` takes it; encoding,
+    /// always, on the value rounded as an integer encoding rounds it.
     ///
     /// # Arguments
     ///

@@ -14,6 +14,6 @@
     than one level's set the Element Description gives the more severe
     level (4.3.2.3.7.2.1 and 4.3.2.3.7.2.2, pp. 4-58 and 4-59), as XTCE
     1.1 said of ranges that overlap; any meaning given to such ranges
-    gives that. Earlier versions refused them by default, with
-    ``--resolve-open alarm-nesting:most-severe`` to allow them; the option
-    is gone.
+    gives that. Earlier versions refused them by default, with the
+    ``--resolve-open`` issue ``alarm-nesting`` and its reading
+    ``most-severe`` to allow them; the issue is gone.

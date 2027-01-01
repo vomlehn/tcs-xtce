@@ -12,13 +12,13 @@
    verifier may compare its value, which holds what the type's own
    attributes allow: an integer type's ``sizeInBits`` and ``signed``, a
    float type's ``sizeInBits``, an enumeration's labels, a boolean's two
-   values, a string type's ``SizeRangeInCharacters`` (its
-   ``maxInclusive`` must be given, under ``--resolve-open
-   size-range:characters``), and a time's seconds; an array's or an
-   aggregate's are its elements' and members'. A binary type has no
-   attribute that bounds its size, and a string type without a
-   ``maxInclusive`` none either, so either without an encoding is
-   refused there too, the message saying what to give it: tcs-xtce gives
-   every value its room before it runs. A comparison of the raw value
-   (``useCalibratedValue="false"``) of such a value is refused as
-   `incomplete 31`_ says.
+   values and a time's seconds; an array's or an aggregate's are its
+   elements' and members'. A binary or string type has no attribute that
+   bounds its size (a string type's ``SizeRangeInCharacters`` restricts
+   its characters' code points, not their number: see `contradictory
+   8`_), so either without an encoding is refused there too, the message
+   saying what to give it: tcs-xtce gives every value its room before it
+   runs, and the run-time codec takes a session variable's room from the
+   room stated for it, or from dynamic allocations. A comparison of the
+   raw value (``useCalibratedValue="false"``) of such a value is refused
+   as `incomplete 31`_ says.
