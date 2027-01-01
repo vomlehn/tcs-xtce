@@ -670,22 +670,17 @@ pub fn rejection_only(tag: &str, where_: &str, what: &str) -> String {
 ///
 /// # Returns
 ///
-/// The message, naming the issue, its other resolutions and, where
-/// tcs-xtce 0 read it otherwise and `pinned` is false, the pins that take
-/// that reading.
+/// The message, naming the issue, its other resolutions that are built
+/// and, where tcs-xtce 0 read it otherwise and `pinned` is false, the pins
+/// that take that reading.
 ///
 /// # Panics
 ///
 /// If the issue is unknown.
 fn rejection_as(tag: &str, where_: &str, what: &str, pinned: bool) -> String {
-    let is = &ISSUES[Resolutions::index(tag)];
-    let others: Vec<&str> = is
-        .resolutions
-        .iter()
-        .copied()
-        .filter(|r| *r != "reject")
-        .collect();
-    worded(tag, where_, what, pinned, &others)
+    // A resolution not built or implemented would only be refused in its
+    // turn, so it isn't offered.
+    worded(tag, where_, what, pinned, &implemented_others(tag))
 }
 
 /// Words the refusal of an issue's `reject` resolution, as
@@ -1980,6 +1975,36 @@ mod tests {
             out.push((tag.to_string(), reading.to_string()));
         }
         out
+    }
+
+    /// A refusal offers only the resolutions that are built: one not
+    /// built or implemented would only be refused when given.
+    #[test]
+    fn refusals_offer_only_built_resolutions() {
+        let mut seen = 0;
+        for (tag, r, _) in NOT_BUILT.iter().chain(NOT_IMPLEMENTED) {
+            let names: Vec<&str> = if *r == "*" {
+                ISSUES[Resolutions::index(tag)]
+                    .resolutions
+                    .iter()
+                    .copied()
+                    .filter(|r| *r != "reject")
+                    .collect()
+            } else {
+                vec![*r]
+            };
+            let text = rejection(tag, "/S/X", "a construct");
+            for name in names {
+                seen += 1;
+                assert!(
+                    !text
+                        .split(|c: char| c == ',' || c == ' ')
+                        .any(|w| w == name),
+                    "{tag}:{name} offered in {text:?}"
+                );
+            }
+        }
+        assert!(seen > 0);
     }
 
     #[test]
