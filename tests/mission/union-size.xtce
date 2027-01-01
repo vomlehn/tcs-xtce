@@ -2,10 +2,11 @@
 <!-- Derived containers laid over one another (contradictory 22), one of
      which gives its own BinaryEncoding/SizeInBits, for the resolve-open
      point union-size (incomplete 41). The Makefile generates its Rust under
-     union-size:declared-size; rust/tests/union_size.rs tests the Rust,
-     generates its C and Python and reads it into the run-time codec
-     itself. Under the default, union-size:reject, the mission is
-     refused. It is read under size-overrun:runtime-error, as Given's
+     union-size:declared-size, which Given needs, as its entries may run
+     past its size; rust/tests/union_size.rs tests the Rust, generates
+     its C and Python and reads it into the run-time codec itself. Under
+     the default, union-size:reject, the mission is refused for Given
+     alone. It is read under size-overrun:runtime-error, as Given's
      size, from a value, may be less than its entries (incomplete 36).
 
      Outer is the example of the question the user decided on 2026-12-30:

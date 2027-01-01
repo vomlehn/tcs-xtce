@@ -44,7 +44,7 @@ const TYPES: &str = r#"
   </ParameterTypeSet>"#;
 
 /// Builds a mission whose container `P` holds `X` (a `Cal`), `T` (a
-/// `Txt`), `F` (a `Flag`), `A` (a `Pair`), then `Y`, a `U8` included when
+/// `Txt`), `F` (a `Flag`), `Ap` (a `Pair`), then `Y`, a `U8` included when
 /// `cond` holds.
 ///
 /// # Arguments
@@ -71,7 +71,7 @@ fn doc(cond: &str, x: &str) -> String {
               <Parameter name="X" parameterTypeRef="Cal"/>
               <Parameter name="T" parameterTypeRef="Txt"/>
               <Parameter name="F" parameterTypeRef="Flag"/>
-              <Parameter name="A" parameterTypeRef="Pair"/>
+              <Parameter name="Ap" parameterTypeRef="Pair"/>
               <Parameter name="Y" parameterTypeRef="U8"/>
             </ParameterSet>
             <ContainerSet>
@@ -79,7 +79,7 @@ fn doc(cond: &str, x: &str) -> String {
                 <ParameterRefEntry parameterRef="X"/>
                 <ParameterRefEntry parameterRef="T"/>
                 <ParameterRefEntry parameterRef="F"/>
-                <ParameterRefEntry parameterRef="A"/>
+                <ParameterRefEntry parameterRef="Ap"/>
                 <ParameterRefEntry parameterRef="Y">
                   <IncludeCondition>{cond}</IncludeCondition>
                 </ParameterRefEntry>
@@ -218,7 +218,7 @@ fn a_text_boolean_compares_its_strings_exactly() {
 
 #[test]
 fn a_kept_raw_value_of_a_member_compiles() {
-    compile(&doc(&raw("A.M", "==", "3"), ""));
+    compile(&doc(&raw("Ap.M", "==", "3"), ""));
 }
 
 #[test]

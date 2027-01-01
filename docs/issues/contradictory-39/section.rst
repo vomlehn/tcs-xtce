@@ -30,3 +30,8 @@ Locations:
 
 tcs-xtce's reading: `contradictory 39 in the manual
 <tcs-xtce.html#reading-contradictory-39>`__.
+
+Why no option: the schema's defaults are what a document that leaves
+the attributes out has, and the schema is XTCE's normative part (XTCE
+1.3, clause 2, p. 1, and 6.3, p. 16); the Element Description's
+lowercase defaults conflict with it.

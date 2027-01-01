@@ -769,12 +769,7 @@ class DynamicTest(unittest.TestCase):
                 b'<SyncPattern pattern="1ACFFC1D" patternLengthInBits="8"/>'
                 b"</SyncStrategy></FixedFrameStream></StreamSet>"
                 b"</TelemetryMetaData></SpaceSystem>")
-        with self.assertRaisesRegex(ValueError,
-                                    r"(?s)unsupported XTCE constructs:.*"
-                                    r"\(contradictory 43\).*"
-                                    r"sync-pattern-length"):
-            Mission([text])
-        m = Mission([text], resolve_open=["sync-pattern-length:truncate-left"])
+        m = Mission([text])
         frames = m.stream("/Sat/S").push(bytes.fromhex("1d011d021d03"))
         self.assertEqual([f.hex() for f in frames], ["1d01", "1d02"])
 
@@ -1088,9 +1083,9 @@ class DynamicTest(unittest.TestCase):
         self.assertNotIn("Resolutions::parse", text)
         self.assertNotIn("--resolve-open", text)
 
-    def test_an_abstract_container_refusal_names_the_setting_as_python(self):
+    def test_an_abstract_container_refusal_names_no_setting(self):
         """Packing an abstract container is refused, and the message names
-        the setting that packs it as a Python program writes it."""
+        no setting, as none packs it (contradictory 61)."""
         doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
                b' name="Sat"><TelemetryMetaData><ContainerSet>'
                b'<SequenceContainer name="A" abstract="true"><EntryList/>'
@@ -1101,7 +1096,9 @@ class DynamicTest(unittest.TestCase):
         with self.assertRaises(UnsupportedError) as caught:
             m.pack(a, m.store())
         text = str(caught.exception)
-        self.assertIn('resolve_open=["abstract-packet:pack"]', text)
+        self.assertIn("/Sat/A is abstract", text)
+        self.assertIn("(contradictory 61", text)
+        self.assertNotIn("abstract-packet", text)
         self.assertNotIn("Resolutions::parse", text)
         self.assertNotIn("--resolve-open", text)
 
@@ -1625,13 +1622,11 @@ class DynamicTest(unittest.TestCase):
                 r"which holds values .*\(/Sat/A, /Sat/B\).*"
                 r'resolve_open=\["repeat-initial:reject"\] rejects it'):
             Mission([self.REPEATED_PAIR],
-                    resolve_open=["repeat-count:count-all",
-                                  "repeat-encode:each-copy"])
+                    resolve_open=["repeat-encode:each-copy"])
 
     def test_each_copy_starts_with_its_initial_values(self):
         m = Mission([self.REPEATED_PAIR],
-                    resolve_open=["repeat-count:count-all",
-                                  "repeat-encode:each-copy",
+                    resolve_open=["repeat-encode:each-copy",
                                   "repeat-initial:each"])
         go = m.meta_command(m.top, "/Sat/Go")
         store = m.store()

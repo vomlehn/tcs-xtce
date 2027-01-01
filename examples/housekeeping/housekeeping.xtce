@@ -18,7 +18,12 @@
       <IntegerParameterType name="LengthType" signed="false">
         <IntegerDataEncoding sizeInBits="16"/>
       </IntegerParameterType>
-      <BooleanParameterType name="HeaterOnType">
+      <!-- Its strings are spelled as an xs:boolean is, so that the
+           comparison below with "true" reads alike either way (ambiguous
+           8 in tcs-xtce's XTCE issues): left out, they are True and
+           False. -->
+      <BooleanParameterType name="HeaterOnType" oneStringValue="true"
+          zeroStringValue="false">
         <IntegerDataEncoding sizeInBits="4"/>
       </BooleanParameterType>
       <FloatParameterType name="TemperatureType">

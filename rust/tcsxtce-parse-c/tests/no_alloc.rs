@@ -1488,11 +1488,10 @@ const LONG_SYNC: &[u8] = b"<SpaceSystem \
     </TelemetryMetaData></SpaceSystem>";
 
 #[test]
-fn a_sync_pattern_longer_than_its_length_follows_the_reading() {
-    let why = refused_unsupported(LONG_SYNC, c"sync-pattern-length:reject");
-    assert!(why.contains("(contradictory 43)"), "{why}");
-    assert!(why.contains("sync-pattern-length"), "{why}");
-    read_resolved(LONG_SYNC, c"sync-pattern-length:truncate-left");
+fn a_sync_pattern_longer_than_its_length_is_truncated_from_the_left() {
+    // Taken by default, as the schema says (contradictory 43), where it
+    // used to be refused.
+    read(LONG_SYNC);
 }
 
 /// A document whose container `/Sat/P` holds A, an unsigned byte, and K,
@@ -1682,27 +1681,54 @@ fn a_crc_with_little_endian_data_follows_the_readings() {
     );
 }
 
+/// Takes an alarm level, and does nothing with it.
+///
+/// # Arguments
+///
+/// * `_ctx`     - Unused.
+/// * `_pattern` - Unused.
+/// * `_len`     - Unused.
+/// * `_index`   - Unused.
+/// * `_rank`    - Unused.
+/// * `_level`   - Unused.
+extern "C" fn ignore_level(
+    _ctx: *mut c_void,
+    _pattern: *const std::ffi::c_char,
+    _len: usize,
+    _index: *const u32,
+    _rank: usize,
+    _level: std::ffi::c_int,
+) {
+}
+
 #[test]
 fn a_reason_naming_a_setting_is_cut_short_without_allocating() {
-    // The demo mission's abstract container is refused for packing, and
-    // the refusal names the setting that allows it.
+    // Checking the alarms of the values the demo mission's SetMode sets
+    // is refused, as command-alarm-check:reject refuses it by default,
+    // and the refusal names the setting that allows it.
     let m = demo();
     let m = &*m;
     let mut node = xtce_dyn_node {
         mission: 0,
         index: 0,
     };
-    let r = xtce_dyn_container(
+    let r = xtce_dyn_meta_command(
         m,
         xtce_dyn_top(m),
-        path(c"/Demo/CCSDSPacket"),
+        path(c"/Demo/SetMode"),
         Some(&mut node),
         no_room(),
         None,
     );
     assert_eq!(r.status, 0, "{}", msg(&r, Some(m)));
-    let mut store = made(|o| xtce_dyn_store_new(m, o));
-    let (r, _) = through_out(|o| xtce_dyn_pack(m, node, &mut store, o));
+    let store = made(|o| xtce_dyn_store_new(m, o));
+    let r = xtce_dyn_set_alarms(
+        m,
+        node,
+        &store,
+        ignore_level,
+        std::ptr::null_mut(),
+    );
     assert_eq!(r.error, XTCE_DYN_ERROR_UNSUPPORTED);
     let mut whole = vec![0u8; 2048];
     let mut small = [0xffu8; 16];

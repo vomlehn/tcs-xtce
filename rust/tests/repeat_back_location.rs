@@ -35,7 +35,7 @@ use xtce::{compile_with, mission, Options};
 /// 36); and, for the tests' own documents, a string's size counts its
 /// terminator (undefined 12) and an argument no one sets is sent as zero
 /// (undefined 37).
-const OTHERS: &str = "repeat-count:count-all,repeat-encode:each-copy,\
+const OTHERS: &str = "repeat-encode:each-copy,\
                       unused-bits:unchecked,overlap:runtime-error,\
                       size-overrun:runtime-error,\
                       string-size-includes:counted-in,\

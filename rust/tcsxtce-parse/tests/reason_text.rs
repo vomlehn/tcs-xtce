@@ -9,7 +9,6 @@ use std::cell::Cell;
 use std::fmt::Write;
 use std::fs::File;
 use std::path::PathBuf;
-use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{numbered, Mission, ReasonText, RunError};
 use tcsxtce_parse::setting::Spelling;
 
@@ -44,8 +43,9 @@ unsafe impl GlobalAlloc for Counting {
 #[global_allocator]
 static GLOBAL: Counting = Counting;
 
-/// Reads the demo mission, and has packing its abstract container
-/// refused, which names a setting.
+/// Reads the demo mission, and has checking the alarms of the values a
+/// meta-command sets refused, as `--resolve-open command-alarm-check`
+/// refuses it by default, which names two settings.
 ///
 /// # Returns
 ///
@@ -58,9 +58,8 @@ fn refused() -> (Mission, u32) {
         &demo::resolutions(),
     )
     .unwrap();
-    let node = m.container(m.top(), "/Demo/CCSDSPacket").unwrap();
-    let mut out = Buffer::with_capacity(64);
-    let e = m.pack(node, &m.store(), &mut out).unwrap_err();
+    let node = m.meta_command(m.top(), "/Demo/SetMode").unwrap();
+    let e = m.set_alarms(node, &m.store(), |_, _, _| {}).unwrap_err();
     let RunError::Unsupported(w) = e else {
         panic!("{e:?}")
     };
@@ -74,21 +73,26 @@ fn a_reason_is_worded_in_the_callers_terms() {
     assert!(library.contains("Resolutions::parse"), "{library}");
     assert!(!library.contains('\u{1}'), "{library}");
     assert_eq!(m.reason_as(w, Spelling::Library).to_string(), library);
-    for (spelling, setting) in [
-        (Spelling::CommandLine, "--resolve-open abstract-packet:pack"),
-        (Spelling::C, "the resolve argument \"abstract-packet:pack\""),
-        (Spelling::Python, "resolve_open=[\"abstract-packet:pack\"]"),
-    ] {
+    // The setting that relaxes it, and the one in force.
+    let spell = |spelling: Spelling, reading: &str| {
+        let s = format!("command-alarm-check:{reading}");
+        match spelling {
+            Spelling::CommandLine => format!("--resolve-open {s}"),
+            Spelling::C => format!("the resolve argument \"{s}\""),
+            Spelling::Python => format!("resolve_open=[\"{s}\"]"),
+            _ => format!("Resolutions::parse([\"{s}\"])"),
+        }
+    };
+    for spelling in [Spelling::CommandLine, Spelling::C, Spelling::Python] {
         let got = m.reason_as(w, spelling).to_string();
-        assert!(got.contains(setting), "{got}");
         assert!(!got.contains("Resolutions::parse"), "{got}");
-        assert_eq!(
-            got,
-            library.replace(
-                "Resolutions::parse([\"abstract-packet:pack\"])",
-                setting
-            )
-        );
+        let mut want = library.clone();
+        for reading in ["on-set", "reject"] {
+            let setting = spell(spelling, reading);
+            assert!(got.contains(&setting), "{got}");
+            want = want.replace(&spell(Spelling::Library, reading), &setting);
+        }
+        assert_eq!(got, want);
     }
 }
 

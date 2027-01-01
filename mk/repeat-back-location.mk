@@ -15,7 +15,7 @@
 # over the entries before it fails with BadPosition (undefined 8), and entries
 # that run past their container's size fail with BadSize (incomplete 36).
 RBL      := tests/mission/repeat-back-location.xtce
-RBL_RES  := repeat-count:count-all,repeat-encode:each-copy,$\
+RBL_RES  := repeat-encode:each-copy,$\
             unused-bits:unchecked,overlap:runtime-error,$\
             size-overrun:runtime-error
 RBL_ERR  := tests/mission/repeat-back-location.stderr

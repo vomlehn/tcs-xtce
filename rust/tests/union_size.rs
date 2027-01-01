@@ -1,10 +1,11 @@
 //! Tests of `--resolve-open union-size` (incomplete 41): a matched derived
 //! container, laid over the others (contradictory 22), that gives its own
 //! BinaryEncoding/SizeInBits, on `tests/mission/union-size.xtce`, as the
-//! user decided it on 2026-12-30. Under `reject`, the default, the
-//! mission is refused, naming `declared-size`. Under `declared-size`,
-//! each match's extent is its own size, from the included container's
-//! start, where it gives one, and how far its entries reach otherwise;
+//! user decided it on 2026-12-30. Each match's extent is its own size,
+//! from the included container's start, where it gives one, and how far
+//! its entries reach otherwise; where its entries may run past its size,
+//! that holds only under `declared-size`, and under `reject`, the
+//! default, the mission is refused, naming `declared-size`;
 //! the overlay ends at the furthest. Its padding follows the overlay, so
 //! it lies under no other match's fields: encoding doesn't refuse them
 //! with BadOverlay and decoding doesn't check them as padding, while
@@ -176,16 +177,19 @@ fn doc() -> String {
 }
 
 #[test]
-fn reject_refuses_each_matched_container_with_its_own_size() {
+fn reject_refuses_a_matched_container_size_its_entries_may_run_past() {
+    // GA's size, from a value, may be less than its entries; BodyA's, 32
+    // bits, always holds them, and is taken (incomplete 41).
     let got = match try_compile_with(&[&doc()], &Options::current(OTHERS)) {
         Err(Error::Unsupported(m)) => m.render(Spelling::CommandLine),
         Err(e) => panic!("{}, not Unsupported: {e}", e.class()),
         Ok(_) => panic!("read under union-size:reject"),
     };
+    assert!(!got.contains("/Demo/BodyA"), "{got}");
     for part in [
-        "container /Demo/BodyA: derived from abstract container /Demo/Body \
-         that it includes, it has a BinaryEncoding with a SizeInBits",
-        "container /Demo/GA: derived from abstract container /Demo/GBody",
+        "container /Demo/GA: derived from abstract container /Demo/GBody \
+         that it includes, it has a BinaryEncoding with a SizeInBits its \
+         entries may run past",
         "(incomplete 41)",
         "--resolve-open union-size:reject rejects it",
         "give union-size its other resolution, declared-size",

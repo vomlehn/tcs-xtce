@@ -9,7 +9,7 @@
 # generates its C and Python itself.
 RCPY     := tests/mission/repeated-copy.xtce
 RCPY_RES := instance-zero:last,string-fixed-padding:keep-padding
-RCPY_RES := $(RCPY_RES),repeat-count:count-all,repeat-encode:each-copy
+RCPY_RES := $(RCPY_RES),repeat-encode:each-copy
 RCPY_GEN := rust/tests/mission/repeated_copy.rs
 
 GROUP_GEN += $(RCPY_GEN)

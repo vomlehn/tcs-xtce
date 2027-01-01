@@ -402,26 +402,6 @@ static void wide_calibration(void) {
 	      == XTCE_PK_OUT_OF_RANGE);
 }
 
-/** Checks a 128-bit IBM float and a 16-bit TI one under
- * float-size:any-listed-size: IBM's low half has a characteristic 14 below its
- * high half's, and TI's 1.5 is exponent 0, mantissa 0x400. */
-static void float_sizes(void) {
-	uint8_t buf[asg_SetFloats_MAX_BYTES];
-	const uint8_t want[] = {0x41, 0x10, 0, 0, 0, 0, 0, 0,
-		0x33, 0, 0, 0, 0, 0, 0, 0, 0x04, 0x00};
-	asg_SetFloats c, back;
-	size_t len = 0;
-	xtce_pk_error err;
-	c.ibm = 1.0;
-	c.ti = 1.5;
-	CHECK(asg_SetFloats_encode(&c, buf, sizeof buf, &len, &err)
-	      == XTCE_PK_OK);
-	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
-	CHECK(asg_SetFloats_decode(&back, want, sizeof want, &err)
-	      == XTCE_PK_OK);
-	CHECK(back.ibm == 1.0 && back.ti == 1.5);
-}
-
 /** Decodes SetText and gives the error code.
  *
  * @param data  The packet.
@@ -1006,8 +986,9 @@ static void empty_copies(void) {
 	CHECK(back.empty.len == 3 && back.hol_c == 5);
 }
 
-/** Checks command-base-other:named: Named is NamedOtherContainer's NoA,
- * then its own NdX, without NamedBase's container. */
+/** Checks command-base-other:named: Named is NamedOtherContainer's
+ * NoMark, 1, of the CommandContainerSet, then its own NdX, without
+ * NamedBase's container. */
 static void named_base(void) {
 	static const uint8_t want[] = {1, 2};
 	uint8_t buf[asg_Named_MAX_BYTES];
@@ -1015,14 +996,13 @@ static void named_base(void) {
 	xtce_pk_error err;
 	asg_Named p;
 	memset(&p, 0, sizeof p);
-	p.no_a = 1;
 	p.nd_x = 2;
 	CHECK(asg_Named_encode(&p, buf, sizeof buf, &len, &err)
 	      == XTCE_PK_OK);
 	CHECK(len == sizeof want && memcmp(buf, want, len) == 0);
 	asg_Named back;
 	CHECK(asg_Named_decode(&back, buf, len, &err) == XTCE_PK_OK);
-	CHECK(back.no_a == 1 && back.nd_x == 2);
+	CHECK(back.nd_x == 2);
 }
 
 /** Checks that SendBox computes and checks SumBox's sum8 of BoxA. */
@@ -1567,7 +1547,6 @@ int main(void) {
 	one_bit();
 	bcd_nibbles();
 	wide_calibration();
-	float_sizes();
 	number_text();
 	lsb_groups();
 	spp_wide();

@@ -8,15 +8,14 @@
 # --resolve-open container-segment-bits:first-bits and last-bits, for
 # rust/tests/segment_bits.rs and cpp/tests/segment_bits_test.c; the Rust
 # test generates its Python itself. SB_MORE gives the readings the
-# mission's Repeated container needs too: three copies of its segment,
-# located from the packet's end, as the mission's comment says, failing
-# with BadPosition where a short packet would put them over the entries
-# before them (overlap, undefined 8).
+# mission's Repeated container needs too: its copies, located from the
+# packet's end as the mission's comment says, fail with BadPosition
+# where a short packet would put them over the entries before them
+# (overlap, undefined 8), and the gap a location may leave must be zero.
 SB       := tests/mission/segment-bits.xtce
 SB_TOOL  := $(TCS_XTCE) $(SB) --source-name $(SB)
 SB_RES   := container-segment-bits
-SB_MORE  := repeat-count:count-extra,unused-bits:must-be-zero,$\
-            overlap:runtime-error
+SB_MORE  := unused-bits:must-be-zero,overlap:runtime-error
 SB_GEN   := rust/tests/mission/segment_bits_first.rs \
             rust/tests/mission/segment_bits_last.rs \
             cpp/tests/mission/segment_bits_first.h \

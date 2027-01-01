@@ -1,1 +1,0 @@
-tcs-xtce: warning: container /Abs/Frame: its XOR has its value in parameter /Abs/Sum, which only the containers derived from it may hold; under --resolve-open abstract-packet-check:ignore a packet that is this container alone is read and written without the check, which is neither computed nor verified

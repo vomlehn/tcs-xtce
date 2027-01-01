@@ -305,7 +305,7 @@ fn every_copy_is_given_in_entry_order() {
         let m = read(
             &doc,
             &format!(
-                "included-assignment:{reading},repeat-count:count-all,\
+                "included-assignment:{reading},\
                  repeat-encode:each-copy,repeat-initial:each"
             ),
         )

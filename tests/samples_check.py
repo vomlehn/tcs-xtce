@@ -430,8 +430,7 @@ def bases(name: str) -> list[str]:
 
 # Yamcs's readings of the points XTCE leaves open, as the manual lists
 # them under "Documents written for other implementations".
-YAMCS_READINGS = ["command-container-base:extend",
-                  "negative-size:rest-of-packet", "calibrated-rounding:half-up",
+YAMCS_READINGS = ["negative-size:rest-of-packet", "calibrated-rounding:half-up",
                   "path-scope:upward", "check-window-start:window-origin"]
 
 
@@ -482,7 +481,8 @@ def compiled(tcs_xtce_bin: str, paths: list[Path], stem: str,
            + ["--skip-unsupported", "--match-implementation",
               "element-namespace:yamcs,system-parameters:yamcs,"
               "verifier-inheritance:yamcs,alarm-bounds:yamcs,"
-              "fixed-value-short:yamcs,base-type-merge:yamcs",
+              "fixed-value-short:yamcs,base-type-merge:yamcs,"
+              "command-container-base:yamcs",
               "--resolve-open",
               ",".join(["all:tcsxtce-0", *YAMCS_READINGS])])
     try:

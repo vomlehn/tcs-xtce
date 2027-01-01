@@ -366,7 +366,7 @@ fn a_types_initial_value_sized_from_outside_its_aggregate_is_refused() {
 
 #[test]
 fn a_size_from_an_array_varying_after_its_first_dimension_is_refused() {
-    // M[1][0] is at 1 + 1 * d, d the size of M's second dimension.
+    // Mx[1][0] is at 1 + 1 * d, d the size of Mx's second dimension.
     let text = mission(
         r#"<ParameterTypeSet>
           <IntegerParameterType name="U8" signed="false">
@@ -381,19 +381,19 @@ fn a_size_from_an_array_varying_after_its_first_dimension_is_refused() {
               </EndingIndex></Dimension>
           </DimensionList></ArrayParameterType>
           <BinaryParameterType name="T"><BinaryDataEncoding><SizeInBits>
-            <DynamicValue><ParameterInstanceRef parameterRef="M[1][0]"/>
+            <DynamicValue><ParameterInstanceRef parameterRef="Mx[1][0]"/>
             <LinearAdjustment slope="8"/></DynamicValue></SizeInBits>
           </BinaryDataEncoding></BinaryParameterType>
         </ParameterTypeSet>
         <ParameterSet>
           <Parameter name="K" parameterTypeRef="U8" initialValue="0"/>
-          <Parameter name="M" parameterTypeRef="MA"
+          <Parameter name="Mx" parameterTypeRef="MA"
             initialValue="[[1], [2]]"/>
           <Parameter name="D" parameterTypeRef="T" initialValue="ABCD"/>
         </ParameterSet>
         <ContainerSet><SequenceContainer name="P"><EntryList>
           <ParameterRefEntry parameterRef="K"/>
-          <ParameterRefEntry parameterRef="M"/>
+          <ParameterRefEntry parameterRef="Mx"/>
           <ParameterRefEntry parameterRef="D"/>
         </EntryList></SequenceContainer></ContainerSet>"#,
         "",

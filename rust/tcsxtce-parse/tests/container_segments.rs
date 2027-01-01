@@ -505,24 +505,21 @@ fn a_segment_cut_to_no_bits_holds_none_of_the_container() {
 }
 
 /// The readings a repeated segment located from the end needs besides
-/// container-segment-bits: three copies of a Count of 2, and a gap the
-/// location may leave checked. The last copy ends at the location, with
-/// no option (undefined 177).
-const REPEAT_LAST_COPY: &str = "repeat-count:count-extra,\
-                                unused-bits:must-be-zero";
+/// container-segment-bits: a gap the location may leave checked. The
+/// last copy ends at the location, with no option (undefined 177).
+const REPEAT_LAST_COPY: &str = "unused-bits:must-be-zero";
 
 #[test]
 fn a_repeated_segment_cut_to_no_bits_is_located_from_the_end() {
     // As the conformance suite's row 5 of the area containers has it: In
-    // is 16 bits, and its 8-bit segment's Count of 2 gives three copies
-    // under repeat-count:count-extra (contradictory 15), the third, or
-    // the first, cut to no bits, so that In is read as under count-all.
+    // is 16 bits, and its 8-bit segment's Count of 3 gives three copies,
+    // the third, or the first, cut to no bits.
     // Located from the packet's end, the copies take 16 bits there, not
     // three sizeInBits' 24.
     let rep = r#"<ContainerSegmentRefEntry containerRef="In" sizeInBits="8">
         <LocationInContainerInBits referenceLocation="containerEnd">
         <FixedValue>0</FixedValue></LocationInContainerInBits>
-        <RepeatEntry><Count><FixedValue>2</FixedValue></Count></RepeatEntry>
+        <RepeatEntry><Count><FixedValue>3</FixedValue></Count></RepeatEntry>
         </ContainerSegmentRefEntry>"#;
     let text = doc(&(p("A") + &p("B")), &(p("X") + rep));
     let data = [7, 0xa1, 0xb2];

@@ -351,7 +351,11 @@ Open points (category iii), 1.2-1.3
    - count-extra: Count is repeats after the first, as the Green Book says
 
    Decided: decision 56: older documents use the existing open point named
-   under Related issue, with its readings. (the user, 2026-12-17)
+   under Related issue, with its readings. (the user, 2026-12-17) Since
+   XTCE 1.3's text settles the point for 1.3 documents (the user,
+   2026-12-31), the point is ``--resolve-open repeat-count-12``, for XTCE
+   1.2 documents alone, with the same readings; ``count-extra`` adds one
+   to the Count as the document is converted.
 
    Related issue: `contradictory 15 <xtce-issues.html#contradictory-15>`__.
 
@@ -373,7 +377,11 @@ Open points (category iii), 1.2-1.3
    - count-extra: Count is repeats after the first
 
    Decided: decision 56: older documents use the existing open point named
-   under Related issue, with its readings. (the user, 2026-12-17)
+   under Related issue, with its readings. (the user, 2026-12-17) Since
+   XTCE 1.3's text settles the point for 1.3 documents (the user,
+   2026-12-31), the point is ``--resolve-open repeat-count-12``, for XTCE
+   1.2 documents alone, with the same readings; ``count-extra`` adds one
+   to the Count as the document is converted.
 
    Related issue: `contradictory 15 <xtce-issues.html#contradictory-15>`__.
 

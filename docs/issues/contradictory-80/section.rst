@@ -31,7 +31,10 @@ Locations:
   ``containerRef`` takes any container's name. It may not: that
   ``BaseContainer``'s annotation (line 1883): "When a MetaCommand
   inherits/extends another MetaCommand, this references the
-  CommandContainer from the BaseMetaCommand".
+  CommandContainer from the BaseMetaCommand". It may not, for another
+  meta-command's container: ``MetaCommandType``'s annotation (line
+  2039): "A MetaCommand's CommandContainer is private except as
+  referred to in BaseMetaCommand".
 * XTCE 1.2 specification: not addressed, as in 1.3.
 * XTCE 1.2 schema: the same, ``CommandContainerType`` (line 1810), its
   ``BaseContainer`` of ``BaseContainerType`` (line 405), and the
@@ -53,6 +56,13 @@ Locations:
   ``CommandContainer``: "inherited like other containers if
   CommandContainer/BaseContainer set. Otherwise, it is not inherited".
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+Another meta-command's container is settled: the schema makes it private
+to the meta-commands that name it as their ``BaseMetaCommand``, and the
+schema is XTCE's normative part (XTCE 1.3, clause 2, p. 1, and 6.3, p.
+16), so the Element Description's general "can extend another
+MetaCommand/CommandContainer" doesn't reach it. A container of a
+``CommandContainerSet`` or of telemetry stays open.
 
 tcs-xtce's reading: `contradictory 80 in the manual
 <tcs-xtce.html#reading-contradictory-80>`__.

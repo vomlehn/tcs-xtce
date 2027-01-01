@@ -156,57 +156,6 @@ fn sync_mask(
     Ok(low(&value, n))
 }
 
-/// Refuses, under `--resolve-open sync-pattern-length:reject`, a sync
-/// pattern that holds more than its patternLengthInBits (contradictory
-/// 43): the schema says to truncate it from the left, while the Element
-/// Description's stream example gives the 32-bit marker 1ACFFC1D a length
-/// of 8 and surely means the whole marker. A pattern holds more where a
-/// one bit is at or above bit `n`, or where it has more octets than `n`
-/// bits need, as xs:hexBinary writes whole octets, zeros on the left
-/// padding the last.
-///
-/// # Arguments
-///
-/// * `text`    - The pattern as written, trimmed.
-/// * `pattern` - Its value.
-/// * `n`       - Its patternLengthInBits, at least 1.
-/// * `where_`  - The stream, for the message.
-///
-/// # Errors
-///
-/// Unsupported, naming `sync-pattern-length`, for such a pattern.
-fn longer_pattern(
-    text: &str,
-    pattern: &BigInt,
-    n: i64,
-    where_: &str,
-) -> Result<()> {
-    let body = text
-        .strip_prefix("0x")
-        .or_else(|| text.strip_prefix("0X"))
-        .unwrap_or(text);
-    let written = 4 * body.len() as u64;
-    let octets = (n as u64).div_ceil(8) * 8;
-    if pattern.bits() <= n as u64 && written <= octets {
-        return Ok(());
-    }
-    crate::resolve::rejected(
-        "sync-pattern-length",
-        where_,
-        &format!(
-            "a SyncPattern whose pattern {} is written in {written} bits, \
-             more than its patternLengthInBits of {n}, and the schema says \
-             to truncate the pattern from the left, keeping {:X}, while the \
-             Element Description's example gives the 32-bit marker 1ACFFC1D \
-             a length of 8 and surely means all of it (contradictory 43): \
-             give patternLengthInBits the length of the whole pattern, or \
-             write only the bits wanted",
-            crate::pyfmt::repr(text),
-            low(pattern, n)
-        ),
-    )
-}
-
 impl Compiler<'_> {
     /// Resolves the containers a service names, directly or through its
     /// messages.
@@ -493,7 +442,9 @@ impl Compiler<'_> {
         if n < 1 {
             return unsupported(format!("{where_}: a {n}-bit sync pattern"));
         }
-        // The pattern and mask are truncated from the left.
+        // The pattern and mask are truncated from the left, their most
+        // significant bits dropped, as the schema says (contradictory
+        // 43).
         let text = sp.pattern.trim();
         if text.is_empty() {
             return invalid(format!(
@@ -504,9 +455,6 @@ impl Compiler<'_> {
             ));
         }
         let pattern = hex(text, "pattern", &where_)?;
-        if self.resolve.is("sync-pattern-length", "reject") {
-            longer_pattern(text, &pattern, n, &where_)?;
-        }
         out.pattern = low(&pattern, n);
         let mask = match &sp.mask {
             Some(m) => sync_mask(m, sp.mask_length_in_bits, n, &where_)?,

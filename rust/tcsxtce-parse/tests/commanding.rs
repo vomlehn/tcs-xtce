@@ -34,7 +34,10 @@ fn doc(base: &str, cmd: &str) -> String {
         <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
       <FloatParameterType name="F32">
         <FloatDataEncoding sizeInBits="32"/></FloatParameterType>
-      <BooleanParameterType name="Flag">
+      <!-- The values below are written true and false, not the default
+           strings True and False. -->
+      <BooleanParameterType name="Flag" oneStringValue="true"
+          zeroStringValue="false">
         <IntegerDataEncoding sizeInBits="8"/></BooleanParameterType>
       <EnumeratedParameterType name="ModeType">
         <IntegerDataEncoding sizeInBits="8"/>

@@ -3,11 +3,10 @@
 //! a string type's restrictionPattern (`restriction-pattern`), a string
 //! alarm's pattern (`alarm-pattern`), the layout of BCD
 //! (`bcd-size`), a 1-bit signed integer (`signed-one-bit`) and a
-//! calibrated integer of more than 64 bits (`wide-calibration`), a float
-//! size the schema gives only other formats (`float-size`), a number held
-//! as text (`number-text`), a least significant bit first value that isn't
-//! whole bytes (`partial-bit-order`), a least significant bit first value
-//! of whole bytes, a least significant bit first string or binary
+//! calibrated integer of more than 64 bits (`wide-calibration`), a number
+//! held as text (`number-text`), a least significant bit first value that
+//! isn't whole bytes (`partial-bit-order`), a least significant bit first
+//! value of whole bytes, a least significant bit first string or binary
 //! data (`string-bit-order`), binary data that isn't whole bytes
 //! (`binary-partial`), how many bits such data occupies (settled), and a
 //! little-endian value that isn't whole bytes (`partial-byte-order`, and

@@ -4947,7 +4947,7 @@ impl<'m> RustEmitter<'m> {
     /// they fail with BadSize if its entries go past it, unless the size is
     /// only the least it takes (`size-overrun:entries-win`). Those of a
     /// container laid over others only check the size, padding nothing
-    /// (`union-size:declared-size`).
+    /// (incomplete 41).
     ///
     /// # Arguments
     ///

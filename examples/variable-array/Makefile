@@ -45,7 +45,7 @@ RT_LIBS := $(RT_LIB) $(shell pkg-config --libs libxml-2.0) -lm -lpthread \
 PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
            examples/variable-array/$(XML) \
            --source-name examples/variable-array/$(XML) \
-           --resolve-open repeat-count:count-all,valid-range:runtime-error \
+           --resolve-open valid-range:runtime-error \
            --resolve-open repeat-encode:each-copy \
            --resolve-open size-tag-unit:bytes,string-size-includes:counted-in
 

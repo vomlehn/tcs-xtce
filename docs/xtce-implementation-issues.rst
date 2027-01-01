@@ -269,10 +269,10 @@ A container's checks are never made
    that Yamcs reports as a packet (see above) whose check's field only the
    containers derived from it hold, where XTCE says nothing of what such a
    packet does with the check (`undefined 178
-   <xtce-issues.html#undefined-178>`__), is read without it, as
-   tcs-xtce's ``abstract-packet-check:ignore`` reads it, but with no
-   warning; tcs-xtce offers no ``--match-implementation`` for it, as
-   Yamcs never makes any container's checks.
+   <xtce-issues.html#undefined-178>`__), is read without it, with no
+   warning; tcs-xtce never makes an abstract container a packet, so the
+   point isn't reached, and offers no ``--match-implementation`` for
+   it, as Yamcs never makes any container's checks.
 
 Instance 0
    Since Yamcs 5.10.4 each reference counts its instance from where its
@@ -322,7 +322,10 @@ A meta-command always extends its base's container
    container, and a ``BaseContainer`` of its ``CommandContainer`` isn't
    encoded at all, where the Element Description says the container is
    inherited only through that ``BaseContainer`` (`contradictory 25
-   <xtce-issues.html#contradictory-25>`__).
+   <xtce-issues.html#contradictory-25>`__;
+   ``MetaCommandContainerProcessor.encode``, lines 38 to 54, checked at
+   Yamcs 5.14.2). tcs-xtce copies it only with
+   ``--match-implementation command-container-base:yamcs``.
 
 A transmission constraint holds a command until it is true
    A command with a ``TransmissionConstraint`` is held until the

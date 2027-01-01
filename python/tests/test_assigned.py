@@ -356,7 +356,7 @@ class AssignedTest(unittest.TestCase):
         self.assertEqual(asg.Hollow.decode(data), p)
 
     def test_a_named_base_is_the_only_base(self):
-        p = asg.Named(no_a=1, nd_x=2)
+        p = asg.Named(nd_x=2)
         self.assertEqual(p.to_bytes(), bytes([1, 2]))
         self.assertEqual(asg.Named.decode(bytes([1, 2])), p)
 
@@ -496,14 +496,6 @@ class AssignedTest(unittest.TestCase):
         self.assertEqual(asg.SumWatch.decode(bytes([8, 8, 4, 0])).validity(),
                          [("sw_x", False)])
 
-
-    def test_floats_of_sizes_the_green_book_lists(self):
-        # float-size:any-listed-size: IBM's low half has a characteristic 14
-        # below its high half's; TI's 1.5 is exponent 0, mantissa 0x400.
-        p = asg.SetFloats(ibm=1.0, ti=1.5)
-        want = bytes([0x41, 0x10] + [0] * 6 + [0x33] + [0] * 7 + [4, 0])
-        self.assertEqual(p.to_bytes(), want)
-        self.assertEqual(asg.SetFloats.decode(want), p)
 
     def test_numbers_held_as_text(self):
         # number-text:decimal-text: an 8-bit size tag, then "-12"; then "1.5E0"

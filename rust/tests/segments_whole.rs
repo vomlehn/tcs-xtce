@@ -26,7 +26,7 @@ use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
 use xtce::{compile_with, Options};
 
 /// The readings the mission needs, as the Makefile's SW_RES gives them.
-const RES: &str = "repeat-count:count-all,unused-bits:unchecked";
+const RES: &str = "unused-bits:unchecked";
 
 /// Gapped's packet: W = 0xabcd, its bytes 4 bits apart, then T = 7.
 const GAPPED: [u8; 3] = [0xab, 0x0c, 0xd7];

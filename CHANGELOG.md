@@ -961,6 +961,63 @@ how to get the old behaviour back where there is a way.
   base type's attributes, and `replace-or-merge`, Yamcs's reading, are
   gone; `--match-implementation base-type-merge:yamcs` reads types as
   Yamcs does, and `tests/samples_check.py` uses it.
+- Where the Element Description (CCSDS 660.1-G-2) contradicts the XTCE
+  specification or schema, tcs-xtce follows the normative text, which
+  the XTCE 1.3 specification makes the schema (clause 2 and 6.3), and
+  each issue's reading notes the conflict (the user's decision P-1,
+  2026-12-31). These open points are settled so, their options and their
+  `tcsxtce-0` pins gone (P-2); giving one names it as unknown:
+  - `range-form` (contradictory 33): an alarm range without a
+    `rangeForm` is of the outside form, the schema's default; the pin
+    `inside` is gone.
+  - `boolean-strings` (contradictory 39): a boolean type's default
+    strings are `True` and `False`, the schema's defaults, where the
+    default took `true` and `false`; `lowercase` is gone. A value written
+    `true` for a type without strings of its own is then an `xs:boolean`
+    and not one of its strings, which `--resolve-open boolean-values`
+    refuses by default; `boolean-values:either` takes it.
+  - `name-characters` (contradictory 32): a name takes every character
+    the schema's `NameType` allows.
+  - `sync-pattern-length` (contradictory 43): a sync pattern longer than
+    its `patternLengthInBits` loses its leftmost bits, as the schema
+    says.
+  - `base-assignments` (contradictory 24): a `BaseMetaCommand` without
+    an `ArgumentAssignmentList` assigns nothing, as the schema's
+    `minOccurs="0"` allows.
+  - `path-short-name` (contradictory 89): an index or member after a
+    name of one character is refused as invalid, as the schema's pattern
+    refuses it; the reading `any-name` is gone.
+  - `enum-number` (contradictory 10): an enumeration's value is one of
+    its labels; a number that is no label is refused, where the pin
+    `label-first` took it as a value, and `value-first` is gone.
+  - `float-size` (contradictory 6): a float size the schema's notes give
+    only other formats, such as a 16-bit `TI` or a 128-bit `IBM`, is
+    refused as invalid, as the schema's `appinfo` has the size checked
+    against the format; `any-listed-size` is gone.
+  - `abstract-packet` (contradictory 61): an abstract container or
+    meta-command is never a packet; `pack` is gone, and with it
+    `abstract-packet-check` (undefined 178), which only `pack` reached.
+  - `command-container-base` (contradictory 25): a `CommandContainer`
+    without a `BaseContainer` doesn't extend its `BaseMetaCommand`'s
+    container, where the default refused it. Yamcs's reading, which
+    `extend` gave, is `--match-implementation
+    command-container-base:yamcs`.
+  - `repeat-count` (contradictory 15): in an XTCE 1.3 document a
+    `RepeatEntry`'s `Count` is the number of entries, where the default
+    refused it; `count-extra` is gone for XTCE 1.3. An XTCE 1.2 document's
+    `Count` is `--resolve-open repeat-count-12`'s, refused by default,
+    `count-all` or `count-extra`, which adds one as the document is
+    converted.
+- These open points are narrowed so, their other cases unchanged:
+  - `union-size` (incomplete 41): a matched container's own `SizeInBits`
+    that always holds its entries is its extent among the containers laid
+    over one another, where the default refused it; only a size its
+    entries may run past is still refused by default.
+  - `command-base-other` (contradictory 80): a `CommandContainer` that
+    extends another meta-command's container than its `BaseMetaCommand`'s
+    is refused as private to that meta-command whatever the reading, where
+    `reject` named `named` as taking it; one that extends a container of
+    a `CommandContainerSet` or of telemetry is still `reject` or `named`.
 
 ### Added
 

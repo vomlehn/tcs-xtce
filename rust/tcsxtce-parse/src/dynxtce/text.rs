@@ -510,7 +510,9 @@ fn scalar_forms(
     Ok(match (vt.kind.as_str(), lit) {
         ("enum", Lit::Int(x)) => {
             // A label of exactly that value, then the value itself, which
-            // `--resolve-open enum-number` may take.
+            // a value with no label of its own is written as, though it
+            // reads back as no value, as XTCE gives a value as a label
+            // (contradictory 10).
             let mut out: Vec<String> = vt
                 .labels
                 .iter()
@@ -595,8 +597,8 @@ fn json(
         }
         (_, Lit::Int(x)) if vt.kind == "enum" => {
             // Its label, as a string, where one is exactly its value;
-            // else its value, as a string, which `--resolve-open
-            // enum-number` may take.
+            // else its value, as a string, which reads back as no value,
+            // as XTCE gives a value as a label (contradictory 10).
             let label = vt.labels.iter().find(|l| BigInt::from(l.value) == *x);
             match label {
                 Some(l) => json_str(&l.label, out),

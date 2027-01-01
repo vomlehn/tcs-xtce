@@ -39,8 +39,7 @@
     repeated ``ContainerRefEntry`` to the abstract container and a
     derived container with a ``BinaryEncoding`` with checks or transform
     algorithms (see `Not implemented`_). A derived container's own
-    ``SizeInBits`` is ``--resolve-open union-size``'s reading
-    (`reading-incomplete-41`_). Yamcs 5.14.2 includes every derived
+    ``SizeInBits`` is its extent, as `reading-incomplete-41`_ says. Yamcs 5.14.2 includes every derived
     container that matches, as tcs-xtce does, without comparing their
     bits: its ``SequenceContainerProcessor.extract`` reads each from the
     same bit and goes on from the furthest bit any of them reached,

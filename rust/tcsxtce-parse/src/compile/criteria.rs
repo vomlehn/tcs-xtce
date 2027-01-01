@@ -1675,59 +1675,19 @@ pub fn literal(
             Ok(Lit::Float(v))
         }
         "enum" => {
-            // The schema and the Element Description give a label; one
-            // of the Element Description's examples a value
-            // (contradictory 10).
-            let rule = vx.resolve.get("enum-number");
-            let label = vt.labels.iter().find(|l| l.label == s);
-            let number = xs_integer(s, vx.resolve, where_)?;
-            // Alike only where the number is a label of that same value.
-            let agreed = label.is_some_and(|l| {
-                number.as_ref() == Some(&BigInt::from(l.value))
-            });
-            if rule == "reject" && number.is_some() && !agreed {
-                return crate::resolve::rejected(
-                    "enum-number",
-                    where_,
-                    &format!(
-                        "value {} of enumerated type {} is a number, which \
-                         is a label by one reading and a value by another \
-                         (contradictory 10)",
-                        repr(text),
-                        vt.key
-                    ),
-                );
-            }
-            if let (Some(l), false) =
-                (label, rule == "value-first" && number.is_some())
-            {
-                return Ok(Lit::Int(l.value.into()));
-            }
-            let Some(v) = number else {
-                return bad();
-            };
-            if rule == "label" {
-                return invalid(format!(
+            // A label, as the schema gives an enumeration's value in every
+            // place one is written, though one of the Element
+            // Description's examples writes a number (contradictory 10).
+            match vt.labels.iter().find(|l| l.label == s) {
+                Some(l) => Ok(Lit::Int(l.value.into())),
+                None => invalid(format!(
                     "{where_}: value {} is not a label of type {}, and XTCE \
-                     gives an enumeration's value as one of its labels; \
-                     write the label, or give \x01--resolve-open \
-                     enum-number:label-first to take a number as a value",
+                     gives an enumeration's value as one of its labels \
+                     (contradictory 10); write the label",
                     repr(text),
                     vt.key
-                ));
+                )),
             }
-            if !vt.labels.iter().any(|l| {
-                BigInt::from(l.value) <= v
-                    && v <= BigInt::from(l.value.max(l.max_value))
-            }) {
-                return invalid(format!(
-                    "{where_}: value {} is none of the labels or values of \
-                     type {}",
-                    repr(text),
-                    vt.key
-                ));
-            }
-            Ok(Lit::Int(v))
         }
         "bool" => {
             // xs:boolean, or the type's own strings (ambiguous 8): where
@@ -1772,21 +1732,6 @@ pub fn literal(
                 Ok(Lit::Bool(true))
             } else if s == vt.zero_string || s == "false" || s == "0" {
                 Ok(Lit::Bool(false))
-            } else if matches!(s, "True" | "False")
-                && vx.resolve.is("boolean-strings", "reject")
-            {
-                crate::resolve::rejected(
-                    "boolean-strings",
-                    where_,
-                    &format!(
-                        "value {} of boolean type {}, which gives no string \
-                         for it, is a value as the schema's default strings \
-                         have it but not as the Element Description's \
-                         (contradictory 39)",
-                        repr(text),
-                        vt.key
-                    ),
-                )
             } else {
                 bad()
             }

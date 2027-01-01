@@ -54,7 +54,8 @@ fn doc(entries: &str, cmd: &str) -> String {
       <IntegerParameterType name="CountType" signed="false"
           sizeInBits="8"/>
       <FloatParameterType name="LevelType"/>
-      <BooleanParameterType name="ReadyType"/>
+      <BooleanParameterType name="ReadyType" oneStringValue="true"
+          zeroStringValue="false"/>
       <EnumeratedParameterType name="ModeType">
         <EnumerationList>
           <Enumeration value="0" label="Off"/>

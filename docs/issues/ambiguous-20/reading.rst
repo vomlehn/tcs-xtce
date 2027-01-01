@@ -30,10 +30,8 @@
     has, it is cut to no bits (the user's decision, 2026-12-28): it holds
     none of the container and takes no bits of the packet, and the
     other segments hold the whole container. This happens, for example,
-    when a ``RepeatEntry``'s ``Count`` read as the number of repeats
-    after the first (``--resolve-open repeat-count:count-extra``,
-    `contradictory 15`_) gives one copy of a segment more than the
-    container needs. A segment entry located from the container's end
+    when a ``RepeatEntry``'s ``Count`` gives one copy of a segment more
+    than the container needs. A segment entry located from the container's end
     is measured by the bits its segments hold, so that one cut short, or
     to no bits, takes only those. Where the
     segments have more bits over than the short segment has, so that

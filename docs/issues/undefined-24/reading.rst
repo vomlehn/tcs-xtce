@@ -54,8 +54,8 @@
     ``NoMatch`` if it is abstract. Only a concrete container is taken: an
     abstract one whose criteria hold, with none derived from it that
     does, is passed over, as an abstract container is never a packet
-    (660.1-G-2, 4.3.4.9.5.2 e, p. 4-152), unless ``--resolve-open
-    abstract-packet:pack`` makes it one (see `reading-contradictory-61`_).
+    (660.1-G-2, 4.3.4.9.5.2 e, p. 4-152; see
+    `reading-contradictory-61`_).
     Every container is tried, so a
     packet too short for the entries of any of them fails with
     ``Truncated`` (and the like), even where another container fits it:

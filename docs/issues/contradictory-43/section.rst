@@ -38,7 +38,8 @@ Locations:
 tcs-xtce's reading: `contradictory 43 in the manual
 <tcs-xtce.html#reading-contradictory-43>`__.
 
-For a pattern that holds more than its ``patternLengthInBits``,
-``--resolve-open sync-pattern-length`` gives a choice of readings; a
-reading that takes the whole pattern is not offered, as it contradicts
-the schema.
+Why no option: the schema, XTCE's normative part (XTCE 1.3, clause 2,
+p. 1, and 6.3, p. 16), says to truncate the pattern from the left, and
+its ``BinaryDataType`` annotation (XTCE 1.3 schema, lines 3351 and 3365)
+says that truncating from the left drops the most significant bits;
+the Element Description's example conflicts with it.

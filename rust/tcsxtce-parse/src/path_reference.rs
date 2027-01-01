@@ -9,13 +9,14 @@
 //! whole value, the pattern allows an index or a member only after a
 //! name of at least two characters, so that `ab[1]` is a reference and
 //! `a[1]` isn't, though the annotation says the name is a `NameType`,
-//! which may be one character. `--resolve-open path-short-name` says
-//! which is read: `reject`, the default, refuses such a reference, as the
-//! pattern does, and `any-name` takes it, as the annotation does.
+//! which may be one character. The pattern is the schema's validity
+//! rule, and the annotation is documentation, which makes no reference
+//! valid, so such a reference is refused as invalid; the annotation's
+//! reading is kept only to say why, in the message.
 //!
-//! Both readings are written as automata made from the schema's own
-//! patterns, so that what each allows is exactly what the schema says:
-//! `reject`'s is the type's pattern, and `any-name`'s is the type's path
+//! Both are written as automata made from the schema's own patterns, so
+//! that what each allows is exactly what the schema says: the pattern's
+//! is the type's pattern, and the annotation's is the type's path
 //! followed by the pattern of `ExpandedNameReferenceNoPathType`, the
 //! schema's reference to an array element or aggregate member without a
 //! path, whose name may be one character.
@@ -51,8 +52,9 @@ const NO_PATH: &str =
 pub enum Form<'a> {
     /// Every reading allows it.
     Valid,
-    /// Only `--resolve-open path-short-name:any-name` allows it: an index
-    /// or a member follows a name of one character (contradictory 89).
+    /// Only the annotation's reading allows it, and the pattern refuses it
+    /// as invalid: an index or a member follows a name of one character
+    /// (contradictory 89).
     ShortName {
         /// The one-character name.
         name: &'a str,
@@ -71,9 +73,9 @@ pub enum Form<'a> {
 
 /// The two readings' automata.
 struct Automata {
-    /// What `path-short-name:reject` allows: [`WITH_PATH`].
+    /// What the type's pattern allows: [`WITH_PATH`].
     strict: Dfa,
-    /// What `path-short-name:any-name` allows: [`PATH`] then [`NO_PATH`].
+    /// What the type's annotation allows: [`PATH`] then [`NO_PATH`].
     any_name: Dfa,
 }
 
@@ -220,8 +222,8 @@ pub fn name_after_index_message(value: &str, at: usize) -> String {
     )
 }
 
-/// Words what `--resolve-open path-short-name:reject` refuses, for the
-/// message that refuses it.
+/// Words why a reference with an index or a member after a name of one
+/// character is invalid, for the message that refuses it.
 ///
 /// # Arguments
 ///
@@ -236,9 +238,10 @@ pub fn short_name_message(value: &str, name: &str) -> String {
         "reference {} has an index or a member after the one-character \
          name {}, which the pattern of XTCE 1.3's \
          ExpandedNameReferenceWithPathType refuses, as it allows one only \
-         after a name of two or more characters, though the type's \
-         annotation allows any name there (contradictory 89); give the \
-         item a name of two or more characters",
+         after a name of two or more characters; the type's annotation, \
+         which allows any name there, makes no reference valid \
+         (contradictory 89); give the item a name of two or more \
+         characters",
         crate::pyfmt::repr(value),
         crate::pyfmt::repr(name)
     )

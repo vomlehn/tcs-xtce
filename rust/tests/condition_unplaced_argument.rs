@@ -35,19 +35,16 @@ const TAG: &str = "condition-unplaced-argument";
 /// The readings the mission needs, with and without Yamcs's reading of
 /// the point: an argument the program gives no value sent
 /// as zero (undefined 37), a fixed value's bits not checked when
-/// decoding (undefined 10), a condition on an argument whose entry comes
-/// later compared with the value the program gives it (contradictory
-/// 79, for Tail), and a derived meta-command that assigns only some of
-/// its base's arguments.
+/// decoding (undefined 10), and a condition on an argument whose entry
+/// comes later compared with the value the program gives it (contradictory
+/// 79, for Tail).
 const OTHERS: &str = "argument-no-value:zero,fixed-value-check:ignore,\
-                      forward-argument-condition:given-value,\
-                      base-assignments:optional";
+                      forward-argument-condition:given-value";
 
 /// [`OTHERS`], but with contradictory 79's default, which refuses a
 /// condition on an argument whose entry comes later.
 const OTHERS_NO_FORWARD: &str = "argument-no-value:zero,\
-                                 fixed-value-check:ignore,\
-                                 base-assignments:optional";
+                                 fixed-value-check:ignore";
 
 /// The value of `--match-implementation` that reads the point as Yamcs
 /// does.
@@ -635,7 +632,7 @@ fn given_value_refuses_a_derived_entry_that_is_repeated() {
         </ArgumentRefEntry>"#;
     let text = command_doc(&entries, &placing(repeated));
     let opts = Options {
-        resolve: vec![OTHERS, "repeat-count:count-all,repeat-encode:each-copy"],
+        resolve: vec![OTHERS, "repeat-encode:each-copy"],
         current: true,
         ..Options::default()
     };
@@ -678,8 +675,7 @@ fn a_derived_command_inherits_the_value_given() {
         r#"<ArgumentRefEntry argumentRef="v">{K_IS_ONE}</ArgumentRefEntry>"#
     );
     let text = command_doc(&entries, more);
-    let mut r = Resolutions::parse(OTHERS.split(',')).unwrap();
-    r.set("base-assignments", "optional").unwrap();
+    let r = Resolutions::parse(OTHERS.split(',')).unwrap();
     let m = dynxtce::Mission::read_from_with([("d.xtce", text.as_bytes())], &r)
         .unwrap_or_else(|e| panic!("{e}"));
     let d = "/Sat/D";

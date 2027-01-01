@@ -20,20 +20,16 @@ use xtce::{compile_with, mission, try_compile_with, Options};
 
 /// The readings every document here is read with besides `unused-bits`,
 /// which keeps its default, reject: a FixedValueEntry isn't checked when
-/// decoding (undefined 10), a command whose meta-command has a base but
-/// whose container names no BaseContainer sends its own entries alone
-/// (contradictory 25), and an argument given no value is sent as zero
-/// (undefined 37).
+/// decoding (undefined 10), and an argument given no value is sent as
+/// zero (undefined 37).
 const READINGS: &str = "fixed-value-check:ignore,\
-                        command-container-base:no-extend,\
                         argument-no-value:zero";
 
 /// [`READINGS`], with an entry placed back over bits already placed
 /// overwriting them (undefined 8), which a location from the container's
 /// start under a condition may do, for the documents that leave a gap.
 const GAP_READINGS: &str = "fixed-value-check:ignore,\
-                            command-container-base:no-extend,\
-                            argument-no-value:zero,overlap:overwrite";
+                                argument-no-value:zero,overlap:overwrite";
 
 /// A document of meta-commands, with the argument types U8, an unsigned
 /// byte; AG, an aggregate of one U8 member m; and AT, an array of two U8;

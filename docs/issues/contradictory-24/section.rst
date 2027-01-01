@@ -25,10 +25,19 @@ Locations:
   ``BaseMetaCommand`` (line 953) says "Arguments of the base MetaCommand
   are further specified" (line 955), and its ``ArgumentAssignmentList``
   (line 959) has ``minOccurs="0"``.
-* 660.1-G-2: not addressed; 4.4.5.2.3.3, "ArgumentAssignmentList
-  Element", p. 4-163, describes the list without saying whether it is
-  required.
+* 660.1-G-2: 4.4.5.2.3.3, "ArgumentAssignmentList Element", p. 4-163,
+  describes the list without saying whether it is required; Table 4-20,
+  p. 4-164, gives a child's assignments "if present" and otherwise the
+  parent's content; and two examples derive a meta-command with no list:
+  4.4.5.2.4.1, p. 4-165 (``BaseCmd``), and 5.6.3.2, p. 5-23
+  (``CCSDSCommand``).
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
+
+Why no option: the schema's ``minOccurs="0"`` is a validity rule of
+XTCE's normative part (XTCE 1.3, clause 2, p. 1, and 6.3, p. 16), and
+no ``appinfo`` requires the list; the annotation's "required" is
+documentation, which gives meaning but makes no document invalid. The
+Element Description agrees with the schema.
 
 tcs-xtce's reading: `contradictory 24 in the manual
 <tcs-xtce.html#reading-contradictory-24>`__.

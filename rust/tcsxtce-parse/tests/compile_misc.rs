@@ -465,8 +465,9 @@ fn float_formats() {
         let vt = typed_vt(&float(kind, size));
         assert_eq!(vt.enc.bits(), size, "{kind}");
     }
-    // Sizes the schema gives only other formats (contradictory 6) take
-    // float-size:any-listed-size.
+    // Sizes the schema gives only other formats (contradictory 6) are
+    // invalid, with tcs-xtce 0's readings as with any, though they used
+    // to be refused as unsupported.
     for (kind, size) in [
         ("IEEE754_1985", 16),
         ("IEEE754", 80),
@@ -474,11 +475,13 @@ fn float_formats() {
         ("TI", 16),
     ] {
         let doc = typed(&float(kind, size), "T");
-        assert_rejected(&doc, "float-size:reject");
-        assert_eq!(
-            resolved(&doc, "float-size:any-listed-size"),
-            Ok(()),
-            "{kind}"
+        assert_invalid(
+            &doc,
+            &format!(
+                "a {size}-bit {kind} float, a size the XTCE 1.3 schema says \
+                 is valid only for other formats, and the schema has a \
+                 float's size checked against its format (contradictory 6)"
+            ),
         );
     }
     // Pairs no document lays out are refused whatever the option.
@@ -489,7 +492,7 @@ fn float_formats() {
         ("IEEE754", 40),
     ] {
         let doc = typed(&float(kind, size), "T");
-        let got = resolved(&doc, "float-size:any-listed-size").unwrap_err();
+        let got = resolved(&doc, "").unwrap_err();
         assert!(
             got.contains(&format!("{kind} has no {size}-bit format"))
                 && got.contains("(contradictory 6)"),

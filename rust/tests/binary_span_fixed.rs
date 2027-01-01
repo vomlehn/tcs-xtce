@@ -25,7 +25,7 @@ use tcsxtce_parse::dynxtce::{self, numbered, Datum, Resolutions};
 
 /// The readings of the other issues the mission reaches, as
 /// mk/binary-span-fixed.mk gives them.
-const OTHERS: &str = "included-assignment:fixed,repeat-count:count-all,\
+const OTHERS: &str = "included-assignment:fixed,\
                       repeat-encode:each-copy,binary-partial:right-aligned,\
                       unused-bits:must-be-zero";
 

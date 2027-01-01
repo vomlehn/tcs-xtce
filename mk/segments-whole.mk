@@ -9,7 +9,7 @@
 # Rust, and generates and runs the C and Python itself. SW_RES gives the
 # readings the mission needs.
 SW       := tests/mission/segments-whole.xtce
-SW_RES   := repeat-count:count-all,unused-bits:unchecked
+SW_RES   := unused-bits:unchecked
 SW_GEN   := rust/tests/mission/segments_whole.rs
 
 GROUP_GEN += $(SW_GEN)

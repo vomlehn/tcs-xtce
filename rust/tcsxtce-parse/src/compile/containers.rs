@@ -87,6 +87,9 @@ struct SizeFit {
     /// Where the entries end and the furthest bit they reach, from the
     /// container's start, where that doesn't depend on the data.
     fixed: Option<(i64, i64)>,
+    /// Whether the size holds the entries in every packet: the furthest
+    /// bit they may reach is no further than the least the size may be.
+    holds: bool,
 }
 
 /// Identifies a container's BinaryEncoding by its address, which holds
@@ -104,13 +107,12 @@ fn encoding_id(b: &x::ContainerBinaryDataEncodingType) -> usize {
     std::ptr::from_ref(b) as usize
 }
 
-/// Makes the Fills that size a derived container laid over others under
-/// `--resolve-open union-size:declared-size` (incomplete 41). Its padding
-/// mustn't lie under another's fields, which encoding would refuse with
-/// BadOverlay and decoding check as padding, so its own items only check that
-/// its entries don't run past its size, where they may, and the padding follows
-/// the overlay, up to the size from the included container's start where the
-/// overlay ends before it.
+/// Makes the Fills that size a derived container laid over others
+/// (incomplete 41). Its padding mustn't lie under another's fields, which
+/// encoding would refuse with BadOverlay and decoding check as padding, so
+/// its own items only check that its entries don't run past its size,
+/// where they may, and the padding follows the overlay, up to the size
+/// from the included container's start where the overlay ends before it.
 ///
 /// # Arguments
 ///
@@ -1914,13 +1916,14 @@ impl<'a> Compiler<'a> {
     /// derive from in turn, is refused, as what that includes isn't yet
     /// decided.
     ///
-    /// A derived container's own BinaryEncoding's SizeInBits is read as
-    /// `--resolve-open union-size` says (incomplete 41): refused under
-    /// `reject`; under
-    /// `declared-size`, the size is each one's extent, measured so too,
+    /// A derived container's own BinaryEncoding's SizeInBits is each
+    /// one's extent, measured so too,
     /// its entries only checked against it in its own items, and the
     /// padding up to it put after the group, where no other's fields
-    /// are (see [`overlay_fills`]).
+    /// are (see [`overlay_fills`]), as the schema says a container's
+    /// SizeInBits is the bits it occupies (incomplete 41). Where its
+    /// entries may run past the size, that holds only under
+    /// `--resolve-open union-size:declared-size`, and `reject` refuses it.
     ///
     /// # Arguments
     ///
@@ -1944,10 +1947,11 @@ impl<'a> Compiler<'a> {
     ///
     /// Unsupported, for a derived container with a BinaryEncoding with
     /// checks or transform algorithms, which aren't yet placed so, one
-    /// with a SizeInBits under `union-size:reject`, or
-    /// beside one the included container has, or one that is abstract
-    /// or that others derive from; Cycle, if one includes itself; and as
-    /// [`Compiler::tm_items`], [`Compiler::match_`] and
+    /// with a SizeInBits its entries may run past under
+    /// `union-size:reject`, or beside one the included container has, or
+    /// one that is abstract or that others derive from; Cycle, if one
+    /// includes itself; and as [`Compiler::tm_items`], [`Compiler::match_`]
+    /// and
     /// [`Compiler::container_size`].
     #[allow(clippy::too_many_arguments)] // the arms and the packet's context
     fn derived_arms(
@@ -2022,6 +2026,23 @@ impl<'a> Compiler<'a> {
             all.extend(items.iter().cloned());
             let sized = self.container_size(kbe, &all, m, &what, scope, &kp)?;
             if let Some(sf) = sized {
+                if !sf.holds && self.resolve.is(UNION_SIZE, "reject") {
+                    return crate::resolve::rejected(
+                        UNION_SIZE,
+                        &what,
+                        &format!(
+                            "derived from abstract container {} that it \
+                             includes, it has a BinaryEncoding with a \
+                             SizeInBits its entries may run past; its \
+                             entries are laid over those of the other \
+                             containers that match, and XTCE doesn't say \
+                             how far the block they take reaches where a \
+                             container's entries run past its own size \
+                             (incomplete 41)",
+                            qname(base)
+                        ),
+                    );
+                }
                 let (check, pad) = overlay_fills(sf, m, where_);
                 items.extend(check.map(Item::Fill));
                 after.push((criteria.clone(), pad));
@@ -2044,8 +2065,7 @@ impl<'a> Compiler<'a> {
             }));
         }
         // The overlay is as long as the furthest of the sizes of those
-        // taken, padded after all their entries (union-size:
-        // declared-size, incomplete 41).
+        // taken, padded after all their entries (incomplete 41).
         for (criteria, pad) in after {
             out.push(Item::Cond(Cond {
                 criteria,
@@ -2061,13 +2081,10 @@ impl<'a> Compiler<'a> {
 
     /// Refuses the BinaryEncoding of a container derived from an included
     /// abstract one where [`Compiler::derived_arms`] doesn't yet place it:
-    /// checks or transform algorithms, a SizeInBits under `--resolve-open
-    /// union-size:reject`, as whether it counts in the overlay's extent
-    /// is incomplete 41 (660.1-G-2 5.5, p. 5-15, sizes an overlay by its
-    /// largest EntryList), or a SizeInBits beside one the included
-    /// container has, which would apply only where none of those derived
-    /// from it is taken. A SizeInBits alone passes under
-    /// `union-size:declared-size`.
+    /// checks or transform algorithms, or a SizeInBits beside one the
+    /// included container has, which would apply only where none of those
+    /// derived from it is taken. A SizeInBits alone passes: it is the
+    /// container's extent, as [`Compiler::derived_arms`] says.
     ///
     /// # Arguments
     ///
@@ -2078,8 +2095,7 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, as above, the refusal of `union-size:reject` naming
-    /// the issue.
+    /// Unsupported, as above.
     fn derived_arm_encoding(
         &self,
         kbe: Bin<'_>,
@@ -2103,21 +2119,6 @@ impl<'a> Compiler<'a> {
         }
         if be.size_in_bits.is_none() {
             return Ok(());
-        }
-        if self.resolve.is(UNION_SIZE, "reject") {
-            return crate::resolve::rejected(
-                UNION_SIZE,
-                &format!("{where_}: container {k}"),
-                &format!(
-                    "derived from abstract container {base} that it \
-                     includes, it has a BinaryEncoding with a SizeInBits; \
-                     its entries are laid over those of the other containers \
-                     that match, and 660.1-G-2, 5.5, p. 5-15, sizes the \
-                     block they take by the largest EntryList among them, \
-                     without saying whether a container's own size counts \
-                     (incomplete 41)"
-                ),
-            );
         }
         if bbe.is_some_and(|b| b.size_in_bits.is_some()) {
             return unsupported(format!(
@@ -3897,7 +3898,10 @@ impl<'a> Compiler<'a> {
     ) -> Result<Vec<Item>> {
         let sized =
             self.container_size(be, items, start, named, scope, path)?;
-        let Some(SizeFit { size, fit, fixed }) = sized else {
+        let Some(SizeFit {
+            size, fit, fixed, ..
+        }) = sized
+        else {
             return Ok(Vec::new());
         };
         let (Count::Int(size), Some((pos, extent))) = (&size, fixed) else {
@@ -4005,10 +4009,16 @@ impl<'a> Compiler<'a> {
             }
             IntValue::Int(s) => (Count::Int(s), s),
         };
-        let floor = most > least
+        let holds = most <= least;
+        let floor = !holds
             && self.overrun(&size, fixed, most, least, end_placed, named)?;
         let fit = if floor { Fit::Floor } else { Fit::Exact };
-        Ok(Some(SizeFit { size, fit, fixed }))
+        Ok(Some(SizeFit {
+            size,
+            fit,
+            fixed,
+            holds,
+        }))
     }
 
     /// Settles entries that may run past their container's SizeInBits,
@@ -5485,17 +5495,13 @@ impl<'a> Compiler<'a> {
         // tc_containers holds telemetry's containers as well as those of
         // CommandContainerSets.
         let (path, sc) = self.tc_containers.get(key).unwrap().clone();
-        let pack = self.resolve.is("abstract-packet", "pack");
         let node = Shared::new(
             &mut self.recs,
             Node {
                 kind: "tm".into(),
                 key: qname(key),
                 name: sc.name.clone(),
-                // Under abstract-packet:pack an abstract one is a packet
-                // of its own entries, so concrete from here on.
-                abstract_: sc.abstract_.unwrap_or(false) && !pack,
-                abstract_packet: sc.abstract_.unwrap_or(false) && pack,
+                abstract_: sc.abstract_.unwrap_or(false),
                 building: true,
                 // One of a CommandContainerSet, not telemetry's.
                 in_command_metadata: self.containers.get(key).is_none(),

@@ -372,9 +372,12 @@ fn fixed_value_repeated_as_an_argument_says() {
 }
 
 #[test]
-fn fixed_value_repeated_with_green_book_counts() {
-    // repeat-count:count-extra counts the repeats after the first, for a
-    // FixedValueEntry as for any entry.
+fn fixed_value_repeated_counts_its_entries() {
+    // A RepeatEntry's Count is the number of entries, as XTCE 1.3 says
+    // (contradictory 15), for a FixedValueEntry as for any entry, by this
+    // version's defaults, which used to refuse it, given how decoding
+    // treats a FixedValueEntry (undefined 10), the bits after N
+    // (undefined 6) and N with no value (undefined 37), and tcs-xtce 0's.
     let count = |opts: &Options| {
         let m = compile_with(&[&beat("<FixedValue>2</FixedValue>")], opts);
         let n = m.nodes[0].get(&m.recs);
@@ -384,7 +387,9 @@ fn fixed_value_repeated_with_green_book_counts() {
             .count()
     };
     assert_eq!(count(&Options::default()), 2);
-    assert_eq!(count(&Options::resolving("repeat-count:count-extra")), 3);
+    let others = "fixed-value-check:ignore,unused-bits:unchecked,\
+                  argument-no-value:zero";
+    assert_eq!(count(&Options::current(others)), 2);
 }
 
 #[test]
@@ -875,10 +880,9 @@ fn values_in_xtces_forms() {
         ("U8", "0o17", false, int(0o17)),
         ("U8", "0B101", false, int(5)),
         ("U8", "0xff", true, int(255)),
-        ("E", "0x1", false, int(1)),
         ("U8", "200", true, int(200)),
+        // An enumeration's value is a label (contradictory 10).
         ("E", "ON", false, int(1)),
-        ("E", "1", false, int(1)),
         ("B", "true", false, Lit::Bool(true)),
         ("B", "True", false, Lit::Bool(true)),
         ("B", "0", false, Lit::Bool(false)),
@@ -943,13 +947,9 @@ fn values_in_xtces_forms() {
             "is outside what the encoding of type /Sat/U8 holds",
         ),
         ("U8", "256", true, "is outside what the encoding"),
-        (
-            "E",
-            "5",
-            false,
-            "is none of the labels or values of type /Sat/E",
-        ),
-        ("E", "0xG", false, "does not fit enum type /Sat/E"),
+        ("E", "5", false, "is not a label of type /Sat/E"),
+        ("E", "1", false, "is not a label of type /Sat/E"),
+        ("E", "0xG", false, "is not a label of type /Sat/E"),
         ("R", "PT", false, "does not fit float type /Sat/R"),
         (
             "R",
@@ -1113,7 +1113,6 @@ fn prefixed_integers_follow_integer_prefix() {
             ("U8", "0XaB", true),
             ("U8", "0o17", false),
             ("U8", "0B101", false),
-            ("E", "0x1", false),
         ] {
             match value(t, v, raw) {
                 Err(e) if refused => assert!(
@@ -1844,7 +1843,7 @@ fn more_than_one_string_size_is_refused_on_request() {
 }
 
 #[test]
-fn an_enumerations_number_is_read_as_enum_number_says() {
+fn an_enumerations_value_is_a_label() {
     // The schema gives a label; one of the Element Description's
     // examples a value (contradictory 10). Label "1" has value 5.
     let text = mission(
@@ -1860,8 +1859,8 @@ fn an_enumerations_number_is_read_as_enum_number_says() {
     c.resolve = Resolutions::parse(["unlisted-enum:runtime-error"]).unwrap();
     let key = vec!["Sat".to_string(), "E".to_string()];
     let vt = c.vtype(&key, TypeTable::Param).unwrap();
-    let read = |rule: &str, v: &str| {
-        let resolve = Resolutions::parse([rule]).unwrap();
+    let read = |v: &str| {
+        let resolve = Resolutions::parse(std::iter::empty::<&str>()).unwrap();
         let vx = ValueRules {
             leap: &c.leap,
             resolve: &resolve,
@@ -1870,13 +1869,14 @@ fn an_enumerations_number_is_read_as_enum_number_says() {
             .map_err(|e| e.render(Spelling::CommandLine))
     };
     let int = |i: i64| Ok(Lit::Int(Int::from(i)));
-    assert_eq!(read("enum-number:label-first", "1"), int(5));
-    assert_eq!(read("enum-number:label-first", "5"), int(5));
-    assert_eq!(read("enum-number:value-first", "1"), int(1));
-    assert_eq!(read("enum-number:value-first", "ON"), int(1));
-    assert_eq!(read("enum-number:label", "1"), int(5));
-    let got = read("enum-number:label", "5").unwrap_err();
+    // A label, though one that is a number, as the schema says; a value
+    // written as a number is refused, by this version's defaults and
+    // tcs-xtce 0's alike, though tcs-xtce 0 took it (contradictory 10).
+    assert_eq!(read("1"), int(5));
+    assert_eq!(read("ON"), int(1));
+    let got = read("5").unwrap_err();
     assert!(got.contains("is not a label of type"), "{got}");
+    assert!(got.contains("(contradictory 10)"), "{got}");
 }
 
 /// Reads the initialValue of a string argument type of 64 bits, a

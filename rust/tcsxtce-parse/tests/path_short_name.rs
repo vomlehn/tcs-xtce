@@ -1,22 +1,19 @@
 //! Tests of the references of XTCE 1.3's
 //! `ExpandedNameReferenceWithPathType`, the type of every `parameterRef`
 //! and `outputParameterRef`, as tcs-xtce reads them (contradictory 89):
-//! `--resolve-open path-short-name:reject`, the default, refuses an index
-//! or a member after a name of one character, as the type's pattern does,
-//! and `path-short-name:any-name` takes it, as the type's annotation
-//! does; a reference that neither allows is refused under every reading.
-//! Each attribute of the type that tcs-xtce reads is tried with each.
+//! an index or a member after a name of one character is refused as
+//! invalid, as the type's pattern, the schema's rule, refuses it, though
+//! the type's annotation allows it; a reference that neither allows is
+//! refused too. Each attribute of the type that tcs-xtce reads is tried,
+//! with this version's defaults and with tcs-xtce 0's, whose
+//! `path-short-name:any-name` took such a reference.
 
 mod xtce;
 
-use tcsxtce_parse::model::{Item, Mission};
 use tcsxtce_parse::resolve::Resolutions;
 use tcsxtce_parse::setting::{render, Spelling};
 use tcsxtce_parse::Document;
-use xtce::{
-    aggregate, aggregate_mission, array_mission, compile_with, criterion, dim,
-    first, fixed, space, Options,
-};
+use xtce::space;
 
 /// An attribute of `ExpandedNameReferenceWithPathType`, in a piece of a
 /// document that holds it.
@@ -256,6 +253,10 @@ fn read(
     read_text(&document(site, piece, r), resolve)
 }
 
+/// The `--resolve-open` values the references are read with: none, for
+/// this version's defaults, and tcs-xtce 0's.
+const READINGS: [&str; 2] = ["", "all:tcsxtce-0"];
+
 /// References with an index or a member after a name of one character.
 const SHORT: [&str; 4] = ["a[1]", "a.b", "S/a[1]", "/S/a.b[2]"];
 
@@ -287,14 +288,14 @@ fn each_site(
     }
 }
 
-/// Asserts that the default refuses a reference with a one-character name
-/// before an index or a member at a site, naming the attribute, the
-/// element, the issue and the resolution that takes it.
+/// Asserts that a reference with a one-character name before an index or
+/// a member is refused at a site, naming the attribute, the element, the
+/// issue and why.
 ///
 /// # Arguments
 ///
 /// * `r`       - The reference.
-/// * `resolve` - The `--resolve-open` value: the default or `reject`.
+/// * `resolve` - The `--resolve-open` value: none, or tcs-xtce 0's.
 fn assert_short_refused(r: &'static str, resolve: &'static str) {
     each_site(r, resolve, |site, got| {
         let m = got.expect_err(r);
@@ -305,61 +306,47 @@ fn assert_short_refused(r: &'static str, resolve: &'static str) {
         for want in [
             format!("reference '{r}' has an index or a member after the"),
             format!("one-character name '{name}'"),
+            "makes no reference valid".to_string(),
             "(contradictory 89)".to_string(),
-            "path-short-name:reject rejects it".to_string(),
-            "give path-short-name its other resolution, any-name".to_string(),
-            "path-short-name:tcsxtce-0 or all:tcsxtce-0".to_string(),
         ] {
+            let m = m.replace("\n", " ");
             assert!(m.contains(&want), "{}: {want}: {m}", site.element);
         }
+        assert!(!m.contains("path-short-name"), "{m}");
     });
 }
 
 #[test]
-fn the_default_refuses_a_short_name_before_an_index() {
+fn a_short_name_before_an_index_is_refused() {
     assert_short_refused("a[1]", "");
 }
 
 #[test]
-fn the_default_refuses_a_short_name_before_a_member() {
+fn a_short_name_before_a_member_is_refused() {
     assert_short_refused("a.b", "");
 }
 
 #[test]
-fn the_default_refuses_a_short_name_after_a_relative_path() {
+fn a_short_name_after_a_relative_path_is_refused() {
     assert_short_refused("S/a[1]", "");
 }
 
 #[test]
-fn the_default_refuses_a_short_name_after_an_absolute_path() {
+fn a_short_name_after_an_absolute_path_is_refused() {
     assert_short_refused("/S/a.b[2]", "");
 }
 
 #[test]
-fn reject_refuses_a_short_name_as_the_default_does() {
+fn tcsxtce_0_readings_refuse_a_short_name_too() {
+    // tcs-xtce 0 took it, under path-short-name:any-name, which is gone.
     for r in SHORT {
-        assert_short_refused(r, "path-short-name:reject");
-    }
-}
-
-#[test]
-fn any_name_takes_a_short_name() {
-    for resolve in [
-        "path-short-name:any-name",
-        "path-short-name:tcsxtce-0",
-        "all:tcsxtce-0",
-    ] {
-        for r in SHORT {
-            each_site(r, resolve, |site, got| {
-                assert_eq!(got, Ok(()), "{resolve}: {r} in {}", site.element)
-            });
-        }
+        assert_short_refused(r, "all:tcsxtce-0");
     }
 }
 
 #[test]
 fn every_reading_takes_a_longer_name() {
-    for resolve in ["", "path-short-name:reject", "path-short-name:any-name"] {
+    for resolve in READINGS {
         for r in AGREED {
             each_site(r, resolve, |site, got| {
                 assert_eq!(got, Ok(()), "{resolve}: {r} in {}", site.element)
@@ -370,7 +357,7 @@ fn every_reading_takes_a_longer_name() {
 
 #[test]
 fn every_reading_refuses_what_neither_allows() {
-    for resolve in ["", "path-short-name:any-name"] {
+    for resolve in READINGS {
         for r in NEITHER {
             each_site(r, resolve, |site, got| {
                 let m = got.expect_err(r);
@@ -407,15 +394,6 @@ const AFTER_INDEX: [(&str, &str, &str); 4] = [
     ("ab.c[1]d", "d", "ab.c[1].d"),
     ("S/ab[1]c", "c", "S/ab[1].c"),
     ("ab[1][2]c", "c", "ab[1][2].c"),
-];
-
-/// Every `--resolve-open` value that reads path-short-name: none, and
-/// each of its readings.
-const READINGS: [&str; 4] = [
-    "",
-    "path-short-name:reject",
-    "path-short-name:any-name",
-    "path-short-name:tcsxtce-0",
 ];
 
 #[test]
@@ -479,66 +457,4 @@ fn an_alias_reference_is_refused_by_the_schema() {
         let m = got.expect_err("ns:a[1]");
         assert!(!m.contains("alias-refs"), "{}: {m}", site.element);
     });
-}
-
-/// The readings the documents of the tests that follow a reference are
-/// compiled with: `path-short-name:any-name`, and readings of the other
-/// issues they meet, which this version's defaults refuse.
-const ANY_NAME: &str = "path-short-name:any-name,valid-range:accept";
-
-/// Finds the criterion of the condition on item `i` of a mission's first
-/// container.
-///
-/// # Arguments
-///
-/// * `m` - The mission.
-/// * `i` - The item's index.
-///
-/// # Returns
-///
-/// The criterion's text.
-///
-/// # Panics
-///
-/// If the item has no condition.
-fn condition_text(m: &Mission, i: usize) -> String {
-    match &first(m).items[i] {
-        Item::Cond(c) => criterion(&c.criteria[0], m).text.clone(),
-        _ => panic!("item {i} has no condition"),
-    }
-}
-
-#[test]
-fn any_name_finds_the_element_a_short_name_indexes() {
-    // An array parameter named with one character, A, its element 1
-    // compared.
-    let text = array_mission(
-        &dim(&fixed(0), &fixed(2)),
-        r#"<ParameterRefEntry parameterRef="Arr"/>
-           <ParameterRefEntry parameterRef="F"><IncludeCondition>
-           <Comparison parameterRef="A[1]" value="1"/>
-           </IncludeCondition></ParameterRefEntry>"#,
-        "U8",
-        "U16",
-    )
-    .replace(r#"<Parameter name="Arr""#, r#"<Parameter name="A""#)
-    .replace(r#"parameterRef="Arr""#, r#"parameterRef="A""#);
-    let m = compile_with(&[&text], &Options::current(ANY_NAME));
-    assert_eq!(condition_text(&m, 1), "/Sat/A[1] == 1");
-}
-
-#[test]
-fn any_name_finds_the_member_after_a_short_name() {
-    // An aggregate parameter named with one character, G, its member N
-    // compared.
-    let text = aggregate_mission(
-        &aggregate("A", &[("N", "U8")]),
-        r#"<ParameterRefEntry parameterRef="G"/>
-           <ParameterRefEntry parameterRef="N"><IncludeCondition>
-           <Comparison parameterRef="G.N" value="1"/>
-           </IncludeCondition></ParameterRefEntry>"#,
-    )
-    .replace(r#"<Parameter name="Agg""#, r#"<Parameter name="G""#);
-    let m = compile_with(&[&text], &Options::current(ANY_NAME));
-    assert_eq!(condition_text(&m, 1), "/Sat/G.N == 1");
 }

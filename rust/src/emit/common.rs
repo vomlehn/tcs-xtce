@@ -3909,15 +3909,15 @@ mod tests {
 
     #[test]
     fn hyphenated_words_are_kept_whole() {
-        let got = wrap_words("aaa float-size:any-listed-size bbb", 20, "", "");
-        assert_eq!(got, ["aaa", "float-size:any-listed-size", "bbb"]);
+        let got = wrap_words("aaa repeat-count-12:count-extra bbb", 20, "", "");
+        assert_eq!(got, ["aaa", "repeat-count-12:count-extra", "bbb"]);
     }
 
     #[test]
     fn option_lists_break_only_after_commas() {
         let items: Vec<String> = [
             "partial-byte-order:padded-bytes-reversed",
-            "float-size:any-listed-size",
+            "repeat-count-12:count-extra",
         ]
         .iter()
         .map(|s| s.to_string())
@@ -3925,8 +3925,8 @@ mod tests {
         let got = wrap_list("Read with --resolve-open=", &items, 70);
         let first = "Read with --resolve-open=\
                      partial-byte-order:padded-bytes-reversed,";
-        assert_eq!(got, [first, "float-size:any-listed-size"]);
-        assert_eq!(got.concat(), format!("{first}float-size:any-listed-size"));
+        assert_eq!(got, [first, "repeat-count-12:count-extra"]);
+        assert_eq!(got.concat(), format!("{first}repeat-count-12:count-extra"));
     }
 
     #[test]

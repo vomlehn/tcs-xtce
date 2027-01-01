@@ -4,7 +4,11 @@
 
 mod xtce;
 
-use xtce::{assert_rejected, assert_rejects, mission, resolved};
+use tcsxtce_parse::setting::Spelling;
+use xtce::{
+    assert_rejected, assert_rejects, mission, resolved, try_compile_with,
+    Options,
+};
 
 /// Builds a mission whose container P holds a parameter X of type T.
 ///
@@ -187,37 +191,36 @@ fn string_size_includes_rejects_a_size_with_a_tag_or_terminator() {
 }
 
 #[test]
-fn boolean_strings_rejects_where_a_default_string_is_needed() {
-    // True and False, or true and false (contradictory 39).
-    let held = |attrs: &str| {
-        format!(
-            r#"<BooleanParameterType name="T"{attrs}><StringDataEncoding
-            encoding="UTF-8"><Variable maxSizeInBits="64"><LeadingSize
-            sizeInBitsOfSizeTag="8"/></Variable></StringDataEncoding>
-            </BooleanParameterType>"#
-        )
+fn boolean_strings_are_the_schemas_by_default() {
+    // True and False, the schema's defaults, which tcs-xtce follows with
+    // no option (contradictory 39): a boolean held as a string without
+    // its strings, and a value written True, are taken by this
+    // version's defaults, where they used to be refused.
+    // A LeadingSize's unit, and whether a string's size counts it
+    // (undefined 12), a boolean's engineering value (ambiguous 22), raw
+    // values other than 0 and 1 (undefined 13), and whether True, a
+    // string, may stand where an xs:boolean might (ambiguous 8), and a
+    // packet both P and Q match (ambiguous 24), are other points.
+    let others = "size-tag-unit:bytes,string-size-includes:counted-in,\
+                  boolean-value:boolean,unlisted-enum:runtime-error,\
+                  boolean-values:either,non-abstract-base:derived";
+    let current = |text: &str| {
+        try_compile_with(&[text], &Options::current(others))
+            .map(|_| ())
+            .map_err(|e| e.render(Spelling::CommandLine))
     };
-    assert_rejects_types(
-        &held(""),
-        &held(r#" oneStringValue="on" zeroStringValue="off""#),
-        "boolean-strings:reject",
-    );
-    // Held as an integer, a value written True is read both ways.
+    let held = r#"<BooleanParameterType name="T"><StringDataEncoding
+        encoding="UTF-8"><Variable maxSizeInBits="64"><LeadingSize
+        sizeInBitsOfSizeTag="8"/></Variable></StringDataEncoding>
+        </BooleanParameterType>"#;
+    assert_eq!(current(&one_param(held, "")), Ok(()));
     let int = r#"<BooleanParameterType name="T"><IntegerDataEncoding
         sizeInBits="8"/></BooleanParameterType>"#;
-    let when = |v: &str| {
-        format!(
-            r#"<SequenceContainer name="Q"><EntryList><ParameterRefEntry
-            parameterRef="X"/></EntryList><BaseContainer containerRef="P">
-            <RestrictionCriteria><Comparison parameterRef="X" value="{v}"/>
-            </RestrictionCriteria></BaseContainer></SequenceContainer>"#
-        )
-    };
-    assert_rejects(
-        &one_param(int, &when("True")),
-        &one_param(int, &when("true")),
-        "boolean-strings:reject",
-    );
+    let when = r#"<SequenceContainer name="Q"><EntryList><ParameterRefEntry
+        parameterRef="X"/></EntryList><BaseContainer containerRef="P">
+        <RestrictionCriteria><Comparison parameterRef="X" value="True"/>
+        </RestrictionCriteria></BaseContainer></SequenceContainer>"#;
+    assert_eq!(current(&one_param(int, when)), Ok(()));
 }
 
 #[test]
@@ -527,9 +530,11 @@ fn crc_direction_rejects_a_crc_with_both_given() {
 }
 
 #[test]
-fn enum_number_rejects_a_number_the_readings_read_apart() {
-    // A label or a value (contradictory 10): alike for a number that is
-    // a label of that value.
+fn an_enumerations_value_is_refused_unless_it_is_a_label() {
+    // A label, as the schema says (contradictory 10): a number is refused
+    // unless it is a label, whatever its value, by this version's
+    // defaults, which used to refuse only a number of another value, and
+    // tcs-xtce 0's, which took it.
     let types = format!(
         r#"{UINTS}<EnumeratedParameterType name="E"><IntegerDataEncoding
         sizeInBits="8"/><EnumerationList>
@@ -556,12 +561,22 @@ fn enum_number_rejects_a_number_the_readings_read_apart() {
             "",
         )
     };
-    let reject = "enum-number:reject";
-    for bad in ["1", "7"] {
-        assert_rejected(&when(bad), reject);
-    }
-    for fine in ["5", "ON"] {
-        assert_eq!(resolved(&when(fine), reject), Ok(()), "{fine}");
+    // The encoding's values no label lists (undefined 13), and a packet
+    // both P and Q match (ambiguous 24), are other points.
+    let others = "unlisted-enum:runtime-error,non-abstract-base:derived";
+    for opts in [Options::current(others), Options::resolving("")] {
+        let read = |v: &str| {
+            try_compile_with(&[&when(v)], &opts)
+                .map(|_| ())
+                .map_err(|e| e.render(Spelling::CommandLine))
+        };
+        for bad in ["1", "6"] {
+            let got = read(bad).unwrap_err();
+            assert!(got.contains("is not a label of type"), "{bad}: {got}");
+        }
+        for fine in ["5", "7", "ON"] {
+            assert_eq!(read(fine), Ok(()), "{fine}");
+        }
     }
 }
 

@@ -2,8 +2,8 @@
 <!-- Commands whose entries' include conditions compare an argument that
      no entry of the command places (undefined 171), each comparing the
      value the program gives the argument. The Makefile generates its Rust
-     with argument-no-value:zero, fixed-value-check:ignore,
-     forward-argument-condition:given-value and base-assignments:optional
+     with argument-no-value:zero, fixed-value-check:ignore and
+     forward-argument-condition:given-value
      (mk/unplaced-argument.mk); rust/tests/condition_unplaced_argument.rs
      tests that Rust, generates the C and the Python itself, and reads the
      mission into the run-time codec.

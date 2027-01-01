@@ -15,7 +15,7 @@
 # zero until set (undefined 37).
 REP       := tests/mission/repeat-encode.xtce
 REP_TOOL  := $(TCS_XTCE) $(REP) --source-name $(REP) \
-	     --resolve-open repeat-count:count-all,argument-no-value:zero
+	     --resolve-open argument-no-value:zero
 REP_GEN   := rust/tests/mission/repeat_encode_each.rs \
              rust/tests/mission/repeat_encode_same.rs \
              cpp/tests/mission/repeat_encode_each.h \

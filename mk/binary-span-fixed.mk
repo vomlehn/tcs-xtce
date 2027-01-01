@@ -13,10 +13,10 @@
 # itself. The bits
 # no entry occupies must be zero (unused-bits:must-be-zero, undefined 6),
 # as the test checks. A RepeatEntry's Count is the number of copies
-# (repeat-count:count-all, contradictory 15), each copy encoded from its
-# own values (repeat-encode:each-copy).
+# (contradictory 15), each copy encoded from its own values
+# (repeat-encode:each-copy).
 BSF      := tests/mission/binary-span-fixed.xtce
-BSF_RES  := included-assignment:fixed,repeat-count:count-all
+BSF_RES  := included-assignment:fixed
 BSF_RES  := $(BSF_RES),repeat-encode:each-copy
 BSF_RES  := $(BSF_RES),binary-partial:right-aligned
 BSF_RES  := $(BSF_RES),unused-bits:must-be-zero

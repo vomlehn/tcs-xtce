@@ -861,7 +861,7 @@ fn a_1_2_containers_own_bit_order_is_refused() {
     container_order(NS12, &[]);
 }
 
-/// A packet of an 8-bit count and a field repeated twice.
+/// A packet of a field repeated with a Count of 2.
 ///
 /// # Arguments
 ///
@@ -871,6 +871,21 @@ fn a_1_2_containers_own_bit_order_is_refused() {
 ///
 /// What the SpaceSystem holds.
 fn repeated(offset: &str) -> String {
+    counted("<FixedValue>2</FixedValue>", offset)
+}
+
+/// A packet of a field repeated, with an 8-bit parameter n that a count
+/// may name.
+///
+/// # Arguments
+///
+/// * `count`  - The RepeatEntry's Count's content, written out.
+/// * `offset` - The RepeatEntry's Offset, written out, or "" for none.
+///
+/// # Returns
+///
+/// What the SpaceSystem holds.
+fn counted(count: &str, offset: &str) -> String {
     format!(
         r#" <TelemetryMetaData>
   <ParameterTypeSet>
@@ -879,14 +894,16 @@ fn repeated(offset: &str) -> String {
    </IntegerParameterType>
   </ParameterTypeSet>
   <ParameterSet>
+   <Parameter name="n" parameterTypeRef="U8"/>
    <Parameter name="v" parameterTypeRef="U8"/>
   </ParameterSet>
   <ContainerSet>
    <SequenceContainer name="Packet">
     <EntryList>
+     <ParameterRefEntry parameterRef="n"/>
      <ParameterRefEntry parameterRef="v">
       <RepeatEntry>
-       <Count><FixedValue>2</FixedValue></Count>{offset}
+       <Count>{count}</Count>{offset}
       </RepeatEntry>
      </ParameterRefEntry>
     </EntryList>
@@ -913,7 +930,7 @@ fn a_1_2_repeat_without_an_offset_reads_as_contiguous() {
     let opts = [
         "--dump-containers",
         "--resolve-open",
-        "repeat-offset-12:contiguous",
+        "repeat-offset-12:contiguous,repeat-count-12:count-all",
     ];
     same(&doc(NS12, &repeated("")), &doc(NS13, &repeated("")), &opts);
 }
@@ -924,8 +941,71 @@ fn a_1_2_repeat_with_an_offset_reads_as_1_3() {
     same(
         &doc(NS12, &repeated(offset)),
         &doc(NS13, &repeated(offset)),
-        &["--dump-containers"],
+        &[
+            "--dump-containers",
+            "--resolve-open",
+            "repeat-count-12:count-all",
+        ],
     );
+}
+
+/// An Offset of 8 bits, written out.
+const OFFSET_8: &str = "\n       <Offset><FixedValue>8</FixedValue></Offset>";
+
+#[test]
+fn a_1_2_repeat_count_is_refused_by_default() {
+    // XTCE 1.2's Count fits the number of entries and the number of
+    // repeats after the first (contradictory 15).
+    refused(
+        &doc(NS12, &repeated(OFFSET_8)),
+        &["--dump-containers"],
+        "repeat-count-12",
+        &["count-all", "count-extra"],
+    );
+}
+
+#[test]
+fn a_1_2_repeat_count_of_repeats_after_the_first_gains_one() {
+    // Under count-extra, a 1.2 Count is one more entry than 1.3's: a
+    // FixedValue, and a DynamicValue's intercept, with a LinearAdjustment
+    // or without one.  A DiscreteLookupList, which needs a defaultValue
+    // 1.2 can't give (v12-lookup-default), is tested in tcs-xtce-schema's
+    // convert.rs.
+    let opts = [
+        "--dump-containers",
+        "--resolve-open",
+        "repeat-count-12:count-extra",
+    ];
+    let n = r#"<ParameterInstanceRef parameterRef="n"/>"#;
+    for (older, newer) in [
+        (
+            "<FixedValue>2</FixedValue>".to_string(),
+            "<FixedValue>3</FixedValue>".to_string(),
+        ),
+        (
+            format!("<DynamicValue>{n}</DynamicValue>"),
+            format!(
+                r#"<DynamicValue>{n}<LinearAdjustment slope="1"
+                intercept="1"/></DynamicValue>"#
+            ),
+        ),
+        (
+            format!(
+                r#"<DynamicValue>{n}<LinearAdjustment slope="2"
+                intercept="0.5"/></DynamicValue>"#
+            ),
+            format!(
+                r#"<DynamicValue>{n}<LinearAdjustment slope="2"
+                intercept="1.5"/></DynamicValue>"#
+            ),
+        ),
+    ] {
+        same(
+            &doc(NS12, &counted(&older, OFFSET_8)),
+            &doc(NS13, &counted(&newer, OFFSET_8)),
+            &opts,
+        );
+    }
 }
 
 /// A command whose one argument is an aggregate of two 8-bit members.

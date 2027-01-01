@@ -31,6 +31,14 @@ Locations:
   string with the pattern of '[^./:\[\] ]+'", the 1.2 pattern.
 * 660.0-B-2: as XTCE 1.2, p. 15.
 
+* XTCE 1.3 specification: clause 2, "Conformance", p. 1, and 6.3, "The
+  Schema", p. 16: the schema is normative, and a document that complies
+  with it and its ``appinfo`` rules is compliant.
+
+Why no option: the schema's pattern is the normative rule for names
+(XTCE 1.3, clause 2 and 6.3), and the Note on Names is no validity rule,
+so a name the pattern allows is compliant.
+
 tcs-xtce's reading: `contradictory 32 in the manual
 <tcs-xtce.html#reading-contradictory-32>`__.
 

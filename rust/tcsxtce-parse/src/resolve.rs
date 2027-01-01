@@ -366,6 +366,17 @@ pub const DEPARTURES: &[Departure] = &[
                     bound in alarm and an exclusive one in the normal \
                     range, as the Element Description's example has it",
     },
+    // Yamcs extends a meta-command's base's container whether or not its
+    // CommandContainer names it as its BaseContainer (contradictory 25):
+    // its MetaCommandContainerProcessor.encode encodes the BaseMetaCommand
+    // first whenever there is one.
+    Departure {
+        tag: "command-container-base",
+        implementations: &[("yamcs", "extend")],
+        statement: "a CommandContainer is inherited only if its \
+                    BaseContainer is set, as the Element Description says, \
+                    and its schema element is optional",
+    },
     Departure {
         tag: "unit-inheritance",
         implementations: &[("yamcs", "never")],
@@ -2287,6 +2298,27 @@ mod tests {
             r.departs("condition-unplaced-argument"),
             Some("include-entry")
         );
+    }
+
+    #[test]
+    fn command_container_base_is_a_departure() {
+        // A CommandContainer without a BaseContainer is its own entries
+        // alone (contradictory 25, settled), so Yamcs's extending its
+        // base's container is a departure, and the open point's old
+        // readings are no longer taken.
+        for old in [
+            "command-container-base:reject",
+            "command-container-base:extend",
+            "command-container-base:yamcs",
+        ] {
+            let m = refused(old);
+            assert!(m.contains("give it to --match-implementation"), "{m}");
+        }
+        let mut r = Resolutions::default();
+        assert_eq!(r.departs("command-container-base"), None);
+        r.match_implementations(["command-container-base:yamcs"])
+            .unwrap();
+        assert_eq!(r.departs("command-container-base"), Some("extend"));
     }
 
     #[test]

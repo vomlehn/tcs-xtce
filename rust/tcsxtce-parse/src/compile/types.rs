@@ -2475,28 +2475,10 @@ impl Compiler<'_> {
             vt.bool_raw = matches!(&vt.enc, Encoding::Int(e) if e.bits > 1)
                 && self.resolve.is("unlisted-enum", "accept");
             let (one, zero) = t.bool_strings();
-            // The schema's defaults are True and False; the Element
-            // Description's true and false (contradictory 39).
-            let (d1, d0) = match self.resolve.get("boolean-strings") {
-                // Under reject a value written True or False, where the
-                // readings differ, is rejected where it is read.
-                "lowercase" | "reject" => ("true", "false"),
-                _ => ("True", "False"),
-            };
-            let held = matches!(vt.enc, Encoding::String(_));
-            if held
-                && (one.is_none() || zero.is_none())
-                && self.resolve.is("boolean-strings", "reject")
-            {
-                return rejected(
-                    "boolean-strings",
-                    &where_,
-                    "a boolean held as a string lacks a oneStringValue or \
-                     zeroStringValue, which the schema makes True and False \
-                     and the Element Description true and false \
-                     (contradictory 39)",
-                );
-            }
+            // The schema's defaults, True and False, which tcs-xtce
+            // follows over the Element Description's true and false
+            // (contradictory 39).
+            let (d1, d0) = ("True", "False");
             vt.one_string = one.unwrap_or(d1).into();
             vt.zero_string = zero.unwrap_or(d0).into();
             if matches!(vt.enc, Encoding::String(_)) {
@@ -3373,7 +3355,6 @@ impl Compiler<'_> {
         let mut members: Vec<Member> = Vec::new();
         for m in &ml.member {
             super::check_name(&m.name, where_)?;
-            super::check_name_characters(&self.resolve, &m.name, where_)?;
             let mkey =
                 self.resolve_type(&m.type_ref, path, table, "member type")?;
             let mt = self.part_vtype(&mkey, table, value_only)?;
@@ -4119,10 +4100,8 @@ impl Compiler<'_> {
                     "IBM" => &[32, 64, 128],
                     _ => &[16, 32, 40],
                 };
-                // The Element Description (4.3.2.2.5.7.1) lists every size
-                // for every format, and the schema's per-size notes differ
-                // (contradictory 6); a format's size that no document lays
-                // out, such as a 16-bit MILSTD_1750A, has no reading.
+                // A format's size that no document lays out, such as a
+                // 16-bit MILSTD_1750A, has no reading (contradictory 6).
                 if !sizes.contains(&bits) {
                     let has: Vec<String> =
                         sizes.iter().map(|s| s.to_string()).collect();
@@ -4138,19 +4117,17 @@ impl Compiler<'_> {
                         ),
                     );
                 }
-                if !schema_float_size(named, bits)
-                    && self.resolve.is("float-size", "reject")
-                {
-                    return crate::resolve::rejected(
-                        "float-size",
-                        where_,
-                        &format!(
-                            "a {bits}-bit {named} float, a size the XTCE \
-                         1.3 schema says is only valid for other \
-                         formats, though the Green Book lists every \
-                         size for every format (contradictory 6)"
-                        ),
-                    );
+                // The schema has the size checked against the format, and
+                // its notes on each size name the formats it is valid for
+                // (contradictory 6).
+                if !schema_float_size(named, bits) {
+                    return invalid(format!(
+                        "{where_}: a {bits}-bit {named} float, a size the \
+                         XTCE 1.3 schema says is valid only for other \
+                         formats, and the schema has a float's size checked \
+                         against its format (contradictory 6): give a size \
+                         it says {named} takes"
+                    ));
                 }
                 let (lsb, order) = byte_order(e, bits, &self.resolve, where_)?;
                 let cal = self.calibrator(

@@ -1341,9 +1341,9 @@ fn a_fixed_place_over_a_value_placed_entry_is_still_refused() {
 
 #[test]
 fn copies_a_value_counts_go_back_from_the_next_entry() {
-    // Under count-extra, N 2 makes three copies of A, ending D bits before
-    // B, at bit 40; N 3 makes four, which would lie over N and D, and
-    // fail with BadPosition. overlap:reject refused the document.
+    // N 3 makes three copies of A, ending D bits before B, at bit 40; N 4
+    // makes four, which would lie over N and D, and fail with
+    // BadPosition. overlap:reject refused the document.
     let text = bytes_doc(
         &(N.to_string()
             + D
@@ -1351,17 +1351,13 @@ fn copies_a_value_counts_go_back_from_the_next_entry() {
             + &located("B", "containerStart", 40)),
     );
     for overlap in ["reject", "overwrite", "runtime-error"] {
-        let m = read(
-            &text,
-            &format!("repeat-count:count-extra,overlap:{overlap}"),
-        )
-        .unwrap();
-        let data = [2, 0, 0x11, 0x12, 0x13, 0x22];
+        let m = read(&text, &format!("overlap:{overlap}")).unwrap();
+        let data = [3, 0, 0x11, 0x12, 0x13, 0x22];
         let (got, packed) = round_trip(&m, &data, "B").unwrap();
         assert_eq!(got.as_deref(), Some("Int(34)"), "{overlap}");
         assert_eq!(packed, data, "{overlap}");
         let e =
-            round_trip(&m, &[3, 0, 0x11, 0x12, 0x13, 0x22], "B").unwrap_err();
+            round_trip(&m, &[4, 0, 0x11, 0x12, 0x13, 0x22], "B").unwrap_err();
         assert!(format!("{e:?}").contains("BadPosition"), "{overlap}: {e:?}");
     }
 }

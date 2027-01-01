@@ -82,7 +82,7 @@ const CONTEXT: &str = r#"<ContextAlarmList><ContextAlarm>
 ///
 /// The options.
 fn current(flags: &str) -> Options {
-    let mut all = "range-form:outside,context-none-active:normal".to_string();
+    let mut all = "context-none-active:normal".to_string();
     // An empty item is refused, so "" adds none.
     if !flags.is_empty() {
         all = format!("{all},{flags}");
@@ -338,7 +338,6 @@ fn same_packet_judges_a_context_with_its_own_packets_values_alone() {
     let levels = |reading: &str| -> Vec<_> {
         let flags = [
             "alarm-reevaluation:same-packet",
-            "range-form:outside",
             "context-none-active:normal",
             reading,
         ];
@@ -366,7 +365,6 @@ fn same_packet_judges_a_context_with_its_own_packets_values_alone() {
     // Under own-update the table's M is read.
     let flags = [
         "alarm-reevaluation:own-update",
-        "range-form:outside",
         "context-none-active:normal",
         "no-value-yet-context:false",
     ];
@@ -378,8 +376,7 @@ fn same_packet_judges_a_context_with_its_own_packets_values_alone() {
     // no-value-yet-context:reject, the default, refuses it under both.
     for reading in ["same-packet", "own-update"] {
         let flag = format!("alarm-reevaluation:{reading}");
-        let why =
-            read_current(&text, &[&flag, "range-form:outside"]).unwrap_err();
+        let why = read_current(&text, &[&flag]).unwrap_err();
         assert!(why.contains("no-value-yet-context"), "{why}");
     }
 }

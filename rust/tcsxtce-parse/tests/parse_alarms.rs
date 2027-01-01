@@ -1093,7 +1093,7 @@ fn valid_ranges_are_bands() {
     );
 }
 
-/// Builds a mission whose packet P holds B, then S, an aggregate whose
+/// Builds a mission whose packet P holds B, then St, an aggregate whose
 /// member X has an alarm, and Recs, an array of aggregates, each holding
 /// Id and Gain, of the same type as X, in three dimensions: two rows
 /// numbered from 1, each a grid of two by three. (An aggregate can't hold
@@ -1133,13 +1133,13 @@ fn member_alarm_mission(alarm: &str) -> String {
         </ParameterTypeSet>
         <ParameterSet>
           <Parameter name="B" parameterTypeRef="U8"/>
-          <Parameter name="S" parameterTypeRef="ST"/>
+          <Parameter name="St" parameterTypeRef="ST"/>
           <Parameter name="Recs" parameterTypeRef="RecsT"/>
         </ParameterSet>
         <ContainerSet>
           <SequenceContainer name="P"><EntryList>
             <ParameterRefEntry parameterRef="B"/>
-            <ParameterRefEntry parameterRef="S"/>
+            <ParameterRefEntry parameterRef="St"/>
             <ParameterRefEntry parameterRef="Recs"/></EntryList>
           </SequenceContainer>
         </ContainerSet>"#
@@ -1160,7 +1160,7 @@ fn members_and_elements_have_alarms_of_their_own() {
     assert_eq!(
         sites,
         [
-            ("s.x", "S.X", 0, 1),
+            ("st.x", "St.X", 0, 1),
             ("recs[][][].gain", "Recs[][][].Gain", 3, 12),
         ]
     );
@@ -1177,7 +1177,7 @@ fn change_alarms_on_members_are_monitored_but_not_on_elements() {
     let m = compile_skipping(&text);
     let n = m.nodes[0].get(&m.recs);
     assert_eq!(n.alarms.len(), 1, "{:?}", n.alarms);
-    assert_eq!(n.alarms[0].xtce, "S.X");
+    assert_eq!(n.alarms[0].xtce, "St.X");
     assert_eq!(m.skipped.len(), 1, "{:?}", m.skipped);
     let w = &m.monitored;
     assert_eq!(w.len(), 1, "{w:?}");
@@ -1223,8 +1223,8 @@ fn alarms_reading(r: &str) -> [String; 3] {
 
 #[test]
 fn alarms_may_read_one_member_of_their_own_parameter() {
-    // S.Y names one value, for S.X and for every gain.
-    for alarm in alarms_reading("S.Y") {
+    // St.Y names one value, for St.X and for every gain.
+    for alarm in alarms_reading("St.Y") {
         let m = compile(&member_alarm_mission(&alarm));
         let n = m.nodes[0].get(&m.recs);
         assert_eq!(n.alarms.len(), 2, "{alarm}");
@@ -1234,7 +1234,7 @@ fn alarms_may_read_one_member_of_their_own_parameter() {
 #[test]
 fn alarms_reading_their_own_array_by_index_are_refused() {
     // For a gain, Recs[1][0][0].Id means nothing relative to the gain's
-    // own record; for S.X it is one value.
+    // own record; for St.X it is one value.
     // Undefined 82, whose only resolution is reject.
     let why = "reads an element of Recs's array that the value is in";
     for alarm in alarms_reading("Recs[1][0][0].Id") {
@@ -1245,7 +1245,7 @@ fn alarms_reading_their_own_array_by_index_are_refused() {
         assert!(e.contains("alarm of Recs[][][].Gain"), "{e}");
         let m = compile_skipping(&text);
         let n = m.nodes[0].get(&m.recs);
-        assert!(n.alarms.iter().any(|s| s.xtce == "S.X"), "{alarm}");
+        assert!(n.alarms.iter().any(|s| s.xtce == "St.X"), "{alarm}");
     }
 }
 
@@ -1398,22 +1398,32 @@ fn assert_alarm_rejected(alarm: &str, reject: &'static str) {
 }
 
 #[test]
-fn reject_rejects_alarm_ranges_only_where_the_readings_differ() {
-    // No rangeForm: the schema says outside, the Element Description
-    // inside (contradictory 33).
-    assert_alarm_rejected(RANGES, "range-form:reject");
+fn alarm_ranges_without_a_range_form_are_taken() {
+    // No rangeForm is the schema's default, outside (contradictory 33):
+    // taken by this version's defaults, with no --resolve-open option,
+    // where they used to refuse it.
+    let current = |alarm: &str| {
+        try_compile_with(
+            &[alarm_mission(alarm, "B A").as_str()],
+            &Options::current(""),
+        )
+        .map(|_| ())
+        .map_err(|e| e.render(Spelling::CommandLine))
+    };
+    assert_eq!(current(RANGES), Ok(()));
     let form = |f: &str| RANGES.replace("<StaticAlarmRanges>", f);
     let outside = form(r#"<StaticAlarmRanges rangeForm="outside">"#);
     let inside = form(r#"<StaticAlarmRanges rangeForm="inside">"#);
-    assert_eq!(alarm_resolved(&outside, "range-form:reject"), Ok(()));
-    // Which side of an outside range's bounds is in alarm the Element
-    // Description settles (ambiguous 13), so no reading refuses either
-    // form.
-    assert_eq!(alarm_resolved(&inside, "range-form:reject"), Ok(()));
+    assert_eq!(current(&outside), Ok(()));
+    assert_eq!(current(&inside), Ok(()));
+    // An AlarmMultiRanges range without one is outside too, and reaches
+    // another point, what lies between its bounds (ambiguous 26).
     let multi = r#"<DefaultAlarm><AlarmMultiRanges>
         <Range minInclusive="20" maxInclusive="30" level="warning"/>
         </AlarmMultiRanges></DefaultAlarm>"#;
-    assert_alarm_rejected(multi, "range-form:reject");
+    let got = current(multi).unwrap_err();
+    assert!(got.contains("of the outside form"), "{got}");
+    assert!(got.contains("multi-range-inside:reject"), "{got}");
 }
 
 #[test]

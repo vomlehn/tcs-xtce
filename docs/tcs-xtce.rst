@@ -614,9 +614,9 @@ their names alone, as Yamcs does; then it is read unchecked.
 libxml2 accepts a reference to an array's entry or an aggregate's member
 whose name is one character long, such as ``T[2]`` or ``T.m``, which the
 schema's pattern, read literally, refuses and the schema's description
-of the type allows; the check leaves it to ``--resolve-open
-path-short-name``, which refuses it by default as the document is read
-(`contradictory 89`_).
+of the type allows; the check leaves it to the reader, which refuses it
+as invalid as the document is read, as the pattern is the schema's rule
+(`reading-contradictory-89`_).
 
 Nothing is fetched from the network while checking: libxml2 reads each
 document without network access, expands no entity and loads no DTD,
@@ -1101,7 +1101,8 @@ own. The forms are:
        reads back as a NaN, without its sign and payload
    * - Enumeration
      - Its label; a value no label has exactly is written as its number,
-       which ``--resolve-open enum-number`` decides about
+       which reads back as no value, as XTCE gives a value as a label
+       (`reading-contradictory-10`_)
      - A value that no form reads back as
    * - Boolean
      - The type's own string, ``oneStringValue`` or ``zeroStringValue``,
@@ -2275,9 +2276,8 @@ Decoding a kind reads the root's entries, then tries each child in
 document order and takes the first whose criteria match; the messages
 of a container are tried after the containers derived from it. It repeats
 this down the tree and returns the deepest match. If the deepest match
-is abstract, decoding fails with ``NoMatch``, unless ``--resolve-open
-abstract-packet:pack`` makes it a packet (see
-`reading-contradictory-61`_).
+is abstract, decoding fails with ``NoMatch``, as an abstract container is
+never a packet (see `reading-contradictory-61`_).
 
 Encoding checks every criterion that involves a field (for example the
 demo's ``Temperature < 40`` for ``ScienceHousekeeping``). It writes the
@@ -4233,10 +4233,9 @@ Repeated entries
    decoding and encoding with
    ``BadSize``, as does encoding an empty list for a count computed from
    it. A ``Count`` is the number of entries, as XTCE 1.3 has it ("A
-   Count of 1 indicates no repetition"); ``--resolve-open
-   repeat-count:count-extra`` reads it as the Element Description does,
-   the number of repeats after the first, so 1 is two entries and 0 is
-   one (`contradictory 15`_), for segment entries as for the rest.
+   Count of 1 indicates no repetition"; `reading-contradictory-15`_),
+   for segment entries as for the rest; an XTCE 1.2 document's is read
+   as ``--resolve-open repeat-count-12`` says.
 
 Sizes and counts from other fields
    ``DynamicValue`` with ``ParameterInstanceRef`` (instance 0) or, in
@@ -4742,9 +4741,8 @@ Booleans
    An ``IntegerDataEncoding`` (zero is false, anything else true), or a
    ``StringDataEncoding`` in any of the layouts above, which holds
    ``oneStringValue`` or ``zeroStringValue`` (``True`` and ``False`` by
-   default, or ``true`` and ``false`` with ``--resolve-open
-   boolean-strings:lowercase``: see `contradictory 39`_). Encoding writes the
-   string for the value. Decoding fails with ``OutOfRange`` for any other
+   default, the schema's: see `reading-contradictory-39`_). Encoding writes
+   the string for the value. Decoding fails with ``OutOfRange`` for any other
    string; a fixed field's content ends at its terminator, so bytes after it
    don't matter. The two strings must differ and fit the encoding. In the demo,
    ``Reply`` has ``Answer``, which is ``yes`` or ``no`` in 4 bytes. A comparison
@@ -4846,11 +4844,10 @@ Containers
    ``RestrictionCriteria`` hold, laid over one another, as the Element
    Description says, or the abstract one's alone when none does (see
    `reading-contradictory-22`_). A concrete container is included as
-   itself. Whether a derived container's own ``SizeInBits`` counts in
-   the extent of the containers laid over one another is
-   ``--resolve-open union-size``'s reading (`reading-incomplete-41`_):
-   refused by default, and under ``union-size:declared-size`` each
-   one's extent is its own size, the containers ending at the furthest.
+   itself. A derived container's own ``SizeInBits`` is its extent, the
+   containers ending at the furthest (`reading-incomplete-41`_); where
+   its entries may run past its size, that is ``--resolve-open
+   union-size``'s reading, refused by default.
    A size where the abstract container, or one it derives from, has a
    ``SizeInBits`` too is refused as unsupported.
 
@@ -5374,14 +5371,13 @@ Commands
    Description says (4.4.5.2.3.4: "Its CommandContainer is only inherited
    if the BaseContainer is explicitly set"), the command's container is
    its own entries alone, though it keeps the base meta-command's
-   arguments and assignments; ``--resolve-open command-container-base:extend``
-   makes it extend the base meta-command's container anyway, as Yamcs reads
-   it. A ``BaseMetaCommand`` with no ``ArgumentAssignmentList`` is
-   taken only under ``--resolve-open base-assignments:optional``, as
-   XTCE's schema and its annotation disagree on whether the list is
-   required (see `contradictory 24`_). A meta-command with a
-   ``BaseMetaCommand`` and no ``CommandContainer`` is its base's
-   container. The container
+   arguments and assignments (`reading-contradictory-25`_);
+   ``--match-implementation command-container-base:yamcs`` makes it
+   extend the base meta-command's container anyway, as Yamcs does. A
+   ``BaseMetaCommand`` with no ``ArgumentAssignmentList`` assigns none
+   of its base's arguments (see `reading-contradictory-24`_). A
+   meta-command with a ``BaseMetaCommand`` and no ``CommandContainer``
+   is its base's container. The container
    may hold ``ArgumentRefEntry``, ``ArrayArgumentRefEntry``,
    ``ParameterRefEntry``, ``ArrayParameterRefEntry`` and
    ``FixedValueEntry`` (of any size; as XTCE says, a value larger than
@@ -5491,11 +5487,14 @@ Commands
    refused, as the container is private to its meta-command (see
    `reading-undefined-73`_).
    A ``CommandContainer`` of a meta-command with a ``BaseMetaCommand``
-   that extends a container other than its ``BaseMetaCommand``'s is
-   refused unless ``--resolve-open command-base-other:named`` takes the
-   container it names as its only base (see `reading-contradictory-80`_).
-   That reading, and ``command-container-base``'s, hold for an included
-   meta-command's container as for a command's own.
+   that extends another meta-command's container than its
+   ``BaseMetaCommand``'s is refused; one that extends a container of a
+   ``CommandContainerSet`` or of telemetry is refused unless
+   ``--resolve-open command-base-other:named`` takes the container it
+   names as its only base (see `reading-contradictory-80`_).
+   That reading, and the way a ``CommandContainer`` without a
+   ``BaseContainer`` is read, hold for an included meta-command's
+   container as for a command's own.
 
    The ``ErrorDetectCorrect`` checks of a container a command includes,
    of a ``CommandContainerSet``, of telemetry or of another meta-command,
@@ -6591,10 +6590,9 @@ Streams
    `reading-undefined-184`_).
 
    A fixed stream finds its frames by the ``SyncPattern``
-   (``patternLengthInBits`` of ``pattern``, truncated from the left, a
-   pattern that holds more than its length only under ``--resolve-open
-   sync-pattern-length:truncate-left``, see
-   `reading-contradictory-43`_; and the ``mask``, when given, whose 1s
+   (``patternLengthInBits`` of ``pattern``, truncated from the left, its
+   most significant bits dropped, see `reading-contradictory-43`_; and
+   the ``mask``, when given, whose 1s
    mark the bits of the stream that must match the pattern and whose 0s
    the bits ignored; the mask is ``maskLengthInBits`` long, truncated
    from the left, or without it as long as its hexadecimal digits make
@@ -7506,9 +7504,8 @@ Known limitations
 * A field that gives a size or count is computed when encoding only in
   the cases described under `Generated packet types`_; otherwise set the
   field and the data to agree.
-* The run-time codec packs no abstract container, as no packet is one,
-  unless ``--resolve-open abstract-packet:pack`` makes it one (see
-  `reading-contradictory-61`_).
+* The run-time codec packs no abstract container, as no packet is one
+  (see `reading-contradictory-61`_).
   It can't decode or encode alone a type whose size or count another
   value gives, as that value isn't there; generated code has no such
   codec either. A parameter whose array's size another value gives,
@@ -7970,10 +7967,21 @@ departure given two implementations that depart differently.
        Checked in Yamcs's ``XtceStaxReader.readFloatRange``,
        ``DoubleRange.fromXtceComplement``, ``DoubleRange.inRange`` and
        ``ParameterAlarmChecker.checkRange``, at Yamcs 5.14.2. Yamcs never
-       reads ``rangeForm``; that is not copied, and ``--resolve-open
-       range-form`` still says what a range without one is
-       (`contradictory 33`_). Without it, an inclusive bound is in alarm,
-       as the Element Description's example has it (`reading-ambiguous-13`_).
+       reads ``rangeForm``; that is not copied, and a range without one
+       is of the outside form, the schema's default
+       (`reading-contradictory-33`_). Without it, an inclusive bound is
+       in alarm, as the Element Description's example has it
+       (`reading-ambiguous-13`_).
+   * - ``command-container-base``
+     - ``yamcs``
+     - Makes a meta-command's ``CommandContainer`` without a
+       ``BaseContainer`` extend its ``BaseMetaCommand``'s container, as
+       Yamcs does: its ``MetaCommandContainerProcessor.encode`` encodes
+       the ``BaseMetaCommand`` first whenever there is one. Checked in
+       Yamcs's ``MetaCommandContainerProcessor.java`` (lines 38 to 54),
+       at Yamcs 5.14.2. Without it, such a container is its own entries
+       alone, as the Element Description says
+       (`reading-contradictory-25`_).
    * - ``unit-inheritance``
      - ``yamcs``
      - Gives a type only the units of its own ``UnitSet``, never its base
@@ -8230,7 +8238,7 @@ the Element Description say, and documents written for them rely on it.
 statement or issue it bears on.
 Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it::
 
-   --resolve-open=command-container-base:extend,negative-size:rest-of-packet
+   --resolve-open=negative-size:rest-of-packet
    --resolve-open=calibrated-rounding:half-up,path-scope:upward
    --resolve-open=check-window-start:window-origin
    --resolve-open=spline-point-order:step-above
@@ -8245,6 +8253,7 @@ for Yamcs, every departure it copies::
    --match-implementation=partial-byte-order:yamcs,utf-byte-order:yamcs
    --match-implementation=container-size:yamcs,alarm-bounds:yamcs
    --match-implementation=fixed-value-short:yamcs
+   --match-implementation=command-container-base:yamcs
 
 and for space_packet_parser,
 ``bit-order:spp,utf-byte-order:spp,partial-byte-order:spp``. Nor does
@@ -8337,10 +8346,10 @@ page names it.
      - Takes Yamcs's reading of `undefined 91`_ by default
        (``--resolve-open path-scope:upward``), by the user's decision.
    * - A meta-command always extends its base's container
-     - Takes Yamcs's reading of the first of the points of
-       `contradictory 25`_, a ``CommandContainer`` without a
-       ``BaseContainer`` extending its base's, with ``--resolve-open
-       command-container-base:extend``.
+     - Copies Yamcs's reading of `contradictory 25`_, a
+       ``CommandContainer`` without a ``BaseContainer`` extending its
+       base's, with ``--match-implementation
+       command-container-base:yamcs``.
    * - Alarm range bounds and ``rangeForm``
      - Follows the Element Description on the bounds (`ambiguous 13`_);
        copies Yamcs's reading of them with ``--match-implementation

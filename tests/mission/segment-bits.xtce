@@ -21,11 +21,10 @@
      that the short segment is cut to no bits, holding none of Ab and
      taking none of the packet (the user's decision, 2026-12-28).
      Repeated holds X, then an 8-bit segment of Ab whose RepeatEntry
-     Count of 2 gives three copies under repeat-count:count-extra
-     (contradictory 15), located from the packet's end, where the last
-     copy ends (undefined 177): the third copy, or the first, is cut to
-     no bits, and the copies end where Ab's 16 bits do. The Makefile
-     gives that reading too, and unused-bits:must-be-zero
+     Count of 3 gives three copies, located from the packet's end, where
+     the last copy ends (undefined 177): the third copy, or the first, is
+     cut to no bits, and the copies end where Ab's 16 bits do. The
+     Makefile gives unused-bits:must-be-zero
      (undefined 6), as a location may leave a gap. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Bits">
   <TelemetryMetaData>
@@ -104,7 +103,7 @@
             </LocationInContainerInBits>
             <RepeatEntry>
               <Count>
-                <FixedValue>2</FixedValue>
+                <FixedValue>3</FixedValue>
               </Count>
             </RepeatEntry>
           </ContainerSegmentRefEntry>

@@ -10,11 +10,11 @@
 
 mod xtce;
 
+use tcsxtce_parse::dynxtce::{numbered, Mission};
 use tcsxtce_parse::resolve::Resolutions;
-
 use xtce::{
     assert_reject_only, assert_rejected, mission, resolved, round_trip,
-    runtime, U8_ARG,
+    runtime, Options, U8_ARG,
 };
 
 /// Makes a document of commands, with the 8-bit argument type U8.
@@ -62,48 +62,56 @@ fn abstract_command(name: &str, extra: &str) -> String {
 
 // --- L25a: a base other than the BaseMetaCommand's ----------------------
 
-/// Base, abstract, of argument BaseA; the CommandContainerSet container
-/// OtherC, of no entries; and D, extending Base, of argument
-/// X, whose container extends OtherC.
+/// Base, abstract, of argument BaseA; D, extending Base, of argument X,
+/// whose container extends OtherC, a container of the CommandContainerSet
+/// that holds the byte Mark, which its RestrictionCriteria fix at 7.
 ///
 /// # Returns
 ///
 /// The XTCE document.
-fn other_base() -> String {
-    commands(&format!(
-        r#"{}
-        <MetaCommand name="D"><BaseMetaCommand metaCommandRef="Base"/>
-          <ArgumentList><Argument name="X" argumentTypeRef="U8"/>
-          </ArgumentList>
-          <CommandContainer name="DC"><EntryList>
-          <ArgumentRefEntry argumentRef="X"/></EntryList>
-          <BaseContainer containerRef="OtherC"/></CommandContainer>
-        </MetaCommand>"#,
-        abstract_command("Base", "")
-    ))
-    .replace(
-        "</MetaCommandSet>",
-        r#"</MetaCommandSet><CommandContainerSet>
-          <CommandContainer name="OtherC"><EntryList/>
-          </CommandContainer></CommandContainerSet>"#,
+fn shared_base() -> String {
+    mission(
+        "",
+        &format!(
+            r#"<ParameterTypeSet><IntegerParameterType name="P8"
+              signed="false"><IntegerDataEncoding sizeInBits="8"/>
+              </IntegerParameterType></ParameterTypeSet><ParameterSet>
+              <Parameter name="Mark" parameterTypeRef="P8"/></ParameterSet>
+            {U8_ARG}<MetaCommandSet>{}
+            <MetaCommand name="D"><BaseMetaCommand metaCommandRef="Base"/>
+              <ArgumentList><Argument name="X" argumentTypeRef="U8"/>
+              </ArgumentList><CommandContainer name="DC"><EntryList>
+              <ArgumentRefEntry argumentRef="X"/></EntryList>
+              <BaseContainer containerRef="OtherC"/></CommandContainer>
+            </MetaCommand></MetaCommandSet>
+            <CommandContainerSet><CommandContainer name="OtherBase">
+              <EntryList><ParameterRefEntry parameterRef="Mark"/>
+              </EntryList></CommandContainer>
+              <CommandContainer name="OtherC"><EntryList/>
+              <BaseContainer containerRef="OtherBase"><RestrictionCriteria>
+              <Comparison parameterRef="Mark" value="7"/>
+              </RestrictionCriteria></BaseContainer></CommandContainer>
+            </CommandContainerSet>"#,
+            abstract_command("Base", "")
+        ),
     )
 }
 
 #[test]
 fn a_base_other_than_the_base_meta_commands_is_rejected_by_default() {
-    // Contradictory 80: whether another container may be named, and
-    // whether Base's container comes first too.
-    assert_rejected(&other_base(), "command-base-other:reject");
-    let got = resolved(&other_base(), "").unwrap_err();
+    // Contradictory 80: whether a container of a CommandContainerSet may
+    // be named, and whether Base's container comes first too.
+    assert_rejected(&shared_base(), "command-base-other:reject");
+    let got = resolved(&shared_base(), "").unwrap_err();
     assert!(got.contains("(contradictory 80)"), "{got}");
 }
 
 #[test]
 fn the_named_base_is_the_only_base() {
-    // Under named, D is OtherC's entries, none, then its own X: Base's
-    // container, with BaseA, isn't there.
-    let m = runtime(&other_base(), "command-base-other:named");
-    assert_eq!(round_trip(&m, "/Sat/D", true, &[2]).unwrap(), [2]);
+    // Under named, D is OtherC's Mark, 7, then its own X: Base's
+    // container isn't there.
+    let m = runtime(&shared_base(), "command-base-other:named");
+    assert_eq!(round_trip(&m, "/Sat/D", true, &[7, 2]).unwrap(), [7, 2]);
 }
 
 #[test]
@@ -111,7 +119,8 @@ fn another_meta_commands_container_is_private_to_it() {
     // A meta-command's CommandContainer is private to it but for a
     // meta-command whose BaseMetaCommand names it (XTCE 1.3 schema, line
     // 2039): D, extending Base, may not extend Other's, whatever
-    // command-base-other says.
+    // command-base-other says, and the refusal names no reading, as none
+    // would take it.
     let doc = commands(&format!(
         r#"{}{}
         <MetaCommand name="D"><BaseMetaCommand metaCommandRef="Base"/>
@@ -124,13 +133,15 @@ fn another_meta_commands_container_is_private_to_it() {
         abstract_command("Base", ""),
         abstract_command("Other", "")
     ));
-    let got = resolved(&doc, "command-base-other:named").unwrap_err();
-    assert!(got.contains("private to that meta-command"), "{got}");
-    assert!(got.contains("line 2039"), "{got}");
-    assert!(!got.contains("--resolve-open"), "{got}");
+    for flags in ["", "command-base-other:reject", "command-base-other:named"] {
+        let got = resolved(&doc, flags).unwrap_err();
+        assert!(got.contains("private to that meta-command"), "{got}");
+        assert!(got.contains("line 2039"), "{got}");
+        assert!(!got.contains("--resolve-open"), "{got}");
+    }
 }
 
-/// I, which includes D's container, in [`other_base`].
+/// I, which includes D's container, in [`shared_base`].
 const INCLUDER: &str = r#"<MetaCommand name="I"><ArgumentList>
     <Argument name="Y" argumentTypeRef="U8"/></ArgumentList>
     <CommandContainer name="IC"><EntryList>
@@ -139,11 +150,14 @@ const INCLUDER: &str = r#"<MetaCommand name="I"><ArgumentList>
 
 #[test]
 fn an_included_container_with_another_base_is_read_alike() {
-    let doc = other_base()
+    let doc = shared_base()
         .replace("</MetaCommandSet>", &format!("{INCLUDER}</MetaCommandSet>"));
     let m = runtime(&doc, "command-base-other:named");
-    assert_eq!(round_trip(&m, "/Sat/I", true, &[9, 2]).unwrap(), [9, 2]);
-    let got = resolved(&doc, "command-base-other:reject").unwrap_err();
+    assert_eq!(
+        round_trip(&m, "/Sat/I", true, &[9, 7, 2]).unwrap(),
+        [9, 7, 2]
+    );
+    let got = resolved(&doc, "").unwrap_err();
     assert!(
         got.contains("command-base-other:reject rejects it"),
         "{got}"
@@ -170,17 +184,29 @@ fn unbased_included() -> String {
 
 #[test]
 fn an_included_container_without_a_base_container_is_read_as_its_own() {
-    // Contradictory 25. Before, I always held Base's container before
-    // D's, whatever command-container-base said: under xtce, the default, D's
-    // container is its own entries alone.
-    let m = runtime(&unbased_included(), "command-container-base:no-extend");
+    // Contradictory 25: D's container is its own entries alone, by this
+    // version's defaults, which used to refuse it, and tcs-xtce 0's; as
+    // Yamcs reads it, under --match-implementation
+    // command-container-base:yamcs, Base's container comes before D's.
+    // Y, I's own argument, has no value of its own (undefined 37).
+    let current = Options::current("argument-no-value:zero").resolutions();
+    let read = |r: &Resolutions| {
+        Mission::read_from_with(numbered([unbased_included().as_bytes()]), r)
+            .unwrap()
+    };
+    let m = read(&current);
     assert_eq!(round_trip(&m, "/Sat/I", true, &[9, 1]).unwrap(), [9, 1]);
-    let m = runtime(&unbased_included(), "command-container-base:extend");
+    let m = runtime(&unbased_included(), "");
+    assert_eq!(round_trip(&m, "/Sat/I", true, &[9, 1]).unwrap(), [9, 1]);
+    let mut yamcs = current.clone();
+    yamcs
+        .match_implementations(["command-container-base:yamcs"])
+        .unwrap();
+    let m = read(&yamcs);
     assert_eq!(
         round_trip(&m, "/Sat/I", true, &[9, 1, 2]).unwrap(),
         [9, 1, 2]
     );
-    assert_rejected(&unbased_included(), "command-container-base:reject");
 }
 
 #[test]
@@ -572,7 +598,7 @@ fn a_check_in_a_container_a_command_repeats_is_read_as_telemetrys() {
         ),
         "",
     );
-    let m = runtime(&doc, "repeat-count:count-all");
+    let m = runtime(&doc, "");
     let good = [2, 1, 1, 0x12, 0x12];
     assert_eq!(round_trip(&m, "/Sat/C", true, &good).unwrap(), good);
     assert!(round_trip(&m, "/Sat/C", true, &[2, 1, 1, 0x12, 0x13]).is_err());

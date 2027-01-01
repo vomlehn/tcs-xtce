@@ -455,7 +455,7 @@ fn interop_13(doc: &str) -> String {
 /// What makes tcs-xtce read as Yamcs does, as the manual lists it: the
 /// open points Yamcs reads its own way, and its departures from XTCE.
 const YAMCS: &str = "fixed-value-short:yamcs,base-type-merge:yamcs,\
-                     command-container-base:extend,alarm-bounds:yamcs,\
+                     command-container-base:yamcs,alarm-bounds:yamcs,\
                      calibrated-rounding:half-up,path-scope:upward,\
                      element-namespace:yamcs,bit-order:yamcs,\
                      partial-byte-order:yamcs,utf-byte-order:yamcs,\
@@ -2786,7 +2786,7 @@ fn command_base() {
     // set" (Element Description, 4.4.5.2.3.4); as Yamcs reads it, it is
     // inherited anyway.
     let script = "print(sat.Ping().to_bytes().hex())\n";
-    for (flags, wire) in [("", "aa"), ("command-container-base:extend", "01aa")]
+    for (flags, wire) in [("", "aa"), ("command-container-base:yamcs", "01aa")]
     {
         if let Some(got) = in_python(&doc, flags, script) {
             assert_eq!(got, [wire], "{flags}");
@@ -2924,9 +2924,9 @@ print(sat.C.decode(bytes.fromhex("03aa")).to_bytes().hex())
 
 #[test]
 fn repeat_count() {
-    // XTCE 1.3: "A Count of 1 indicates no repetition"; the Element
-    // Description (5.3.3): "the original entry + (the original entry ×
-    // repeat count)", and 0 is no RepeatEntry.
+    // XTCE 1.3: "A Count of 1 indicates no repetition", which tcs-xtce
+    // follows over the Element Description's "the original entry + (the
+    // original entry × repeat count)" (5.3.3; contradictory 15).
     let doc = |count: &str| {
         container(
             &u(8),
@@ -2944,21 +2944,15 @@ fn repeat_count() {
     let dynamic =
         doc(r#"<DynamicValue><ParameterInstanceRef parameterRef="N"/>
             </DynamicValue>"#);
-    for (flags, fixed_x, dynamic_x) in [
-        ("", "[2, 3]", "[7, 8]"),
-        ("repeat-count:count-extra", "[2, 3, 4]", "[7, 8, 9]"),
-    ] {
-        let script = "print(sat.P.decode(bytes(range(1, 5))).x)\n";
-        if let Some(got) = in_python(&fixed, flags, script) {
-            assert_eq!(got, [fixed_x], "{flags}: fixed");
-        }
-        let script = "print(sat.P.decode(bytes([2, 7, 8, 9])).x)\n";
-        if let Some(got) = in_python(&dynamic, flags, script) {
-            assert_eq!(got, [dynamic_x], "{flags}: dynamic");
-        }
+    let script = "print(sat.P.decode(bytes(range(1, 5))).x)\n";
+    if let Some(got) = in_python(&fixed, "", script) {
+        assert_eq!(got, ["[2, 3]"], "fixed");
     }
-    // A Count of 0: an issue, as XTCE 1.3 says it "must be positive", or
-    // a single X.
+    let script = "print(sat.P.decode(bytes([2, 7, 8, 9])).x)\n";
+    if let Some(got) = in_python(&dynamic, "", script) {
+        assert_eq!(got, ["[7, 8]"], "dynamic");
+    }
+    // A Count of 0: an issue, as XTCE 1.3 says it "must be positive".
     let zero = doc("<FixedValue>0</FixedValue>");
     match try_compile_with(&[&zero], &Options::skipping()) {
         Err(Error::Invalid(m)) => {
@@ -2966,16 +2960,13 @@ fn repeat_count() {
         }
         r => panic!("a Count of 0: {r:?}"),
     }
-    let script = "print(sat.P.decode(bytes([1, 2])).x)\n";
-    if let Some(got) = in_python(&zero, "repeat-count:count-extra", script) {
-        assert_eq!(got, ["2"]);
-    }
 }
 
 #[test]
 fn range_form() {
-    // The schema's default rangeForm is outside; the Element Description
-    // (4.3.2.3.7.6): "Inside, the default".
+    // The schema's default rangeForm is outside, which tcs-xtce follows
+    // over the Element Description's 4.3.2.3.7.6, "Inside, the default"
+    // (contradictory 33).
     let doc = container(
         &u(8).replace(
             "</IntegerParameterType>",
@@ -2991,13 +2982,8 @@ fn range_form() {
     ((_, level),) = sat.P.decode(bytes([x])).alarms()
     print(level.name)
 "#;
-    for (flags, want) in [
-        ("", ["NORMAL", "WARNING"]),
-        ("range-form:inside", ["WARNING", "NORMAL"]),
-    ] {
-        if let Some(got) = in_python(&doc, flags, script) {
-            assert_eq!(got, want, "{flags}");
-        }
+    if let Some(got) = in_python(&doc, "", script) {
+        assert_eq!(got, ["NORMAL", "WARNING"]);
     }
 }
 
@@ -3242,75 +3228,33 @@ fn abstract_doc() -> String {
 
 #[test]
 fn abstract_packet() {
-    // Contradictory 61. Under reject, no abstract container or meta-command
-    // is a packet: the generated code has none of them, the run-time codec
-    // refuses to pack one, naming the resolution that packs it, and a
-    // packet whose deepest match is abstract fails with NoMatch.
+    // Contradictory 61: no abstract container or meta-command is a
+    // packet, as the schema says: the generated code has none of them,
+    // the run-time codec refuses to pack one, naming no setting, as none
+    // packs it, and a packet whose deepest match is abstract fails with
+    // NoMatch.
     let doc = abstract_doc();
-    for flags in ["", "abstract-packet:reject"] {
+    {
+        let flags = "";
         let m = runtime(&doc, flags);
         let p1 = m.container(m.top(), "/Sat/MyPacket1").unwrap();
         let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(8);
         let e = m.describe(&m.pack(p1, &m.store(), &mut out).unwrap_err());
         assert!(
             e.contains("/Sat/MyPacket1 is abstract")
-                && e.contains(
-                    r#"Resolutions::parse(["abstract-packet:pack"])"#
-                )
-                && e.contains("(contradictory 61"),
+                && e.contains("(contradictory 61")
+                && !e.contains("abstract-packet"),
             "{e}"
         );
         let cmd = m.meta_command(m.top(), "/Sat/Cmd").unwrap();
         let e = m.describe(&m.pack(cmd, &m.store(), &mut out).unwrap_err());
-        assert!(e.contains("abstract-packet:pack"), "{e}");
+        assert!(e.contains("/Sat/Cmd is abstract"), "{e}");
         let all = "/Sat/AllMyPackets";
         let got = unpacked(&m, all, &unhex("0a0203"), &[], debug);
         let e = got.unwrap_err();
         assert!(e.contains("matches"), "{e}");
         let rs = rust::emit(&generated(&doc, flags), "test.xtce", true);
         assert!(!rs.contains("pub struct MyPacket1 "), "{rs}");
-    }
-    // Under pack, each is a packet of its own entries: MyPacket1 holds ID,
-    // Length and Volt, and is chosen where ID is 10, as in the Green
-    // Book's example; AllMyPackets holds its own two otherwise.
-    let flags = "abstract-packet:pack";
-    let m = runtime(&doc, flags);
-    let all = m.container(m.top(), "/Sat/AllMyPackets").unwrap();
-    let mut scratch = m.scratch();
-    for (h, path) in
-        [("0a0203", "/Sat/MyPacket1"), ("0b02", "/Sat/AllMyPackets")]
-    {
-        let got = m.unpack(all, &unhex(h), &mut scratch).unwrap();
-        assert_eq!(m.path_of_node(got), path, "{h}");
-    }
-    let mut store = m.store();
-    for (p, v) in [("/Sat/ID", 10), ("/Sat/Length", 2), ("/Sat/Volt", 3)] {
-        let slot = m.parameter(m.top(), p).unwrap();
-        store.set(slot, Datum::Int(v)).unwrap();
-    }
-    let p1 = m.container(m.top(), "/Sat/MyPacket1").unwrap();
-    let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(8);
-    assert_eq!(m.pack(p1, &store, &mut out).unwrap(), unhex("0a0203"));
-    let cmd = m.meta_command(m.top(), "/Sat/Cmd").unwrap();
-    assert_eq!(m.pack(cmd, &m.store(), &mut out).unwrap(), unhex("07"));
-    let script = r#"for h in ["0a0203", "0b02"]:
-    p = sat.AllMyPacketsKind.decode(bytes.fromhex(h))
-    print(type(p).__name__, vals(p), p.to_bytes().hex())
-print(sat.Cmd().to_bytes().hex())
-"#;
-    if let Some(got) = in_python(&doc, flags, script) {
-        assert_eq!(
-            got,
-            ["MyPacket1 [2, 3] 0a0203", "AllMyPackets [11, 2] 0b02", "07",]
-        );
-    }
-    let gen = generated(&doc, flags);
-    let rs = rust::emit(&gen, "test.xtce", true);
-    assert!(rs.contains("pub struct MyPacket1 "), "{rs}");
-    if have_cc() {
-        let cs = c::emit(&gen, "test.xtce", None).unwrap();
-        assert!(cs.contains("MyPacket1"), "{cs}");
-        assert_compiles(&cs, &["c", "c++"]);
     }
 }
 
@@ -4881,37 +4825,27 @@ fn sync_doc(pattern: &str) -> String {
 
 #[test]
 fn sync_pattern_length() {
-    // Contradictory 43: 1ACFFC1D with a patternLengthInBits of 8. Refused
-    // by default; truncate-left, as the schema says, keeps 1D in the
-    // generated Rust, C and Python and in the run-time codec.
+    // Contradictory 43: 1ACFFC1D with a patternLengthInBits of 8.
+    // Truncated from the left, as the schema says, with no option,
+    // keeping 1D in the generated Rust, C and Python and in the run-time
+    // codec, under this version's defaults, which used to refuse it.
     let doc = sync_doc(r#"pattern="1ACFFC1D" patternLengthInBits="8""#);
-    let why = refused(&doc, "sync-pattern-length:reject");
-    assert!(why.contains("(contradictory 43)"), "{why}");
-    assert_default_rejects(&doc, "sync-pattern-length");
-    for flags in [
-        "sync-pattern-length:truncate-left",
-        "sync-pattern-length:tcsxtce-0",
-    ] {
-        let g = generated(&doc, flags);
-        let rs = rust::emit(&g, "test.xtce", true);
-        assert!(rs.contains("pattern_bits: 8,"), "{flags}");
-        assert!(!rs.to_lowercase().contains("0x1a"), "{flags}");
-        let cs = c::emit(&g, "test.xtce", None).unwrap();
-        let low = cs.to_lowercase();
-        assert!(low.contains("_pattern[1] = {0x1d}"), "{flags}\n{cs}");
-        if have_cc() {
-            assert_compiles(&cs, &["c", "c++"]);
-        }
-        let ps = python::emit(&g, "test.xtce").unwrap();
-        assert!(
-            ps.contains("super().__init__(64, 0x1d, 0xff, 8,"),
-            "{flags}"
-        );
-        runtime(&doc, flags);
+    let g = compile_with(&[doc.as_str()], &Options::current(""));
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(rs.contains("pattern_bits: 8,"));
+    assert!(!rs.to_lowercase().contains("0x1a"));
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    let low = cs.to_lowercase();
+    assert!(low.contains("_pattern[1] = {0x1d}"), "{cs}");
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
     }
+    let ps = python::emit(&g, "test.xtce").unwrap();
+    assert!(ps.contains("super().__init__(64, 0x1d, 0xff, 8,"));
+    runtime(&doc, "");
 }
 
-/// A container P of an aggregate H, whose member Len starts at 2, and
+/// A container P of an aggregate Hd, whose member Len starts at 2, and
 /// binary data D, whose size in bytes Len gives, starting with a longer
 /// value: Len is read through a member, so it stays a field rather than
 /// one encoding computes from D's length.
@@ -4927,13 +4861,13 @@ fn initial_size_doc() -> String {
                  </AggregateParameterType>
                  <BinaryParameterType name="T"><BinaryDataEncoding>
                  <SizeInBits><DynamicValue><ParameterInstanceRef
-                 parameterRef="H.Len"/><LinearAdjustment slope="8"/>
+                 parameterRef="Hd.Len"/><LinearAdjustment slope="8"/>
                  </DynamicValue></SizeInBits></BinaryDataEncoding>
                  </BinaryParameterType>"#),
-        r#"<Parameter name="H" parameterTypeRef="HT"
+        r#"<Parameter name="Hd" parameterTypeRef="HT"
              initialValue='{"Len": 2}'/>
            <Parameter name="D" parameterTypeRef="T" initialValue="ABCDEF"/>"#,
-        r#"<ParameterRefEntry parameterRef="H"/>
+        r#"<ParameterRefEntry parameterRef="Hd"/>
            <ParameterRefEntry parameterRef="D"/>"#,
         "",
     )
@@ -6344,8 +6278,7 @@ fn absent_compare_optional() {
 #[test]
 fn repeats_once_refused() {
     // A repeated IndirectParameterRefEntry, and a Count from a
-    // DiscreteLookupList under repeat-count:count-extra, in the generated
-    // Python, Rust and C.
+    // DiscreteLookupList, in the generated Python, Rust and C.
     let enums = r#"<EnumeratedParameterType name="ET"><IntegerDataEncoding
         sizeInBits="8"/><EnumerationList><Enumeration value="0" label="A"/>
         <Enumeration value="1" label="C"/></EnumerationList>
@@ -6357,19 +6290,18 @@ fn repeats_once_refused() {
             <Parameter name="C" parameterTypeRef="U8"/>"#,
         r#"<ParameterRefEntry parameterRef="N"/><ParameterRefEntry
             parameterRef="E"/><IndirectParameterRefEntry><RepeatEntry><Count>
-            <DiscreteLookupList defaultValue="1"><DiscreteLookup value="2">
+            <DiscreteLookupList defaultValue="2"><DiscreteLookup value="3">
             <Comparison parameterRef="N" value="0"/></DiscreteLookup>
             </DiscreteLookupList></Count></RepeatEntry><ParameterInstance
             parameterRef="E"/></IndirectParameterRefEntry>"#,
         "",
     );
-    // N 0 gives 3 copies (the Green Book's count), N 1 gives 2; E
-    // chooses A, then C.
+    // N 0 gives 3 copies, N 1 gives 2; E chooses A, then C.
     let script = r#"for h in ["0000010203", "01010708"]:
     p = sat.P.decode(bytes.fromhex(h))
     print(p.a, p.c, p.to_bytes().hex())
 "#;
-    let flags = "repeat-count:count-extra";
+    let flags = "";
     if let Some(got) = in_python(&doc, flags, script) {
         assert_eq!(got, ["[1, 2, 3] None 0000010203", "None [7, 8] 01010708"]);
     }

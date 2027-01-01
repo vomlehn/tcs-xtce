@@ -2181,7 +2181,7 @@ static void run_string_escapes(void)
 }
 
 /** Packs an abstract container, which is refused, and checks that the
- * message names the setting that packs it as a C program writes it. */
+ * message names no setting, as none packs it (contradictory 61). */
 static void run_abstract_packing(void)
 {
 	static const char doc[] =
@@ -2209,8 +2209,9 @@ static void run_abstract_packing(void)
 	r = xtce_dyn_pack(m, a, store, &out);
 	xtce_dyn_describe(&r, m, msg, sizeof msg);
 	check(r.error == XTCE_DYN_ERROR_UNSUPPORTED
-	      && strstr(msg, "the resolve argument "
-			"\"abstract-packet:pack\"") != NULL
+	      && strstr(msg, "/Sat/A is abstract") != NULL
+	      && strstr(msg, "(contradictory 61") != NULL
+	      && strstr(msg, "abstract-packet") == NULL
 	      && strstr(msg, "--resolve-open") == NULL
 	      && strstr(msg, "Resolutions::parse") == NULL,
 	      msg);

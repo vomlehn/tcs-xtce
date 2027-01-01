@@ -9,7 +9,6 @@
 # negative-size:rest-of-packet, for binary data of size -1;
 # signed-one-bit:arithmetic, for 1-bit signed integers; bcd-size:nibbles, for
 # BCD of 12 bits; wide-calibration:double, for a calibrated integer of 128 bits;
-# float-size:any-listed-size, for 128-bit IBM and 16-bit TI floats;
 # number-text:decimal-text, for numbers held as text;
 # partial-bit-order:octet-groups, for least significant bit first values of 12
 # bits; time-scale-order:after-transform, for a transformed time with a scale

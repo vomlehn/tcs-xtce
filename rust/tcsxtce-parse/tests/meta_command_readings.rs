@@ -1,17 +1,18 @@
 //! Checks the readings of points XTCE leaves open about meta-commands
 //! that `--resolve-open` chooses: an argument with no value
-//! (`argument-no-value`), a base meta-command's argument assignments
-//! (`base-assignments`) and criteria on a command's fields
+//! (`argument-no-value`) and criteria on a command's fields
 //! (`command-criteria`): each default refusal, and each other reading's
 //! effect on the run-time codec; and a base's initialValue against a
-//! derived meta-command's assignment, an Interlock's progress percentage
-//! at other stages, the order of inherited transmission constraints, an
-//! inherited Interlock and alarm suspensions, which need no reading.
+//! derived meta-command's assignment, a base meta-command without
+//! argument assignments, an Interlock's progress percentage at other
+//! stages, the order of inherited transmission constraints, an inherited
+//! Interlock and alarm suspensions, which need no reading.
 
 mod xtce;
 
 use tcsxtce_parse::buffer::Buffer;
-use tcsxtce_parse::dynxtce::{Datum, Mission};
+use tcsxtce_parse::dynxtce::{numbered, Datum, Mission};
+use tcsxtce_parse::resolve::Resolutions;
 use xtce::{
     assert_rejects, mission, resolved, runtime, try_compile_with, Options,
     U8_ARG,
@@ -146,18 +147,17 @@ fn command_criteria_other_than_equal_follow_command_criteria() {
 }
 
 #[test]
-fn base_without_assignments_follows_base_assignments() {
+fn a_base_without_assignments_assigns_nothing() {
     // Contradictory 24: the schema lets a BaseMetaCommand leave its
-    // ArgumentAssignmentList out; its annotation calls it required.
-    let some = r#"<ArgumentAssignmentList><ArgumentAssignment
-        argumentName="K" argumentValue="1"/></ArgumentAssignmentList>"#;
+    // ArgumentAssignmentList out, and its annotation's "required" makes
+    // no document invalid. This version's defaults, which used to refuse
+    // it, read D as Base with nothing assigned.
     let text = derived("");
-    assert_rejects(&text, &derived(some), "base-assignments:reject");
-    let got = resolved(&text, "base-assignments:reject").unwrap_err();
-    assert!(got.contains("BaseMetaCommand, /Sat/Base, has no"), "{got}");
-    assert!(got.contains("(contradictory 24)"), "{got}");
-    // optional: D is Base with nothing assigned.
-    let m = runtime(&text, "base-assignments:optional");
+    // Base's K, with no value of its own, is sent as zero where nothing
+    // sets it (undefined 37), as is L.
+    let none = Resolutions::parse(["argument-no-value:zero"]).unwrap();
+    let m = Mission::read_from_with(numbered([text.as_bytes()]), &none)
+        .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(packed(&m, "/Sat/D", &[("K", 4), ("L", 5)]), Ok(vec![4, 5]));
 }
 

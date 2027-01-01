@@ -33,3 +33,10 @@ Locations:
 
 tcs-xtce's reading: `contradictory 33 in the manual
 <tcs-xtce.html#reading-contradictory-33>`__.
+
+Why no option: the schema's ``default="outside"`` is what a range that
+leaves ``rangeForm`` out has, and the schema is XTCE's normative part
+(XTCE 1.3, clause 2, p. 1, and 6.3, p. 16); the two sentences of the
+Element Description that call inside the default conflict with it, and
+with the Element Description's own 4.3.2.3.7.2.1 and the first part of
+4.3.2.3.8.1.

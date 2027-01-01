@@ -315,7 +315,10 @@ fn a_command_container_without_a_base_container() {
     ));
     assert_eq!(packed(&read(&doc, ""), "/Sat/Ping"), [0xaa]);
     // As Yamcs reads it, Ping still extends Cmd's container.
-    let m = read(&doc, "command-container-base:extend");
+    let mut r = Resolutions::parse(["all:tcsxtce-0"]).unwrap();
+    r.match_implementations(["command-container-base:yamcs"])
+        .unwrap();
+    let m = Mission::read_from_with(numbered([doc.as_bytes()]), &r).unwrap();
     assert_eq!(packed(&m, "/Sat/Ping"), [0x01, 0xaa]);
 }
 
@@ -682,8 +685,9 @@ fn again(m: &Mission, data: &[u8]) -> Vec<u8> {
 
 #[test]
 fn repeat_counts() {
-    // XTCE 1.3: a Count of 2 is two entries; the Element Description
-    // (5.3.3): the entry and two repeats, three.
+    // XTCE 1.3: a Count of 2 is two entries, though the Element
+    // Description (5.3.3) says the entry and two repeats, three
+    // (contradictory 15).
     let doc = |count: &str| {
         container(
             U8,
@@ -699,19 +703,13 @@ fn repeat_counts() {
     let fixed = doc("<FixedValue>2</FixedValue>");
     let data = [1, 2, 3, 4];
     assert_eq!(again(&read(&fixed, ""), &data), [1, 2, 3]);
-    let gb = read(&fixed, "repeat-count:count-extra");
-    assert_eq!(again(&gb, &data), [1, 2, 3, 4]);
     let dynamic =
         doc(r#"<DynamicValue><ParameterInstanceRef parameterRef="N"/>
            </DynamicValue>"#);
     assert_eq!(again(&read(&dynamic, ""), &[2, 7, 8, 9]), [2, 7, 8]);
-    let gb = read(&dynamic, "repeat-count:count-extra");
-    assert_eq!(again(&gb, &[2, 7, 8, 9]), [2, 7, 8, 9]);
-    // A Count of 0 isn't positive, or is no RepeatEntry.
+    // A Count of 0 isn't positive.
     let zero = doc("<FixedValue>0</FixedValue>");
     assert!(refusal(&zero, "").contains("is not positive"));
-    let gb = read(&zero, "repeat-count:count-extra");
-    assert_eq!(again(&gb, &[1, 2, 3]), [1, 2]);
 }
 
 #[test]
@@ -730,16 +728,14 @@ fn repeated_segments_count_as_other_repeats() {
         )
     };
     assert_eq!(again(&read(&doc(2), ""), &[0xab]), [0xab]);
-    let gb = read(&doc(1), "repeat-count:count-extra");
-    assert_eq!(again(&gb, &[0xab]), [0xab]);
-    // Read as XTCE 1.3, a Count of 1 is one segment, half of X.
+    // A Count of 1 is one segment, half of X.
     assert_ne!(again(&read(&doc(1), ""), &[0xab]), [0xab]);
 }
 
 #[test]
 fn the_default_range_form() {
-    // Outside, the schema's default, or inside, the Element
-    // Description's.
+    // Outside, the schema's default, whatever the Element Description's
+    // 4.3.2.3.7.6 says (contradictory 33).
     let doc = container(
         &U8.replace(
             "</IntegerParameterType>",
@@ -751,11 +747,8 @@ fn the_default_range_form() {
         r#"<ParameterRefEntry parameterRef="X"/>"#,
     );
     let outside = read(&doc, "");
-    let inside = read(&doc, "range-form:inside");
     assert_eq!(level(&outside, &[5]), "Some(Normal)");
     assert_eq!(level(&outside, &[20]), "Some(Warning)");
-    assert_eq!(level(&inside, &[5]), "Some(Warning)");
-    assert_eq!(level(&inside, &[20]), "Some(Normal)");
 }
 
 #[test]
@@ -1170,7 +1163,7 @@ fn assert_rejects(bad: &str, fine: &str, reject: &str) {
 #[test]
 fn reject_takes_only_documents_the_readings_agree_on() {
     // A derived meta-command's CommandContainer without a BaseContainer
-    // (contradictory 25); with none derived, nothing to read.
+    // (contradictory 25).
     let ping = commands(&format!(
         r#"{CMD}
       <MetaCommand name="Ping">
@@ -1183,8 +1176,20 @@ fn reject_takes_only_documents_the_readings_agree_on() {
       </MetaCommand>
     </MetaCommandSet>"#
     ));
-    let alone = commands(&format!("{CMD}</MetaCommandSet>"));
-    assert_rejects(&ping, &alone, "command-container-base:reject");
+    // It is its own entries alone (contradictory 25), taken by this
+    // version's defaults, which used to refuse it.
+    // A FixedValueEntry's check when decoding (undefined 10), and how a
+    // repeated value is encoded (ambiguous 107), are other points.
+    let taken = |text: &str| {
+        let others = ["fixed-value-check:ignore", "repeat-encode:each-copy"];
+        Mission::read_from_with(
+            numbered([text.as_bytes()]),
+            &Resolutions::parse(others).unwrap(),
+        )
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+    };
+    assert_eq!(taken(&ping), Ok(()));
     // A name found only in an enclosing SpaceSystem (contradictory 29).
     assert_rejects(&nested("X"), &nested("../X"), "name-scope:reject");
     // Any RepeatEntry (contradictory 15).
@@ -1195,13 +1200,14 @@ fn reject_takes_only_documents_the_readings_agree_on() {
             &format!(r#"<ParameterRefEntry parameterRef="N">{more}"#),
         )
     };
-    assert_rejects(
-        &entries(
+    // Its Count is the number of entries (contradictory 15), taken by
+    // this version's defaults, which used to refuse it.
+    assert_eq!(
+        taken(&entries(
             "<RepeatEntry><Count><FixedValue>2</FixedValue></Count>\
              </RepeatEntry></ParameterRefEntry>",
-        ),
-        &entries("</ParameterRefEntry>"),
-        "repeat-count:reject",
+        )),
+        Ok(())
     );
     // Instance 0 of a value the packet holds twice (contradictory 28).
     let sized = |ns: &str| {

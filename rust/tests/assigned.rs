@@ -355,18 +355,6 @@ fn a_calibrated_integer_of_128_bits_is_calibrated_in_doubles() {
 }
 
 #[test]
-fn floats_of_sizes_the_green_book_lists() {
-    // float-size:any-listed-size: a 128-bit IBM float, its low half's
-    // characteristic 14 below its high half's, and a 16-bit TI one.
-    let p = SetFloats { ibm: 1.0, ti: 1.5 };
-    let want = [
-        0x41, 0x10, 0, 0, 0, 0, 0, 0, 0x33, 0, 0, 0, 0, 0, 0, 0, 0x04, 0x00,
-    ];
-    assert_eq!(p.to_bytes().unwrap(), want);
-    assert_eq!(SetFloats::decode(&want).unwrap(), p);
-}
-
-#[test]
 fn numbers_held_as_text() {
     // number-text:decimal-text: an 8-bit size tag, then "-12"; then "1.5E0" and
     // its terminator.
@@ -907,9 +895,10 @@ fn copies_with_no_entries_take_only_their_offsets() {
 
 #[test]
 fn a_named_base_is_the_only_base() {
-    // command-base-other:named: Named is NamedOtherContainer's NoA, then
-    // its own NdX; NamedBase's container isn't sent.
-    let p = Named { no_a: 1, nd_x: 2 };
+    // command-base-other:named: Named is NamedOtherContainer's NoMark, 1,
+    // of the CommandContainerSet, then its own NdX; NamedBase's container
+    // isn't sent.
+    let p = Named { nd_x: 2 };
     assert_eq!(p.to_bytes().unwrap(), [1, 2]);
     assert_eq!(Named::decode(&[1, 2]).unwrap(), p);
 }

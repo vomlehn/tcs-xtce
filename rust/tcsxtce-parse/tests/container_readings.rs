@@ -283,30 +283,51 @@ fn union_sized(x_size: &str) -> String {
     )
 }
 
-/// The `--resolve-open` settings of the union-size tests: the overlay,
-/// with `union-size`'s reading given.
-const OVERLAY_DECLARED: &str = "union-size:declared-size";
-
 #[test]
-fn a_matched_container_size_laid_over_others_is_rejected_by_default() {
-    // union-size:reject refuses X's own size (incomplete 41), naming the
-    // reading that relaxes it.
-    let doc = matched_sized("", &sized(32));
-    for flags in ["", "union-size:reject"] {
+fn a_matched_container_size_its_entries_may_run_past_is_rejected() {
+    // union-size:reject refuses X's own size where X's 16 bits of
+    // entries may run past it, as N, from which it comes, may be less
+    // (incomplete 41), naming the reading that relaxes it. Where they
+    // always fit, it is taken (see
+    // a_matched_container_size_extends_the_overlay).
+    let doc = matched_sized(
+        "",
+        r#"<BinaryEncoding><SizeInBits><DynamicValue>
+           <ParameterInstanceRef parameterRef="N"/></DynamicValue>
+           </SizeInBits></BinaryEncoding>"#,
+    );
+    for flags in [
+        "size-overrun:runtime-error",
+        "size-overrun:runtime-error,union-size:reject",
+    ] {
         let got = resolved(&doc, flags).unwrap_err();
         assert!(got.contains("container /Sat/X"), "{got}");
         assert!(got.contains("union-size:reject rejects it"), "{got}");
         assert!(got.contains("other resolution, declared-size"), "{got}");
         assert!(got.contains("incomplete 41"), "{got}");
+        assert!(got.contains("a SizeInBits its entries may run past"));
     }
+    let flags = "size-overrun:runtime-error,union-size:declared-size";
+    assert_eq!(resolved(&doc, flags), Ok(()));
 }
 
 #[test]
 fn a_matched_container_size_extends_the_overlay() {
-    // Under union-size:declared-size, X takes 32 bits from Base's start,
-    // and Y, laid over it, 32 bits too (N, A, W): where N is 1, both
-    // match, X's padding lies under Y's W, and S follows the furthest.
-    let m = runtime(&union_sized(&sized(40)), OVERLAY_DECLARED);
+    // X takes 40 bits from Base's start, more than its entries reach, by
+    // this version's defaults, which used to refuse it, given how its
+    // padding is read (undefined 6), and tcs-xtce 0's (incomplete 41);
+    // Y, laid over it, 32 bits (N, A, W): where N is 1, both match, X's
+    // padding follows Y's W, and S follows the furthest.
+    assert_eq!(
+        try_compile_with(
+            &[&union_sized(&sized(40))],
+            &Options::current("unused-bits:unchecked")
+        )
+        .map(|_| ())
+        .map_err(|e| e.render(Spelling::CommandLine)),
+        Ok(())
+    );
+    let m = runtime(&union_sized(&sized(40)), "");
     let u = m.container(m.top(), "/Sat/U").unwrap();
     let s = m.parameter(m.top(), "/Sat/S").unwrap();
     for (data, want) in [
@@ -464,9 +485,8 @@ fn each_copy_is_checked_on_its_own() {
 }
 
 #[test]
-fn a_count_from_a_discrete_lookup_under_the_green_book() {
-    // N 0 gives 2 copies of A, XTCE 1.3's count, or 3 in the Green
-    // Book's.
+fn a_count_from_a_discrete_lookup_is_the_number_of_entries() {
+    // N 0 gives 2 copies of A, XTCE 1.3's count (contradictory 15).
     let doc = telemetry(
         "",
         r#"<SequenceContainer name="P"><EntryList>
@@ -479,9 +499,6 @@ fn a_count_from_a_discrete_lookup_under_the_green_book() {
           <ParameterRefEntry parameterRef="C"/>
         </EntryList></SequenceContainer>"#,
     );
-    let m = runtime(&doc, "repeat-count:count-extra");
-    let data = [0, 1, 2, 3, 9];
-    assert_eq!(round_trip(&m, "/Sat/P", false, &data).unwrap(), data);
     let m = runtime(&doc, "");
     let data = [0, 1, 2, 9];
     assert_eq!(round_trip(&m, "/Sat/P", false, &data).unwrap(), data);

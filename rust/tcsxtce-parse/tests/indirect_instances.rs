@@ -324,7 +324,7 @@ fn a_value_inheritance_fixes_is_kept_beside_a_choice_of_it() {
     let m = runtime(&derived(1), "");
     let got = values(&m, "A", &[1, 1, b'X', 0x2a], &["H", "V"]);
     assert_eq!(got.unwrap(), "H=1/1 V=1/1");
-    let m = runtime(&derived(2), "repeat-count:count-all");
+    let m = runtime(&derived(2), "");
     let got = values(&m, "A", &[1, 1, b'X', 0x2a, 0x2b], &["H", "V"]);
     assert_eq!(got.unwrap(), "H=1/1 V=1/1");
 }

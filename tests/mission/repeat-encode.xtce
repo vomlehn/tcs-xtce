@@ -4,9 +4,9 @@
      copy of an argument (each-copy) or one value written into every copy
      (same-value). A parameter's or a container's copies each take a value
      of their own under both, with no option.
-     The Makefile generates its Rust and C with repeat-count:count-all and
-     each of the two; rust/tests/repeat_encode.rs tests the Rust,
-     generates its Python and reads it into the run-time codec itself, and
+     The Makefile generates its Rust and C with each of the two;
+     rust/tests/repeat_encode.rs tests the Rust, generates its Python and
+     reads it into the run-time codec itself, and
      cpp/tests/repeat_encode_test.c tests the C. Under repeat-encode:reject,
      the default, the mission is refused for its argument Set#V.
 

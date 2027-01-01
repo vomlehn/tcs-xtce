@@ -117,8 +117,7 @@ pub(crate) fn static_end(
                 let end = marks.get(&f.start)? + size;
                 // A size that entries may run past is the least the
                 // container takes (size-overrun:entries-win); one that
-                // only checks them moves nothing (union-size:
-                // declared-size).
+                // only checks them moves nothing (incomplete 41).
                 pos = match f.fit {
                     Fit::Exact => end,
                     Fit::Floor => pos.max(end),
@@ -416,8 +415,7 @@ fn walk_bounds(
                     let m = st.marks.get(&f.start).copied().unwrap_or(0);
                     st.pos = st.pos.max(m + f.max_size());
                 }
-                // A check of the size moves nothing (union-size:
-                // declared-size).
+                // A check of the size moves nothing (incomplete 41).
                 Item::Fill(_) => {}
                 Item::Mark(m) => {
                     st.marks.insert(m.id, st.pos);
@@ -1489,8 +1487,7 @@ pub(crate) fn may_overlap(items: &[Item], recs: &Records) -> Option<Overlap> {
                     st.at_end = true;
                     go(st, None);
                 }
-                // A check of a size moves nothing (union-size:
-                // declared-size).
+                // A check of a size moves nothing (incomplete 41).
                 Item::Fill(f) if !f.fit.pads() => {}
                 Item::Fill(_) | Item::Transform(_) => {
                     st.at_end = true;
@@ -1592,8 +1589,7 @@ fn walk_aligned(
                 };
                 mix.moved(pos);
             }
-            // A check of a size moves nothing (union-size:
-            // declared-size).
+            // A check of a size moves nothing (incomplete 41).
             Item::Fill(f) if !f.fit.pads() => {}
             Item::Fill(f) => {
                 let base = marks.get(&f.start).copied().flatten();

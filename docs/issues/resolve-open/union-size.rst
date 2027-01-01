@@ -1,13 +1,13 @@
 * - ``union-size``
   - ``reject``
   - A derived container whose criteria hold, laid over the others
-    (`contradictory 22`_), and that gives its own
-    ``BinaryEncoding``/``SizeInBits`` is refused as unsupported, as XTCE sizes
-    the containers laid over one another by their entries alone (`incomplete
-    41`_).
+    (`contradictory 22`_), and whose own ``BinaryEncoding``/``SizeInBits``
+    its entries may run past is refused as unsupported, as XTCE doesn't say
+    how far the containers laid over one another reach when they do
+    (`incomplete 41`_).
 * -
   - ``declared-size``
-  - Each such container takes its own size, from the start of the
-    container that includes the abstract one, and the containers laid
-    over one another end at the furthest of their sizes and entries;
-    padding lies only where no other's entries are.
+  - Its size is its extent there too, from the start of the container
+    that includes the abstract one, as where the size always holds its
+    entries; entries that run past it are read as ``size-overrun``
+    says.

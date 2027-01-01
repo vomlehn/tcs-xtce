@@ -361,13 +361,6 @@ pub(super) fn base_check_transform<T>(
     )
 }
 
-/// Why a CommandContainer without a BaseContainer, of a meta-command with
-/// a BaseMetaCommand, is rejected under `--resolve-open
-/// command-container-base:reject`.
-const COMMAND_BASE_WHY: &str = "its CommandContainer has no BaseContainer, \
-    and whether it extends its BaseMetaCommand's container then is read both \
-    ways (contradictory 25)";
-
 /// What a CommandContainer's BaseContainer names.
 enum CcBase {
     /// It has no BaseContainer.
@@ -1950,7 +1943,6 @@ impl<'a> Compiler<'a> {
             return Ok(*n);
         }
         let (path, mc) = self.mcs.get(key).unwrap().clone();
-        let pack = self.resolve.is("abstract-packet", "pack");
         let node = Shared::new(
             &mut self.recs,
             Node {
@@ -1958,10 +1950,7 @@ impl<'a> Compiler<'a> {
                 key: qname(key),
                 name: mc.name.clone(),
                 in_command_metadata: true,
-                // Under abstract-packet:pack an abstract one is a packet
-                // of its own entries, so concrete from here on.
-                abstract_: mc.abstract_.unwrap_or(false) && !pack,
-                abstract_packet: mc.abstract_.unwrap_or(false) && pack,
+                abstract_: mc.abstract_.unwrap_or(false),
                 building: true,
                 ..Node::default()
             },
@@ -2024,22 +2013,8 @@ impl<'a> Compiler<'a> {
         let ak = |n: &str| arg_key_of(&scope, n, &where_);
         if let Some(bmc) = &mc.base_meta_command {
             let bkey = self.mc_key(&bmc.meta_command_ref, path)?;
-            if bmc.argument_assignment_list.is_none()
-                && self.resolve.is("base-assignments", "reject")
-            {
-                return crate::resolve::rejected(
-                    "base-assignments",
-                    &where_,
-                    &format!(
-                        "its BaseMetaCommand, {}, has no \
-                         ArgumentAssignmentList, which the schema lets it \
-                         leave out but the annotation of \
-                         BaseMetaCommandType calls required (contradictory \
-                         24)",
-                        qname(&bkey)
-                    ),
-                );
-            }
+            // The list may be left out (contradictory 24): the schema's
+            // minOccurs="0" decides, not its annotation's "required".
             base_key = Some(bkey.clone());
             let b = self.tc_node(&bkey)?;
             if b.get(&self.recs).error.is_some() {
@@ -2061,22 +2036,14 @@ impl<'a> Compiler<'a> {
             .command_container
             .as_ref()
             .is_some_and(|cc| cc.base_container.is_none());
-        if base.is_some()
-            && unbased
-            && self.resolve.is("command-container-base", "reject")
-        {
-            return crate::resolve::rejected(
-                "command-container-base",
-                &where_,
-                COMMAND_BASE_WHY,
-            );
-        }
+        // Its CommandContainer is "only inherited if the BaseContainer is
+        // explicitly set" (Element Description, 4.4.5.2.3.4; contradictory
+        // 25): its packet is its own entries alone, unless
+        // `--match-implementation command-container-base:yamcs` copies
+        // Yamcs, which extends its BaseMetaCommand's container.
         let detached =
-            unbased && self.resolve.is("command-container-base", "no-extend");
+            unbased && self.resolve.departs("command-container-base").is_none();
         if base.is_some() && detached {
-            // Its CommandContainer is "only inherited if the BaseContainer
-            // is explicitly set" (Element Description, 4.4.5.2.3.4): its
-            // packet is its own entries alone.
             base = None;
             node.get_mut(&mut self.recs).base = None;
         }
@@ -2180,9 +2147,9 @@ impl<'a> Compiler<'a> {
                     node.get_mut(&mut self.recs).criteria.extend(terms);
                 }
             }
-            // With command-container-base:extend, a CommandContainer without a
-            // BaseContainer still extends the container of its
-            // BaseMetaCommand, as Yamcs reads it.
+            // Under --match-implementation command-container-base:yamcs, a
+            // CommandContainer without a BaseContainer still extends the
+            // container of its BaseMetaCommand, as Yamcs reads it.
             self.cc_unsupported(cc, &where_)?;
             // Its checks cover the command from its start, and its
             // transform only its own entries (undefined 159 and 160).
@@ -4342,8 +4309,10 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if it does under `command-base-other:reject`;
-    /// Invalid, if a reference names nothing.
+    /// Unsupported, if it extends another meta-command's CommandContainer
+    /// than its BaseMetaCommand's, whatever the reading, or another
+    /// container under `command-base-other:reject`; Invalid, if a
+    /// reference names nothing.
     fn other_base_container(
         &self,
         cc: &x::CommandContainerType,
@@ -4355,7 +4324,14 @@ impl<'a> Compiler<'a> {
             return Ok(false);
         };
         let other = match self.mcc_key(&b.container_ref, path)? {
-            Some(k) => !self.extends_base_container(&k, base)?,
+            Some(k) if !self.extends_base_container(&k, base)? => {
+                // Another meta-command's CommandContainer, private to it
+                // (XTCE 1.3 schema, line 2039): refused whatever
+                // command-base-other says, before its reject could name a
+                // reading that would take it (contradictory 80).
+                return self.private_container(&k, what);
+            }
+            Some(_) => false,
             None => true,
         };
         if other && self.resolve.is("command-base-other", "reject") {
@@ -4364,8 +4340,9 @@ impl<'a> Compiler<'a> {
                 what,
                 &format!(
                     "it extends {}, which isn't the CommandContainer of its \
-                     BaseMetaCommand {}; XTCE's documents disagree on \
-                     whether it may, and don't say whether the \
+                     BaseMetaCommand {} but a container of a \
+                     CommandContainerSet or of telemetry; XTCE's documents \
+                     disagree on whether it may, and don't say whether the \
                      BaseMetaCommand's container is then included too \
                      (contradictory 80)",
                     b.container_ref,
@@ -4443,19 +4420,12 @@ impl<'a> Compiler<'a> {
             // The container it names is its base (contradictory 80).
             bkey = None;
         }
-        if bkey.is_some() && cc.base_container.is_none() {
+        if bkey.is_some()
+            && cc.base_container.is_none()
+            && self.resolve.departs("command-container-base").is_none()
+        {
             // Read as the meta-command's own packet is (contradictory 25).
-            match self.resolve.get("command-container-base") {
-                "reject" => {
-                    return crate::resolve::rejected(
-                        "command-container-base",
-                        &what,
-                        COMMAND_BASE_WHY,
-                    )
-                }
-                "no-extend" => bkey = None,
-                _ => {}
-            }
+            bkey = None;
         }
         match (self.cc_base(cc, &path, &what)?, &bkey) {
             (CcBase::Shared(sh), _) => inner.extend(
@@ -4470,7 +4440,8 @@ impl<'a> Compiler<'a> {
                 );
             }
             (CcBase::None, Some(bk)) => {
-                // Under command-container-base:extend, its BaseMetaCommand's.
+                // Under --match-implementation command-container-base:yamcs,
+                // its BaseMetaCommand's.
                 inner.extend(
                     self.mc_include(bk, where_, values, &stack, false)?,
                 );

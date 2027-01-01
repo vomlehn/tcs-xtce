@@ -2016,6 +2016,13 @@ fn rules_up_12_13(
                     stated";
         cx.point("repeat-offset-12", e.id, &here, what, out);
     }
+    // repeat-count-12: 1.2's RepeatEntry Count fits both the number of
+    // entries and the number of repeats after the first, which the
+    // Element Description says, while 1.3 says it is the number of
+    // entries (contradictory 15).
+    if e.local() == "RepeatEntry" {
+        repeat_count_12(e, &here, cx, out);
+    }
     // member-initial-argument-12: 1.2's MemberType says a member's
     // initialValue gives parameters' initial values, though an
     // argument's aggregate type has members of the same type; 1.3 says
@@ -2047,6 +2054,118 @@ fn rules_up_12_13(
         if let Some(w) = e.get("characterWidth") {
             character_width_12(e, &w, &here, cx, out);
         }
+    }
+}
+
+/// Applies repeat-count-12 to an XTCE 1.2 RepeatEntry: under
+/// `count-all` its Count is kept, the number of entries, as XTCE 1.3
+/// reads it; under `count-extra`, the number of repeats after the first,
+/// as the Element Description reads it, one is added to it, so that XTCE
+/// 1.3 reads the same number of entries: to a FixedValue, to each value
+/// of a DiscreteLookupList, and to the intercept of a DynamicValue's
+/// LinearAdjustment, which is added with a slope of 1 where there is
+/// none (contradictory 15).
+///
+/// # Arguments
+///
+/// * `e`    - The RepeatEntry.
+/// * `here` - Where it is.
+/// * `cx`   - The answers to needs and the readings of open points.
+/// * `out`  - What the rules find, added to.
+fn repeat_count_12(
+    e: &mut Element,
+    here: &str,
+    cx: &Ctx<'_>,
+    out: &mut Vec<Record>,
+) {
+    let Some(count) = child_mut(e, "Count") else {
+        return;
+    };
+    let at = format!("{here}/Count");
+    let what = "the RepeatEntry's Count is the number of entries by XTCE \
+                1.3 and the number of repeats after the first by the \
+                Element Description, and XTCE 1.2's text fits both";
+    if cx
+        .point("repeat-count-12", count.id, &at, what, out)
+        .as_deref()
+        != Some("count-extra")
+    {
+        return;
+    }
+    let id = count.id;
+    let refuse = |out: &mut Vec<Record>, v: &str, of: &str| {
+        out.push(Record::Refused(
+            id,
+            format!(
+                "{at}: the {of} {v:?} isn't a number this conversion can \
+                 add 1 to, as repeat-count-12:count-extra asks; write it in \
+                 decimal digits"
+            ),
+        ));
+    };
+    if let Some(fv) = child_mut(count, "FixedValue") {
+        let v = fv.text();
+        match v.trim().parse::<i64>().ok().and_then(|n| n.checked_add(1)) {
+            Some(n) => {
+                fv.children = vec![Node::Text(n.to_string())];
+                fv.empty = false;
+                out.push(Record::Changed(format!(
+                    "{at}: FixedValue {} -> {n}, by \
+                     repeat-count-12:count-extra",
+                    v.trim()
+                )));
+            }
+            None => refuse(out, &v, "FixedValue"),
+        }
+    } else if let Some(list) = child_mut(count, "DiscreteLookupList") {
+        for c in &mut list.children {
+            let Node::Element(d) = c else { continue };
+            if d.local() != "DiscreteLookup" {
+                continue;
+            }
+            let v = d.get("value").unwrap_or_default();
+            match v.trim().parse::<i64>().ok().and_then(|n| n.checked_add(1)) {
+                Some(n) => put_attr(d, "value", &n.to_string()),
+                None => {
+                    refuse(out, &v, "DiscreteLookup value");
+                    return;
+                }
+            }
+        }
+        out.push(Record::Changed(format!(
+            "{at}: each DiscreteLookup value + 1, by \
+             repeat-count-12:count-extra"
+        )));
+    } else if let Some(dv) = child_mut(count, "DynamicValue") {
+        match child_mut(dv, "LinearAdjustment") {
+            Some(la) => {
+                let v = la.get("intercept").unwrap_or_else(|| "0".into());
+                match v.trim().parse::<f64>() {
+                    Ok(n) if n.is_finite() => {
+                        put_attr(la, "intercept", &(n + 1.0).to_string());
+                    }
+                    _ => {
+                        refuse(out, &v, "LinearAdjustment intercept");
+                        return;
+                    }
+                }
+            }
+            None => {
+                let mut la = sibling(dv, "LinearAdjustment", dv.id);
+                la.attrs.push(Attr::new("slope", "1"));
+                la.attrs.push(Attr::new("intercept", "1"));
+                let n = dv
+                    .children
+                    .iter()
+                    .filter(|c| matches!(c, Node::Element(_)))
+                    .count();
+                put_child(dv, n, Node::Element(la));
+            }
+        }
+        out.push(Record::Changed(format!(
+            "{at}: DynamicValue's intercept + 1, by \
+             repeat-count-12:count-extra"
+        )));
     }
 }
 
@@ -2907,6 +3026,39 @@ mod tests {
         assert!(text.contains("initialValue=\"0x1E\""), "{text}");
         assert!(text.contains("initialValue=\"0x1D\""), "{text}");
         assert!(text.contains("initialValue=\"3\""), "{text}");
+    }
+
+    #[test]
+    fn a_looked_up_repeat_count_gains_one_under_count_extra() {
+        // A 1.2 Count read as the number of repeats after the first
+        // (repeat-count-12:count-extra, contradictory 15): each value a
+        // DiscreteLookup gives is one more entry in 1.3.  The list's
+        // defaultValue, which 1.2 lacks, is asked for as a 1.3 count.
+        let inside = "<TelemetryMetaData><ParameterTypeSet>\
+            <IntegerParameterType name=\"U8\" signed=\"false\">\
+            <IntegerDataEncoding sizeInBits=\"8\"/>\
+            </IntegerParameterType></ParameterTypeSet><ParameterSet>\
+            <Parameter name=\"n\" parameterTypeRef=\"U8\"/>\
+            <Parameter name=\"x\" parameterTypeRef=\"U8\"/>\
+            </ParameterSet><ContainerSet>\
+            <SequenceContainer name=\"P\"><EntryList>\
+            <ParameterRefEntry parameterRef=\"n\"/>\
+            <ParameterRefEntry parameterRef=\"x\"><RepeatEntry><Count>\
+            <DiscreteLookupList><DiscreteLookup value=\"2\">\
+            <Comparison parameterRef=\"n\" value=\"1\"/>\
+            </DiscreteLookup></DiscreteLookupList></Count>\
+            <Offset><FixedValue>0</FixedValue></Offset></RepeatEntry>\
+            </ParameterRefEntry></EntryList></SequenceContainer>\
+            </ContainerSet></TelemetryMetaData>";
+        let mut answers = Answers::new();
+        answers.insert(
+            "resolve-open:repeat-count-12".to_string(),
+            "count-extra".to_string(),
+        );
+        let o = up_from_12_with(inside, answers);
+        let text = o.doc.as_ref().unwrap().write();
+        assert!(text.contains("DiscreteLookup value=\"3\""), "{text}");
+        assert!(text.contains("defaultValue=\"8\""), "{text}");
     }
 
     #[test]

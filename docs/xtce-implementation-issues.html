@@ -609,10 +609,10 @@ verified when decoding nor computed when encoding, though the schema
 says the check is &quot;used with this container&quot;. So an abstract container
 that Yamcs reports as a packet (see above) whose check's field only the
 containers derived from it hold, where XTCE says nothing of what such a
-packet does with the check (<a class="reference external" href="xtce-issues.html#undefined-178">undefined 178</a>), is read without it, as
-tcs-xtce's <tt class="docutils literal"><span class="pre">abstract-packet-check:ignore</span></tt> reads it, but with no
-warning; tcs-xtce offers no <tt class="docutils literal"><span class="pre">--match-implementation</span></tt> for it, as
-Yamcs never makes any container's checks.</dd>
+packet does with the check (<a class="reference external" href="xtce-issues.html#undefined-178">undefined 178</a>), is read without it, with no
+warning; tcs-xtce never makes an abstract container a packet, so the
+point isn't reached, and offers no <tt class="docutils literal"><span class="pre">--match-implementation</span></tt> for
+it, as Yamcs never makes any container's checks.</dd>
 <dt>Instance 0</dt>
 <dd>Since Yamcs 5.10.4 each reference counts its instance from where its
 <tt class="docutils literal">relativeTo</tt> says, and the reader sets it by the element: a
@@ -655,7 +655,10 @@ Description's reading.</dd>
 <dd>A meta-command with a <tt class="docutils literal">BaseMetaCommand</tt> always extends its base's
 container, and a <tt class="docutils literal">BaseContainer</tt> of its <tt class="docutils literal">CommandContainer</tt> isn't
 encoded at all, where the Element Description says the container is
-inherited only through that <tt class="docutils literal">BaseContainer</tt> (<a class="reference external" href="xtce-issues.html#contradictory-25">contradictory 25</a>).</dd>
+inherited only through that <tt class="docutils literal">BaseContainer</tt> (<a class="reference external" href="xtce-issues.html#contradictory-25">contradictory 25</a>;
+<tt class="docutils literal">MetaCommandContainerProcessor.encode</tt>, lines 38 to 54, checked at
+Yamcs 5.14.2). tcs-xtce copies it only with
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">command-container-base:yamcs</span></tt>.</dd>
 <dt>A transmission constraint holds a command until it is true</dt>
 <dd>A command with a <tt class="docutils literal">TransmissionConstraint</tt> is held until the
 constraint's condition is true, and fails if its <tt class="docutils literal">timeOut</tt> passes

@@ -980,7 +980,7 @@ fn set_also(nodes: &mut [NodeEntry], recs: &crate::model::Records) {
         let mut at = nodes[i].node.get(recs).base;
         while let Some(b) = at {
             let base = b.get(recs);
-            if !base.declared_abstract() {
+            if !base.abstract_ {
                 if let Some(j) = nodes
                     .iter()
                     .position(|e| !e.command && !e.message && e.node.same(&b))
@@ -4640,8 +4640,7 @@ impl Mission {
 
     /// Says whether a container or meta-command is abstract: whether it is
     /// only ever the base of others, and so is unpacked by classifying a
-    /// packet as one of them. Under `--resolve-open abstract-packet:pack`
-    /// none is, as each is a packet of its own entries.
+    /// packet as one of them.
     ///
     /// # Arguments
     ///

@@ -314,7 +314,7 @@ fn enumerations_are_written_as_their_labels() {
     assert_eq!(one(&m, "E", Datum::Enum(1)), "ON");
     assert_eq!(one(&m, "E", Datum::Enum(0)), "OFF");
     // A label that spells another number is still its own value, as
-    // enum-number:label-first reads it.
+    // XTCE gives a value as a label (contradictory 10).
     assert_eq!(one(&m, "E", Datum::Enum(3)), "7");
     let e = unwritable(&m, "E", &[Some(Datum::Enum(9))]);
     assert!(e.contains("a value of type /Sat/E can't be written"), "{e}");

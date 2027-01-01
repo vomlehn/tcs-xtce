@@ -5,7 +5,12 @@
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="dt">
   <TelemetryMetaData>
     <ParameterTypeSet>
-      <BooleanParameterType name="bool1">
+      <!-- Its strings are spelled as an xs:boolean is, so that a
+           comparison with "true" or "false" reads alike either way
+           (ambiguous 8 in tcs-xtce's XTCE issues): left out, they are
+           True and False. -->
+      <BooleanParameterType name="bool1" oneStringValue="true"
+          zeroStringValue="false">
         <IntegerDataEncoding sizeInBits="1"/>
       </BooleanParameterType>
       <IntegerParameterType name="uint2" signed="false">

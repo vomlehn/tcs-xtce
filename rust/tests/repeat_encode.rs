@@ -40,7 +40,7 @@ use xtce::{compile_with, mission, Options};
 /// The readings of the mission, but for `repeat-encode`: the Count is
 /// the number of entries (contradictory 15), and Set's V, which has no
 /// initialValue, is sent as zero until set (undefined 37).
-const COUNT: &str = "repeat-count:count-all,argument-no-value:zero";
+const COUNT: &str = "argument-no-value:zero";
 
 /// Reads the mission.
 ///
@@ -143,7 +143,7 @@ fn reject_refuses_only_a_repeated_argument() {
     // A parameter's or a container's copies are samples of one place over
     // time (660.1-G-2, 4.3.4.8.10.3.1, p. 4-148), each encoded from its
     // own value, with no option; only an argument's copies are refused.
-    let flags = "repeat-count:count-all,repeat-encode:reject";
+    let flags = "repeat-encode:reject";
     let got = match xtce::try_compile_with(&[&doc()], &Options::current(flags))
     {
         Err(e) => e.to_string(),
@@ -276,7 +276,7 @@ fn the_run_time_codec_writes_one_value_into_every_copy_of_an_argument() {
 /// The readings for [`segment_doc`]: `repeat-encode:reject`, which must
 /// accept it, with the Count as the number of segments (contradictory
 /// 15).
-const SEGMENT_FLAGS: &str = "repeat-encode:reject,repeat-count:count-all";
+const SEGMENT_FLAGS: &str = "repeat-encode:reject";
 
 /// A document whose only repeated entry is a segment entry: P holds X, 16
 /// bits, as a ParameterSegmentRefEntry of 8 bits repeated twice, so that

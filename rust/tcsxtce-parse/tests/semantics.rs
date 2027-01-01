@@ -940,10 +940,17 @@ fn names_refuse_the_white_space_the_schema_refuses() {
 }
 
 #[test]
-fn name_characters_rejects_what_only_the_schema_allows() {
-    // The schema's NameType allows every character but those above; the
-    // specification's "Note on Names" only letters, digits, '_', '-' and
-    // '\' (contradictory 32).
+fn a_name_takes_every_character_the_schema_allows() {
+    // The schema's NameType allows every character but those above, and
+    // is normative; the specification's "Note on Names", which allows
+    // only letters, digits, '_', '-' and '\', is no validity rule
+    // (contradictory 32). This version's defaults, which used to refuse
+    // such names, take them.
+    let current = |text: &str| {
+        xtce::try_compile_with(&[text], &xtce::Options::current(""))
+            .map(|_| ())
+            .map_err(|e| e.render(Spelling::CommandLine))
+    };
     let param = |name: &str| {
         mission(
             &format!(
@@ -956,19 +963,12 @@ fn name_characters_rejects_what_only_the_schema_allows() {
             "",
         )
     };
-    let fine = param(r"Az_09-\x");
-    for name in ["a%b", "caf\u{e9}", "a$b", "#1"] {
-        xtce::assert_rejects(&param(name), &fine, "name-characters:reject");
-        let got =
-            xtce::resolved(&param(name), "name-characters:reject").unwrap_err();
-        assert!(got.contains("(contradictory 32)"), "{got}");
-        assert!(got.contains("its other resolution, permissive"), "{got}");
-        let ok = xtce::resolved(&param(name), "name-characters:permissive");
-        assert_eq!(ok, Ok(()), "{name}");
+    for name in [r"Az_09-\x", "a%b", "caf\u{e9}", "a$b", "#1"] {
+        assert_eq!(current(&param(name)), Ok(()), "{name}");
     }
     // A SpaceSystem's, an argument's and a member's name alike.
     let system = mission("", "").replace(r#"name="Sat""#, r#"name="S@t""#);
-    xtce::assert_rejected(&system, "name-characters:reject");
+    assert_eq!(current(&system), Ok(()));
     let argument = mission(
         "",
         r#"<ArgumentTypeSet><IntegerArgumentType name="A">
@@ -977,7 +977,7 @@ fn name_characters_rejects_what_only_the_schema_allows() {
              <ArgumentList><Argument name="a+b" argumentTypeRef="A"/>
              </ArgumentList></MetaCommand></MetaCommandSet>"#,
     );
-    xtce::assert_rejected(&argument, "name-characters:reject");
+    assert_eq!(current(&argument), Ok(()));
     let member = mission(
         r#"<ParameterTypeSet><IntegerParameterType name="T">
              <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
@@ -990,7 +990,7 @@ fn name_characters_rejects_what_only_the_schema_allows() {
            </SequenceContainer></ContainerSet>"#,
         "",
     );
-    xtce::assert_rejected(&member, "name-characters:reject");
+    assert_eq!(current(&member), Ok(()));
 }
 
 #[test]

@@ -3415,7 +3415,7 @@ impl<'m> PythonEmitter<'m> {
     /// they raise BadSize if the container's entries go past it, unless the
     /// size is only the least it takes (`size-overrun:entries-win`). Those
     /// of a container laid over others only check the size, padding
-    /// nothing (`union-size:declared-size`).
+    /// nothing (incomplete 41).
     ///
     /// # Arguments
     ///

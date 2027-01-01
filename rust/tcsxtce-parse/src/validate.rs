@@ -31,8 +31,8 @@
 //! one-character name before an index or a member, such as `T[2]` or
 //! `T.m`, which its own description allows (contradictory 89 in
 //! docs/xtce-issues.rst). libxml2 accepts them, so the check here does
-//! too, and `--resolve-open path-short-name` decides, as the document is
-//! read, as it did before documents were checked.
+//! too, and the reader refuses them as invalid, saying why, as the
+//! pattern is the schema's rule.
 
 use std::collections::HashMap;
 use std::path::PathBuf;

@@ -45,5 +45,13 @@ Locations:
   line 1822); 4.4.5.2.4.6, p. 4-167: "It should not be included otherwise".
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
+Settled for a ``CommandContainer`` without a ``BaseContainer``: the
+Element Description's rule, that the container is inherited only where
+the ``BaseContainer`` is set, holds, and its sentence that the XTCE
+syntax requires the ``BaseContainer`` (4.4.5.2.4.1, p. 4-165) conflicts
+with the schema's ``minOccurs="0"`` (XTCE 1.3 schema, line 1881), the
+schema being XTCE's normative part (XTCE 1.3, clause 2, p. 1, and 6.3,
+p. 16).
+
 tcs-xtce's reading: `contradictory 25 in the manual
 <tcs-xtce.html#reading-contradictory-25>`__.

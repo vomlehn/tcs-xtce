@@ -368,7 +368,7 @@ const MISSIONS: &[(&[&str], Option<&str>)] = &[
     (
         &["examples/variable-array/variable_array.xtce"],
         Some(
-            "repeat-count:count-all,valid-range:runtime-error,\
+            "valid-range:runtime-error,\
              repeat-encode:each-copy,size-tag-unit:bytes,\
              string-size-includes:counted-in",
         ),

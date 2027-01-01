@@ -2,8 +2,8 @@
 //! with libxml2, before it is read: each kind of problem libxml2 reports
 //! is put into plain words, at its place, every place refused is listed,
 //! the schema is looked for first where `--schema-dir` says, and a
-//! reference to a one-character name's index or member is left by the
-//! check to `--resolve-open path-short-name` (contradictory 89).
+//! reference to a one-character name's index or member, which libxml2
+//! accepts, is refused by the reader, saying why (contradictory 89).
 
 mod xtce;
 
@@ -353,10 +353,11 @@ fn a_schema_libxml2_cant_use_is_refused_saying_what_to_do() {
 }
 
 #[test]
-fn a_one_character_name_with_an_index_or_a_member_is_left_to_a_reading() {
+fn a_one_character_name_with_an_index_or_a_member_is_left_to_the_reader() {
     // Contradictory 89: ExpandedNameReferenceWithPathType's pattern, read
     // literally, refuses these, and its description allows them. libxml2
-    // accepts them, so the check does, and path-short-name decides.
+    // accepts them, so the check does, and the reader refuses them, as
+    // the pattern is the schema's rule.
     let text = |value: &str| {
         with(r#"parameterRef="P""#, &format!(r#"parameterRef="{value}""#))
     };
@@ -366,13 +367,10 @@ fn a_one_character_name_with_an_index_or_a_member_is_left_to_a_reading() {
         validate::check(&doc, Version::V1_3, &Resolutions::default(), None)
             .is_ok()
     };
-    let any_name = Resolutions::parse(["path-short-name:any-name"]).unwrap();
     for short in ["T[2]", "T.m", "T[2].m", "T[2][3]"] {
         assert!(check(short), "{short} was refused by the check");
         let e = read_refused(&text(short));
-        assert!(e.message.contains("path-short-name"), "{short}: {e}");
-        let read = Document::read_at(text(short).as_bytes(), None, &any_name);
-        assert!(read.is_ok(), "{short}: {:?}", read.err());
+        assert!(e.message.contains("(contradictory 89)"), "{short}: {e}");
     }
     for bad in ["T[x]", "a:b"] {
         assert!(!check(bad), "{bad} was accepted by the check");

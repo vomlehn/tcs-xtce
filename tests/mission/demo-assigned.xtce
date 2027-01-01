@@ -31,11 +31,8 @@
      value, as Yamcs reads an argument's, which the option
      match-implementation command-calibrator:yamcs (also in the Makefile)
      copies, so that the value is 2^40 times the raw value.
-     SetFloats sends a 128-bit IBM float and a 16-bit TI one, sizes the
-     schema gives only other formats, which the resolution
-     float-size:any-listed-size (also in the Makefile) takes as the Green Book
-     lists them. SetText sends a 16-bit signed integer and a float held as
-     text, which the resolution number-text:decimal-text (also in the Makefile)
+     SetText sends a 16-bit signed integer and a float held as text,
+     which the resolution number-text:decimal-text (also in the Makefile)
      reads in the lexical forms of xs:integer and xs:double. SetLsb sends
      a 12-bit integer and a string with a 12-bit size tag, least
      significant bit first, which the resolution partial-bit-order:octet-groups
@@ -102,9 +99,12 @@
      before the transform. Hollow repeats Empty,
      which has no entries, so that only the copies' offsets take bits.
      Named, whose BaseMetaCommand is NamedBase, extends
-     NamedOtherContainer, of the CommandContainerSet, which holds NoA,
-     instead, which the resolution command-base-other:named (also in the
-     Makefile) reads as its only base: NamedBase's container isn't sent. SendBox includes SumBox, whose sum8 of BoxA is BoxS.
+     NamedOtherContainer, of the CommandContainerSet, instead, which the
+     resolution command-base-other:named (also in the Makefile) reads as
+     its only base: NamedOtherContainer's NoMark, which its
+     RestrictionCriteria fix at 1, is sent, then NdX, and NamedBase's
+     container isn't sent. SendBox includes SumBox, whose
+     sum8 of BoxA is BoxS.
      OpSum's OpY is calibrated by adding OpS, its checksum field, as
      received. HoldSum includes SumKid once, whose base SumBase's sum8 of
      KidA is KidS, as it would be in a packet extending SumBase; HoldFlip
@@ -266,7 +266,6 @@
       </AbsoluteTimeParameterType>
     </ParameterTypeSet>
     <ParameterSet>
-      <Parameter name="NoA" parameterTypeRef="U8"/>
       <Parameter name="RawData" parameterTypeRef="U8"/>
       <Parameter name="RawSum" parameterTypeRef="S8"/>
       <Parameter name="CutA" parameterTypeRef="U8"/>
@@ -882,6 +881,9 @@
     </ContainerSet>
   </TelemetryMetaData>
   <CommandMetaData>
+    <ParameterSet>
+      <Parameter name="NoMark" parameterTypeRef="U8"/>
+    </ParameterSet>
     <ArgumentTypeSet>
       <IntegerArgumentType name="U8" signed="false">
         <IntegerDataEncoding sizeInBits="8"/>
@@ -981,12 +983,6 @@
           </Variable>
         </StringDataEncoding>
       </StringArgumentType>
-      <FloatArgumentType name="Ibm128" sizeInBits="128">
-        <FloatDataEncoding encoding="IBM" sizeInBits="128"/>
-      </FloatArgumentType>
-      <FloatArgumentType name="Ti16">
-        <FloatDataEncoding encoding="TI" sizeInBits="16"/>
-      </FloatArgumentType>
       <IntegerArgumentType name="IntText" sizeInBits="16" signed="true">
         <StringDataEncoding encoding="UTF-8">
           <Variable maxSizeInBits="64">
@@ -1446,18 +1442,6 @@
           </EntryList>
         </CommandContainer>
       </MetaCommand>
-      <MetaCommand name="SetFloats">
-        <ArgumentList>
-          <Argument name="Ibm" argumentTypeRef="Ibm128"/>
-          <Argument name="Ti" argumentTypeRef="Ti16"/>
-        </ArgumentList>
-        <CommandContainer name="SetFloatsContainer">
-          <EntryList>
-            <ArgumentRefEntry argumentRef="Ibm"/>
-            <ArgumentRefEntry argumentRef="Ti"/>
-          </EntryList>
-        </CommandContainer>
-      </MetaCommand>
       <MetaCommand name="SetText">
         <ArgumentList>
           <Argument name="Count" argumentTypeRef="IntText"/>
@@ -1631,10 +1615,18 @@
       </MetaCommand>
     </MetaCommandSet>
     <CommandContainerSet>
-      <CommandContainer name="NamedOtherContainer">
+      <CommandContainer name="NamedOtherBase">
         <EntryList>
-          <ParameterRefEntry parameterRef="NoA"/>
+          <ParameterRefEntry parameterRef="NoMark"/>
         </EntryList>
+      </CommandContainer>
+      <CommandContainer name="NamedOtherContainer">
+        <EntryList/>
+        <BaseContainer containerRef="NamedOtherBase">
+          <RestrictionCriteria>
+            <Comparison parameterRef="NoMark" value="1"/>
+          </RestrictionCriteria>
+        </BaseContainer>
       </CommandContainer>
     </CommandContainerSet>
   </CommandMetaData>

@@ -38,5 +38,10 @@ Locations:
   argument of type ``ONorOFFEnum``.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
+Why no option: the schema, XTCE's normative part (XTCE 1.3, clause 2,
+p. 1, and 6.3, p. 16), gives a label in every place, as the Element
+Description's text does; only an example of the Element Description
+conflicts with it.
+
 tcs-xtce's reading: `contradictory 10 in the manual
 <tcs-xtce.html#reading-contradictory-10>`__.

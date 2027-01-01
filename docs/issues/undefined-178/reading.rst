@@ -1,26 +1,16 @@
 178. .. _reading-undefined-178:
 
      **A check of an abstract packet whose field it doesn't hold**
-     (`undefined 178`_). It arises only under ``--resolve-open
-     abstract-packet:pack`` (`contradictory 61`_), which makes an abstract
-     container or meta-command a packet of its own entries: a check of
-     it, or of a container it derives from, whose field neither it nor
-     any container it derives from holds, only those derived from it. By
-     default tcs-xtce refuses the container
-     (``abstract-packet-check:reject``), naming the check, its field and
-     the issue. Under ``abstract-packet-check:runtime-error`` the document
-     is read, and decoding or encoding a packet that is that container
-     alone, none derived from it matching, fails with ``Mismatch``,
-     naming the check and its field; a packet of a container derived from
-     it is checked as before. Under ``abstract-packet-check:ignore`` such
-     a packet is read and written without the check, which is neither
-     computed nor verified, and tcs-xtce warns of each such check, naming
-     it, its field and the container, when it reads the document, as
-     ``check-location:ignore`` does for a check that names no field
-     (`undefined 104`_). Each reading holds alike in the generated Rust,
-     C and Python and in the run-time codec. tcs-xtce 0 refused such a
-     container as invalid, saying its field isn't in the container;
-     ``abstract-packet-check:tcsxtce-0`` takes ``reject``. Yamcs reads a
-     container's ``BinaryEncoding`` only for its size, and so never makes
-     or verifies such a check (see `Issues with other XTCE implementations
-     <xtce-implementation-issues.html>`__).
+     (`undefined 178`_). The point isn't reached: it arises only where an
+     abstract container or meta-command is a packet of its own entries,
+     and tcs-xtce follows the schema, which says one never is
+     (`reading-contradictory-61`_). A check of an abstract container, or
+     of a container it derives from, whose field only the containers
+     derived from it hold is made in each packet of those containers, as
+     any check is. Earlier versions, which could make an abstract
+     container a packet under ``--resolve-open abstract-packet:pack``,
+     had a ``--resolve-open`` option for the point,
+     ``abstract-packet-check``; it went with ``abstract-packet``. Yamcs
+     reads a container's ``BinaryEncoding`` only for its size, and so
+     never makes or verifies such a check (see `Issues with other XTCE
+     implementations <xtce-implementation-issues.html>`__).

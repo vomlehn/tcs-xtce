@@ -6715,7 +6715,7 @@ impl<'m> CEmitter<'m> {
     /// which fail with XTCE_PK_BAD_SIZE if its entries go past it, unless
     /// the size is only the least it takes (`size-overrun:entries-win`).
     /// Those of a container laid over others only check the size, padding
-    /// nothing (`union-size:declared-size`).
+    /// nothing (incomplete 41).
     ///
     /// # Arguments
     ///

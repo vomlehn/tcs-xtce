@@ -268,78 +268,19 @@ pub(crate) fn check_bounds(t: &XType, where_: &str) -> Result<()> {
     Ok(())
 }
 
-/// Tells whether a range is of the inside form: as its `rangeForm` says,
-/// or, without one, as `range-form` chooses (outside, the schema's
-/// default, or inside, the Element Description's).
+/// Tells whether a range is of the inside form, as its `rangeForm`
+/// says; without one it is of the outside form, the schema's default
+/// (contradictory 33).
 ///
 /// # Arguments
 ///
 /// * `form` - The range's rangeForm, if it has one.
-/// * `res`  - The resolutions of what XTCE leaves open.
 ///
 /// # Returns
 ///
 /// Whether a value inside the range is in alarm.
-fn inside_form(form: Option<x::RangeFormType>, res: &Resolutions) -> bool {
-    match form {
-        Some(f) => f == x::RangeFormType::Inside,
-        None => res.is("range-form", "inside"),
-    }
-}
-
-/// Rejects, as `range-form:reject` asks, an alarm range without a
-/// `rangeForm`, which the schema makes outside and the Element
-/// Description inside (contradictory 33).
-///
-/// # Arguments
-///
-/// * `form`   - The range's rangeForm, if it has one.
-/// * `res`    - The resolutions of what XTCE leaves open.
-/// * `what`   - The ranges, for the message.
-/// * `where_` - What has them, for the message.
-///
-/// # Errors
-///
-/// Invalid, if `range-form:reject` rejects it.
-fn reject_open_range(
-    form: Option<x::RangeFormType>,
-    res: &Resolutions,
-    what: &str,
-    where_: &str,
-) -> Result<()> {
-    if form.is_none() && res.is("range-form", "reject") {
-        return rejected(
-            "range-form",
-            where_,
-            &format!(
-                "{what} has no rangeForm, which the schema makes outside \
-             and the Element Description inside (contradictory 33)"
-            ),
-        );
-    }
-    Ok(())
-}
-
-/// Rejects, as `range-form:reject` asks, the ranges of an AlarmRanges
-/// without a `rangeForm` (contradictory 33).
-///
-/// # Arguments
-///
-/// * `ranges` - The ranges.
-/// * `res`    - The resolutions of what XTCE leaves open.
-/// * `what`   - The ranges, for the message.
-/// * `where_` - What has them, for the message.
-///
-/// # Errors
-///
-/// Invalid, if `range-form:reject` rejects them.
-fn reject_open_ranges(
-    ranges: RangesRef<'_>,
-    res: &Resolutions,
-    what: &str,
-    where_: &str,
-) -> Result<()> {
-    reject_open_range(ranges.range_form(), res, what, where_)
+fn inside_form(form: Option<x::RangeFormType>) -> bool {
+    form == Some(x::RangeFormType::Inside)
 }
 
 /// Converts an AlarmRanges to bands.
@@ -358,7 +299,7 @@ fn range_bands(
     unit: f64,
     res: &Resolutions,
 ) -> Vec<Band> {
-    let inside = inside_form(ranges.range_form(), res);
+    let inside = inside_form(ranges.range_form());
     ranges
         .levels()
         .iter()
@@ -700,12 +641,6 @@ impl Compiler<'_> {
             }
         }
         if let Some(cr) = a.change {
-            reject_open_ranges(
-                RangesRef::Change(cr),
-                &self.resolve,
-                "a ChangeAlarmRanges",
-                where_,
-            )?;
             if vt.kind != "int" && vt.kind != "float" {
                 return invalid(format!(
                     "{where_}: ChangeAlarmRanges on a {} value",
@@ -823,12 +758,6 @@ impl Compiler<'_> {
                      algorithms that give the time in seconds"
                 ));
             }
-            reject_open_ranges(
-                RangesRef::Time(cr),
-                &self.resolve,
-                "a ChangePerSecondAlarmRanges",
-                where_,
-            )?;
             let tu = cr.time_units.map(|u| u.as_str()).unwrap_or("seconds");
             check_calendar_unit(
                 &self.resolve,
@@ -864,12 +793,6 @@ impl Compiler<'_> {
             });
         }
         if let Some(ranges) = a.static_ranges {
-            reject_open_ranges(
-                ranges,
-                &self.resolve,
-                "an alarm's StaticAlarmRanges",
-                where_,
-            )?;
             let tu =
                 ranges.time_units().map(|u| u.as_str()).unwrap_or("seconds");
             check_calendar_unit(
@@ -884,13 +807,7 @@ impl Compiler<'_> {
         let mut multi = Vec::new();
         for r in a.multi.iter().flat_map(|m| m.range.iter()) {
             let level = r.level.map(level_of).unwrap_or(0);
-            reject_open_range(
-                r.range_form,
-                &self.resolve,
-                "a range of an AlarmMultiRanges",
-                where_,
-            )?;
-            let inside = inside_form(r.range_form, &self.resolve);
+            let inside = inside_form(r.range_form);
             multi.push(band(
                 &Bounds {
                     min_inclusive: r.min_inclusive,

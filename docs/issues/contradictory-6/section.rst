@@ -65,5 +65,13 @@ Locations:
   line 4132, XTCE 1.2 line 3896), of 32, 64 and 128, doesn't allow.
 * 660.0-B-2: as XTCE 1.2, p. 17, and through Annex A, the XTCE 1.2 schema.
 
+Why no option for a size the schema's notes give only other formats:
+the schema's ``appinfo`` on ``sizeInBits`` (XTCE 1.3 schema, line 4072)
+has the size checked against the format, and its notes say which sizes
+each format takes; the Element Description's leaving that to the
+implementation (4.3.2.2.5.7.1, p. 4-34) conflicts with it, and the
+schema is XTCE's normative part (XTCE 1.3, clause 2, p. 1, and 6.3,
+p. 16).
+
 tcs-xtce's reading: `contradictory 6 in the manual
 <tcs-xtce.html#reading-contradictory-6>`__.

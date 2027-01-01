@@ -5436,8 +5436,8 @@ impl Plan {
 }
 
 /// Words the refusal to pack an abstract container or meta-command as a
-/// packet of its own, as `--resolve-open abstract-packet:reject` refuses
-/// it (contradictory 61), naming the resolution that packs it.
+/// packet of its own, as the schema says one is never a packet
+/// (contradictory 61).
 ///
 /// # Arguments
 ///
@@ -5445,16 +5445,13 @@ impl Plan {
 ///
 /// # Returns
 ///
-/// The message, with its settings marked for `setting::render`.
+/// The message.
 pub(crate) fn abstract_refusal(key: &str) -> String {
-    // The settings are marked, for the caller's front end to spell.
     format!(
-        "{key} is abstract, and by default tcs-xtce packs no abstract \
-         container or meta-command, as the XTCE schema says one is never \
-         made a packet of its own, though the Green Book's inheritance \
-         example makes one (contradictory 61 in tcs-xtce's XTCE issues): \
-         pack one derived from it instead, or give \x01--resolve-open \
-         abstract-packet:pack to pack it as a packet of its own entries"
+        "{key} is abstract, and tcs-xtce packs no abstract container or \
+         meta-command, as the XTCE schema says one is never made a packet \
+         of its own (contradictory 61 in tcs-xtce's XTCE issues): pack one \
+         derived from it instead"
     )
 }
 
@@ -6115,7 +6112,7 @@ impl Dec<'_, '_, '_> {
                             PacketError::BadSize { field: F },
                         ));
                     }
-                    // A check pads nothing (union-size:declared-size).
+                    // A check pads nothing (incomplete 41).
                     if f.fit.pads() {
                         let p = e.saturating_sub(self.r.position());
                         self.r

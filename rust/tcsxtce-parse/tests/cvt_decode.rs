@@ -1630,12 +1630,7 @@ fn a_repeated_entry_of_a_table_read_parameter_is_not_committed() {
         let zero = format!("instance-zero:{zero}");
         let m = read(
             &text,
-            &[
-                &zero,
-                "repeat-count:count-all",
-                "repeat-encode:each-copy",
-                "repeat-initial:each",
-            ],
+            &[&zero, "repeat-encode:each-copy", "repeat-initial:each"],
         );
         let cvt = table(&m);
         let t = m.container(m.top(), "/Sat/Twice").unwrap();
@@ -1742,7 +1737,6 @@ const LEFT_OUT_COPIES: &str = r#"<SequenceContainer name="P"><EntryList>
 const COPIES_FLAGS: &[&str] = &[
     "left-out-read:last-value",
     "no-value-yet-decode:false",
-    "repeat-count:count-all",
     "repeat-encode:each-copy",
 ];
 

@@ -24,7 +24,10 @@
         <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
       <FloatParameterType name="F32">
         <FloatDataEncoding sizeInBits="32"/></FloatParameterType>
-      <BooleanParameterType name="Flag">
+      <!-- Values of Flag are written true and false, not the default
+           strings True and False. -->
+      <BooleanParameterType name="Flag" oneStringValue="true"
+          zeroStringValue="false">
         <IntegerDataEncoding sizeInBits="8"/></BooleanParameterType>
       <EnumeratedParameterType name="ModeType">
         <IntegerDataEncoding sizeInBits="8"/>

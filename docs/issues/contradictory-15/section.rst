@@ -34,6 +34,11 @@ Locations:
   as an entry without RepeatEntry".
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
+Why no option for XTCE 1.3: its schema, XTCE's normative part (XTCE 1.3,
+clause 2, p. 1, and 6.3, p. 16), makes the count the number of entries;
+the Element Description conflicts with it. XTCE 1.2's text fits both
+readings, so the point stays open for XTCE 1.2 documents.
+
 tcs-xtce's reading: `contradictory 15 in the manual
 <tcs-xtce.html#reading-contradictory-15>`__.
 

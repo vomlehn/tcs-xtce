@@ -1157,8 +1157,8 @@ impl fmt::Display for ReasonText<'_> {
 pub enum Unsupported<'m> {
     /// What the node or one it builds on uses that the codec doesn't run.
     Uses(&'m str),
-    /// The node, named by its key, is abstract, which no packet is under
-    /// `--resolve-open abstract-packet:reject`.
+    /// The node, named by its key, is abstract, which no packet is
+    /// (contradictory 61).
     Abstract(&'m str),
 }
 
@@ -3605,7 +3605,7 @@ impl Mission {
             return Err(RunError::Unsupported(w));
         }
         let n = &self.nodes[node.index].node;
-        let classifying = n.get(self.plan.recs()).declared_abstract();
+        let classifying = n.get(self.plan.recs()).abstract_;
         self.feed(node, classifying, table, &mut scratch.work)?;
         let got = if classifying {
             interp::classify(n, bytes, &self.plan, &mut scratch.work)
@@ -3948,7 +3948,7 @@ impl Mission {
             return Err(RunError::Unsupported(w));
         }
         let n = &self.nodes[node.index].node;
-        let classify = classify || n.get(self.plan.recs()).declared_abstract();
+        let classify = classify || n.get(self.plan.recs()).abstract_;
         self.feed(node, classify, table, &mut scratch.work)?;
         let got = if classify {
             interp::classify(n, bytes, &self.plan, &mut scratch.work)

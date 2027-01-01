@@ -12,9 +12,7 @@
  * - REP_SAME: repeat-encode:same-value, from mission/repeat_encode_same.h,
  *   where encoding takes one value for an argument's copies, written into
  *   every copy; a parameter's or a container's copies still take a value
- *   each, with no option;
- *
- * each with repeat-count:count-all.
+ *   each, with no option.
  */
 #include <stdio.h>
 #include <string.h>

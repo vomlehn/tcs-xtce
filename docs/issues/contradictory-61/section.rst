@@ -26,5 +26,11 @@ Locations:
   4-91.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
+Why no option: the schema, XTCE's normative part (XTCE 1.3, clause 2, p.
+1, and 6.3, p. 16), says an abstract container or meta-command is not
+instantiated (XTCE 1.3 schema, lines 661 and 2102), as the Element
+Description's inheritance rules do; only its inheritance example makes
+one a packet.
+
 tcs-xtce's reading: `contradictory 61 in the manual
 <tcs-xtce.html#reading-contradictory-61>`__.

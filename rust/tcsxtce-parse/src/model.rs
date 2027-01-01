@@ -5186,10 +5186,10 @@ pub enum Fit {
     /// the container where they end, with no padding (`--resolve-open
     /// size-overrun:entries-win`, incomplete 36).
     Floor,
-    /// The size of a container laid over others under `--resolve-open
-    /// union-size:declared-size` (incomplete 41): entries that run past it fail
-    /// with BadSize, and nothing is padded, so that the padding lies under no
-    /// other container's fields. A [`Fit::Floor`] after the overlay pads it.
+    /// The size of a container laid over others (contradictory 22 and
+    /// incomplete 41): entries that run past it fail with BadSize, and
+    /// nothing is padded, so that the padding lies under no other
+    /// container's fields. A [`Fit::Floor`] after the overlay pads it.
     Check,
 }
 
@@ -5871,16 +5871,10 @@ pub struct Node {
     pub key: String,
     /// Its name.
     pub name: String,
-    /// Whether it is abstract: no packet is it. Under `--resolve-open
-    /// abstract-packet:pack` (contradictory 61) none is, as each is a
-    /// packet of its own entries.
+    /// Whether it is abstract: no packet is it, as the schema says an
+    /// abstract container or meta-command is never one (contradictory
+    /// 61).
     pub abstract_: bool,
-    /// Whether the document marks it abstract and `--resolve-open
-    /// abstract-packet:pack` makes it a packet all the same: the run-time
-    /// codec still unpacks it by classifying a packet as one of those
-    /// derived from it, as it does an abstract one, and the packet may be
-    /// it. Not part of the canonical text.
-    pub abstract_packet: bool,
     /// Its base.
     pub base: Option<Shared<Node>>,
     /// Its restriction criteria, or a meta-command's assignments.
@@ -6618,19 +6612,6 @@ impl Local {
 }
 
 impl Node {
-    /// Says whether the document marks the node abstract, whether or not
-    /// `--resolve-open abstract-packet:pack` makes it a packet all the
-    /// same (contradictory 61): unpacking or measuring it classifies a
-    /// packet as one of the nodes derived from it, and it is never a
-    /// concrete base (ambiguous 24).
-    ///
-    /// # Returns
-    ///
-    /// Whether it does.
-    pub fn declared_abstract(&self) -> bool {
-        self.abstract_ || self.abstract_packet
-    }
-
     /// Lists the raw values that the packet's alarm and validity
     /// conditions compare and its algorithms read, which its record keeps
     /// when it is decoded.

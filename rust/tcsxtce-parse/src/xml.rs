@@ -1309,11 +1309,6 @@ pub struct Reader<'a> {
     /// read, by its elements' names alone, as `--match-implementation
     /// element-namespace:yamcs` asks, rather than refused.
     earlier_by_name: bool,
-    /// Whether a reference of `ExpandedNameReferenceWithPathType` may have
-    /// an index or a member after a name of one character, as
-    /// `--resolve-open path-short-name:any-name` asks (contradictory 89),
-    /// rather than refused.
-    short_name_any: bool,
 }
 
 impl<'a> Reader<'a> {
@@ -1375,7 +1370,6 @@ impl<'a> Reader<'a> {
             bindings: Vec::with_capacity(8),
             overflow_to_infinity: false,
             earlier_by_name: false,
-            short_name_any: false,
         }
     }
 
@@ -1872,10 +1866,9 @@ impl<'a> Reader<'a> {
 
     /// Says how a finite number too large for a double is read, as
     /// `--resolve-open double-overflow` does (undefined 99): refused, the
-    /// default, or as an infinity of its sign; and how a reference with an
-    /// index or a member after a name of one character is, as
-    /// `--resolve-open path-short-name` does (contradictory 89): refused,
-    /// the default, or taken.
+    /// default, or as an infinity of its sign; and whether a root element
+    /// in an earlier XTCE version's namespace is read, as
+    /// `--match-implementation element-namespace:yamcs` asks.
     ///
     /// # Arguments
     ///
@@ -1883,7 +1876,6 @@ impl<'a> Reader<'a> {
     pub fn resolve_open(&mut self, resolve: &crate::resolve::Resolutions) {
         self.overflow_to_infinity = resolve.is("double-overflow", "infinity");
         self.earlier_by_name = resolve.departs("element-namespace").is_some();
-        self.short_name_any = resolve.is("path-short-name", "any-name");
     }
 
     /// Reads a root element in an earlier XTCE version's namespace, which
@@ -2055,8 +2047,8 @@ impl<'a> Reader<'a> {
     /// `ExpandedNameReferenceWithPathType`: refuses one holding white
     /// space as [`Reader::attr_reference`] does, then one that no reading
     /// of the type allows, and one with an index or a member after a name
-    /// of one character unless `--resolve-open path-short-name:any-name`
-    /// takes it (contradictory 89), and one with a name directly after an
+    /// of one character, which the type's pattern refuses (contradictory
+    /// 89), and one with a name directly after an
     /// index, as in `ab[1]c`, which the type's pattern allows and nothing
     /// gives a meaning, under every reading (undefined 143). One holding a
     /// `:` no reading allows, as no reference names an alias
@@ -2075,11 +2067,10 @@ impl<'a> Reader<'a> {
     /// # Errors
     ///
     /// Fails as [`Reader::attr_reference`] does; at the start tag, if no
-    /// reading allows the reference, saying what a reference is; and,
-    /// under `path-short-name:reject`, the default, if its name before an
-    /// index or a member is one character, naming the resolution that
-    /// takes it; and, under every reading, if a name follows an index
-    /// directly, saying to put a `.` before a member's name.
+    /// reading allows the reference, saying what a reference is; if its
+    /// name before an index or a member is one character; and if a name
+    /// follows an index directly, saying to put a `.` before a member's
+    /// name.
     pub fn attr_path_reference(
         &self,
         tag: &Tag<'a>,
@@ -2099,14 +2090,9 @@ impl<'a> Reader<'a> {
                     pr::name_after_index_message(&v, at)
                 ),
             )),
-            Form::ShortName { .. } if self.short_name_any => Ok(v),
             Form::ShortName { name: one } => Err(self.error_at(
                 tag.offset,
-                crate::resolve::rejection(
-                    "path-short-name",
-                    &where_(),
-                    &pr::short_name_message(&v, one),
-                ),
+                format!("{}: {}", where_(), pr::short_name_message(&v, one)),
             )),
             Form::Invalid => Err(self.error_at(
                 tag.offset,

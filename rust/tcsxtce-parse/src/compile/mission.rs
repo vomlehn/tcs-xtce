@@ -1155,7 +1155,6 @@ impl<'a> Compiler<'a> {
         self.import_parameters()?;
         self.refuse_moved_imports()?;
         self.check_namespaces()?;
-        self.refuse_name_characters()?;
         self.refuse_space_systems()?;
         self.refuse_unit_text_space()?;
         self.check_all()?;
@@ -1874,10 +1873,8 @@ impl<'a> Compiler<'a> {
     /// * `n` - The node, a container or a meta-command.
     fn non_abstract_base(&mut self, n: &Shared<Node>) {
         let node = n.get(&self.recs);
-        // One the document marks abstract is never a concrete base, even
-        // where abstract-packet:pack makes it a packet (contradictory 61).
-        if node.kind != "tm" || node.declared_abstract() || node.error.is_some()
-        {
+        // One the document marks abstract is never a concrete base.
+        if node.kind != "tm" || node.abstract_ || node.error.is_some() {
             return;
         }
         let derived: Vec<String> = node

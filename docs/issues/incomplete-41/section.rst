@@ -60,7 +60,14 @@ where the furthest entries do. For a container that a
 ``SizeInBits`` of the root of the included container's chain, where
 that has one, under any reading of this point.
 
+Settled where a matched container's size always holds its entries: the
+schema's ``SizeInBits`` is the bits a container occupies (XTCE 1.3
+schema, line 3904), and the schema is XTCE's normative part (XTCE 1.3,
+clause 2, p. 1, and 6.3, p. 16), over the Element Description's sizing
+of the union by its largest ``EntryList`` (5.5, p. 5-15). Open where the
+entries may run past the size.
+
 tcs-xtce's reading: `incomplete 41 in the manual
 <tcs-xtce.html#reading-incomplete-41>`__, ``--resolve-open
-union-size``, with the resolutions ``reject``, the default, and
-``declared-size``.
+union-size``, for a size its container's entries may run past, with the
+resolutions ``reject``, the default, and ``declared-size``.

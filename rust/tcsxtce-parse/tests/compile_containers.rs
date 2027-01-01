@@ -18,9 +18,9 @@ use tcsxtce_parse::model::{
 use tcsxtce_parse::text::wire_cap;
 use xtce::{
     agg, aggregate, aggregate_mission, array, array_mission, assert_invalid,
-    assert_refused_as, assert_unsupported, compile, compile_with, criterion,
-    dim, dynamic, dynamic_with, field_names, field_vt, first, fixed, int, kind,
-    mission, resolved, try_compile_with, Options, COUNT_THEN_ARRAY,
+    assert_refused_as, assert_unsupported, compile, criterion, dim, dynamic,
+    dynamic_with, field_names, field_vt, first, fixed, int, kind, mission,
+    resolved, try_compile_with, Options, COUNT_THEN_ARRAY,
 };
 
 // --- documents ----------------------------------------------------------
@@ -964,16 +964,13 @@ fn boolean_as_a_string() {
         ),
         ("bool", "on", "off", 32)
     );
-    // The defaults are True and False, which need 5 bytes; with
-    // boolean-strings:lowercase, true and false (contradictory 39).
+    // The defaults are the schema's True and False, which need 5 bytes
+    // (contradictory 39).
     let m = compile(&bool_string("", 40));
-    assert_eq!(field_vt(&m, 0).zero_string, "False");
-    let opts = Options::resolving("boolean-strings:lowercase");
-    let m = compile_with(&[&bool_string("", 40)], &opts);
     let vt = field_vt(&m, 0);
     assert_eq!(
         (vt.one_string.as_str(), vt.zero_string.as_str()),
-        ("true", "false")
+        ("True", "False")
     );
 }
 
@@ -1243,14 +1240,14 @@ fn member_paths_rejected() {
     for (ref_, why) in [
         ("Agg.Nope", "aggregate type /Sat/A has no member 'Nope'"),
         ("Agg.N.x", "int type /Sat/U8 has no member 'x'"),
-        ("N.x", "int type /Sat/U8 has no member 'x'"),
+        ("Nn.x", "int type /Sat/U8 has no member 'x'"),
     ] {
-        let text = aggregate_mission(
+        let text = two_character_n(&aggregate_mission(
             &aggregate("A", &[("N", "U8")]),
             &(r#"<ParameterRefEntry parameterRef="N"/>"#.to_string()
                 + r#"<ParameterRefEntry parameterRef="Agg"/>"#
                 + &n_when_one(ref_)),
-        );
+        ));
         assert_invalid(&text, why);
     }
 }
@@ -1551,12 +1548,30 @@ fn elements_rejected() {
             "Arr[0]",
             "index 0 is outside 1..2",
         ),
-        (one.clone(), "N[0]", "int type /Sat/U8 is not an array"),
+        (one.clone(), "Nn[0]", "int type /Sat/U8 is not an array"),
         // An index with no ']', such as Arr[0, is refused as the document
         // is read: tests/path_short_name.rs.
     ] {
-        assert_invalid(&condition(&dims, ref_), why);
+        assert_invalid(&two_character_n(&condition(&dims, ref_)), why);
     }
+}
+
+/// Renames parameter N to Nn in a document, where its references are kept.
+///
+/// A reference with an index or a member after a one-character name, such
+/// as N[0], is invalid in XTCE 1.3 (contradictory 89), so a test that
+/// indexes N, to see it refused as no array, names it Nn.
+///
+/// # Arguments
+///
+/// * `text` - The document.
+///
+/// # Returns
+///
+/// The document with parameter N, and references to it, named Nn.
+fn two_character_n(text: &str) -> String {
+    text.replace(r#"<Parameter name="N""#, r#"<Parameter name="Nn""#)
+        .replace(r#"parameterRef="N""#, r#"parameterRef="Nn""#)
 }
 
 /// Builds telemetry where Status repeats Derived, a container whose base

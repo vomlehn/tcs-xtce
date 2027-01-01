@@ -441,7 +441,7 @@ impl Compiler<'_> {
         Ok(Count::Dyn(Box::new(off)))
     }
 
-    /// Compiles a RepeatEntry's Count, as repeat-count reads it, and its
+    /// Compiles a RepeatEntry's Count, the number of entries, and its
     /// Offset, 0 when it has none.
     ///
     /// # Arguments
@@ -464,35 +464,9 @@ impl Compiler<'_> {
         path: &Key,
         where_: &str,
     ) -> Result<(IntValue, IntValue)> {
-        if self.resolve.is("repeat-count", "reject") {
-            return crate::resolve::rejected(
-                "repeat-count",
-                where_,
-                "a RepeatEntry's Count is the number of entries by one \
-                 reading and the number of repeats after the first by \
-                 another (contradictory 15)",
-            );
-        }
-        let mut count =
+        // The number of entries, as XTCE 1.3 says (contradictory 15).
+        let count =
             self.int_value(rp.count, path, "RepeatEntry Count", where_)?;
-        if self.resolve.is("repeat-count", "count-extra") {
-            // "the original entry + (the original entry × repeat count)"
-            // (Element Description, 5.3.3).
-            count = match count {
-                IntValue::Int(c) if c < 0 => {
-                    return invalid(format!(
-                        "{where_}: RepeatEntry Count {c} is negative"
-                    ))
-                }
-                IntValue::Int(c) => IntValue::Int(c + 1),
-                // One more than the value given, whether a value of the
-                // packet or a DiscreteLookupList gives it.
-                IntValue::Dyn(d) => IntValue::Dyn(Box::new(DynSize {
-                    intercept: d.intercept + 1.0,
-                    ..*d
-                })),
-            };
-        }
         if let IntValue::Int(c) = count {
             if c < 1 {
                 return invalid(format!(

@@ -40,7 +40,7 @@ class Readings(unittest.TestCase):
     def test_good(self) -> None:
         """A reading with comments before it, and the README, pass."""
         self.given("README", "Anything.\n")
-        self.given("range-form.txt", "# Why.\n\nrange-form:outside\n")
+        self.given("overlap.txt", "# Why.\n\noverlap:runtime-error\n")
         self.assertEqual(drc.check(self.dir), [])
 
     def test_missing_directory(self) -> None:
@@ -49,30 +49,30 @@ class Readings(unittest.TestCase):
 
     def test_bad_name(self) -> None:
         """A file not named <issue>.txt is refused."""
-        self.given("Range_Form.txt", "Range_Form:outside\n")
-        self.given("range-form.text", "range-form:outside\n")
+        self.given("Over_Lap.txt", "Over_Lap:outside\n")
+        self.given("overlap.text", "overlap:runtime-error\n")
         self.assertEqual(len(drc.check(self.dir)), 2)
 
     def test_no_reading(self) -> None:
         """A file of comments only is refused."""
-        self.given("range-form.txt", "# Nothing.\n")
+        self.given("overlap.txt", "# Nothing.\n")
         self.assertIn("0 lines", drc.check(self.dir)[0])
 
     def test_two_readings(self) -> None:
         """A file of two readings is refused."""
-        self.given("range-form.txt", "range-form:outside\nrange-form:x\n")
+        self.given("overlap.txt", "overlap:runtime-error\noverlap:x\n")
         self.assertIn("2 lines", drc.check(self.dir)[0])
 
     def test_other_issue(self) -> None:
         """A reading of an issue other than the file's is refused."""
-        self.given("range-form.txt", "repeat-count:count-all\n")
-        self.assertIn("range-form.txt:1:", drc.check(self.dir)[0])
+        self.given("overlap.txt", "array-order:column-major\n")
+        self.assertIn("overlap.txt:1:", drc.check(self.dir)[0])
 
     def test_no_reading_name(self) -> None:
         """An issue with no reading after it is refused."""
-        self.given("range-form.txt", "range-form\n")
+        self.given("overlap.txt", "overlap\n")
         self.assertEqual(len(drc.check(self.dir)), 1)
-        self.given("range-form.txt", "range-form: outside\n")
+        self.given("overlap.txt", "overlap: runtime-error\n")
         self.assertEqual(len(drc.check(self.dir)), 1)
 
 

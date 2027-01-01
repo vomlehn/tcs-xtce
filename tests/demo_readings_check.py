@@ -48,9 +48,8 @@ def check_file(path):
     issue = path.name.removesuffix(".txt")
     if path.suffix != ".txt" or not NAME.fullmatch(issue):
         return [f"{path}: the name isn't <issue>.txt, an issue's "
-                "--resolve-open name with .txt after it, such as "
-                "range-form.txt: rename the file, or move it out of the "
-                "directory"]
+                "--resolve-open name with .txt after it, such as overlap.txt: "
+                "rename the file, or move it out of the directory"]
     text = path.read_text(encoding="utf-8").splitlines()
     lines = [(n, line) for n, line in enumerate(text, 1) if line
              and not line.startswith("#")]
@@ -63,7 +62,7 @@ def check_file(path):
     if given != issue or not sep or not NAME.fullmatch(reading):
         return [f"{path}:{n}: '{line}' isn't {issue}:<reading>, the issue the "
                 "file is named for followed by a colon and a reading's name, "
-                "such as range-form:outside: correct the line, or name the "
+                "such as overlap:runtime-error: correct the line, or name the "
                 "file for the issue it gives"]
     return []
 

@@ -32,16 +32,16 @@ use xtce::{compile_with, try_compile_with, Options};
 /// Count as the number of copies (contradictory 15), and a value for
 /// each copy when encoding (ambiguous 107).
 const OTHERS: &str = "string-fixed-padding:keep-padding,\
-                      repeat-count:count-all,repeat-encode:each-copy";
+                      repeat-encode:each-copy";
 
 /// [`OTHERS`] and `instance-zero:last`.
 const LAST: &str = "string-fixed-padding:keep-padding,\
-                    repeat-count:count-all,repeat-encode:each-copy,\
+                    repeat-encode:each-copy,\
                     instance-zero:last";
 
 /// [`OTHERS`] and `instance-zero:first-in-packet`.
 const FIRST: &str = "string-fixed-padding:keep-padding,\
-                     repeat-count:count-all,repeat-encode:each-copy,\
+                     repeat-encode:each-copy,\
                      instance-zero:first-in-packet";
 
 /// Reads the mission.

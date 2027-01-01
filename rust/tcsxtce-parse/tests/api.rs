@@ -810,7 +810,7 @@ fn a_container_repeated_in_two_entries_has_no_slots() {
     </CommandMetaData></SpaceSystem>"#;
     let m = read_with(
         doc,
-        "valid-range:runtime-error,repeat-count:count-all,\
+        "valid-range:runtime-error,\
          repeat-encode:each-copy",
     );
     let cmd = m.meta_command(m.top(), "/Sat/Twice").unwrap();
@@ -906,7 +906,7 @@ fn a_telemetry_container_repeated_in_two_entries_has_no_slots() {
     </TelemetryMetaData></SpaceSystem>"#;
     let m = read_with(
         doc,
-        "valid-range:runtime-error,repeat-count:count-all,\
+        "valid-range:runtime-error,\
          repeat-encode:each-copy",
     );
     let p = m.container(m.top(), "/Sat/P").unwrap();
@@ -1117,7 +1117,7 @@ fn requires_messages_show_floats_and_text() {
     let m = read_with(
         &doc,
         "string-fixed-padding:keep-padding,included-assignment:checked,\
-         repeat-count:count-all,repeat-encode:each-copy",
+         repeat-encode:each-copy",
     );
     let many = m.meta_command(m.top(), "/Sat/Many").unwrap();
     let mut scratch = m.scratch();
@@ -1179,31 +1179,17 @@ fn abstract_nodes_are_refused_for_packing() {
     let mut out = Buffer::with_capacity(64);
     let e = m.pack(abstract_, &m.store(), &mut out).unwrap_err();
     assert!(matches!(e, RunError::Unsupported(_)), "{e:?}");
-    let want = "not supported yet: /Demo/CCSDSPacket is abstract, and by \
-                default tcs-xtce packs no abstract container or \
-                meta-command, as the XTCE schema says one is never made a \
-                packet of its own, though the Green Book's inheritance \
-                example makes one (contradictory 61 in tcs-xtce's XTCE \
-                issues): pack one derived from it instead, or give \
-                Resolutions::parse([\"abstract-packet:pack\"]) to pack it as \
-                a packet of its own entries";
+    // No setting packs it, as the schema says an abstract container is
+    // never a packet of its own (contradictory 61), so every front end
+    // words it alike.
+    let want = "not supported yet: /Demo/CCSDSPacket is abstract, and \
+                tcs-xtce packs no abstract container or meta-command, as \
+                the XTCE schema says one is never made a packet of its own \
+                (contradictory 61 in tcs-xtce's XTCE issues): pack one \
+                derived from it instead";
     assert_eq!(m.describe(&e), want);
-    // Each front end's spelling of the setting that packs it.
-    for (spelling, setting) in [
-        (Spelling::CommandLine, "--resolve-open abstract-packet:pack"),
-        (Spelling::C, "the resolve argument \"abstract-packet:pack\""),
-        (Spelling::Python, "resolve_open=[\"abstract-packet:pack\"]"),
-    ] {
-        let got = m.describe_as(&e, spelling);
-        assert!(got.contains(setting), "{got}");
-        assert!(!got.contains("Resolutions::parse"), "{got}");
-        assert_eq!(
-            got,
-            want.replace(
-                "Resolutions::parse([\"abstract-packet:pack\"])",
-                setting
-            )
-        );
+    for spelling in [Spelling::CommandLine, Spelling::C, Spelling::Python] {
+        assert_eq!(m.describe_as(&e, spelling), want);
     }
     // Into a buffer, whole or cut short.
     let mut buf = [0u8; 512];
@@ -1824,9 +1810,8 @@ fn each_copy_of_an_included_container_has_slots_of_its_own() {
 
 /// The `--resolve-open` readings [`INCLUDES`] is read with: tcs-xtce 0's
 /// for the issues it reaches.
-const INCLUDES_READINGS: &str =
-    "valid-range:runtime-error,repeat-count:count-all,\
-    repeat-encode:each-copy,base-assignments:optional,argument-no-value:zero";
+const INCLUDES_READINGS: &str = "valid-range:runtime-error,\
+    repeat-encode:each-copy,argument-no-value:zero";
 
 /// A mission whose commands include containers in each way that names
 /// their copies: twice, nested, repeated, along with a repeat of the same
@@ -2123,15 +2108,11 @@ const ONLY_FIXED: &str = r#"<SpaceSystem name="Demo"
 #[test]
 fn with_fixed_a_copy_of_fixed_values_alone_is_written() {
     // Each copy holds only what C fixes, so the copies have no fields.
-    for (count, reading, packed) in [
-        (2, "repeat-count:count-all", "070705"),
-        (2, "repeat-count:count-extra", "07070705"),
-    ] {
+    for (count, packed) in [(2, "070705"), (3, "07070705")] {
         let text = ONLY_FIXED.replace("COUNT", &count.to_string());
         let r = tcsxtce_parse::dynxtce::Resolutions::parse([
             "all:tcsxtce-0",
             "included-assignment:fixed",
-            reading,
         ])
         .unwrap();
         let m =
@@ -2140,7 +2121,7 @@ fn with_fixed_a_copy_of_fixed_values_alone_is_written() {
         let mut store = m.store();
         store.set(m.entry(x, "d").unwrap(), Datum::Int(5)).unwrap();
         let got = pack(&m, x, &store).map_err(|e| m.describe(&e));
-        assert_eq!(got, Ok(bytes(packed)), "{reading}");
+        assert_eq!(got, Ok(bytes(packed)), "{count}");
         let mut scratch = m.scratch();
         assert_eq!(m.unpack(x, &bytes(packed), &mut scratch).unwrap(), x);
     }
@@ -2747,10 +2728,10 @@ fn command_containers_decode_as_containers_do() {
 }
 
 #[test]
-fn an_abstract_command_container_follows_abstract_packet() {
-    // Prefix, an abstract container of a CommandContainerSet, is no packet
-    // by default, as an abstract telemetry container isn't
-    // (contradictory 61).
+fn an_abstract_command_container_is_no_packet() {
+    // Prefix, an abstract container of a CommandContainerSet, is no
+    // packet, as an abstract telemetry container isn't (contradictory
+    // 61).
     let m = read_with(COMMAND_CONTAINERS, "");
     let prefix = m.container(m.top(), "/Demo/Prefix").unwrap();
     let code = m.parameter(m.top(), "/Demo/code").unwrap();
@@ -2759,22 +2740,11 @@ fn an_abstract_command_container_follows_abstract_packet() {
     let e = pack(&m, prefix, &store).unwrap_err();
     let s = m.describe(&e);
     assert!(s.contains("/Demo/Prefix is abstract"), "{s}");
-    assert!(
-        s.contains(r#"Resolutions::parse(["abstract-packet:pack"])"#),
-        "{s}"
-    );
+    assert!(s.contains("(contradictory 61"), "{s}");
+    assert!(!s.contains("abstract-packet"), "{s}");
     let e = m.unpack(prefix, &[5], &mut m.scratch()).unwrap_err();
     assert!(e.to_string().contains("match"), "{e}");
-    // Under abstract-packet:pack it is a packet of its own entries, and
-    // still classifies a packet among those derived from it.
-    let m = read_with(COMMAND_CONTAINERS, "abstract-packet:pack");
-    let prefix = m.container(m.top(), "/Demo/Prefix").unwrap();
-    let code = m.parameter(m.top(), "/Demo/code").unwrap();
-    let mut store = m.store();
-    store.set(code, Datum::Int(5)).unwrap();
-    assert_eq!(pack(&m, prefix, &store).unwrap(), [5]);
-    let (got, _) = unpack_as(&m, "/Demo/Prefix", &[5]);
-    assert_eq!(got, "/Demo/Prefix");
+    // It still classifies a packet among those derived from it.
     let (got, _) = unpack_as(&m, "/Demo/Prefix", &[7, 9]);
     assert_eq!(got, "/Demo/Long");
 }
