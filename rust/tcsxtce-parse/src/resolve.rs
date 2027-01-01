@@ -493,9 +493,8 @@ pub const DEPARTURES: &[Departure] = &[
 /// The issues whose resolution does what a departure's implementation
 /// does, so that `--resolve-open` and `--match-implementation` may both
 /// give them: each the tag, the resolution and the implementation.
-const AGREEING: [(&str, &str, &str); 1] = [
-    ("spline-point-order", "step-above", "yamcs"),
-];
+const AGREEING: [(&str, &str, &str); 1] =
+    [("spline-point-order", "step-above", "yamcs")];
 
 /// Splits a flag's value into its comma-separated items, refusing an empty
 /// value, an empty item (two commas in a row, a comma first or last) and
