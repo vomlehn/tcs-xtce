@@ -5,11 +5,11 @@
 
 # Fixed-size UTF-16 and UTF-32 strings ended at their first NUL, for what
 # a NUL is in them (ambiguous 108). Its Rust and C are generated with
-# string-fixed-padding:strip-nul and nul-width:whole-character, for
+# string-fixed-padding:strip-nul, for
 # rust/tests/nul_width.rs and cpp/tests/nul_width_test.c; the Rust test
 # generates its Python itself.
 NW       := tests/mission/nul-width.xtce
-NW_RES   := string-fixed-padding:strip-nul,nul-width:whole-character
+NW_RES   := string-fixed-padding:strip-nul
 NW_GEN   := rust/tests/mission/nul_width.rs cpp/tests/mission/nul_width.h
 
 GROUP_GEN += $(NW_GEN)

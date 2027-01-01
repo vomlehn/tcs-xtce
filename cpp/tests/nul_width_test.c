@@ -1,9 +1,8 @@
 /* Tests of the codecs generated from tests/mission/nul-width.xtce with
- * --resolve-open string-fixed-padding:strip-nul and
- * nul-width:whole-character (ambiguous 108): a fixed-size UTF-16 or
- * UTF-32 string ends at its first whole zero code unit, aligned to the
- * code units, when decoding, and a shorter string is written followed by
- * one and zeros.  S16 is a UTF-16BE string of three code units, S32 a
+ * --resolve-open string-fixed-padding:strip-nul (ambiguous 108): a
+ * fixed-size UTF-16 or UTF-32 string ends at its first whole zero code
+ * unit, aligned to the code units, when decoding, and a shorter string is
+ * written followed by one and zeros.  S16 is a UTF-16BE string of three code units, S32 a
  * UTF-32LE string of two.  The Makefile builds this file both as C and
  * as C++.
  */
@@ -75,7 +74,7 @@ static void round_trip(const uint8_t packet[14], const char* w,
 }
 
 /**
- * Runs the nul-width tests on the generated C under whole-character.
+ * Runs the nul-width tests on the generated C.
  *
  * @return 0 if every check held, 1 if not.
  */

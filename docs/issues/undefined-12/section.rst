@@ -47,5 +47,12 @@ Locations:
 * 660.0-B-2: as XTCE 1.2, p. 17; and through Annex A, the XTCE 1.2
   schema.
 
+Partly settled: a fixed size counts the size tag and the terminator.
+``FixedValue``'s annotation makes it the string's size in its container
+(XTCE 1.3 schema, line 4232), and the Element Description says the string
+fits within the "box" of ``FixedValue`` (4.3.2.2.5.5.5 and 4.3.2.2.5.5.6,
+p. 4-29). What ``maxSizeInBits`` counts, and what a size tag counts, stay
+open.
+
 tcs-xtce's reading: `undefined 12 in the manual
 <tcs-xtce.html#reading-undefined-12>`__.

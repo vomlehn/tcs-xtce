@@ -320,6 +320,12 @@ Open points (category iii), 1.2-1.3
    whole-allocation is offered as fills-size (the user, 2026-12-31), not
    built yet, as XTCE 1.3 can't say it.
 
+   With one of them beside the size source, 1.3's schema says the tag or
+   terminator ends the string within the allocation the size source gives;
+   1.2's doesn't, and the Element Description calls more than one size an
+   error, so such a 1.2 string is asked about as it is converted, under
+   ``string-sizes`` (``reject`` by default, or ``tag-or-terminator``).
+
    Related issue: `contradictory 7 <xtce-issues.html#contradictory-7>`__ (both
    present); compare `contradictory 73 <xtce-issues.html#contradictory-73>`__.
 

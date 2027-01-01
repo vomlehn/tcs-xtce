@@ -507,8 +507,7 @@ enum {
 	XTCE_PK_EXCLUDED = 21,
 	/* When decoding, a string holds no terminator within the bytes it
 	 * is given, where one must end it (--resolve-open
-	 * missing-terminator:runtime-error, or a fixed size its terminator
-	 * always follows under string-size-includes:counted-apart). */
+	 * missing-terminator:runtime-error). */
 	XTCE_PK_UNTERMINATED = 22,
 	/* When decoding, an include condition compares an argument
 	 * decoding doesn't hold where the condition is, one whose entry

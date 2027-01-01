@@ -48,6 +48,14 @@ Locations:
   syntax allows it."
 * 660.0-B-2: as XTCE 1.2, p. 17, and through Annex A, the XTCE 1.2 schema.
 
+Partly settled for XTCE 1.3: its ``VariableStringType`` makes a
+``DynamicValue`` or ``DiscreteLookupList`` an optional allocation beside
+a required ``LeadingSize`` or ``TerminationChar``, encoded or decoded
+within it (lines 4299 and 4314), so the Element Description's rule,
+written for XTCE 1.2's ``VariableStringType``, would leave that
+allocation no use there. A fixed string with both a size tag and a
+terminator, and an XTCE 1.2 ``Variable`` string, stay open.
+
 tcs-xtce's reading: `contradictory 7 in the manual
 <tcs-xtce.html#reading-contradictory-7>`__.
 

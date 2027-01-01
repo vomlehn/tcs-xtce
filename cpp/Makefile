@@ -304,8 +304,7 @@ $(BUILD)/repeat_same_test_cxx: $(REP_SRC) $(REP_H)_same.h $(REP_DEPS) \
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DREP_SAME \
 		-x c++ $< -x none $(RT_LIBS) -o $@
 
-# The codecs generated with --resolve-open string-fixed-padding:strip-nul
-# and nul-width:whole-character.
+# The codecs generated with --resolve-open string-fixed-padding:strip-nul.
 NW_DEPS := tests/mission/nul_width.h include/tcsxtce.h $(TCSXTCE_LIB)
 
 $(BUILD)/nul_width_test: tests/nul_width_test.c $(NW_DEPS) | $(BUILD)

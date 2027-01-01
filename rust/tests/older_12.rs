@@ -283,16 +283,53 @@ fn a_1_2_string_filling_its_size_is_not_built() {
 }
 
 #[test]
+fn a_1_2_string_sized_and_ended_is_refused_by_default() {
+    // XTCE 1.2's schema doesn't say that a LeadingSize or TerminationChar
+    // ends a string within the size a DynamicValue gives, as 1.3's does,
+    // and the Element Description calls the two together an error
+    // (contradictory 7).
+    for ends in [LEADING, TERMINATOR] {
+        let text = doc(NS12, &string(BY_COUNT, ends));
+        refused(
+            &text,
+            &["--dump-containers"],
+            "string-sizes",
+            &["tag-or-terminator"],
+        );
+    }
+}
+
+#[test]
+fn a_1_2_string_sized_and_ended_reads_as_1_3_under_tag_or_terminator() {
+    for ends in [LEADING, TERMINATOR] {
+        same(
+            &doc(NS12, &string(BY_COUNT, ends)),
+            &doc(NS13, &string(BY_COUNT, ends)),
+            &[
+                "--dump-containers",
+                "--resolve-open",
+                "string-sizes:tag-or-terminator",
+            ],
+        );
+    }
+}
+
+#[test]
 fn a_1_2_string_with_both_ends_reads_by_its_leading_size() {
-    // 1.2 says the terminator has no function beside a size tag, so
-    // reject reads it.
+    // 1.2 says the terminator has no function beside a size tag, so it
+    // goes; the size tag within the DynamicValue's size is string-sizes'
+    // reading.
     same(
         &doc(
             NS12,
             &string(BY_COUNT, &format!("{LEADING}\n      {TERMINATOR}")),
         ),
         &doc(NS13, &string(BY_COUNT, LEADING)),
-        &["--dump-containers"],
+        &[
+            "--dump-containers",
+            "--resolve-open",
+            "string-sizes:tag-or-terminator",
+        ],
     );
 }
 

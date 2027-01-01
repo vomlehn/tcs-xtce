@@ -141,8 +141,7 @@ pub enum PacketError {
     /// When decoding, the string `field` holds no terminator within the
     /// bytes it is given, where one must end it: a size another value
     /// gives, under `--resolve-open missing-terminator:runtime-error`
-    /// (undefined 102), or a fixed size its terminator always follows,
-    /// under `string-size-includes:counted-apart`.
+    /// (undefined 102).
     Unterminated { field: &'static str },
     /// When decoding, an include condition in `container`, `condition`,
     /// compares an argument that decoding doesn't hold where the
@@ -7250,15 +7249,15 @@ pub struct StringSpec<'a> {
     /// [`PacketError::OutOfRange`] rather than following it with zeros
     /// (`--resolve-open string-fixed-padding:keep-padding`).
     pub must_fill: bool,
-    /// Whether the terminator of a fixed-size string, or of one whose
-    /// size another value gives, always follows it, so that the string
-    /// never fills the field: its size counts the characters alone, the
-    /// terminator taking bits of its own (`--resolve-open
-    /// string-size-includes:counted-apart`), or the size given must hold
-    /// the terminator (`missing-terminator:runtime-error`). Decoding a
-    /// field with no terminator fails with [`PacketError::Unterminated`],
-    /// and encoding a string that leaves no room for one with
-    /// [`PacketError::TooLong`].
+    /// Whether the terminator of a string always follows it, so that the
+    /// string never fills its size: its maxSizeInBits counts the
+    /// characters alone, the terminator taking bits of its own
+    /// (`--resolve-open string-size-includes:counted-apart`), or the size
+    /// another value gives must hold the terminator
+    /// (`missing-terminator:runtime-error`). Decoding a field of a size
+    /// another value gives with no terminator fails with
+    /// [`PacketError::Unterminated`], and encoding a string that leaves no
+    /// room for one with [`PacketError::TooLong`].
     pub always_terminated: bool,
     /// Whether another value gives the field's size, as
     /// [`StringSpec::sized`] makes it: the bytes after its terminator are

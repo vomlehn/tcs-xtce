@@ -13,7 +13,8 @@
 * -
   - ``strip-nul``
   - It ends at its first NUL character, a zero byte in UTF-8 and the
-    single-byte sets (in UTF-16 and UTF-32 see ``nul-width``), or at
+    single-byte sets and a whole zero code unit in UTF-16 and UTF-32
+    (`ambiguous 108`_), or at
     the field's end, as the schema's
     default ``TerminationChar``, ``00``, would make it; a shorter
     string is written followed by a NUL character and zeros to the

@@ -24,10 +24,7 @@
      bound first, under either reading. A ``Fixed`` size with a
      ``TerminationChar`` is not this issue: the string may fill it, as the
      Element Description says it "may be shorter" than its size
-     (660.1-G-2, 4.3.2.2.5.5.5, p. 4-29). Under
-     ``string-size-includes:counted-apart`` the terminator always follows
-     the size the string is given, and decoding fails with
-     ``Unterminated`` where it isn't there, under either reading.
+     (660.1-G-2, 4.3.2.2.5.5.5, p. 4-29).
 
      Refusing the document isn't offered, so ``missing-terminator`` has no
      ``reject``, an exception the user approved to the rule that the most

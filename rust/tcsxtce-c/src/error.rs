@@ -70,8 +70,7 @@ pub const XTCE_PK_BAD_OVERLAY: c_int = 20;
 pub const XTCE_PK_EXCLUDED: c_int = 21;
 /// When decoding, a string holds no terminator within the bytes it is
 /// given, where one must end it (`--resolve-open
-/// missing-terminator:runtime-error`, or a fixed size its terminator
-/// always follows under `string-size-includes:counted-apart`).
+/// missing-terminator:runtime-error`).
 pub const XTCE_PK_UNTERMINATED: c_int = 22;
 /// When decoding, an include condition compares an argument decoding
 /// doesn't hold where the condition is, one whose entry comes after it in

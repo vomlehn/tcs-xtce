@@ -835,8 +835,9 @@ from 1.3's and nothing says which a 1.2 document means, the point is a
 ``--resolve-open`` issue of its own, its default, ``reject``, refusing
 the document and naming the readings that allow it (see `Resolving open
 issues: --resolve-open`_, the issues whose names start ``v12-`` or end
-``-12`` and ``container-order``). Each difference
-between the versions, and how it is read, is listed in `the differences
+``-12``, ``container-order`` and, for a ``Variable`` string with both
+a size and an end, ``string-sizes``). Each difference between the
+versions, and how it is read, is listed in `the differences
 between XTCE versions <xtce-version-differences.html>`__. A refusal also
 names ``tcs-xtcee convert FILE --to 1.3``, which converts the document
 for good, asking for what it can't decide.
@@ -2554,9 +2555,7 @@ formats the message.
        given, where one must end it: a size a ``DynamicValue`` or
        ``DiscreteLookupList`` gives, with ``--resolve-open
        missing-terminator:runtime-error``, the default (`undefined
-       102`_), or a fixed size its terminator always follows, with
-       ``string-size-includes:counted-apart`` (``XTCE_PK_UNTERMINATED``,
-       22, in C)
+       102`_) (``XTCE_PK_UNTERMINATED``, 22, in C)
    * - ``Undecodable``
      - Decoding reaches an include condition that compares an argument
        it doesn't hold there: with ``--resolve-open
@@ -4691,10 +4690,9 @@ Strings
      the field, zeros too, and encoding fails with ``OutOfRange`` for a
      shorter string; under ``string-fixed-padding:strip-nul`` it ends at
      its first NUL character, and a shorter one is written followed by a
-     NUL character and zeros. In UTF-16 and UTF-32 such a string is
-     refused by default (`reading-ambiguous-108`_); under
-     ``nul-width:whole-character`` its NUL is a zero code unit (two bytes
-     in UTF-16, four in UTF-32). Under either, a longer one fails with
+     NUL character and zeros. In UTF-16 and UTF-32 its NUL is a zero code
+     unit (two bytes in UTF-16, four in UTF-32; `reading-ambiguous-108`_).
+     Under either, a longer one fails with
      ``TooLong``. A boolean's two strings must fill the field, since
      decoding must give one of them back;
    * a fixed size with a leading size tag;
@@ -4714,10 +4712,10 @@ Strings
    Sizes must be whole code units. A size tag counts bytes under
    ``--resolve-open size-tag-unit:bytes``, bits under
    ``size-tag-unit:bits`` and characters under
-   ``size-tag-unit:characters``, and the tag and terminator count in the
-   string's sizes under ``string-size-includes:counted-in``, or beyond
-   them under ``string-size-includes:counted-apart`` (see
-   `reading-undefined-12`_). The
+   ``size-tag-unit:characters``. The tag and terminator count in a fixed
+   size always, and in ``maxSizeInBits`` under
+   ``string-size-includes:counted-in``, or beyond it under
+   ``string-size-includes:counted-apart`` (see `reading-undefined-12`_). The
    termination character may be several bytes (``0D0A``, say), found
    only where a code unit starts; it must be a whole number of code
    units, and ``00`` stands for a zero code unit, so it is ``0000`` in

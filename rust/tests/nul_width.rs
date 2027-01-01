@@ -1,10 +1,9 @@
 //! Tests what a NUL is when `string-fixed-padding:strip-nul` ends a
 //! fixed-size UTF-16 or UTF-32 string at its first one (ambiguous 108),
-//! on `tests/mission/nul-width.xtce`: by default the document is refused
-//! (`nul-width:reject`), and under `nul-width:whole-character` the NUL
-//! is a whole zero code unit, aligned to the code units, when decoding
-//! and encoding alike, in the generated Rust and Python and the run-time
-//! codec; cpp/tests/nul_width_test.c runs the generated C. The Makefile
+//! on `tests/mission/nul-width.xtce`: the NUL is a whole zero code unit,
+//! aligned to the code units, when decoding and encoding alike, with no
+//! option, in the generated Rust and Python and the run-time codec;
+//! cpp/tests/nul_width_test.c runs the generated C. The Makefile
 //! generates the Rust; the Python is generated here.
 
 #[path = "../tcsxtce-parse/tests/xtce/mod.rs"]
@@ -12,8 +11,7 @@ mod xtce;
 
 mod support;
 
-/// The mission's Rust, generated with `string-fixed-padding:strip-nul`
-/// and `nul-width:whole-character`.
+/// The mission's Rust, generated with `string-fixed-padding:strip-nul`.
 #[path = "mission/nul_width.rs"]
 mod nul;
 
@@ -22,11 +20,10 @@ use tcs_xtce::emit::python;
 use tcsxtce::packet::Packet;
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
-use tcsxtce_parse::model::Error;
 use xtce::{compile_with, try_compile_with, Options};
 
 /// The readings the mission is generated and read with.
-const FLAGS: &str = "string-fixed-padding:strip-nul,nul-width:whole-character";
+const FLAGS: &str = "string-fixed-padding:strip-nul";
 
 /// Packets of container P that decode, each as hexadecimal, with the
 /// values of S16, a 3-code-unit UTF-16BE string, and S32, a 2-code-unit
@@ -76,47 +73,23 @@ fn bytes(h: &str) -> Vec<u8> {
 }
 
 #[test]
-fn strip_nul_in_utf16_and_utf32_is_refused_by_default() {
-    // The run-time codec and the generators read the document alike, so
-    // this one refusal covers them all.
+fn strip_nul_in_utf16_and_utf32_is_read_with_no_option() {
+    // The schema's NUL is a null character, "null (00)", which in UTF-16
+    // and UTF-32 is a whole zero code unit, so the document is read with
+    // this version's defaults, and the option that chose is gone.
     let text = doc();
-    for opts in [
-        Options::current("string-fixed-padding:strip-nul"),
-        Options::resolving("string-fixed-padding:strip-nul,nul-width:reject"),
-    ] {
-        match try_compile_with(&[&text], &opts) {
-            Err(Error::Unsupported(m)) => {
-                assert!(
-                    m.contains(r#"["nul-width:reject"]) rejects it"#),
-                    "{m}"
-                );
-                assert!(m.contains("whole-character"), "{m}");
-                assert!(m.contains("ambiguous 108"), "{m}");
-            }
-            Err(e) => panic!("{}, not Unsupported: {e}", e.class()),
-            Ok(_) => panic!("compiled, but nul-width:reject should refuse"),
-        }
-    }
-    let r = Resolutions::parse([
-        "string-fixed-padding:strip-nul",
-        "nul-width:reject",
-    ])
-    .unwrap();
+    let o = Options::current("string-fixed-padding:strip-nul");
+    assert!(try_compile_with(&[&text], &o).is_ok());
+    let r = Resolutions::parse(["string-fixed-padding:strip-nul"]).unwrap();
     let m = dynxtce::Mission::read_from_with(
         [("nul-width.xtce", text.as_bytes())],
         &r,
     );
-    let Err(e) = m else {
-        panic!(
-            "the run-time codec read it, but nul-width:reject should refuse"
-        );
-    };
-    let got = e.to_string();
-    assert!(got.contains(r#"["nul-width:reject"]) rejects it"#), "{got}");
-    // tcs-xtce 0's fixed-string:zero took the whole character.
-    let o =
-        Options::current("string-fixed-padding:strip-nul,nul-width:tcsxtce-0");
-    assert!(try_compile_with(&[&text], &o).is_ok());
+    assert!(m.is_ok(), "{:?}", m.err());
+    for gone in ["reject", "whole-character", "tcsxtce-0"] {
+        let flag = format!("nul-width:{gone}");
+        assert!(Resolutions::parse([flag.as_str()]).is_err(), "{flag}");
+    }
 }
 
 #[test]

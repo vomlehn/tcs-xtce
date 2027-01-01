@@ -1929,6 +1929,34 @@ fn rules_up_12_13(
                 )));
             }
         }
+        // string-sizes: a 1.2 Variable string's DynamicValue or
+        // DiscreteLookupList, which 1.2 requires, with a LeadingSize or a
+        // TerminationChar, which the Element Description calls an error
+        // (contradictory 7). XTCE 1.3's schema makes the value the
+        // string's allocation and the tag or terminator the end of its
+        // characters within it, which settles the point for 1.3; 1.2's
+        // schema doesn't, so such a string is refused here under
+        // string-sizes:reject. A terminator v12-variable-string:
+        // terminator-00 put there is that reading's own, not the
+        // document's, and isn't asked about again.
+        let sized = child_index(e, "DynamicValue").is_some()
+            || child_index(e, "DiscreteLookupList").is_some();
+        let other = if has_lead {
+            Some("LeadingSize")
+        } else {
+            has_term.then_some("TerminationChar")
+        };
+        if let (true, Some(other)) = (sized, other) {
+            let what = format!(
+                "an XTCE 1.2 Variable string has both a size from a \
+                 DynamicValue or DiscreteLookupList and a {other}, which the \
+                 XTCE Element Description (4.3.2.2.5.5.7) calls an error, and \
+                 XTCE 1.2's schema doesn't say that the {other} ends the \
+                 string within the size the value gives, as XTCE 1.3's does \
+                 (contradictory 7)"
+            );
+            cx.point("string-sizes", e.id, &here, &what, out);
+        }
     }
     // v12-argument-initial-value: 1.2 lists the forms of an argument's
     // initialValue for scalar types alone; 1.3 adds JSON for arrays and

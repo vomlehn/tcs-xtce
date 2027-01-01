@@ -778,6 +778,23 @@ how to get the old behaviour back where there is a way.
   the next point, as the schema says of order 0; a segment of order
   above 1 still is. In Rust, `Spline::clamp` and `Spline::clamp_range`
   are gone.
+- Under `--resolve-open string-fixed-padding:strip-nul` a fixed-size
+  UTF-16 or UTF-32 string ends at a whole zero code unit, with no
+  option, and `nul-width` is gone (ambiguous 108, in [the issues
+  document][issues]): the schema calls its default terminator "null",
+  a character, which read as one zero byte would end almost every
+  UTF-16 string before its first character.
+- A fixed string size counts its size tag and terminator under every
+  reading (undefined 12): `string-size-includes:counted-apart` now
+  speaks of `maxSizeInBits` alone, and `string-size-includes:reject`
+  no longer refuses a fixed-size string, as the schema makes
+  `FixedValue` the string's whole size in its container.
+- An XTCE 1.3 `Variable` string with a `DynamicValue` or
+  `DiscreteLookupList` and a size tag or terminator is read as its
+  schema says, the tag or terminator ending it within that allocation,
+  and `string-sizes:reject` no longer refuses it (contradictory 7).
+  An XTCE 1.2 one is asked about as it is converted, under
+  `string-sizes`, as before.
 
 ### Added
 

@@ -1832,9 +1832,11 @@ fn the_published_list_is_the_built_in_table() {
 
 #[test]
 fn more_than_one_string_size_is_refused_on_request() {
-    // The schema lets a size tag win over a terminator, and a
-    // DynamicValue bound either; the Element Description calls more
-    // than one an error (contradictory 7). string-sizes:reject refuses.
+    // The schema lets a size tag win over a terminator; the Element
+    // Description calls more than one an error (contradictory 7).
+    // string-sizes:reject refuses. In XTCE 1.3 a Variable string's
+    // DynamicValue is its allocation, and the terminator ends it within
+    // that: the schema says so, and nothing is refused.
     let fixed = one_param(
         "<StringParameterType name='T'><StringDataEncoding>\
          <SizeInBits><Fixed><FixedValue>32</FixedValue></Fixed>\
@@ -1860,10 +1862,14 @@ fn more_than_one_string_size_is_refused_on_request() {
          </StringDataEncoding></StringParameterType>",
         "T",
     );
+    // The mission is refused for another reason, its X being no entry of
+    // its container, which is reached only once the string's sizes are
+    // taken.
     let got = try_compile_with(&[&variable], &refuse)
         .unwrap_err()
         .render(Spelling::CommandLine);
-    assert!(got.contains("and a TerminationChar"), "{got}");
+    assert!(!got.contains("string-sizes"), "{got}");
+    assert!(got.contains("not decoded before it"), "{got}");
 }
 
 #[test]

@@ -50,5 +50,11 @@ Locations:
   character set.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
+Settled: the annotation's "null" names a character, and reading it as a
+byte found anywhere would make the default terminator unusable in
+UTF-16 and UTF-32, which the same schema offers; the Element
+Description's own example is ``0000``. tcs-xtce reads the NUL as a whole
+zero code unit, with no option.
+
 tcs-xtce's reading: `ambiguous 108 in the manual
 <tcs-xtce.html#reading-ambiguous-108>`__.

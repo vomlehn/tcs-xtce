@@ -1354,8 +1354,8 @@ for p in (sat.P(sel=sat.Pick.S, a=9, s=5, c=7),
 
 #[test]
 fn strip_nul_ends_at_a_zero_code_unit_in_generated_code() {
-    // UTF-16BE "A€" padded with one zero code unit: under
-    // nul-width:whole-character a zero byte that is half of a code unit
+    // UTF-16BE "A€" padded with one zero code unit: the NUL is a whole
+    // zero code unit (ambiguous 108), so a zero byte that is half of one
     // ends nothing. The generated Python reads it
     // through the runtime's string reader, as the Rust and C do; the
     // emitted terminator is the whole zero code unit.
@@ -1371,7 +1371,7 @@ fn strip_nul_ends_at_a_zero_code_unit_in_generated_code() {
     let script = r#"print(repr(sat.P.decode(bytes.fromhex("0041 20ac 0000")).s))
 print(sat.P(s="A\u20ac").to_bytes().hex())
 "#;
-    let r = "string-fixed-padding:strip-nul,nul-width:whole-character";
+    let r = "string-fixed-padding:strip-nul";
     if let Some(got) = in_python(&doc, r, script) {
         assert_eq!(got, ["'A€'", "004120ac0000"]);
     }
@@ -1437,9 +1437,8 @@ fn string_size_tag_and_terminator_in_generated_code() {
             <LeadingSize sizeInBitsOfSizeTag="16"/></Variable>
             </StringDataEncoding></StringParameterType>
           <StringParameterType name="U"><StringDataEncoding
-            encoding="US-ASCII"><SizeInBits><Fixed>
-            <FixedValue>32</FixedValue></Fixed>
-            <TerminationChar>00</TerminationChar></SizeInBits>
+            encoding="US-ASCII"><Variable maxSizeInBits="32">
+            <TerminationChar>00</TerminationChar></Variable>
             </StringDataEncoding></StringParameterType>"#,
         r#"<Parameter name="S" parameterTypeRef="T"/>
           <Parameter name="Z" parameterTypeRef="U"/>"#,
@@ -1459,7 +1458,7 @@ print(attempt(lambda: sat.P.decode(bytes.fromhex("0020414243445758595a41"))))
             [
                 "0020414243445758595a00",
                 "['ABCD', 'WXYZ']",
-                "error Unterminated"
+                "error TooLong"
             ]
         );
     }

@@ -4490,10 +4490,6 @@ impl Compiler<'_> {
                 must_fill: false,
                 always_terminated: false,
             };
-        // Under string-size-includes:counted-apart the sizes count the
-        // characters alone, the size tag and the terminator taking bits of
-        // their own beyond them (undefined 12).
-        let apart = self.resolve.is("string-size-includes", "counted-apart");
         if let Some(f) = fixed {
             let bits = size(f.fixed.fixed_value, "string", where_)?;
             if bits % (8 * unit) != 0 {
@@ -4518,22 +4514,19 @@ impl Compiler<'_> {
                      size tag win (contradictory 7); give only one",
                 );
             }
-            let sized = format!("a fixed size of {bits} bits");
-            let ends = if f.leading_size.is_some() {
-                Some("LeadingSize")
-            } else {
-                f.termination_char.as_ref().map(|_| "TerminationChar")
-            };
-            self.string_sizes_count(&cs, &sized, ends, where_)?;
+            // A fixed size counts the size tag and the terminator: it is
+            // the string's size in bits in its container, the "box" the
+            // whole string fits in (undefined 12).
+            if f.leading_size.is_some() {
+                self.size_tag_unit(&cs, where_)?;
+            }
             if let Some(ls) = &f.leading_size {
                 let tag = ls
                     .size_in_bits_of_size_tag
                     .filter(|t| *t != 0)
                     .unwrap_or(16);
-                let tag =
-                    size_tag(tag, if apart { tag } else { bits }, where_)?;
-                let whole = if apart { bits + tag } else { bits };
-                return Ok(new(Some(whole), whole, None, Some(tag), None));
+                let tag = size_tag(tag, bits, where_)?;
+                return Ok(new(Some(bits), bits, None, Some(tag), None));
             }
             // Without a TerminationChar the string is the whole field, as
             // the Element Description says (4.3.2.2.5.5.4), or ends at a
@@ -4546,27 +4539,11 @@ impl Compiler<'_> {
                         ..new(Some(bits), bits, None, None, None)
                     }),
                     "strip-nul" => {
-                        // In UTF-16 and UTF-32 the NUL the schema's
-                        // one-byte default stands for may be a zero byte
-                        // or a whole zero character (ambiguous 108).
-                        if code_unit(&cs) > 1
-                            && !self.resolve.is("nul-width", "whole-character")
-                        {
-                            return rejected(
-                                "nul-width",
-                                where_,
-                                &format!(
-                                    "a fixed-size {cs} string ends at its \
-                                     first NUL character under \
-                                     string-fixed-padding:strip-nul, and \
-                                     XTCE's NUL is the one byte 00, which in \
-                                     {cs} may be a single zero byte or a \
-                                     whole zero character of {} bytes \
-                                     (ambiguous 108)",
-                                    code_unit(&cs)
-                                ),
-                            );
-                        }
+                        // The NUL is a whole zero character, two bytes in
+                        // UTF-16 and four in UTF-32: the schema names a
+                        // null character, and a zero byte would end
+                        // almost every UTF-16 string before its first
+                        // character (ambiguous 108).
                         let t = term(None, &cs, where_)?;
                         Ok(new(Some(bits), bits, Some(t), None, None))
                     }
@@ -4581,13 +4558,6 @@ impl Compiler<'_> {
                 };
             };
             let t = term(Some(tc), &cs, where_)?;
-            if apart {
-                let whole = bits + 8 * t.len() as i64;
-                return Ok(StringEnc {
-                    always_terminated: true,
-                    ..new(Some(whole), whole, Some(t), None, None)
-                });
-            }
             return Ok(new(Some(bits), bits, Some(t), None, None));
         }
         // A Variable size.
@@ -4645,28 +4615,12 @@ impl Compiler<'_> {
             },
             _ => unreachable!("a string encoding"),
         };
-        if dyn_choice.is_some() && self.resolve.is("string-sizes", "reject") {
-            // The schema lets a DynamicValue or lookup bound a tagged or
-            // terminated string; the Element Description calls more than
-            // one size an error (contradictory 7).
-            let other = if leading.is_some() {
-                "LeadingSize"
-            } else {
-                "TerminationChar"
-            };
-            return crate::resolve::rejected(
-                "string-sizes",
-                where_,
-                &format!(
-                    "a Variable string has both a size from a DynamicValue \
-                 or DiscreteLookupList and a {other}, which the XTCE \
-                 Element Description (4.3.2.2.5.5.7) calls an error and \
-                 the schema lets the {other} end the string within the \
-                 allocation that the value gives (contradictory 7); give \
-                 only one"
-                ),
-            );
-        }
+        // An XTCE 1.3 Variable string has a LeadingSize or a
+        // TerminationChar, and may have a DynamicValue or
+        // DiscreteLookupList too, which gives its allocation: the tag or
+        // terminator ends its characters within it (contradictory 7). An
+        // XTCE 1.2 one, whose schema reads otherwise, is refused when it
+        // is converted, under string-sizes:reject.
         let mut dyn_ = match dyn_choice {
             None => None,
             Some(StrSize::Dyn(d)) => {
@@ -4697,20 +4651,32 @@ impl Compiler<'_> {
             ),
             None => format!("a maxSizeInBits of {mx}"),
         };
-        let ends = if leading.is_some() {
-            "LeadingSize"
+        let (ends, what) = if leading.is_some() {
+            ("LeadingSize", "size tag")
         } else {
-            "TerminationChar"
+            ("TerminationChar", "terminator")
         };
-        self.string_sizes_count(&cs, &sized, Some(ends), where_)?;
+        if leading.is_some() {
+            self.size_tag_unit(&cs, where_)?;
+        }
+        if self.resolve.is("string-size-includes", "reject") {
+            return rejected(
+                "string-size-includes",
+                where_,
+                &format!(
+                    "a string with {sized} and a {ends}, and XTCE doesn't \
+                     say whether a Variable string's maxSizeInBits counts \
+                     its {what} too (undefined 12)"
+                ),
+            );
+        }
+        // Under string-size-includes:counted-apart maxSizeInBits counts
+        // the characters alone, the size tag and the terminator taking bits
+        // of their own beyond them (undefined 12).
+        let apart = self.resolve.is("string-size-includes", "counted-apart");
         if apart && dyn_.is_some() {
             // The size is the entry's whole allocation, which leaves no
             // room outside it for what counted-apart puts there.
-            let what = if leading.is_some() {
-                "size tag"
-            } else {
-                "terminator"
-            };
             return unsupported(format!(
                 "{where_}: a Variable string whose size a DynamicValue or \
                  DiscreteLookupList gives, ended by a {ends}, under \
@@ -4754,37 +4720,24 @@ impl Compiler<'_> {
         })
     }
 
-    /// Refuses a string whose sizes the readings of undefined 12 take
-    /// differently, as `--resolve-open size-tag-unit:reject` and
-    /// `string-size-includes:reject` ask: a size tag in a character set
-    /// whose characters may take more than one byte, which may count bytes
-    /// or characters; and a size given with a size tag or terminator,
-    /// which may count them or not.
+    /// Refuses a string with a size tag whose character set the readings
+    /// of undefined 12 take differently, as `--resolve-open
+    /// size-tag-unit:reject` asks: the tag may count the string's bytes,
+    /// its bits or its characters.
     ///
     /// # Arguments
     ///
     /// * `cs`     - The string's character set.
-    /// * `sized`  - Its sizes, for the message: "a fixed size of 32 bits".
-    /// * `ends`   - What ends it, `LeadingSize` or `TerminationChar`, or
-    ///              None for a string that fills its fixed size.
     /// * `where_` - What it belongs to, for error messages.
     ///
     /// # Errors
     ///
-    /// Unsupported, if one of the two refuses it.
-    fn string_sizes_count(
-        &self,
-        cs: &str,
-        sized: &str,
-        ends: Option<&str>,
-        where_: &str,
-    ) -> Result<()> {
+    /// Unsupported, if `size-tag-unit:reject` refuses it.
+    fn size_tag_unit(&self, cs: &str, where_: &str) -> Result<()> {
         // A tag counting bytes and one counting bits differ in every
         // character set, US-ASCII's too.
         let base = cs.split('/').next().unwrap_or(cs);
-        if ends == Some("LeadingSize")
-            && self.resolve.is("size-tag-unit", "reject")
-        {
+        if self.resolve.is("size-tag-unit", "reject") {
             return rejected(
                 "size-tag-unit",
                 where_,
@@ -4792,24 +4745,6 @@ impl Compiler<'_> {
                     "a LeadingSize string of {base}, and XTCE doesn't say \
                      whether its size tag counts the string's bytes, its \
                      bits or its characters (undefined 12)"
-                ),
-            );
-        }
-        if let (Some(e), true) =
-            (ends, self.resolve.is("string-size-includes", "reject"))
-        {
-            let what = if e == "LeadingSize" {
-                "size tag"
-            } else {
-                "terminator"
-            };
-            return rejected(
-                "string-size-includes",
-                where_,
-                &format!(
-                    "a string with {sized} and a {e}, and XTCE doesn't say \
-                     whether a string's size counts its {what} too \
-                     (undefined 12)"
                 ),
             );
         }

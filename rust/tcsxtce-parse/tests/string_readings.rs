@@ -158,14 +158,31 @@ fn a_size_counts_the_tag_in_or_apart() {
     let r = "string-size-includes:counted-apart,size-tag-unit:bits";
     let m = runtime(&text, r);
     assert_eq!(encoded(&m, Datum::Str("ABCD")), Ok(b"\0\x20ABCD".to_vec()));
-    // A fixed size with a tag: the tag, then 32 bits of characters.
+}
+
+#[test]
+fn a_fixed_size_counts_its_tag_whatever_the_reading() {
+    // A FixedValue is the string's whole size in its container, the
+    // "box" it fits in (undefined 12): 32 bits hold the 8-bit tag and
+    // three characters, under every reading of string-size-includes and
+    // with this version's defaults, which refuse nothing here.
     let fixed = ascii(
         r#"<SizeInBits><Fixed><FixedValue>32</FixedValue></Fixed>
         <LeadingSize sizeInBitsOfSizeTag="8"/></SizeInBits>"#,
     );
-    let m = runtime(&fixed, "string-size-includes:counted-apart");
-    assert_eq!(encoded(&m, Datum::Str("AB")), Ok(b"\x02AB\0\0".to_vec()));
-    assert_eq!(decoded(&m, b"\x04ABCD"), self::text("ABCD"));
+    let o = Options::current("size-tag-unit:bytes");
+    assert!(try_compile_with(&[&fixed], &o).is_ok());
+    for r in [
+        "size-tag-unit:bytes",
+        "size-tag-unit:bytes,string-size-includes:reject",
+        "size-tag-unit:bytes,string-size-includes:counted-in",
+        "size-tag-unit:bytes,string-size-includes:counted-apart",
+    ] {
+        let m = runtime(&fixed, r);
+        assert_eq!(encoded(&m, Datum::Str("AB")), Ok(b"\x02AB\0".to_vec()));
+        assert_eq!(decoded(&m, b"\x03ABC"), self::text("ABC"), "{r}");
+        assert!(encoded(&m, Datum::Str("ABCD")).is_err(), "{r}");
+    }
 }
 
 #[test]
@@ -174,20 +191,18 @@ fn a_size_counts_the_terminator_in_or_apart() {
         r#"<SizeInBits><Fixed><FixedValue>32</FixedValue></Fixed>
         <TerminationChar>00</TerminationChar></SizeInBits>"#,
     );
-    // Counted in: four characters fill the field, with no terminator.
-    let m = runtime(&fixed, "string-size-includes:counted-in");
-    assert_eq!(encoded(&m, Datum::Str("ABCD")), Ok(b"ABCD".to_vec()));
-    assert_eq!(encoded(&m, Datum::Str("AB")), Ok(b"AB\0\0".to_vec()));
-    // Counted apart: the terminator always follows the characters, in a
-    // byte of its own beyond their 32 bits.
-    let m = runtime(&fixed, "string-size-includes:counted-apart");
-    assert_eq!(encoded(&m, Datum::Str("ABCD")), Ok(b"ABCD\0".to_vec()));
-    assert_eq!(encoded(&m, Datum::Str("AB")), Ok(b"AB\0\0\0".to_vec()));
-    assert!(encoded(&m, Datum::Str("ABCDE")).is_err());
-    assert_eq!(decoded(&m, b"ABCD\0"), text("ABCD"));
-    assert_eq!(decoded(&m, b"AB\0\0\0"), text("AB"));
-    // No terminator where one must follow.
-    assert_eq!(decoded(&m, b"ABCDE"), Err("Unterminated"));
+    // A fixed size counts the terminator, under every reading (undefined
+    // 12): four characters fill the field, with no terminator.
+    for r in [
+        "string-size-includes:reject",
+        "string-size-includes:counted-in",
+        "string-size-includes:counted-apart",
+    ] {
+        let m = runtime(&fixed, r);
+        assert_eq!(encoded(&m, Datum::Str("ABCD")), Ok(b"ABCD".to_vec()));
+        assert_eq!(encoded(&m, Datum::Str("AB")), Ok(b"AB\0\0".to_vec()));
+        assert!(encoded(&m, Datum::Str("ABCDE")).is_err(), "{r}");
+    }
     // A variable string: at most 32 bits of characters, then the
     // terminator.
     let variable = ascii(
@@ -275,10 +290,11 @@ fn fixed_in(charset: &str, bits: u32) -> String {
 
 #[test]
 fn strip_nul_ends_at_the_first_zero_code_unit() {
-    // Under nul-width:whole-character a zero byte that is half of a UTF-16
-    // code unit, or a quarter of a UTF-32 one, ends nothing: a rule that
-    // stopped at the first zero byte would give both strings empty.
-    let r = "string-fixed-padding:strip-nul,nul-width:whole-character";
+    // The NUL is a whole zero code unit (ambiguous 108): a zero byte that
+    // is half of a UTF-16 code unit, or a quarter of a UTF-32 one, ends
+    // nothing; a rule that stopped at the first zero byte would give both
+    // strings empty.
+    let r = "string-fixed-padding:strip-nul";
     let m = runtime(&fixed_in("UTF-16BE", 48), r);
     let packet = b"\x00\x41\x20\xac\x00\x00";
     assert_eq!(decoded(&m, packet), text("A\u{20ac}"));
@@ -290,10 +306,15 @@ fn strip_nul_ends_at_the_first_zero_code_unit() {
 }
 
 #[test]
-fn strip_nul_in_utf16_and_utf32_is_rejected_by_default() {
-    // XTCE's NUL is the one byte 00, which in UTF-16 and UTF-32 may be a
-    // zero byte or a whole zero character (ambiguous 108).
-    let r = "string-fixed-padding:strip-nul,nul-width:reject";
+fn strip_nul_in_utf16_and_utf32_is_read_with_no_option() {
+    // XTCE's NUL is a null character (ambiguous 108), so a fixed-size
+    // string in every character set is read under strip-nul with this
+    // version's defaults. UTF-16LE and UTF-32LE have no byteOrder, whose
+    // default contradicts them; that issue is settled here so as to reach
+    // this one.
+    let o = Options::current(
+        "string-fixed-padding:strip-nul,charset-byte-order:charset-wins",
+    );
     for (charset, bits) in [
         ("UTF-16", 48),
         ("UTF-16LE", 48),
@@ -301,44 +322,13 @@ fn strip_nul_in_utf16_and_utf32_is_rejected_by_default() {
         ("UTF-32", 64),
         ("UTF-32LE", 64),
         ("UTF-32BE", 64),
+        ("US-ASCII", 64),
+        ("UTF-8", 64),
     ] {
         let text = fixed_in(charset, bits);
-        let got = resolved(&text, r).unwrap_err();
-        assert!(got.contains("nul-width:reject rejects it"), "{got}");
-        assert!(got.contains("whole-character"), "{got}");
-        assert!(got.contains("ambiguous 108"), "{got}");
-        assert!(got.contains(charset), "{got}");
-        assert_strip_nul_refused_now(&text);
+        let got = try_compile_with(&[&text], &o);
+        assert!(got.is_ok(), "{charset}: {:?}", got.err());
     }
-    // Where a zero byte is the NUL character the readings agree, and
-    // nothing is refused.
-    for charset in ["US-ASCII", "ISO-8859-1", "Windows-1252", "UTF-8"] {
-        assert_eq!(resolved(&fixed_in(charset, 64), r), Ok(()), "{charset}");
-    }
-    // Nor is a string kept whole, which strips no NUL.
-    let r = "string-fixed-padding:keep-padding,nul-width:reject";
-    assert_eq!(resolved(&fixed_in("UTF-16BE", 48), r), Ok(()));
-}
-
-/// Asserts that this version's defaults, with
-/// `string-fixed-padding:strip-nul`, refuse a document as `nul-width`'s
-/// `reject` does.
-///
-/// # Arguments
-///
-/// * `text` - The document.
-///
-/// # Panics
-///
-/// If the document is taken, or refused for another reason.
-fn assert_strip_nul_refused_now(text: &str) {
-    // UTF-16LE and UTF-32LE have no byteOrder, whose default contradicts
-    // them; that issue is settled here so as to reach this one.
-    let o = Options::current(
-        "string-fixed-padding:strip-nul,charset-byte-order:charset-wins",
-    );
-    let got = try_compile_with(&[text], &o).unwrap_err().to_string();
-    assert!(got.contains(r#"["nul-width:reject"]) rejects it"#), "{got}");
 }
 
 /// A mission with a meta-command C whose arguments are N, an 8-bit
