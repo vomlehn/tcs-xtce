@@ -1381,15 +1381,10 @@ fn initial_values() {
         initial(&with(BINARY_T, r#" initialValue="ABCDEF""#), ""),
         Some(Lit::Bytes(vec![0xcd, 0xef]))
     );
-    // A shorter value: XTCE doesn't say what fills it out (incomplete
-    // 2), so it is refused, unless initial-binary-short:pad pads it with
-    // zeros at the front.
+    // A shorter value is padded with zeros at the front, which leave its
+    // number unchanged, as the same annotation aligns it (incomplete 2).
     let short = go(&with(BINARY_T, r#" initialValue="0A""#), "");
-    wrong(&short, "initial-binary-short:reject rejects it", "short");
-    let m = compile_with(
-        &[&short],
-        &Options::resolving("initial-binary-short:pad"),
-    );
+    let m = compile_with(&[&short], &Options::current(""));
     assert_eq!(
         m.nodes[0].get(&m.recs).fields[0].1.get(&m.recs).initial,
         Some(Lit::Bytes(vec![0x00, 0x0a]))

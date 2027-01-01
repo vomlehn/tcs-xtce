@@ -1106,6 +1106,13 @@ tag or terminator is read as its schema says, the tag or terminator
 ending it within that allocation, and <code>string-sizes:reject</code>
 no longer refuses it (contradictory 7). An XTCE 1.2 one is asked about
 as it is converted, under <code>string-sizes</code>, as before.</li>
+<li>A binary <code>initialValue</code> shorter than its size is padded
+with zeros at the front, with no option, and
+<code>initial-binary-short</code> is gone (incomplete 2, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>): the schema’s “truncated from the MSB (leftmost)”
+aligns the value as a number, which only zeros at the front leave
+unchanged.</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>

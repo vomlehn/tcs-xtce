@@ -795,6 +795,11 @@ how to get the old behaviour back where there is a way.
   and `string-sizes:reject` no longer refuses it (contradictory 7).
   An XTCE 1.2 one is asked about as it is converted, under
   `string-sizes`, as before.
+- A binary `initialValue` shorter than its size is padded with zeros
+  at the front, with no option, and `initial-binary-short` is gone
+  (incomplete 2, in [the issues document][issues]): the schema's
+  "truncated from the MSB (leftmost)" aligns the value as a number,
+  which only zeros at the front leave unchanged.
 
 ### Added
 

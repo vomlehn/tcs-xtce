@@ -2403,8 +2403,6 @@ fn starting(
 /// * `init`  - The value its slots start with, as read.
 /// * `nodes` - The packets.
 /// * `recs`  - The records of the model.
-/// * `pad`   - Whether a binary value shorter than its size is padded
-///             (`--resolve-open initial-binary-short:pad`).
 ///
 /// # Returns
 ///
@@ -2420,7 +2418,6 @@ fn fitted_start(
     init: Option<Lit>,
     nodes: &[Shared<Node>],
     recs: &Records,
-    pad: bool,
 ) -> std::result::Result<Option<Lit>, String> {
     if !crate::compile::fit::varies(vt) {
         return Ok(init);
@@ -2457,7 +2454,7 @@ fn fitted_start(
             &v,
             false,
             &crate::model::InitialFill::Element,
-            &crate::compile::fit::InType { pad },
+            &crate::compile::fit::InType,
             &format!("{key}'s initialValue"),
         )
         .map(Some)
@@ -2680,7 +2677,6 @@ impl Mission {
         let patterns = streams::Patterns::new(&model.streams, &c.recs);
         let mut slots = Vec::new();
         let widest = widest_bound(&model.nodes, &c.recs);
-        let pad = c.resolve.is(crate::compile::fit::SHORT_ISSUE, "pad");
         let mut params = Vec::new();
         // The slots of parameters marked readOnly.
         let mut read_only = Vec::new();
@@ -2735,7 +2731,6 @@ impl Mission {
                         init,
                         &model.nodes,
                         &c.recs,
-                        pad,
                     )?;
                     Ok((vt, init))
                 })
@@ -2875,7 +2870,6 @@ impl Mission {
                                 init,
                                 &model.nodes,
                                 &c.recs,
-                                pad,
                             )?;
                             Ok((vt, init))
                         })

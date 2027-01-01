@@ -1103,8 +1103,8 @@ own. The forms are:
        pattern
    * - Binary
      - ``hexBinary``, upper-case
-     - One shorter than a fixed size, unless ``--resolve-open
-       initial-binary-short:pad``
+     - None: one shorter than a fixed size is padded with zeros at the
+       front (`incomplete 2`_)
    * - Relative time
      - An ``xs:duration`` of seconds, such as ``PT1.5S`` or ``-PT0S``
      - NaN and the infinities
@@ -6847,10 +6847,9 @@ Initial values
    must be one the string's character set has, and the string must fit
    its field. Binary data is fitted to its fixed
    size: as the binary types' annotation says, "extra bits are truncated
-   from the MSB (leftmost)". A value shorter than its field is refused,
-   as XTCE doesn't say what fills it out, unless ``--resolve-open
-   initial-binary-short:pad`` pads it with zeros at the front
-   (`incomplete 2`_).
+   from the MSB (leftmost)". A value shorter than its field is padded
+   with zeros at the front, which that alignment implies (`incomplete
+   2`_).
 
    A value the application sets replaces the ``initialValue``, and so
    does a derived meta-command's ``ArgumentAssignment``, which it sends.

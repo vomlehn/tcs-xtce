@@ -1523,9 +1523,7 @@ impl Compiler<'_> {
                     &lit,
                     false,
                     &crate::model::InitialFill::Element,
-                    &super::fit::InType {
-                        pad: self.resolve.is(super::fit::SHORT_ISSUE, "pad"),
-                    },
+                    &super::fit::InType,
                     &format!("type {}'s initialValue", qname(key)),
                 )?;
             }
@@ -3563,9 +3561,7 @@ impl Compiler<'_> {
         let fitted = super::fit::fit_members(
             &members,
             &vals,
-            &super::fit::InType {
-                pad: self.resolve.is(super::fit::SHORT_ISSUE, "pad"),
-            },
+            &super::fit::InType,
             where_,
         )?;
         for (m, v) in members.iter_mut().zip(fitted) {

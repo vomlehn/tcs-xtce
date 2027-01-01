@@ -2305,7 +2305,6 @@ impl<'a> Compiler<'a> {
                 fixed: &nb.fixed,
                 derived: &nb.derived,
                 value: lc,
-                pad: self.resolve.is(super::fit::SHORT_ISSUE, "pad"),
             };
             let fill = l.fill.clone();
             let got = super::fit::fit(&vt, &read, whole, &fill, &src, &here)?;

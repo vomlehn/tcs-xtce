@@ -7,6 +7,7 @@
 
 mod xtce;
 
+use tcsxtce_parse::dynxtce::Resolutions;
 use tcsxtce_parse::model::{Error, Int, Lit, Mission};
 use tcsxtce_parse::setting::Spelling;
 use xtce::{dim, dynamic_with, fixed, mission, try_compile_with, Options};
@@ -205,19 +206,9 @@ fn a_binary_initial_value_is_fitted_to_its_size_fields_initial_value() {
             sized(&binary(), n2, &format!(r#" initialValue="{d}""#), true);
         assert_eq!(d_initial(&text, BIN), Some(Lit::Bytes(want)), "{d}");
     }
-    // A shorter value is refused (incomplete 2), or padded with zeros at
-    // the front with initial-binary-short:pad.
+    // A shorter value is padded with zeros at the front (incomplete 2).
     let text = sized(&binary(), n2, r#" initialValue="0A""#, true);
-    let got = refusal(&text, BIN);
-    for want in [
-        "(incomplete 2)",
-        "initial-binary-short:reject rejects it",
-        "its other resolution, pad",
-    ] {
-        assert!(got.contains(want), "{got:?} does not say {want:?}");
-    }
-    let both = "initial-binary-size:current,initial-binary-short:pad";
-    assert_eq!(d_initial(&text, both), Some(Lit::Bytes(vec![0x00, 0x0a])));
+    assert_eq!(d_initial(&text, BIN), Some(Lit::Bytes(vec![0x00, 0x0a])));
 }
 
 /// Binary data T whose size a DiscreteLookupList on N gives: 2 bytes
@@ -258,22 +249,18 @@ fn a_binary_initial_value_is_fitted_to_a_lookups_first_match() {
 }
 
 #[test]
-fn a_short_binary_initial_value_of_a_fixed_size_is_padded_on_request() {
-    // A fixed size of 2 bytes, and a value of 1.
+fn a_short_binary_initial_value_of_a_fixed_size_is_padded() {
+    // A fixed size of 2 bytes, and a value of 1: padded with zeros at the
+    // front, with no option (incomplete 2), and the option that refused
+    // it is gone.
     let fixed2 = r#"<BinaryParameterType name="T" initialValue="0A">
         <BinaryDataEncoding><SizeInBits><FixedValue>16</FixedValue>
         </SizeInBits></BinaryDataEncoding></BinaryParameterType>"#;
     let text = sized(fixed2, "", "", false);
-    let got = refusal(&text, "");
-    assert!(
-        got.contains("initial-binary-short:reject rejects it"),
-        "{got}"
-    );
-    assert!(got.contains("a value of 1 byte for binary type"), "{got}");
-    assert_eq!(
-        d_initial(&text, "initial-binary-short:pad"),
-        Some(Lit::Bytes(vec![0x00, 0x0a]))
-    );
+    assert_eq!(d_initial(&text, ""), Some(Lit::Bytes(vec![0x00, 0x0a])));
+    for gone in ["initial-binary-short:reject", "initial-binary-short:pad"] {
+        assert!(Resolutions::parse([gone]).is_err(), "{gone}");
+    }
     // A whole value needs neither.
     let whole = fixed2.replace(r#""0A""#, r#""000A""#);
     let text = sized(&whole, "", "", false);

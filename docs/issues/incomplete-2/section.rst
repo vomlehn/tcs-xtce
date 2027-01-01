@@ -24,5 +24,9 @@ Locations:
 * 660.1-G-2: not addressed.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
+Settled: the annotation's "truncated from the MSB (leftmost)" aligns the
+value at its right end, as a number, and only zeros at the front keep
+such a number's value; tcs-xtce pads so, with no option.
+
 tcs-xtce's reading: `incomplete 2 in the manual
 <tcs-xtce.html#reading-incomplete-2>`__.

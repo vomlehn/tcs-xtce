@@ -1516,8 +1516,8 @@ pattern</td>
 </tr>
 <tr><td>Binary</td>
 <td><tt class="docutils literal">hexBinary</tt>, upper-case</td>
-<td>One shorter than a fixed size, unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">initial-binary-short:pad</span></tt></td>
+<td>None: one shorter than a fixed size is padded with zeros at the
+front (<a class="reference external" href="xtce-issues.html#incomplete-2">incomplete 2</a>)</td>
 </tr>
 <tr><td>Relative time</td>
 <td>An <tt class="docutils literal">xs:duration</tt> of seconds, such as <tt class="docutils literal">PT1.5S</tt> or <tt class="docutils literal"><span class="pre">-PT0S</span></tt></td>
@@ -7142,10 +7142,9 @@ them (see <a class="reference external" href="xtce-issues.html#undefined-23">und
 must be one the string's character set has, and the string must fit
 its field. Binary data is fitted to its fixed
 size: as the binary types' annotation says, &quot;extra bits are truncated
-from the MSB (leftmost)&quot;. A value shorter than its field is refused,
-as XTCE doesn't say what fills it out, unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">initial-binary-short:pad</span></tt> pads it with zeros at the front
-(<a class="reference external" href="xtce-issues.html#incomplete-2">incomplete 2</a>).</p>
+from the MSB (leftmost)&quot;. A value shorter than its field is padded
+with zeros at the front, which that alignment implies (<a class="reference external" href="xtce-issues.html#incomplete-2">incomplete
+2</a>).</p>
 <p>A value the application sets replaces the <tt class="docutils literal">initialValue</tt>. What a
 packet gives a parameter with one that it leaves out, and which a
 derived meta-command sends where its <tt class="docutils literal">ArgumentAssignment</tt> gives
@@ -12036,7 +12035,7 @@ same packet with <tt class="docutils literal">N</tt> 8.</p>
 </div>
 <div class="section" id="types-and-encodings-1">
 <h3>Types and encodings</h3>
-<ol class="arabic simple">
+<ol class="arabic">
 <li><p id="reading-incomplete-1"><strong>A binary</strong> <tt class="docutils literal">initialValue</tt> <strong>whose size another value gives</strong>
 (<a class="reference external" href="xtce-issues.html#incomplete-1">incomplete 1</a>). By default, tcs-xtce refuses one as unsupported.
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">initial-binary-size:current</span></tt> reads it as XTCE's
@@ -12075,10 +12074,19 @@ both fit it to; and in the cases under Initial values in
 <a class="reference internal" href="#limitations">Limitations</a>.</p>
 </li>
 <li><p id="reading-incomplete-2"><strong>A binary</strong> <tt class="docutils literal">initialValue</tt> <strong>shorter than its size</strong>
-(<a class="reference external" href="xtce-issues.html#incomplete-2">incomplete 2</a>). By default, tcs-xtce refuses one as unsupported.
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">initial-binary-short:pad</span></tt> pads it with zeros at the
-front, as a number is padded and as tcs-xtce did before, so that
-<tt class="docutils literal">0A</tt> in a 16-bit field is <tt class="docutils literal">00 0A</tt>.</p>
+(<a class="reference external" href="xtce-issues.html#incomplete-2">incomplete 2</a>). tcs-xtce pads it with zeros at the front, as a
+number is padded, so that <tt class="docutils literal">0A</tt> in a 16-bit field is <tt class="docutils literal">00 0A</tt>.</p>
+<p>Why no option: the binary types' <tt class="docutils literal">initialValue</tt> annotation says
+extra bits are &quot;truncated from the MSB (leftmost)&quot; (XTCE 1.3 schema,
+lines 3351 and 3365; XTCE 1.2 schema, lines 3198 and 3212), which
+takes the value as a number whose leftmost bit is the most
+significant, aligned at its right end; only zeros at the front leave
+such a number unchanged, where zeros at the end would give one
+<tt class="docutils literal">hexBinary</tt> two numbers in fields of two widths. Nor is refusing it
+a reading: the schema's limit on an <tt class="docutils literal">initialValue</tt> (line 1106) is on
+values that exceed the type, not on shorter ones. Earlier versions
+had an option, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">initial-binary-short</span></tt>, whose default
+refused such a value; it is gone, and giving it is an error.</p>
 </li>
 <li><p id="reading-incomplete-3"><strong>A value of a type without a data encoding in a packet</strong>
 (<a class="reference external" href="xtce-issues.html#incomplete-3">incomplete 3</a>). tcs-xtce takes such a type where no packet lays
@@ -18040,15 +18048,6 @@ rejected, as XTCE doesn't say what count it has
 to the count that value has when the initial values are set; or
 kept whole where encoding computes the count from its length (see
 <a class="reference internal" href="#reading-undefined-62">reading-undefined-62</a>).</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">initial-binary-short</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A binary <tt class="docutils literal">initialValue</tt> shorter than its size is rejected, as
-XTCE doesn't say what fills it out (<a class="reference external" href="xtce-issues.html#incomplete-2">incomplete 2</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">pad</tt></td>
-<td>It is padded with zeros at the front, as tcs-xtce did before.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">initial-binary-size</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

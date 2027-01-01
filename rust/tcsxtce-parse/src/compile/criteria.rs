@@ -2339,9 +2339,8 @@ pub(crate) fn chars_text(lo: i64, hi: i64) -> String {
 /// Reads an initialValue, the value a field starts with, in the forms
 /// `literal` reads. A string may have C's escapes, as XTCE says, and must
 /// fit its field; binary data is fitted to its fixed size, its extra bits
-/// "truncated from the MSB (leftmost)"; a shorter value is refused, or,
-/// under `--resolve-open initial-binary-short:pad`, padded with zeros
-/// at the front.
+/// "truncated from the MSB (leftmost)", and a shorter value padded with
+/// zeros at the front, which leave its number unchanged (incomplete 2).
 /// Binary data whose size another value gives is kept whole, under
 /// `--resolve-open initial-binary-size:current`, for [`super::fit`] to
 /// fit where that value is known.
@@ -2503,17 +2502,9 @@ pub(crate) fn scalar_initial(
         let Lit::Bytes(v) = literal(vt, &text, false, here, vx)? else {
             unreachable!("binary data's literal is bytes")
         };
-        // A shorter value is padded only as `--resolve-open
-        // initial-binary-short:pad` says.
-        super::fit::short(
-            v.len(),
-            n,
-            &vt.key,
-            vx.resolve.is(super::fit::SHORT_ISSUE, "pad"),
-            here,
-        )?;
         // Extra bits are truncated from the most significant end, as the
-        // schema says, down to the field's bits.
+        // schema says, down to the field's bits, and a shorter value is
+        // padded with zeros there (incomplete 2).
         let mut out = if v.len() < n {
             let mut out = vec![0; n - v.len()];
             out.extend_from_slice(&v);

@@ -33,9 +33,6 @@ use crate::pyfmt::repr;
 /// The tag of the issue of binary data's initialValue.
 pub(crate) const BINARY_ISSUE: &str = "initial-binary-size";
 
-/// The tag of the issue of a binary initialValue shorter than its size.
-pub(crate) const SHORT_ISSUE: &str = "initial-binary-short";
-
 /// The tag of the issue of an array's initialValue.
 pub(crate) const ARRAY_ISSUE: &str = "initial-array-count";
 
@@ -71,30 +68,13 @@ pub(crate) trait Sources {
         issue: &str,
         here: &str,
     ) -> Result<(f64, String)>;
-
-    /// Says whether a binary value shorter than its size is padded with
-    /// zeros at the front, as `--resolve-open initial-binary-short:pad`
-    /// says, rather than refused.
-    ///
-    /// # Returns
-    ///
-    /// Whether it is.
-    fn pad(&self) -> bool;
 }
 
 /// The sources of a type's own initialValue, or a member's, which no
 /// packet gives: only an earlier member of the same aggregate has a value.
-pub(crate) struct InType {
-    /// Whether a binary value shorter than its size is padded with zeros
-    /// at the front (`--resolve-open initial-binary-short:pad`).
-    pub(crate) pad: bool,
-}
+pub(crate) struct InType;
 
 impl Sources for InType {
-    fn pad(&self) -> bool {
-        self.pad
-    }
-
     fn current(
         &self,
         d: &DynSize,
@@ -124,9 +104,6 @@ pub(crate) struct InPacket<'r> {
     pub(crate) derived: &'r Dict<Shared<Local>, (Shared<Local>, DynSize)>,
     /// The value whose initialValue is fitted.
     pub(crate) value: Shared<Local>,
-    /// Whether a binary value shorter than its size is padded with zeros
-    /// at the front (`--resolve-open initial-binary-short:pad`).
-    pub(crate) pad: bool,
 }
 
 impl InPacket<'_> {
@@ -355,10 +332,6 @@ impl Look for Starts<'_> {
 }
 
 impl Sources for InPacket<'_> {
-    fn pad(&self) -> bool {
-        self.pad
-    }
-
     fn current(
         &self,
         d: &DynSize,
@@ -662,10 +635,9 @@ fn fit_in(
             } else {
                 (size(d, inner, src, BINARY_ISSUE, here)? as usize, 0)
             };
-            short(b.len(), n, &vt.key, src.pad(), here)?;
             // "Extra bits are truncated from the MSB (leftmost)" (XTCE 1.3
             // schema, line 3351), and a shorter value is padded with zeros
-            // there, as a fixed size's is under initial-binary-short:pad.
+            // there, as a fixed size's is (incomplete 2).
             let mut out = if b.len() < n {
                 let mut out = vec![0; n - b.len()];
                 out.extend_from_slice(b);
@@ -957,40 +929,3 @@ fn size(
     Ok(n as i64)
 }
 
-/// Refuses a binary initialValue shorter than the bytes it is fitted to,
-/// unless `--resolve-open initial-binary-short:pad` pads it with zeros at
-/// the front (incomplete 2).
-///
-/// # Arguments
-///
-/// * `len`  - The value's bytes.
-/// * `n`    - The bytes it is fitted to.
-/// * `key`  - The binary type's qualified name, for the message.
-/// * `pad`  - Whether a shorter value is padded.
-/// * `here` - Names the initialValue, for the message.
-///
-/// # Errors
-///
-/// Invalid, as `initial-binary-short:reject` rejects a shorter value.
-pub(crate) fn short(
-    len: usize,
-    n: usize,
-    key: &str,
-    pad: bool,
-    here: &str,
-) -> Result<()> {
-    if len >= n || pad {
-        return Ok(());
-    }
-    crate::resolve::rejected(
-        SHORT_ISSUE,
-        here,
-        &format!(
-            "a value of {len} byte{} for binary type {key}, which holds {n}, \
-             where XTCE says only that extra bits are truncated from the most \
-             significant end, not what fills out a shorter value \
-             (incomplete 2); give a value of {n} bytes",
-            if len == 1 { "" } else { "s" }
-        ),
-    )
-}
