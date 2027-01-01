@@ -2363,7 +2363,11 @@ no annotation.</li>
 anonymous enumeration with no annotation.</li>
 <li>660.1-G-2: 4.3.2.2.5.2, &quot;bitOrder Attribute&quot;, p. 4-24: &quot;whether the
 Most Significant Bit (MSB) or Least Significant Bit (LSB) is the first
-bit in the stream&quot;, for one value only.</li>
+bit in the stream&quot;, for one value only; 4.3.4.8.10.2.2,
+&quot;LocationInContainerInBits&quot;, pp. 4-147 and 4-148: entries without a
+location are &quot;placed 'back to back' without gap&quot;, which, with the
+schema's <tt class="docutils literal">LocationInContainerInBitsType</tt> (XTCE 1.3 schema, line 587;
+XTCE 1.2 schema, line 550), settles the point (see the reading).</li>
 <li>660.0-B-2: as XTCE 1.2, p. 17; and through Annex A, the XTCE 1.2
 schema.</li>
 </ul>
@@ -2447,7 +2451,10 @@ multibyte parameters&quot;.</li>
 (line 2159); <tt class="docutils literal">LeadingSize</tt> (lines 2259 and 2261), &quot;SizeTag must be an
 unsigned Integer&quot;.</li>
 <li>660.1-G-2: 4.3.2.2.5.1, &quot;General&quot;, p. 4-24: &quot;All DataEncodings share
-the same parent schema type (DataEncodingType)&quot;; 4.3.2.2.5.5.2,
+the same parent schema type (DataEncodingType)&quot;; 4.3.2.2.5.4,
+&quot;ByteOrder Attribute&quot;, p. 4-26: <tt class="docutils literal">bitOrder</tt>, &quot;which is present in every
+DataEncoding&quot;, orders the bits &quot;Within each byte&quot;, which settles a
+string's and binary data's bytes (see the reading); 4.3.2.2.5.5.2,
 &quot;encoding Attribute&quot;, p. 4-28: &quot;Where the byte order is applicable, it
 may conflict with the byteOrder attribute&quot;; 4.3.2.2.5.5.6,
 &quot;SizeInBits/LeadingSize Element&quot;, p. 4-29: &quot;The size should always be
@@ -4306,20 +4313,25 @@ of <tt class="docutils literal">SequenceContainerType</tt> and <tt class="docuti
 <li>660.1-G-2: 4.3.4.9.5.2, &quot;Inheritance Rules&quot;, p. 4-152, and its Table
 4-19, &quot;Container Inheritance Rules&quot;, p. 4-153, which give rules for a
 derived container's size, under a <tt class="docutils literal">SizeInContainer</tt> element the
-schema lacks, and for its <tt class="docutils literal">EntryList</tt> (the base's entries first), and
-none for its error checks; 4.4.5.2.3.4, &quot;MetaCommand Inheritance&quot;, p.
-4-164, applies the same rules to a <tt class="docutils literal">CommandContainer</tt>.</li>
+schema lacks, and for its <tt class="docutils literal">EntryList</tt> (the base's entries first, rule
+b), p. 4-152), and none for its error checks; 4.4.5.2.3.4, &quot;MetaCommand
+Inheritance&quot;, p. 4-164, applies the same rules to a
+<tt class="docutils literal">CommandContainer</tt>. With the XTCE 1.3 schema's check annotations,
+&quot;applied to all or part of this container definition&quot; (lines 4826 to
+4843), and its <tt class="docutils literal">reference</tt> annotation, &quot;the beginning or the end of
+the container&quot; (line 3966), rule b) settles the point (see the
+reading).</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-159">undefined 159 in the manual</a>.</p>
 <p>Related: <a class="reference internal" href="#undefined-81">undefined 81</a>, the same question for the checks of a command's
 base containers.</p>
 <p>Text to add, for a committee proposal: the inheritance rules should say
-whether a derived container's <tt class="docutils literal">ErrorDetectCorrect</tt> covers the whole
-packet, or the whole included container, from its start, or only the
-container's own entries. tcs-xtce refuses such a check by default, and
-reads it as covering the whole packet or included container on request,
-until the committee settles it.</p>
+that a derived container's <tt class="docutils literal">ErrorDetectCorrect</tt> covers the whole packet,
+or the whole included container, from its start, inherited entries
+included; and XTCE 1.2's <tt class="docutils literal">reference</tt> attributes (XTCE 1.2 schema, lines
+2390, 3750 and 3967) should say, as XTCE 1.3's do, where the checked
+bits are counted from: the container's first bit or its last.</p>
 </div>
 <div class="section" id="undefined-160-which-entries-a-derived-container-s-transform-covers">
 <span id="undefined-160"></span><h3>Undefined 160: Which entries a derived container's transform covers</h3>
@@ -4730,7 +4742,9 @@ means on a value that the packet computes.</p>
 (lines 2541 and 2543), <tt class="docutils literal">CRCType</tt> (lines 3970 and 3972), <tt class="docutils literal">ParityType</tt>
 (lines 4216 and 4218) and <tt class="docutils literal">XORType</tt> (lines 5718 and 5720): &quot;Reference
 to the parameter that contains the value of ... based on this container&quot;,
-with nothing on repeats, criteria or assignments.</li>
+with nothing on repeats, criteria or assignments; with the Element
+Description's 4.3.4.8.5.1 below, &quot;based on this container&quot; settles a
+check in a repeated container (see the reading).</li>
 <li>XTCE 1.2 specification: not addressed.</li>
 <li>XTCE 1.2 schema: not addressed; the check types have no <tt class="docutils literal">parameterRef</tt>.</li>
 <li>XTCE 1.1 specification and schema: not addressed.</li>
@@ -5102,10 +5116,12 @@ repeats (line 5561).</li>
 <li>XTCE 1.1 specification: not addressed.</li>
 <li>XTCE 1.1 schema: the same annotation on <tt class="docutils literal">referenceLocation</tt> (line
 370); <tt class="docutils literal">RepeatEntry</tt> (line 385) and <tt class="docutils literal">RepeatType</tt> (line 2913).</li>
-<li>660.1-G-2: not addressed; 4.3.4.8.10.2.2, &quot;referenceLocation
-Attribute&quot;, p. 4-148, makes the use of <tt class="docutils literal">containerEnd</tt> and
-<tt class="docutils literal">nextEntry</tt> depend on &quot;a known fixed size or range&quot;, saying nothing
-of repeated entries.</li>
+<li>660.1-G-2: 4.3.4.8.10.2.2, &quot;referenceLocation Attribute&quot;, p. 4-148,
+makes the use of <tt class="docutils literal">containerEnd</tt> and <tt class="docutils literal">nextEntry</tt> depend on &quot;a known
+fixed size or range&quot;, saying nothing of repeated entries; 5.3.5, &quot;In
+Combination&quot;, p. 5-8, processes an entry's <tt class="docutils literal">RepeatEntry</tt> before its
+location and says &quot;Any RepeatEntry should be treated as a single unit&quot;,
+which settles the point (see the reading).</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-177">undefined 177 in the manual</a>.</p>
@@ -5189,7 +5205,11 @@ and 281) and <tt class="docutils literal">ArgumentArrayParameterRefEntryType</tt
 302), the same. <tt class="docutils literal">ParameterType</tt>'s <tt class="docutils literal">initialValue</tt> (lines 1104 and
 1106) and <tt class="docutils literal">ArgumentType</tt>'s (lines 1689 and 1691) give &quot;arrays using
 JSON syntax&quot;, and <tt class="docutils literal">ArrayDataTypeType</tt>'s (lines 3195 and 3197) &quot;the
-individual elements of the array&quot;, each of the whole array.</li>
+individual elements of the array&quot;, each of the whole array.
+<tt class="docutils literal">DimensionType</tt> (lines 3423 and 3429), which an entry's
+<tt class="docutils literal">DimensionList</tt> is a list of: for partial entries of an array, a
+starting and an ending index, counted from zero, which settles the
+point (see the reading).</li>
 <li>XTCE 1.2 specification: not addressed.</li>
 <li>XTCE 1.2 schema: the same <tt class="docutils literal">ArrayParameterRefEntryType</tt> (lines 367
 and 369) and its <tt class="docutils literal">DimensionList</tt> (lines 377 and 379); no
@@ -5199,7 +5219,8 @@ and 369) and its <tt class="docutils literal">DimensionList</tt> (lines 377 and 
 <li>XTCE 1.1 schema: <tt class="docutils literal">ArrayParameterRefEntryType</tt> (lines 537 and 539):
 &quot;the entry may represent only a part of the Array&quot;; no array
 <tt class="docutils literal">initialValue</tt>.</li>
-<li>660.1-G-2: not addressed.</li>
+<li>660.1-G-2: 4.3.2.5.4.1, p. 4-120: an entry's dimension sizes &quot;can be
+subset&quot;, saying nothing of the <tt class="docutils literal">initialValue</tt>.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-66">undefined 66 in the manual</a>.</p>
@@ -8328,6 +8349,17 @@ Element&quot;, p. 4-90: &quot;SizeInBits is used to specify the length using
 FixedValue, DynamicValue, or DiscreteLookup.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>The schema and the Element Description settle it: the value occupies
+its <tt class="docutils literal">SizeInBits</tt> exactly, the next entry following at once:</p>
+<ul class="simple">
+<li>XTCE 1.3 schema, <tt class="docutils literal">BinaryDataEncodingType</tt>'s <tt class="docutils literal">SizeInBits</tt> (line
+3865): the bits &quot;this value occupies on the stream&quot;, which count only
+its own bits; <tt class="docutils literal">LocationInContainerInBitsType</tt> (line 587): the next
+entry follows &quot;contiguously from the last occupied bit&quot;.</li>
+<li>660.1-G-2, 4.3.4.8.10.2.2, &quot;referenceLocation Attribute&quot;, pp. 4-147
+and 4-148: entries with no location are placed &quot;back to back&quot; without
+a gap.</li>
+</ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-6">incomplete 6 in the manual</a>.</p>
 </div>
 </div>
@@ -9912,7 +9944,10 @@ A.2, &quot;Schema Text&quot;, p. 60, reprints the 1.1 schema's two.</li>
 <li>660.1-G-2: 4.3.2.2.5.4, &quot;ByteOrder Attribute&quot;, p. 4-25: the example,
 <tt class="docutils literal"><span class="pre">bitOrder=&quot;leastSignificantBitFirst&quot;</span> <span class="pre">sizeInBits=&quot;24&quot;</span></tt>; p. 4-26: &quot;Within
 each byte in this construction, the bits are ordered from low-bit first
-to high-bit.&quot; and &quot;The bit ordering applies to the entire construction.&quot;</li>
+to high-bit.&quot; and &quot;The bit ordering applies to the entire construction.&quot;
+The example receives the most significant byte first, which the second
+sentence, read as reversing the whole value, would contradict, so the
+section settles the point (see the reading).</li>
 <li>660.0-B-2: as XTCE 1.2, p. 17.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-2">ambiguous 2 in the manual</a>.</p>
@@ -9934,7 +9969,9 @@ or the bits after the first <tt class="docutils literal">sizeInBits</tt> written
 <tt class="docutils literal">binaryValue</tt> (line 344), annotation (line 346): &quot;should have sufficient
 bit length to accomodate the size in bits&quot;, &quot;the most significant
 unnecessary bits are dropped&quot; and &quot;should be in network byte order&quot;;
-<tt class="docutils literal">sizeInBits</tt> (line 349).</li>
+<tt class="docutils literal">sizeInBits</tt> (line 349). The dropping rule puts the value at the least
+significant end of its field, which settles a value shorter than its
+size (see the reading).</li>
 <li>XTCE 1.2 specification: not addressed.</li>
 <li>XTCE 1.2 schema: the same annotation, <tt class="docutils literal">ArgumentFixedValueEntryType</tt>'s
 <tt class="docutils literal">binaryValue</tt> (lines 296, 307 and 309); <tt class="docutils literal">sizeInBits</tt> (line 312).</li>
@@ -12946,8 +12983,9 @@ meaning as bits being decoded.</p>
 <span id="contradictory-20"></span><h3>Contradictory 20: Segment <tt class="docutils literal">order</tt></h3>
 <p>The segment entries' annotations say the first segment has
 <tt class="docutils literal"><span class="pre">order=&quot;0&quot;</span></tt>, but <tt class="docutils literal">order</tt> is a positive integer, at least 1; the
-Element Description's example numbers from 0. Nor is it said whether the
-first part is the most significant.</p>
+Element Description's example numbers from 0. Nor is it said, for a
+parameter, whether its first part is the most significant; the
+annotations' &quot;the first part ... first&quot; settles that (see the reading).</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
