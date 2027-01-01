@@ -3455,6 +3455,11 @@ impl<'a> Compiler<'a> {
     /// * `bc`     - The key of the CommandContainer named.
     /// * `where_` - What names it, for the message.
     ///
+    /// # Returns
+    ///
+    /// Never a value: the result is always the error below, typed to fit
+    /// whatever its caller returns.
+    ///
     /// # Errors
     ///
     /// Always Unsupported, saying the container is private.

@@ -294,7 +294,11 @@ fn received(m: &Mission, data: &[u8]) -> Result<String, String> {
 ///
 /// # Returns
 ///
-/// The mission, or why it was refused, as text.
+/// The mission.
+///
+/// # Errors
+///
+/// Why the document was refused, as text.
 fn yamcs(text: &str, flags: &str) -> Result<Mission, String> {
     let given = Some(flags).filter(|f| !f.is_empty());
     let mut resolve =
