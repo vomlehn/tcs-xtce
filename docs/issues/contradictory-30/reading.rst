@@ -20,11 +20,22 @@
     divisor, as a modulo does in mathematics and Python: ``7 % -3`` is
     ``-2``. Under ``modulo-sign:truncated``, tcs-xtce's own too, it
     takes the sign of the dividend, as a remainder does in C (``fmod``)
-    and Rust: ``7 % -3`` is ``1``. The two agree where the operands are
-    of one sign.
+    and Rust: ``7 % -3`` is ``1``. Under ``modulo-sign:euclidean`` it
+    is never below zero, the remainder of a Euclidean division, as the
+    same list of operators names ``div`` the "Euclidean division
+    quotient" (line 5182) and ``%`` can be read as its pair: ``7 % -3``
+    is ``1`` and ``-7 % -3`` is ``2``. The Euclidean quotient and
+    remainder are defined by Raymond T. Boute, "The Euclidean definition
+    of the functions div and mod", ACM Transactions on Programming
+    Languages and Systems 14(2), 127-144, 1992,
+    https://doi.org/10.1145/128861.128862. The three agree where neither
+    operand is below zero, or the dividend is zero; floored and
+    truncated also agree where both are below zero, where Euclidean
+    differs: ``-7 % -3`` is ``-1`` under the two.
 
     By default tcs-xtce refuses as unsupported a ``%`` whose operands
-    may be of different signs (``--resolve-open modulo-sign:reject``).
+    may not both be at least zero (``--resolve-open
+    modulo-sign:reject``), as the three readings may differ there.
     It knows an operand's sign before any packet is read only for a
     constant, the raw value of an ``unsigned``, ``BCD`` or ``packedBCD``
     ``IntegerDataEncoding`` (the value calibrated, or a parameter's that

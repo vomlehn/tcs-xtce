@@ -4894,6 +4894,12 @@ fn modulo_sign() {
             "MathOperator::Rem",
             "XTCE_PK_OP_REM",
         ),
+        (
+            "modulo-sign:euclidean",
+            "1",
+            "MathOperator::EuclidMod",
+            "XTCE_PK_OP_EUCLID_MOD",
+        ),
     ] {
         let script = "print(int(sat.P.decode(bytes([7])).x))\n";
         if let Some(got) = in_python(&doc, flags, script) {

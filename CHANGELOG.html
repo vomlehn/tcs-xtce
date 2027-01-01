@@ -1065,6 +1065,16 @@ repeated parameter’s copies each encoded from their own values; and
 </ul>
 <h3 id="added">Added</h3>
 <ul>
+<li><p><code>--resolve-open modulo-sign:euclidean</code> (contradictory
+30) reads <code>%</code> as the Euclidean remainder, never below zero,
+the pair of the schema’s <code>div</code> (“Euclidean division
+quotient”): <code>-7 % -3</code> is 2. It runs in the run-time codec and
+generated Rust, C and Python through a new runtime operator,
+<code>EuclidMod</code> (<code>XTCE_PK_OP_EUCLID_MOD</code> in C,
+<code>"emod"</code> in Python). <code>modulo-sign:reject</code>, the
+default, now also refuses a <code>%</code> whose operands may both be
+below zero, where floored and truncated agree but Euclidean
+doesn’t.</p></li>
 <li><p><code>make refresh</code> brings everything generated up to date
 after merging main or switching branches: the bindings and the test
 missions’ code, the Python extension modules, <code>libtcsxtce</code>

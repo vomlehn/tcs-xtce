@@ -3226,6 +3226,9 @@ enum {
 	XTCE_PK_OP_SUB,
 	/* a * b */
 	XTCE_PK_OP_MUL,
+	/* a modulo b, never below zero, the remainder of div: % under
+	 * --resolve-open modulo-sign:euclidean */
+	XTCE_PK_OP_EUCLID_MOD,
 };
 
 /** Truncates a double to a 64-bit integer.

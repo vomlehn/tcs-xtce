@@ -518,6 +518,8 @@ pub fn math_op(op: &str) -> &'static str {
         "max" => "Max",
         // % read as truncated (--resolve-open modulo-sign:truncated).
         "rem" => "Rem",
+        // % read as Euclidean (--resolve-open modulo-sign:euclidean).
+        "emod" => "EuclidMod",
         // Written as plain arithmetic but where undefined operations fail
         // (--resolve-open undefined-arithmetic:runtime-error).
         "+" => "Add",

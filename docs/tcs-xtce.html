@@ -4800,8 +4800,9 @@ operator is supported, with the operands from the bottom of the stack
 first:</p>
 <ul class="simple">
 <li><tt class="docutils literal">+ - * /</tt>, <tt class="docutils literal">%</tt> (the modulo, with the sign of the divisor under
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">modulo-sign:floored</span></tt> and of the dividend under
-<tt class="docutils literal"><span class="pre">modulo-sign:truncated</span></tt>; see <a class="reference internal" href="#reading-contradictory-30">reading-contradictory-30</a>),
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">modulo-sign:floored</span></tt>, of the dividend under
+<tt class="docutils literal"><span class="pre">modulo-sign:truncated</span></tt>, and never below zero under
+<tt class="docutils literal"><span class="pre">modulo-sign:euclidean</span></tt>; see <a class="reference internal" href="#reading-contradictory-30">reading-contradictory-30</a>),
 <tt class="docutils literal">div</tt> (the Euclidean quotient of two operands: the schema's
 notation shows one, but a quotient needs two), <tt class="docutils literal">^</tt> (<tt class="docutils literal"><span class="pre">x1**x2</span></tt>),
 <tt class="docutils literal">y^x</tt> (<tt class="docutils literal"><span class="pre">x2**x1</span></tt>), <tt class="docutils literal">abs</tt>, <tt class="docutils literal">int</tt> (the integer part), <tt class="docutils literal">min</tt> and
@@ -15137,10 +15138,21 @@ remainder behavior&quot; (XTCE 1.3 schema, <tt class="docutils literal">MathOper
 divisor, as a modulo does in mathematics and Python: <tt class="docutils literal">7 % <span class="pre">-3</span></tt> is
 <tt class="docutils literal"><span class="pre">-2</span></tt>. Under <tt class="docutils literal"><span class="pre">modulo-sign:truncated</span></tt>, tcs-xtce's own too, it
 takes the sign of the dividend, as a remainder does in C (<tt class="docutils literal">fmod</tt>)
-and Rust: <tt class="docutils literal">7 % <span class="pre">-3</span></tt> is <tt class="docutils literal">1</tt>. The two agree where the operands are
-of one sign.</p>
+and Rust: <tt class="docutils literal">7 % <span class="pre">-3</span></tt> is <tt class="docutils literal">1</tt>. Under <tt class="docutils literal"><span class="pre">modulo-sign:euclidean</span></tt> it
+is never below zero, the remainder of a Euclidean division, as the
+same list of operators names <tt class="docutils literal">div</tt> the &quot;Euclidean division
+quotient&quot; (line 5182) and <tt class="docutils literal">%</tt> can be read as its pair: <tt class="docutils literal">7 % <span class="pre">-3</span></tt>
+is <tt class="docutils literal">1</tt> and <tt class="docutils literal"><span class="pre">-7</span> % <span class="pre">-3</span></tt> is <tt class="docutils literal">2</tt>. The Euclidean quotient and
+remainder are defined by Raymond T. Boute, &quot;The Euclidean definition
+of the functions div and mod&quot;, ACM Transactions on Programming
+Languages and Systems 14(2), 127-144, 1992,
+<a class="reference external" href="https://doi.org/10.1145/128861.128862">https://doi.org/10.1145/128861.128862</a>. The three agree where neither
+operand is below zero, or the dividend is zero; floored and
+truncated also agree where both are below zero, where Euclidean
+differs: <tt class="docutils literal"><span class="pre">-7</span> % <span class="pre">-3</span></tt> is <tt class="docutils literal"><span class="pre">-1</span></tt> under the two.</p>
 <p>By default tcs-xtce refuses as unsupported a <tt class="docutils literal">%</tt> whose operands
-may be of different signs (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">modulo-sign:reject</span></tt>).
+may not both be at least zero (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">modulo-sign:reject</span></tt>), as the three readings may differ there.
 It knows an operand's sign before any packet is read only for a
 constant, the raw value of an <tt class="docutils literal">unsigned</tt>, <tt class="docutils literal">BCD</tt> or <tt class="docutils literal">packedBCD</tt>
 <tt class="docutils literal">IntegerDataEncoding</tt> (the value calibrated, or a parameter's that
@@ -18091,9 +18103,10 @@ is written without a terminator. It was the default before 1.0;
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">modulo-sign</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A <tt class="docutils literal">%</tt> whose operands may be of different signs is refused as
+<td>A <tt class="docutils literal">%</tt> whose operands may not both be at least zero is refused as
 unsupported, as the schema leaves the sign of its result open
-(<a class="reference external" href="xtce-issues.html#contradictory-30">contradictory 30</a>). Only a constant, the raw value of an
+(<a class="reference external" href="xtce-issues.html#contradictory-30">contradictory 30</a>): of different signs, floored and truncated
+differ; both negative, Euclidean differs from them. Only a constant, the raw value of an
 <tt class="docutils literal">unsigned</tt>, <tt class="docutils literal">BCD</tt> or <tt class="docutils literal">packedBCD</tt> <tt class="docutils literal">IntegerDataEncoding</tt> (the
 value calibrated, or a parameter's read with
 <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> when no algorithm gives it values),
@@ -18110,6 +18123,14 @@ is in mathematics.</td>
 <td><tt class="docutils literal">truncated</tt></td>
 <td>The result takes the sign of the dividend, as C's <tt class="docutils literal">fmod</tt> gives
 it. Source: tcs-xtce's own, as a remainder is in C.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">euclidean</tt></td>
+<td>The result is never below zero: the remainder of the Euclidean
+division whose quotient the operator <tt class="docutils literal">div</tt> gives, so that
+<tt class="docutils literal"><span class="pre">-7</span> % <span class="pre">-3</span></tt> is <tt class="docutils literal">2</tt>. Source: the schema's <tt class="docutils literal">div</tt>, &quot;Euclidean
+division quotient&quot; (XTCE 1.3 schema, <tt class="docutils literal">MathOperatorsType</tt>, line
+5182), paired with <tt class="docutils literal">%</tt>; Boute (1992) defines the pair.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">multi-range-inside</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

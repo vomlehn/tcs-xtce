@@ -6109,6 +6109,10 @@ pub enum MathOperator {
     Sub,
     /// `*`, as `+` is written.
     Mul,
+    /// `%` read as Euclidean (`--resolve-open modulo-sign:euclidean`):
+    /// the remainder of the Euclidean division `div` gives, never below
+    /// zero, whatever the operands' signs.
+    EuclidMod,
 }
 
 impl MathOperator {
@@ -6144,7 +6148,8 @@ impl MathOperator {
     }
 
     /// Looks up a MathOperationCalibrator operator by its XTCE symbol, or
-    /// `rem`, the name tcs-xtce gives `%` read as truncated.
+    /// by a name tcs-xtce gives a reading of one: `rem` for `%` read as
+    /// truncated, `emod` for `%` read as Euclidean.
     ///
     /// # Arguments
     ///
@@ -6202,6 +6207,7 @@ impl MathOperator {
             "+" => Add,
             "-" => Sub,
             "*" => Mul,
+            "emod" => EuclidMod,
             _ => return None,
         })
     }
@@ -6281,6 +6287,17 @@ pub fn math(op: MathOperator, a: f64, b: f64) -> f64 {
                 a % b
             } else {
                 f64::NAN
+            }
+        }
+        EuclidMod => {
+            if b == 0.0 || !a.is_finite() {
+                return f64::NAN;
+            }
+            let r = a % b;
+            if r < 0.0 {
+                r + b.abs()
+            } else {
+                r
             }
         }
         EuclidDiv => {
@@ -6516,8 +6533,8 @@ pub fn undefined(
     Some(match op {
         Div if b == 0.0 => u::DIV_ZERO,
         Div if nan => u::DIV_INFINITE,
-        Mod | Rem if b == 0.0 => u::MOD_ZERO,
-        Mod | Rem if nan => u::MOD_INFINITE,
+        Mod | Rem | EuclidMod if b == 0.0 => u::MOD_ZERO,
+        Mod | Rem | EuclidMod if nan => u::MOD_INFINITE,
         EuclidDiv if b == 0.0 => u::EUCLID_ZERO,
         EuclidDiv if nan => u::EUCLID_INFINITE,
         Pow if a == 0.0 && b < 0.0 => u::POW_ZERO,
@@ -11176,6 +11193,27 @@ mod tests {
     }
 
     #[test]
+    fn modulo_readings_differ_by_sign() {
+        // Contradictory 30: floored % takes the divisor's sign, truncated
+        // the dividend's, Euclidean is never below zero; with both
+        // operands negative only Euclidean differs.
+        use MathOperator::*;
+        for (a, b, floored, truncated, euclidean) in [
+            (7.0, 3.0, 1.0, 1.0, 1.0),
+            (7.0, -3.0, -2.0, 1.0, 1.0),
+            (-7.0, 3.0, 2.0, -1.0, 2.0),
+            (-7.0, -3.0, -1.0, -1.0, 2.0),
+            (-6.0, -3.0, 0.0, 0.0, 0.0),
+        ] {
+            assert_eq!(math(Mod, a, b), floored, "{a} {b}");
+            assert_eq!(math(Rem, a, b), truncated, "{a} {b}");
+            assert_eq!(math(EuclidMod, a, b), euclidean, "{a} {b}");
+        }
+        assert!(math(EuclidMod, 7.0, 0.0).is_nan());
+        assert_eq!(MathOperator::from_name("emod"), Some(EuclidMod));
+    }
+
+    #[test]
     fn undefined_operations() {
         // Undefined 47: what the schema calls undefined, and what IEEE 754
         // signals as an invalid operation or a division by zero.
@@ -11189,6 +11227,9 @@ mod tests {
             (Div, 1.0, 4.0, None),
             (Mod, 7.0, 0.0, Some(u::MOD_ZERO)),
             (Rem, inf, 2.0, Some(u::MOD_INFINITE)),
+            (EuclidMod, 7.0, 0.0, Some(u::MOD_ZERO)),
+            (EuclidMod, inf, 2.0, Some(u::MOD_INFINITE)),
+            (EuclidMod, -7.0, -3.0, None),
             (Mod, 7.0, -3.0, None),
             (EuclidDiv, 7.0, 0.0, Some(u::EUCLID_ZERO)),
             (EuclidDiv, inf, 2.0, Some(u::EUCLID_INFINITE)),

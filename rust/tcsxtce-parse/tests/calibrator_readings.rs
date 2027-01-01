@@ -848,11 +848,66 @@ fn modulo_sign_rejects_operands_that_may_differ_in_sign() {
         "F",
     );
     assert!(resolved(&signed, reject).is_err());
-    // The run-time codec: raw 7 % -3 is -2 floored, 1 truncated.
+    // The run-time codec: raw 7 % -3 is -2 floored, 1 truncated, 1
+    // Euclidean.
     let text = calibrated(&modulo("-3"));
     for (flags, want) in [
         ("modulo-sign:floored", "Float(-2.0)"),
         ("modulo-sign:truncated", "Float(1.0)"),
+        ("modulo-sign:euclidean", "Float(1.0)"),
+    ] {
+        let m = runtime(&text, flags);
+        assert_eq!(decoded(&m, &[7]), Ok(want.into()), "{flags}");
+    }
+}
+
+/// A MathOperationCalibrator giving the raw value's negation modulo a
+/// constant, the raw value being unsigned, so that the dividend is at
+/// most zero.
+///
+/// # Arguments
+///
+/// * `divisor` - The constant.
+///
+/// # Returns
+///
+/// The calibrator.
+fn negated_modulo(divisor: &str) -> String {
+    format!(
+        "<MathOperationCalibrator><ValueOperand>0</ValueOperand>\
+         <ThisParameterOperand/><Operator>-</Operator><ValueOperand>\
+         {divisor}</ValueOperand><Operator>%</Operator>\
+         </MathOperationCalibrator>"
+    )
+}
+
+#[test]
+fn modulo_sign_rejects_two_negative_operands() {
+    // Contradictory 30: with a dividend and a divisor both at most zero,
+    // floored and truncated agree but Euclidean doesn't, so reject
+    // refuses them; a positive divisor is refused as before.
+    let reject = "modulo-sign:reject";
+    let got = resolved(&calibrated(&negated_modulo("-3")), reject).unwrap_err();
+    assert!(got.contains("(contradictory 30)"), "{got}");
+    assert!(got.contains("Euclidean"), "{got}");
+    assert!(resolved(&calibrated(&negated_modulo("3")), reject).is_err());
+    // Two negative constants are refused too.
+    let constants = "<MathOperationCalibrator><ValueOperand>-7\
+                     </ValueOperand><ValueOperand>-3</ValueOperand>\
+                     <Operator>%</Operator></MathOperationCalibrator>";
+    assert!(resolved(&calibrated(constants), reject).is_err());
+    // A zero dividend gives zero under every reading.
+    let zero = "<MathOperationCalibrator><ValueOperand>0</ValueOperand>\
+                <ValueOperand>-3</ValueOperand><Operator>%</Operator>\
+                </MathOperationCalibrator>";
+    assert_eq!(resolved(&calibrated(zero), reject), Ok(()));
+    // The run-time codec: -7 % -3 is -1 floored and truncated, and 2
+    // Euclidean.
+    let text = calibrated(&negated_modulo("-3"));
+    for (flags, want) in [
+        ("modulo-sign:floored", "Float(-1.0)"),
+        ("modulo-sign:truncated", "Float(-1.0)"),
+        ("modulo-sign:euclidean", "Float(2.0)"),
     ] {
         let m = runtime(&text, flags);
         assert_eq!(decoded(&m, &[7]), Ok(want.into()), "{flags}");

@@ -4495,8 +4495,9 @@ Calibrators
    first:
 
    * ``+ - * /``, ``%`` (the modulo, with the sign of the divisor under
-     ``--resolve-open modulo-sign:floored`` and of the dividend under
-     ``modulo-sign:truncated``; see `reading-contradictory-30`_),
+     ``--resolve-open modulo-sign:floored``, of the dividend under
+     ``modulo-sign:truncated``, and never below zero under
+     ``modulo-sign:euclidean``; see `reading-contradictory-30`_),
      ``div`` (the Euclidean quotient of two operands: the schema's
      notation shows one, but a quotient needs two), ``^`` (``x1**x2``),
      ``y^x`` (``x2**x1``), ``abs``, ``int`` (the integer part), ``min`` and

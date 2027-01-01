@@ -734,6 +734,14 @@ how to get the old behaviour back where there is a way.
 
 ### Added
 
+- `--resolve-open modulo-sign:euclidean` (contradictory 30) reads `%` as
+  the Euclidean remainder, never below zero, the pair of the schema's
+  `div` ("Euclidean division quotient"): `-7 % -3` is 2. It runs in the
+  run-time codec and generated Rust, C and Python through a new runtime
+  operator, `EuclidMod` (`XTCE_PK_OP_EUCLID_MOD` in C, `"emod"` in
+  Python). `modulo-sign:reject`, the default, now also refuses a `%`
+  whose operands may both be below zero, where floored and truncated
+  agree but Euclidean doesn't.
 - `make refresh` brings everything generated up to date after merging
   main or switching branches: the bindings and the test missions' code,
   the Python extension modules, `libtcsxtce` and the HTML pages, which a

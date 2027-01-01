@@ -5783,14 +5783,22 @@ impl Compiler<'_> {
                         }
                         _ => {
                             let args = pop(&mut stack, 2, op)?;
-                            // % read as truncated goes by its own name
-                            // (contradictory 30).
-                            let op = if op == "%"
-                                && self.resolve.is("modulo-sign", "truncated")
-                            {
-                                "rem"
-                            } else {
-                                op
+                            // % read as truncated or as Euclidean goes by
+                            // a name of its own (contradictory 30).
+                            let op = match op {
+                                "%" if self
+                                    .resolve
+                                    .is("modulo-sign", "truncated") =>
+                                {
+                                    "rem"
+                                }
+                                "%" if self
+                                    .resolve
+                                    .is("modulo-sign", "euclidean") =>
+                                {
+                                    "emod"
+                                }
+                                _ => op,
                             };
                             stack.push(Expr::Op(op.into(), args));
                         }
@@ -5947,9 +5955,12 @@ impl Sign {
         matches!(self, Sign::Zero | Sign::NonNeg)
     }
 
-    /// Says whether `%` read as floored and as truncated agree on a
-    /// dividend of this sign and a divisor of another: where they are of
-    /// one sign, or the dividend is zero.
+    /// Says whether `%` read as floored, as truncated and as Euclidean
+    /// all agree on a dividend of this sign and a divisor of another:
+    /// where neither is below zero, or the dividend or the divisor is
+    /// zero (a divisor of zero gives no value under any of them). Where
+    /// both are at most zero, floored and truncated agree and Euclidean
+    /// differs: -7 % -3 is -1 under the first two and 2 under the third.
     ///
     /// # Arguments
     ///
@@ -5960,8 +5971,8 @@ impl Sign {
     /// Whether they agree.
     fn modulo_agrees(self, b: Sign) -> bool {
         self == Sign::Zero
+            || b == Sign::Zero
             || (self.at_least_zero() && b.at_least_zero())
-            || (self.at_most_zero() && b.at_most_zero())
     }
 }
 
@@ -6022,9 +6033,10 @@ pub(crate) fn sign_of(
                 "-" => x.add(y.neg()),
                 "*" | "/" | "div" => x.mul(y),
                 // Floored takes the divisor's sign, truncated the
-                // dividend's.
-                "%" if x == Sign::Zero => Sign::Zero,
+                // dividend's; Euclidean is never below zero.
+                "%" | "emod" if x == Sign::Zero => Sign::Zero,
                 "%" => y,
+                "emod" => Sign::NonNeg,
                 "rem" | "1/x" | "int" | "asin" | "atan" | "sinh" | "tanh"
                 | "asinh" | "atanh" => x,
                 "abs" | "x!" | "e^x" | "cosh" | "acos" | ">" | ">=" | "<"
@@ -6053,8 +6065,8 @@ pub(crate) fn sign_of(
 }
 
 /// Refuses, under `--resolve-open modulo-sign:reject`, a `%` whose
-/// operands may be of different signs, where reading it as floored and as
-/// truncated differ (contradictory 30).
+/// operands may not both be at least zero, where reading it as floored,
+/// as truncated and as Euclidean may differ (contradictory 30).
 ///
 /// # Arguments
 ///
@@ -6090,12 +6102,14 @@ pub(crate) fn reject_modulo(
         "modulo-sign",
         where_,
         &format!(
-            "MathOperation operator % whose operands may be of different \
-             signs, where the result takes the divisor's sign if % is \
-             floored and the dividend's if it is truncated, and the schema \
-             says only \"Implementations should verify modulo versus \
-             remainder behavior\" (contradictory 30). tcs-xtce knows an \
-             operand's sign before any packet is read only for {KNOWN_SIGN}"
+            "MathOperation operator % whose operands may not both be at \
+             least zero, where the result takes the divisor's sign if % is \
+             floored, the dividend's if it is truncated, and is never below \
+             zero if it is Euclidean, the remainder of the operator div, \
+             and the schema says only \"Implementations should verify \
+             modulo versus remainder behavior\" (contradictory 30). \
+             tcs-xtce knows an operand's sign before any packet is read \
+             only for {KNOWN_SIGN}"
         ),
     )
 }

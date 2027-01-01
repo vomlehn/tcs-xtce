@@ -246,11 +246,11 @@ pub fn xtce_pk_spline_orders(
 /// The operator.
 fn operator(op: c_int) -> MathOperator {
     use MathOperator::*;
-    const OPS: [MathOperator; 46] = [
+    const OPS: [MathOperator; 47] = [
         Div, Mod, Pow, RevPow, Ln, Log10, Exp, Inv, Factorial, Tan, Cos, Sin,
         Atan, Atan2, Acos, Asin, Tanh, Cosh, Sinh, Atanh, Acosh, Asinh, Shl,
         Shr, BitAnd, BitOr, BitXor, BitNot, And, Or, Not, Abs, EuclidDiv,
-        Trunc, Gt, Ge, Lt, Le, Eq, Ne, Min, Max, Rem, Add, Sub, Mul,
+        Trunc, Gt, Ge, Lt, Le, Eq, Ne, Min, Max, Rem, Add, Sub, Mul, EuclidMod,
     ];
     usize::try_from(op)
         .ok()
