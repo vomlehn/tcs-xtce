@@ -3070,6 +3070,13 @@ fn time_literal(
     let start = match epoch {
         "UNIX" => (0, "", true),
         "TAI" | "J2000" | "GPS" => {
+            // time-zone:epoch-scale takes one without a zone as a time of
+            // the epoch's own scale, which has no leap seconds: TAI, GPS
+            // time or TT (undefined 17).
+            if !zoned && vx.resolve.is("time-zone", "epoch-scale") {
+                let v = (at - epoch_own(epoch)) as f64 + fraction(at_frac);
+                return Ok(Some(v));
+            }
             // time-zone:utc takes one without a zone as UTC, as
             // date_time_seconds does.
             if !zoned && !vx.resolve.is("time-zone", "utc") {
@@ -3276,6 +3283,26 @@ pub(crate) fn time_text(
         of_day / 60 % 60,
         of_day % 60
     )))
+}
+
+/// Gives an epoch's date and time in its own time scale, as seconds
+/// since 1970-01-01T00:00:00 of that scale's calendar, which has no leap
+/// seconds: TAI's 1958-01-01T00:00:00 TAI, GPS's 1980-01-06T00:00:00 of
+/// GPS time, and J2000's 2000-01-01T12:00:00 TT.
+///
+/// # Arguments
+///
+/// * `epoch` - `TAI`, `GPS` or `J2000`.
+///
+/// # Returns
+///
+/// The seconds.
+fn epoch_own(epoch: &str) -> i128 {
+    match epoch {
+        "GPS" => days_from_civil(1980, 1, 6) * 86_400,
+        "J2000" => days_from_civil(2000, 1, 1) * 86_400 + 43_200,
+        _ => days_from_civil(1958, 1, 1) * 86_400,
+    }
 }
 
 /// Gives an epoch's instant as seconds of TAI since 1958-01-01T00:00:00

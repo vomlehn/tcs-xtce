@@ -829,6 +829,47 @@ fn a_time_without_a_zone_is_utc_under_time_zone_utc() {
 }
 
 #[test]
+fn a_time_without_a_zone_is_of_the_epochs_scale_under_epoch_scale() {
+    // Undefined 17: time-zone:epoch-scale reads a date and time without a
+    // zone as a time of the epoch's own scale, with no leap seconds: TAI
+    // for TAI, GPS time for GPS, TT for J2000. So the epoch itself is 0,
+    // and a day later is 86400 seconds, even before 1972, which UTC with
+    // leap seconds can't give.
+    let text = mission(FORMS, "");
+    let doc = Document::from_bytes(text.as_bytes()).unwrap();
+    let mut c = Compiler::new(vec![&doc.root], false).unwrap();
+    c.resolve = Resolutions::parse(["time-zone:epoch-scale"]).unwrap();
+    let mut value = |t: &str, v: &str| {
+        let key = vec!["Sat".to_string(), t.to_string()];
+        let vt = c.vtype(&key, TypeTable::Param).unwrap();
+        let vx = ValueRules {
+            leap: &c.leap,
+            resolve: &c.resolve,
+        };
+        match literal(&vt, v, false, "here", vx).unwrap() {
+            Lit::Float(x) => x,
+            l => panic!("{t} {v}: {l:?}, not a float"),
+        }
+    };
+    for (t, epoch, later) in [
+        ("Tai", "1958-01-01T00:00:00", "1958-01-02T00:00:00.5"),
+        ("Gps", "1980-01-06T00:00:00", "1980-01-07T00:00:00.5"),
+        ("J2000", "2000-01-01T12:00:00", "2000-01-02T12:00:00.5"),
+    ] {
+        assert_eq!(value(t, epoch), 0.0, "{t}");
+        assert_eq!(value(t, later), 86_400.5, "{t}");
+    }
+    // UTC's 2016-12-31 ends in a leap second; TAI's has none, so the
+    // same two dates differ by a second less without a zone than with Z.
+    let day = |z: &str, value: &mut dyn FnMut(&str, &str) -> f64| {
+        value("Tai", &format!("2017-01-01T00:00:00{z}"))
+            - value("Tai", &format!("2016-12-31T00:00:00{z}"))
+    };
+    assert_eq!(day("", &mut value), 86_400.0);
+    assert_eq!(day("Z", &mut value), 86_401.0);
+}
+
+#[test]
 fn values_in_xtces_forms() {
     // A Comparison's or ArgumentAssignment's value is "a string compliant
     // with the XML schema (xs) type specified for each XTCE type ...
@@ -977,7 +1018,7 @@ fn values_in_xtces_forms() {
             e.render(Spelling::CommandLine)
                 .contains("--resolve-open time-zone:reject")
                 && e.render(Spelling::CommandLine)
-                    .contains("its other resolution, utc"),
+                    .contains("its other resolutions, utc, epoch-scale"),
             "{e}"
         ),
     }
