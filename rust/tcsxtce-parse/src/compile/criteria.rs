@@ -6451,7 +6451,56 @@ impl Compiler<'_> {
         if texts(&b, &a) {
             return Ok(self.text_terms(&b, &a, flipped(op), &text));
         }
-        if a.is_text() != b.is_text() || a.kind() != b.kind() {
+        // An integer and a float, which compare-kinds:numeric compares as
+        // their values do, exactly (undefined 79).
+        let numeric = self.resolve.is("compare-kinds", "numeric");
+        let mixed = !a.is_text()
+            && !b.is_text()
+            && matches!(
+                (a.kind(), b.kind()),
+                ("int", "float") | ("float", "int")
+            );
+        if mixed && numeric {
+            if let Some(w) = [&a, &b].into_iter().find(|s| s.compared().wide())
+            {
+                return unsupported(format!(
+                    "{where_}: comparison {text} of {}, an integer of more \
+                     than 64 bits, with a float, which --resolve-open \
+                     compare-kinds:numeric compares exactly only for \
+                     integers of 64 bits or fewer (see Limitations)",
+                    w.name
+                ));
+            }
+        }
+        // Two integers of different ParameterTypes or ArgumentTypes, which
+        // the schema's "assumed to be of the same type" may be read as
+        // leaving out (undefined 79); compare-kinds:numeric compares them
+        // as their values do.
+        let other_type = !a.is_text()
+            && (a.kind(), b.kind()) == ("int", "int")
+            && a.vt.key != b.vt.key;
+        if other_type && !numeric {
+            return crate::resolve::rejected(
+                "compare-kinds",
+                where_,
+                &format!(
+                    "comparison of {} {} of type {} and {} {} of type {}, \
+                     integers of different types, where the schema says the \
+                     parameter compared with is \"assumed to be of the same \
+                     type\" and doesn't say whether that means the same \
+                     type or only the same kind of value (undefined 79)",
+                    a.described(),
+                    a.name,
+                    a.vt.key,
+                    b.described(),
+                    b.name,
+                    b.vt.key
+                ),
+            );
+        }
+        if !(mixed && numeric)
+            && (a.is_text() != b.is_text() || a.kind() != b.kind())
+        {
             return crate::resolve::rejected(
                 "compare-kinds",
                 where_,

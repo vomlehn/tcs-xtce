@@ -3690,6 +3690,12 @@ fn cmp_vals(a: &Val, b: &Val) -> Option<std::cmp::Ordering> {
         }
         (Val::Enum(x), Val::Enum(y)) => x.partial_cmp(y),
         (Val::Float(x), Val::Float(y)) => x.partial_cmp(y),
+        // An integer and a float, compared exactly, under --resolve-open
+        // compare-kinds:numeric (undefined 79).
+        (Val::Int(x), Val::Float(y)) => pk::cmp_int_float(*x, *y),
+        (Val::Float(x), Val::Int(y)) => {
+            pk::cmp_int_float(*y, *x).map(std::cmp::Ordering::reverse)
+        }
         (Val::Bool(x), Val::Bool(y)) => x.partial_cmp(y),
         (Val::Str(x), Val::Str(y)) => x.partial_cmp(y),
         (Val::Bytes(x), Val::Bytes(y)) => x.partial_cmp(y),

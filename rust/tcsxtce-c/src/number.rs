@@ -576,6 +576,54 @@ pub fn xtce_pk_cmp_ui(a: u64, b: i64) -> c_int {
     i128::from(a).cmp(&i128::from(b)) as c_int
 }
 
+/// Gives what a comparison of an integer with a float gives as an int, as
+/// the `xtce_pk_cmp_*` functions do, with 2 for unordered.
+///
+/// # Arguments
+///
+/// * `o` - How the integer compares with the float; `None` for a NaN.
+///
+/// # Returns
+///
+/// -1, 0, 1, or 2 for `None`.
+fn int_float(o: Option<core::cmp::Ordering>) -> c_int {
+    o.map_or(2, |o| o as c_int)
+}
+
+/// Compares a signed integer with a float exactly, as their values
+/// compare (`--resolve-open compare-kinds:numeric`, undefined 79).
+///
+/// # Arguments
+///
+/// * `a` - The integer.
+/// * `b` - The float.
+///
+/// # Returns
+///
+/// -1, 0 or 1 as `a` is less than, equal to or greater than `b`; 2 if
+/// `b` is NaN.
+#[ffi_export]
+pub fn xtce_pk_cmp_if(a: i64, b: f64) -> c_int {
+    int_float(tcsxtce::packet::cmp_int_float(i128::from(a), b))
+}
+
+/// Compares an unsigned integer with a float exactly, as
+/// `xtce_pk_cmp_if` does.
+///
+/// # Arguments
+///
+/// * `a` - The integer.
+/// * `b` - The float.
+///
+/// # Returns
+///
+/// -1, 0 or 1 as `a` is less than, equal to or greater than `b`; 2 if
+/// `b` is NaN.
+#[ffi_export]
+pub fn xtce_pk_cmp_uf(a: u64, b: f64) -> c_int {
+    int_float(tcsxtce::packet::cmp_int_float(i128::from(a), b))
+}
+
 /// Gets the value of a raw IEEE 754 binary32 or binary64 field.
 ///
 /// # Arguments

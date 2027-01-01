@@ -3296,6 +3296,20 @@ impl<'m> Cx<'m> {
             };
             let ovt: &VType =
                 c.other_target.as_deref().unwrap_or_else(|| self.vt(&other));
+            // An integer and a float, compared exactly (--resolve-open
+            // compare-kinds:numeric).
+            if (vt.kind.as_str(), ovt.kind.as_str()) == ("int", "float") {
+                return format!(
+                    "pk::cmp_holds({op:?}, pk::cmp_int_float({x} as i128, \
+                     {y} as f64))"
+                );
+            }
+            if (vt.kind.as_str(), ovt.kind.as_str()) == ("float", "int") {
+                return format!(
+                    "pk::cmp_holds({op:?}, pk::cmp_int_float({y} as i128, \
+                     {x} as f64).map(core::cmp::Ordering::reverse))"
+                );
+            }
             if vt.kind == "int" && (vt.wide() || ovt.wide()) {
                 // In a type that holds both, signed or not.
                 return format!(

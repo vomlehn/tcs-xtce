@@ -3746,6 +3746,12 @@ Message size
    buffer of that size always holds it. What bounds a packet whose size
    varies is the maximum field size.
 
+Comparing a wide integer with a float
+   Under ``--resolve-open compare-kinds:numeric`` an integer is compared
+   with a float exactly only where it has 64 bits or fewer
+   (`reading-undefined-79`_); a comparison of an integer of more bits
+   with a float is refused as unsupported.
+
 Gaps waiting to be checked
    Under ``--resolve-open unused-bits:must-be-zero`` a reader keeps up to
    eight gaps that locations skipped over, waiting to be checked once the

@@ -1395,6 +1395,17 @@ impl<'m> Cx<'m> {
                 .local(&c.other.expect("a comparison of two values"))
                 .vt(),
         };
+        // An integer and a float, compared exactly (--resolve-open
+        // compare-kinds:numeric).
+        if (k, ovt.kind.as_str()) == ("int", "float") {
+            let s = if vt.signed() { "i" } else { "u" };
+            return int_float_holds(&format!("xtce_pk_cmp_{s}f({x}, {y})"), op);
+        }
+        if (k, ovt.kind.as_str()) == ("float", "int") {
+            let s = if ovt.signed() { "i" } else { "u" };
+            let op = flipped_op(op);
+            return int_float_holds(&format!("xtce_pk_cmp_{s}f({y}, {x})"), op);
+        }
         let int = matches!(k, "int" | "enum");
         if int && (vt.wide() || ovt.wide()) {
             let a = self.wide_operand(vt, x);
@@ -12108,6 +12119,51 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
         }
         self.e.line("}", at.depth + 1);
         self.e.line("}", at.depth);
+    }
+}
+
+/// Gives the condition an `xtce_pk_cmp_if` or `xtce_pk_cmp_uf` call's
+/// result makes for a comparison operator, evaluating the call once: the
+/// call gives -1, 0 or 1, or 2 where the float is NaN, when only `!=`
+/// holds.
+///
+/// # Arguments
+///
+/// * `call` - The call, comparing the integer with the float.
+/// * `op`   - The operator, the integer on its left.
+///
+/// # Returns
+///
+/// The condition.
+fn int_float_holds(call: &str, op: &str) -> String {
+    match op {
+        "==" => format!("{call} == 0"),
+        "!=" => format!("{call} != 0"),
+        "<" => format!("{call} == -1"),
+        ">" => format!("{call} == 1"),
+        // -1 or 0, and 0 or 1, as unsigned numbers at most 1.
+        "<=" => format!("(unsigned)({call} + 1) <= 1u"),
+        _ => format!("(unsigned)({call}) <= 1u"),
+    }
+}
+
+/// Gives the operator that compares two values the other way round, so
+/// that `a op b` is `b flipped_op(op) a`.
+///
+/// # Arguments
+///
+/// * `op` - The comparison operator.
+///
+/// # Returns
+///
+/// The flipped operator.
+fn flipped_op(op: &str) -> &str {
+    match op {
+        "<" => ">",
+        "<=" => ">=",
+        ">" => "<",
+        ">=" => "<=",
+        o => o,
     }
 }
 

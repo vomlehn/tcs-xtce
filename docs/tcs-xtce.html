@@ -4093,6 +4093,11 @@ packet type gives the most bytes it can take, <tt class="docutils literal">MAX_B
 the type's <tt class="docutils literal">_MAX_BYTES</tt>), worked out from its encodings, and a
 buffer of that size always holds it. What bounds a packet whose size
 varies is the maximum field size.</dd>
+<dt>Comparing a wide integer with a float</dt>
+<dd>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">compare-kinds:numeric</span></tt> an integer is compared
+with a float exactly only where it has 64 bits or fewer
+(<a class="reference internal" href="#reading-undefined-79">reading-undefined-79</a>); a comparison of an integer of more bits
+with a float is refused as unsupported.</dd>
 <dt>Gaps waiting to be checked</dt>
 <dd>Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">unused-bits:must-be-zero</span></tt> a reader keeps up to
 eight gaps that locations skipped over, waiting to be checked once the
@@ -8419,7 +8424,22 @@ counted depend on the zone, which only the document's writer knows.
 <tt class="docutils literal"><span class="pre">time-zone:utc</span></tt> reads one without a zone as UTC, as one is read for
 the other epochs; it is tcs-xtce's own reading, as no document says
 what a time without a zone is (the Element Description, 3.4.3.2.6,
-p. 3-9, only recommends one). It refuses an
+p. 3-9, only recommends one). <tt class="docutils literal"><span class="pre">time-zone:epoch-scale</span></tt> reads one
+without a zone as a time of the epoch's own time scale instead, in
+its calendar, which has no leap seconds: International Atomic Time
+for <tt class="docutils literal">TAI</tt> (1958-01-01T00:00:00 TAI), GPS time for <tt class="docutils literal">GPS</tt>
+(1980-01-06T00:00:00 GPS time, 19 seconds behind TAI), and
+Terrestrial Time for <tt class="docutils literal">J2000</tt> (2000-01-01T12:00:00 TT, 32.184
+seconds ahead of TAI). So <tt class="docutils literal"><span class="pre">1958-01-02T00:00:00</span></tt> is 86400 seconds
+from the <tt class="docutils literal">TAI</tt> epoch, and a time before 1972 or after the leap
+second table's end is read too, where UTC has no count of leap
+seconds to give. It is as reasonable as <tt class="docutils literal">utc</tt>: the scales are the
+ones the epochs are defined in, and the Element Description names the
+<tt class="docutils literal">TAI</tt> epoch after International Atomic Time (4.3.2.4.8.6, p.
+4-102). The relations of TT and TAI are those of G. Petit and B.
+Luzum (eds.), &quot;IERS Conventions (2010)&quot;, IERS Technical Note No. 36,
+2010; GPS time's epoch is that of the Navstar GPS interface
+specification, IS-GPS-200 (no link checked for either). It refuses an
 <tt class="docutils literal">xs:dateTime</tt> for a time with no <tt class="docutils literal">Epoch</tt> or an <tt class="docutils literal">OffsetFrom</tt>,
 and a plain number, which is neither form (see Criteria under
 <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
@@ -8476,7 +8496,13 @@ refused as unsupported (<tt class="docutils literal"><span class="pre">--resolve
 spells, read as the calibrated value is, which no calibrator changes,
 as a string encoding has none; the comparison's value is then read as
 the calibrated value's is. It is tcs-xtce's own reading: no document
-says what that raw value is. <tt class="docutils literal">ChangePerSecondAlarmRanges</tt> on a time held as text is
+says what that raw value is. <tt class="docutils literal"><span class="pre">raw-text:text</span></tt>, which would take the
+raw value as the text the number was read from and compare the
+comparison's value with it as text, isn't built yet: the codecs keep
+the number, not its text. It is the Green Book's reading: a raw
+comparison's value is converted to the data type of the
+<tt class="docutils literal">DataEncoding</tt>, here a string (660.1-G-2, 3.4.3.2.6 a)1), p. 3-8).
+<tt class="docutils literal">ChangePerSecondAlarmRanges</tt> on a time held as text is
 refused as unsupported too (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-rate-text:reject</span></tt>,
 its only resolution): a reading would cost too much, as it would take
 reading a text time format into seconds, and XTCE names none.</p>
@@ -8683,7 +8709,15 @@ whole, under both.</p>
 encoding fail with <tt class="docutils literal">Missing</tt>, naming the value, when the value is
 absent; when it is there, it gives the size as any value does. A
 <tt class="docutils literal">DiscreteLookupList</tt> whose criteria compare such a value is refused
-under both (see <a class="reference internal" href="#limitations">Limitations</a>).</p>
+under both (see <a class="reference internal" href="#limitations">Limitations</a>).
+<tt class="docutils literal"><span class="pre">size-absent:last-value</span></tt>, which would take the size from the
+value's last recorded value, read from the current value table, when
+the packet leaves the value out, isn't built yet: the run-time
+codec's sizes don't read the table, and the generated codecs keep
+none. It is the Green Book's reading: instance 0 of a reference is
+&quot;the last decommutated value of the named Parameter (Last Recorded
+Value)&quot; (660.1-G-2, 3.4.4, p. 3-17), and a <tt class="docutils literal">DynamicValue</tt> looks
+the size up &quot;in the named parameter value table&quot; (3.4.5.3, p. 3-18).</p>
 </li>
 </ol>
 <ol class="arabic" start="96">
@@ -8984,7 +9018,20 @@ lookup holds can't be written in XTCE 1.3 and isn't available yet.</p>
 XTCE 1.2 <tt class="docutils literal">Variable</tt> string with neither a <tt class="docutils literal">LeadingSize</tt> nor a
 <tt class="docutils literal">TerminationChar</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">v12-variable-string:reject</span></tt>;
 see <a class="reference internal" href="#reading-xtce-1-2">Reading XTCE 1.2</a>). <tt class="docutils literal"><span class="pre">v12-variable-string:terminator-00</span></tt> ends
-it at a 00 terminator, <tt class="docutils literal">TerminationChar</tt>'s default.</p>
+it at a 00 terminator, <tt class="docutils literal">TerminationChar</tt>'s default.
+<tt class="docutils literal"><span class="pre">v12-variable-string:fills-size</span></tt>, which would make the string's
+content the whole size its <tt class="docutils literal">DynamicValue</tt> or <tt class="docutils literal">DiscreteLookupList</tt>
+gives, isn't built yet: XTCE 1.3, into which tcs-xtce converts the
+document, requires a <tt class="docutils literal">LeadingSize</tt> or a <tt class="docutils literal">TerminationChar</tt> on a
+<tt class="docutils literal">Variable</tt> string, so it can't say it. It is the Element
+Description's reading: it lists the lookup, a leading size and a
+terminator as three ways to give the length, and calls more than
+one of them an error (4.3.2.2.5.5.7, p. 4-31), so a string sized by
+its lookup alone ends where the size does. Its trailing NULs would
+then be kept or stripped as <tt class="docutils literal"><span class="pre">string-fixed-padding</span></tt> says for a
+<tt class="docutils literal">Fixed</tt> string with neither (<a class="reference external" href="xtce-issues.html#contradictory-73">contradictory 73</a>), which is the
+same question for a size given as a constant: <tt class="docutils literal"><span class="pre">keep-padding</span></tt>
+corresponds to <tt class="docutils literal"><span class="pre">fills-size</span></tt> and <tt class="docutils literal"><span class="pre">strip-nul</span></tt> to <tt class="docutils literal"><span class="pre">terminator-00</span></tt>.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="169">
@@ -9810,6 +9857,27 @@ does under every reading, and <tt class="docutils literal">reject</tt> takes it.
 default isn't offered: <tt class="docutils literal">reflectData</tt> would then never matter under
 <tt class="docutils literal"><span class="pre">direction-wins</span></tt>, and a reading under which an attribute the schema
 gives can never matter isn't a reasonable one.</p>
+<p>Under <tt class="docutils literal"><span class="pre">crc-direction:reflect-both</span></tt>
+<tt class="docutils literal"><span class="pre">direction=&quot;leastSignificantBitFirst&quot;</span></tt> is read as CRC practice reads
+a calculation's direction: the register shifts right, taking each
+byte least significant bit first, which gives the same CRC as
+reflecting the bits of each data byte and of the remainder in the
+usual, most significant bit first, calculation (Ross N. Williams, &quot;A
+Painless Guide to CRC Error Detection Algorithms&quot;, version 3, 1993,
+sections 11 and 15, the parameters RefIn and RefOut;
+<a class="reference external" href="http://www.ross.net/crc/download/crc_v3.txt">http://www.ross.net/crc/download/crc_v3.txt</a>). So it reflects the
+data and the remainder, as a CRC with reflected input and output,
+such as the CRC-32 of Ethernet, does. The XTCE 1.3 schema says only
+&quot;The direction to perform the CRC calculation&quot; (<tt class="docutils literal">CRCType</tt>'s
+<tt class="docutils literal">direction</tt>, line 3957), and its <tt class="docutils literal">CRCType</tt> annotation (line
+3921) says <tt class="docutils literal">reflectData</tt> and <tt class="docutils literal">reflectRemainder</tt> &quot;may also be
+specified&quot;, without saying how they go with a direction; so under
+<tt class="docutils literal"><span class="pre">reflect-both</span></tt> a <tt class="docutils literal">leastSignificantBitFirst</tt> direction with
+<tt class="docutils literal">reflectData</tt> or <tt class="docutils literal">reflectRemainder</tt> true is refused as
+unsupported. Because this reading reflects the remainder, a
+<tt class="docutils literal">leastSignificantBitFirst</tt> direction alone, on a CRC of 2 bits or
+more, is a place where the readings differ, and
+<tt class="docutils literal"><span class="pre">crc-direction:reject</span></tt> refuses it too.</p>
 <p>Under <tt class="docutils literal"><span class="pre">data-reflect:little-endian</span></tt> <tt class="docutils literal">reflectData</tt> reflects no bits,
 and <tt class="docutils literal"><span class="pre">data-reflect-direction</span></tt> says how a <tt class="docutils literal">direction</tt> goes with the
 data's byte order instead (see <a class="reference internal" href="#reading-incomplete-23">reading-incomplete-23</a>).</p>
@@ -11073,6 +11141,16 @@ without a level is normal. The values between the bounds of a range of
 the outside form are another issue, <a class="reference external" href="xtce-issues.html#ambiguous-26">ambiguous 26</a>: by default a
 document that leaves one in no range is refused naming
 <tt class="docutils literal"><span class="pre">multi-range-inside</span></tt>, not <tt class="docutils literal"><span class="pre">multi-range-outside</span></tt>.</p>
+<p>The schema is not of one mind here. Its words on <tt class="docutils literal">AlarmMultiRanges</tt>
+say values in no range are &quot;non-normal&quot; (XTCE 1.3 schema,
+<tt class="docutils literal">AlarmMultiRangesType</tt>, lines 5837 and 5844; XTCE 1.2 lines 5454
+and 5461), but its picture of the inside form on <tt class="docutils literal">rangeForm</tt>
+(XTCE 1.3 line 6162) ends each side of its bands in &quot;-normal&quot; and
+&quot;+normal&quot;: the values beyond every inside range are normal there.
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">multi-range-outside:normal</span></tt> follows the picture:
+a value in no range is normal, as one under an alarm of the inside
+form alone is. XTCE 1.2's picture (line 5744) has &quot;-green&quot; at the low
+end only.</p>
 <p>By default tcs-xtce refuses a document that relies on this point as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">multi-range-outside:reject</span></tt>); the reading
 above is <tt class="docutils literal"><span class="pre">multi-range-outside:watch</span></tt>, which
@@ -11462,7 +11540,7 @@ by default; its reading <tt class="docutils literal"><span class="pre">not-visib
 does.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="77">
+<ol class="arabic" start="77">
 <li><p id="reading-undefined-77"><strong>Comparing a whole array or aggregate</strong> (<a class="reference external" href="xtce-issues.html#undefined-77">undefined 77</a>). tcs-xtce
 refuses it by default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">compare-whole:reject</span></tt>), naming
 the issue. <tt class="docutils literal"><span class="pre">compare-whole:json-equal</span></tt> takes <tt class="docutils literal">==</tt> and <tt class="docutils literal">!=</tt> with a
@@ -11481,10 +11559,29 @@ deciding and a shorter one first when it is the start of the other. A
 boolean's raw text is ordered as a string. Numbers held as text
 (<tt class="docutils literal"><span class="pre">number-text:decimal-text</span></tt>) are numbers, and are compared as numbers.</p>
 </li>
-<li><p id="reading-undefined-79"><strong>Comparing values of different kinds</strong> (<a class="reference external" href="xtce-issues.html#undefined-79">undefined 79</a>). tcs-xtce
-refuses it (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">compare-kinds:reject</span></tt>, its only
-resolution), naming the issue: no reading is reasonable, as XTCE
-assumes both are of one type and gives no conversion between kinds.</p>
+<li><p id="reading-undefined-79"><strong>Comparing values of different kinds</strong> (<a class="reference external" href="xtce-issues.html#undefined-79">undefined 79</a>). The
+schema says the parameter on the right of a comparison &quot;is assumed to
+be of the same type as the comparison Parameter&quot; (XTCE 1.3 schema,
+<tt class="docutils literal">ComparisonCheckType</tt>, line 4646; for arguments, line 1423), which
+states an assumption, not a rule, and doesn't say whether &quot;type&quot;
+means the same parameter or argument type or only the same kind of
+value. By default tcs-xtce refuses, as unsupported, a comparison of
+values of different kinds, and one of two integers of different
+types (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">compare-kinds:reject</span></tt>), naming the issue.</p>
+<p><tt class="docutils literal"><span class="pre">compare-kinds:numeric</span></tt> compares an integer with a float as their
+values compare, exactly: the integer isn't rounded to a double, so
+2<sup>53</sup> + 1 is above the float 2<sup>53</sup>; only <tt class="docutils literal">!=</tt> holds
+against a NaN. It compares two integers of different types as their
+values compare, whatever their sizes and signs. It is tcs-xtce's own
+reading: no text contradicts comparing two numbers, and the
+Element Description says &quot;Values or other parameters may be used on
+both sides of the comparison operator&quot; (3.4.3.4.1, pp. 3-10 to
+3-12), without limiting their types. An integer of more than 64
+bits compared with a float is refused as unsupported (see
+<a class="reference internal" href="#limitations">Limitations</a>).</p>
+<p>Other kinds, such as a string with a number, or a boolean's raw text
+with its value, have no reasonable reading, as XTCE gives no
+conversion between them: they are refused under either resolution.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="82">
@@ -11510,10 +11607,18 @@ input of an <tt class="docutils literal">AutoInvert</tt>'s <tt class="docutils l
 packets the stream carries are decoded, and a
 <tt class="docutils literal">MathOperationCalibrator</tt>'s <tt class="docutils literal">ParameterInstanceRefOperand</tt> naming
 a value the packet decodes after the one calibrated (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">hook-input-order:reject</span></tt>, its only resolution). No reading is
+<span class="pre">hook-input-order:reject</span></tt>). For the algorithms' inputs no reading is
 reasonable, as such an input has no value yet when the algorithm
 runs. Give an input decoded before the algorithm runs, or a
-<tt class="docutils literal">Constant</tt>.</p>
+<tt class="docutils literal">Constant</tt>. For the operand the schema offers one:
+<tt class="docutils literal">ParameterInstanceRefOperand</tt> references &quot;the last
+received/assigned value&quot; of the parameter (XTCE 1.3 schema, line
+2876; XTCE 1.2 line 2733), which, for a value this packet has yet to
+decode, is the one a packet before gave it.
+<tt class="docutils literal"><span class="pre">hook-input-order:previous-value</span></tt>, which would read it so from the
+current value table, isn't built yet: the run-time codec's
+calibrators don't read the table, and the generated codecs keep
+none.</p>
 </li>
 <li><p id="reading-undefined-86"><strong>A SpaceSystem named by its own name</strong> (<a class="reference external" href="xtce-issues.html#undefined-86">undefined 86</a>). A
 SpaceSystem is found by its name only as an item of the SpaceSystem
@@ -13404,7 +13509,16 @@ tcs-xtce 0's reading, tcs-xtce's own, which follows the attribute's
 name, Check needs <tt class="docutils literal">checkToLockGoodFrames</tt> good markers in a row, and
 a miss sends it back to Search. Verify, too, needs good markers in a
 row after the one Search found; and a miss in Verify sends it back to
-Search, which looks again from the bit after that marker. One good marker within the frames isn't offered yet.</p>
+Search, which looks again from the bit after that marker. Under
+<tt class="docutils literal"><span class="pre">sync-check:within-frames</span></tt>, the annotation's reading, Check goes
+back to Lock at the first good marker in the
+<tt class="docutils literal">checkToLockGoodFrames</tt> frames after the miss that took the stream
+there, and on to Search once that many frames have passed without
+one, looking again from the bit after the last marker found; Verify
+is counted as under <tt class="docutils literal">consecutive</tt>. The readings are applied alike
+in the generated Rust, C and Python and in the run-time codec: the
+<tt class="docutils literal">FrameSpec</tt> of Rust, <tt class="docutils literal">xtce_pk_frame_spec</tt> of C and <tt class="docutils literal">FrameSync</tt>
+of Python carry them as <tt class="docutils literal">check_within</tt>.</p>
 <p>By default tcs-xtce refuses as unsupported a fixed frame stream's
 <tt class="docutils literal">SyncStrategy</tt> with a <tt class="docutils literal">checkToLockGoodFrames</tt> above 1, where the
 readings differ (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sync-check:reject</span></tt>; the user,
@@ -16941,9 +17055,22 @@ resolution, as a reading would cost too much (see
 <tr><td><tt class="docutils literal"><span class="pre">compare-kinds</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A comparison of two values of different kinds is refused as
-unsupported (<a class="reference external" href="xtce-issues.html#undefined-79">undefined 79</a>). It is the only resolution, as no
-reading is reasonable: XTCE assumes both are of one type and gives
-no conversion between kinds.</td>
+unsupported (<a class="reference external" href="xtce-issues.html#undefined-79">undefined 79</a>), and so is one of two integers of
+different parameter or argument types, where the schema's &quot;the same
+type&quot; may mean the same type, not only the same kind.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">numeric</tt></td>
+<td>An integer and a float are compared as their values are, exactly,
+not the integer rounded to a float; two integers of different types
+are compared as their values are, which tcs-xtce did before 1.0 with
+no option; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. An integer of more than 64 bits
+with a float is refused as unsupported. Other kinds are refused as
+under <tt class="docutils literal">reject</tt>: no reading of them is reasonable, as XTCE gives no
+conversion between them. Source: tcs-xtce's own; the schema's &quot;is
+assumed to be of the same type&quot; (XTCE 1.3 schema,
+<tt class="docutils literal">ComparisonCheckType</tt>, line 4646) states an assumption, not a
+rule, and no text contradicts comparing two numbers.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">compare-range</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -17126,8 +17253,11 @@ applies again. Source: tcs-xtce's own. Not implemented, as
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">crc-direction</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A CRC with both a <tt class="docutils literal">direction</tt> and <tt class="docutils literal"><span class="pre">reflectData=&quot;true&quot;</span></tt> is rejected;
-with only one of them, the readings agree.</td>
+<td>A CRC with both a <tt class="docutils literal">direction</tt> and <tt class="docutils literal"><span class="pre">reflectData=&quot;true&quot;</span></tt> is rejected,
+and so is one of 2 bits or more with
+<tt class="docutils literal"><span class="pre">direction=&quot;leastSignificantBitFirst&quot;</span></tt>, which <tt class="docutils literal"><span class="pre">reflect-both</span></tt>
+reads as reflecting the remainder too; with <tt class="docutils literal">reflectData</tt> alone, or
+<tt class="docutils literal">mostSignificantBitFirst</tt> alone, the readings agree.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">cancel</tt></td>
@@ -17145,6 +17275,18 @@ data, and both together reflect it once.</td>
 <td>A <tt class="docutils literal">direction</tt> written in the document decides alone whether the
 data is reflected, and <tt class="docutils literal">reflectData</tt> is used only without one;
 the schema's default <tt class="docutils literal">direction</tt> doesn't count as written.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">reflect-both</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">direction=&quot;leastSignificantBitFirst&quot;</span></tt> is the usual reflected CRC,
+computed least significant bit first: it reflects the bits of each
+byte of the data and the bits of the remainder, as a CRC with
+reflected input and output does in Williams' model (1993). With
+<tt class="docutils literal">reflectData</tt> or <tt class="docutils literal">reflectRemainder</tt> also true it is refused, as
+the reading doesn't say whether they reflect again. Source: the
+schema's words, &quot;The direction to perform the CRC calculation&quot;
+(XTCE 1.3 schema, <tt class="docutils literal"><span class="pre">CRCType/&#64;direction</span></tt>, line 3957), read as CRC
+practice uses direction.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">crc-init</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -17710,9 +17852,19 @@ first found good.</td>
 decodes after the algorithm runs, a parameter's value as an
 input of a stream's <tt class="docutils literal">InvertAlgorithm</tt> or <tt class="docutils literal">DecodingAlgorithm</tt>,
 or a <tt class="docutils literal">MathOperationCalibrator</tt>'s operand naming a value decoded
-after the one calibrated, is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-85">undefined 85</a>). It is the only
-resolution, as no reading is reasonable (see
+after the one calibrated, is refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-85">undefined
+85</a>). Only the operand has a reasonable reading (see
 <a class="reference internal" href="#reading-undefined-85">reading-undefined-85</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">previous-value</span></tt></td>
+<td>Not built yet: a <tt class="docutils literal">MathOperationCalibrator</tt>'s operand naming a
+value decoded after the one calibrated would be that value's last
+one, which a packet before gave it, read from the current value
+table; the algorithms' inputs would still be refused. Giving it is
+an error that says so. Source: the XTCE 1.3 schema's
+<tt class="docutils literal">ParameterInstanceRefOperand</tt>, &quot;the last received/assigned value&quot;
+(line 2876).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">idle-pattern</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -18106,8 +18258,9 @@ is written without a terminator. It was the default before 1.0;
 <td>A <tt class="docutils literal">%</tt> whose operands may not both be at least zero is refused as
 unsupported, as the schema leaves the sign of its result open
 (<a class="reference external" href="xtce-issues.html#contradictory-30">contradictory 30</a>): of different signs, floored and truncated
-differ; both negative, Euclidean differs from them. Only a constant, the raw value of an
-<tt class="docutils literal">unsigned</tt>, <tt class="docutils literal">BCD</tt> or <tt class="docutils literal">packedBCD</tt> <tt class="docutils literal">IntegerDataEncoding</tt> (the
+differ; both negative, Euclidean differs from them. Only a constant,
+the raw value of an <tt class="docutils literal">unsigned</tt>, <tt class="docutils literal">BCD</tt> or <tt class="docutils literal">packedBCD</tt>
+<tt class="docutils literal">IntegerDataEncoding</tt> (the
 value calibrated, or a parameter's read with
 <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> when no algorithm gives it values),
 and what operators keep of their operands' signs are known before a
@@ -18156,6 +18309,13 @@ is rejected: for an integer, any value its encoding holds; for a float,
 any value.</td>
 </tr>
 <tr><td>&nbsp;</td>
+<td><tt class="docutils literal">normal</tt></td>
+<td>A value in no range is normal, as the schema's picture of the
+inside form draws the values beyond its ranges, &quot;+normal&quot; (XTCE 1.3
+schema, <tt class="docutils literal"><span class="pre">MultiRangeType/&#64;rangeForm</span></tt>, line 6162), against its words
+that such values are &quot;non-normal&quot; (lines 5837 and 5844).</td>
+</tr>
+<tr><td>&nbsp;</td>
 <td><tt class="docutils literal">watch</tt></td>
 <td>A value in no range of an <tt class="docutils literal">AlarmMultiRanges</tt>, which the schema says is
 &quot;non-normal&quot;, is at watch (<a class="reference external" href="xtce-issues.html#undefined-43">undefined 43</a>). It was the default before
@@ -18163,8 +18323,7 @@ any value.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">warning</tt>, <tt class="docutils literal">distress</tt>, <tt class="docutils literal">critical</tt>, <tt class="docutils literal">severe</tt></td>
-<td>It is at that level. Normal isn't offered, as the schema says
-such a value isn't normal.</td>
+<td>It is at that level.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">name-characters</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -18939,6 +19098,14 @@ value is, and the comparison's value is read as the calibrated
 value's is. Source: tcs-xtce's own, as no document says what the
 raw value of a number held as text is.</td>
 </tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">text</tt></td>
+<td>Not built yet: the raw value would be the text the number was read
+from, and the comparison's value compared with it as text. Giving
+it is an error that says so. Source: the Green Book, 3.4.3.2.6
+a)1), p. 3-8, which converts a raw comparison's value to the data
+type of the <tt class="docutils literal">DataEncoding</tt>, here a string.</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">read-only-set</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">ParameterToSet</tt>, a meta-command's own or a base's, of a
@@ -19252,6 +19419,16 @@ value is absent (<a class="reference external" href="xtce-issues.html#undefined-
 <td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
 <td>Decoding and encoding fail with <tt class="docutils literal">Missing</tt> when the value is
 absent.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">last-value</span></tt></td>
+<td>Not built yet: when the value is absent, the size or count would be
+the one its last recorded value gives, read from the current value
+table. Giving it is an error that says so. Source: the Green Book,
+3.4.4, p. 3-17, where instance 0 is &quot;the last decommutated value&quot;
+(Last Recorded Value), and 3.4.5.3, p. 3-18, where a
+<tt class="docutils literal">DynamicValue</tt> looks the size up &quot;in the named parameter value
+table&quot;.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">size-overrun</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -19644,6 +19821,15 @@ Search. It was the default before 1.0; <tt class="docutils literal"><span class=
 though tcs-xtce 0 counted Search's marker toward Verify's.
 Source: tcs-xtce's own, after the attributes' names.</td>
 </tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">within-frames</span></tt></td>
+<td>Check goes back to Lock at one good marker found within
+<tt class="docutils literal">checkToLockGoodFrames</tt> frames of the miss that took the stream
+there, and on to Search after that many frames without one; Verify
+is counted as under <tt class="docutils literal">consecutive</tt>. Source: the schema's
+<tt class="docutils literal">SyncStrategyType</tt> annotation, &quot;within a specified number of
+frames&quot; (XTCE 1.3 schema, line 3076).</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">sync-pattern-length</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">SyncPattern</tt> whose <tt class="docutils literal">pattern</tt> holds more than its
@@ -19720,6 +19906,15 @@ exists (see <a class="reference internal" href="#reading-undefined-15">reading-u
 <td>It is read as a time of UTC, as one without a zone is for a <tt class="docutils literal">UNIX</tt>
 epoch or an epoch given as a date. Source: tcs-xtce's own; the Element
 Description only recommends a zone (3.4.3.2.6, p. 3-9).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">epoch-scale</span></tt></td>
+<td>It is read as a time of the epoch's own time scale, which has no
+leap seconds: TAI for <tt class="docutils literal">TAI</tt>, GPS time for <tt class="docutils literal">GPS</tt>, and Terrestrial
+Time for <tt class="docutils literal">J2000</tt>, whose epoch is 2000-01-01T12:00:00 TT. Source:
+the epochs' own definitions; the Element Description names the
+<tt class="docutils literal">TAI</tt> epoch after International Atomic Time (4.3.2.4.8.6, p.
+4-102).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">trailing-data</span></tt></td>
 <td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
@@ -20020,6 +20215,15 @@ whether it ends at a 00 terminator or fills its size (<a class="reference extern
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">terminator-00</span></tt></td>
 <td>It ends at a 00 terminator, <tt class="docutils literal">TerminationChar</tt>'s default.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">fills-size</span></tt></td>
+<td>Not built yet: the string's content would be the whole size its
+<tt class="docutils literal">DynamicValue</tt> or <tt class="docutils literal">DiscreteLookupList</tt> gives, its trailing NULs
+kept or stripped as <tt class="docutils literal"><span class="pre">string-fixed-padding</span></tt> says for a <tt class="docutils literal">Fixed</tt>
+string with neither. Giving it is an error that says so. Source: the
+Element Description, 4.3.2.2.5.5.7, p. 4-31, which gives the lookup,
+a leading size and a terminator as three ways to give the length.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">valid-range</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

@@ -4826,6 +4826,68 @@ pub fn cmp_u128_i128(a: u128, b: i128) -> core::cmp::Ordering {
     CmpInt::from(a).cmp(&CmpInt::from(b))
 }
 
+/// Compares an integer with a float exactly, as their values compare,
+/// not the integer rounded to a float: 2^53 + 1 is above 2^53 as a
+/// float, though a double can't hold it. It reads a comparison of an
+/// integer with a float under `--resolve-open compare-kinds:numeric`
+/// (undefined 79).
+///
+/// # Arguments
+///
+/// * `x` - The integer.
+/// * `y` - The float.
+///
+/// # Returns
+///
+/// How `x` compares with `y`, or `None` if `y` is NaN.
+pub fn cmp_int_float(x: i128, y: f64) -> Option<core::cmp::Ordering> {
+    use core::cmp::Ordering::{Equal, Greater, Less};
+    if y.is_nan() {
+        return None;
+    }
+    // 2^127, which no i128 reaches and every float from it up is above.
+    const LIMIT: f64 = 170_141_183_460_469_231_731_687_303_715_884_105_728.0;
+    if y >= LIMIT {
+        return Some(Less);
+    }
+    if y < -LIMIT {
+        return Some(Greater);
+    }
+    // y's whole part, which an i128 holds exactly, and its fraction.
+    let t = crate::math::trunc(y);
+    Some(match x.cmp(&(t as i128)) {
+        Equal if y > t => Less,
+        Equal if y < t => Greater,
+        o => o,
+    })
+}
+
+/// Says whether a comparison holds, given how its two sides compare.
+///
+/// # Arguments
+///
+/// * `op` - The comparison operator, `==`, `!=`, `<`, `<=`, `>` or `>=`.
+/// * `o`  - How the first side compares with the second; `None` where
+///          they are unordered, such as with a NaN, where only `!=`
+///          holds.
+///
+/// # Returns
+///
+/// Whether it holds; false for another operator.
+pub fn cmp_holds(op: &str, o: Option<core::cmp::Ordering>) -> bool {
+    match (op, o) {
+        ("!=", None) => true,
+        (_, None) => false,
+        ("==", Some(o)) => o.is_eq(),
+        ("!=", Some(o)) => o.is_ne(),
+        ("<", Some(o)) => o.is_lt(),
+        ("<=", Some(o)) => o.is_le(),
+        (">", Some(o)) => o.is_gt(),
+        (">=", Some(o)) => o.is_ge(),
+        _ => false,
+    }
+}
+
 /// Rounds an engineering value to a raw integer field.
 ///
 /// # Arguments
@@ -11190,6 +11252,27 @@ mod tests {
             assert_eq!(OutputError::from_kind(e.kind()), Some(e));
         }
         assert_eq!(OutputError::from_kind("Truncated"), None);
+    }
+
+    #[test]
+    fn integers_compare_with_floats_exactly() {
+        // Undefined 79: compare-kinds:numeric compares an integer with a
+        // float as their values compare.
+        use core::cmp::Ordering::{Equal, Greater, Less};
+        let big = 9_007_199_254_740_993_i128; // 2^53 + 1
+        assert_eq!(cmp_int_float(big, 9_007_199_254_740_992.0), Some(Greater));
+        assert_eq!(cmp_int_float(3, 3.0), Some(Equal));
+        assert_eq!(cmp_int_float(3, 3.5), Some(Less));
+        assert_eq!(cmp_int_float(-3, -3.5), Some(Greater));
+        assert_eq!(cmp_int_float(-4, -3.5), Some(Less));
+        assert_eq!(cmp_int_float(i128::MAX, f64::INFINITY), Some(Less));
+        assert_eq!(cmp_int_float(i128::MIN, f64::NEG_INFINITY), Some(Greater));
+        let low = -170_141_183_460_469_231_731_687_303_715_884_105_728.0;
+        assert_eq!(cmp_int_float(i128::MIN, low), Some(Equal));
+        assert_eq!(cmp_int_float(0, f64::NAN), None);
+        assert!(cmp_holds("!=", None) && !cmp_holds("==", None));
+        assert!(!cmp_holds(">=", None) && !cmp_holds("<", None));
+        assert!(cmp_holds("<=", Some(Less)) && !cmp_holds(">", Some(Less)));
     }
 
     #[test]

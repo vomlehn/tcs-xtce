@@ -18,9 +18,10 @@ use tcsxtce_parse::model::{
 use tcsxtce_parse::text::wire_cap;
 use xtce::{
     agg, aggregate, aggregate_mission, array, array_mission, assert_invalid,
-    assert_refused_as, assert_unsupported, compile, compile_with, criterion,
-    dim, dynamic, dynamic_with, field_names, field_vt, first, fixed, int, kind,
-    mission, try_compile_with, Options, COUNT_THEN_ARRAY,
+    assert_refused_as, assert_rejected, assert_unsupported, compile,
+    compile_with, criterion, dim, dynamic, dynamic_with, field_names, field_vt,
+    first, fixed, int, kind, mission, resolved, try_compile_with, Options,
+    COUNT_THEN_ARRAY,
 };
 
 // --- documents ----------------------------------------------------------
@@ -1287,10 +1288,16 @@ fn boolean_expression_tree() {
 
 #[test]
 fn boolean_expression_rejected() {
-    assert_unsupported(
-        &gate_mission(&expression(&check("A", "==", "X"))),
-        "comparison of int /Sat/A and float /Sat/X",
+    // An integer against a float is refused by default, and read by
+    // compare-kinds:numeric, which the tcsxtce-0 pins give, as tcs-xtce 0
+    // compared integers of different types so (undefined 79).
+    let text = gate_mission(&expression(&check("A", "==", "X")));
+    let got = resolved(&text, "compare-kinds:reject").unwrap_err();
+    assert!(
+        got.contains("comparison of int /Sat/A and float /Sat/X"),
+        "{got}"
     );
+    assert_rejected(&text, "compare-kinds:reject");
 }
 
 #[test]

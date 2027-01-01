@@ -857,6 +857,105 @@ fn values_of_different_kinds_are_not_compared() {
     assert!(got.contains("change the document"), "{got}");
 }
 
+/// A document whose P holds I, a signed byte, G, a float whose raw
+/// value is a signed byte halved, and U, an unsigned byte of another
+/// type than I's, then X when a comparison of two of them holds.
+///
+/// # Arguments
+///
+/// * `a`  - The first parameter compared.
+/// * `op` - The operator, escaped for XML.
+/// * `b`  - The second.
+///
+/// # Returns
+///
+/// The document.
+fn numbers(a: &str, op: &str, b: &str) -> String {
+    packet(
+        r#"<FloatParameterType name="Half"><IntegerDataEncoding
+          sizeInBits="8" encoding="twosComplement"><DefaultCalibrator>
+          <PolynomialCalibrator><Term coefficient="0.5" exponent="1"/>
+          </PolynomialCalibrator></DefaultCalibrator>
+          </IntegerDataEncoding></FloatParameterType>"#,
+        r#"<Parameter name="I" parameterTypeRef="S8"/>
+           <Parameter name="G" parameterTypeRef="Half"/>
+           <Parameter name="U" parameterTypeRef="U8"/>
+           <Parameter name="X" parameterTypeRef="U8"/>"#,
+        "",
+        &format!(
+            r#"<ParameterRefEntry parameterRef="I"/>
+           <ParameterRefEntry parameterRef="G"/>
+           <ParameterRefEntry parameterRef="U"/>
+           <ParameterRefEntry parameterRef="X"><IncludeCondition>
+             <BooleanExpression><Condition>
+             <ParameterInstanceRef parameterRef="{a}"/>
+             <ComparisonOperator>{op}</ComparisonOperator>
+             <ParameterInstanceRef parameterRef="{b}"/>
+             </Condition></BooleanExpression>
+             </IncludeCondition></ParameterRefEntry>"#
+        ),
+    )
+}
+
+#[test]
+fn an_integer_and_a_float_compare_exactly_under_numeric() {
+    // Undefined 79: refused by default; compare-kinds:numeric compares
+    // them as their values do. G is its raw byte halved: raw 5 is 2.5.
+    let text = numbers("I", "&lt;", "G");
+    let got = resolved(&text, "compare-kinds:reject").unwrap_err();
+    assert!(got.contains("(undefined 79)"), "{got}");
+    assert!(got.contains("numeric"), "{got}");
+    // This version's defaults refuse it, and the tcsxtce-0 pin, numeric,
+    // takes it.
+    assert_rejected(&text, "compare-kinds:reject");
+    let flag = "compare-kinds:numeric";
+    for (a, op, b, i, g, there) in [
+        ("I", "&lt;", "G", 2, 5, true),
+        ("I", "&lt;", "G", 3, 5, false),
+        ("I", "&gt;", "G", 3, 5, true),
+        ("I", "==", "G", 2, 4, true),
+        ("I", "!=", "G", 2, 5, true),
+        ("I", "&gt;=", "G", -3, -5, false),
+        ("I", "&lt;=", "G", -3, -5, true),
+        // The float first.
+        ("G", "&gt;", "I", 2, 5, true),
+        ("G", "&lt;=", "I", 2, 5, false),
+        ("G", "==", "I", 2, 4, true),
+    ] {
+        let m = runtime(&numbers(a, op, b), flag);
+        let data = [i as u8, g as u8, 0, 9];
+        let want = if there { "Int(9)" } else { "absent" };
+        assert_eq!(
+            decoded(&m, &data, &["X"]),
+            Ok(vec![want.into()]),
+            "{a} {op} {b} with I {i}, G's raw {g}"
+        );
+    }
+}
+
+#[test]
+fn integers_of_different_types_compare_only_under_numeric() {
+    // Undefined 79: the schema assumes the value compared with is "of the
+    // same type"; two integers of different ParameterTypes are refused by
+    // default, and compared as numbers under compare-kinds:numeric.
+    let text = numbers("I", "&lt;", "U");
+    let got = resolved(&text, "compare-kinds:reject").unwrap_err();
+    assert!(got.contains("(undefined 79)"), "{got}");
+    assert!(got.contains("integers of different types"), "{got}");
+    // tcs-xtce 0 compared them, as the tcsxtce-0 pin, numeric, does.
+    assert_rejected(&text, "compare-kinds:reject");
+    // Two values of one type are compared as before.
+    let same = numbers("I", "&lt;", "I");
+    assert_eq!(resolved(&same, "compare-kinds:reject"), Ok(()));
+    let m = runtime(&text, "compare-kinds:numeric");
+    let data = [0xFF, 0, 1, 9];
+    assert_eq!(decoded(&m, &data, &["X"]), Ok(vec!["Int(9)".into()]));
+    let data = [1, 0, 0xFF, 9];
+    assert_eq!(decoded(&m, &data, &["X"]), Ok(vec!["Int(9)".into()]));
+    let data = [2, 0, 1, 9];
+    assert_eq!(decoded(&m, &data, &["X"]), Ok(vec!["absent".into()]));
+}
+
 /// A document whose abstract container P holds A, then K, the XOR of A;
 /// D, derived from P, is a packet whose K is 5, and E, also derived from
 /// P, one whose A is 9. Inc, included by Q after Q's own A and K, holds

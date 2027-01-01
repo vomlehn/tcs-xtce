@@ -2588,6 +2588,25 @@ int xtce_pk_cmp_iu(int64_t a, uint64_t b);
  *           `b`. */
 int xtce_pk_cmp_ui(uint64_t a, int64_t b);
 
+/** Compares a signed integer with a float exactly, as their values
+ * compare, not the integer rounded to a double (--resolve-open
+ * compare-kinds:numeric).
+ *
+ * @param a  The integer.
+ * @param b  The float.
+ * @return   -1, 0 or 1 as `a` is less than, equal to or greater than
+ *           `b`; 2 if `b` is NaN, where only != holds. */
+int xtce_pk_cmp_if(int64_t a, double b);
+
+/** Compares an unsigned integer with a float exactly, as
+ * xtce_pk_cmp_if() does.
+ *
+ * @param a  The integer.
+ * @param b  The float.
+ * @return   -1, 0 or 1 as `a` is less than, equal to or greater than
+ *           `b`; 2 if `b` is NaN, where only != holds. */
+int xtce_pk_cmp_uf(uint64_t a, double b);
+
 /** Reads an unsigned field of 65 to 128 bits, in the bit and byte order
  * that xtce_pk_read_ordered reads.  Called as (r, bits, lsb, order, list,
  * f, out), `list` may be NULL unless `order` is XTCE_PK_LIST.
