@@ -163,16 +163,20 @@ it is an extension. tcs-xtce refuses each where it would change a packet,
 naming the construct.
 
 Binary data of size ``-1``
-   A binary ``SizeInBits`` of ``-1``, whose size Yamcs's decoding finds:
-   the rest of the packet; what a ``FromBinaryTransformAlgorithm`` that
-   decodes it takes, as the PUS documents' time type has it; or, with
-   ``Yamcs:EmbeddedTc``, the embedded packet's own length field. The
+   A binary ``SizeInBits`` of ``-1``, whose size Yamcs finds as it goes:
+   encoding, all the bytes of the value; decoding, what a
+   ``FromBinaryTransformAlgorithm`` that decodes it takes, as the PUS
+   documents' time type has it, or, with ``Yamcs:EmbeddedTc``, the
+   embedded packet's own length field. Without either, Yamcs 5.14.2
+   decodes it as no bytes (``DataEncodingDecoder.extractRawBinary``
+   takes ``SizeInBits / 8`` bytes, 0 for ``-1``). The
    schema allows it, as a ``FixedValue`` is any ``xs:long``, but XTCE
    gives it no meaning (`undefined 52
-   <xtce-issues.html#undefined-52>`__). tcs-xtce refuses it as
-   unsupported by default; ``--resolve-open negative-size:rest-of-packet`` reads
-   it as Yamcs does, but for ``Yamcs:EmbeddedTc``, which it still
-   refuses.
+   <xtce-issues.html#undefined-52>`__), and a number of bits can't be
+   negative. tcs-xtce refuses it as invalid; ``--match-implementation
+   negative-size:yamcs`` reads it much as Yamcs does (the manual's table
+   of departures says where it differs), but for ``Yamcs:EmbeddedTc``,
+   which it still refuses.
 
 ``_yamcs_ignore``
    A string's ``Variable`` size from a ``ParameterInstanceRef`` to

@@ -6,9 +6,10 @@ Undefined 52: A negative binary size
 A binary encoding's ``SizeInBits`` is the "Number of bits this value
 occupies on the stream", and its ``FixedValue`` may be any ``long``, so
 the schema allows a negative size, which no number of bits can be. XTCE
-gives it no meaning. Yamcs reads ``-1`` as the rest of the packet, or,
-where a ``FromBinaryTransformAlgorithm`` decodes the data, as whatever
-the algorithm takes (see `Extensions to XTCE in other implementations
+gives it no meaning. Yamcs 5.14.2 encodes data of size ``-1`` as all
+the bytes of the value, and decodes it as whatever a
+``FromBinaryTransformAlgorithm`` that decodes it takes, or, without
+one, as no bytes (see `Extensions to XTCE in other implementations
 <xtce-extensions.html>`__).
 
 Locations:

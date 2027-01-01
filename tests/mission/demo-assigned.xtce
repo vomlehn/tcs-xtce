@@ -10,7 +10,7 @@
      condition. SetGapped leaves 8 bits before Late, which the resolution
      overlap:runtime-error (also in the Makefile) makes a seek that may only go
      ahead. SetRest and SetCounted send binary data of size -1, which the
-     resolution negative-size:rest-of-packet (also in the Makefile) reads as
+     departure negative-size:yamcs (also in the Makefile) reads much as
      Yamcs does: SetRest's Rest is the rest of the packet, and SetCounted's
      Counted is what its decoding algorithm takes, a length byte and that
      many bytes, with Tail after it. SetCallSign sends a string of

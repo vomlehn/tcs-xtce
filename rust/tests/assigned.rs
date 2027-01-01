@@ -1,8 +1,9 @@
 //! Tests of the codecs generated from `tests/mission/demo-assigned.xtce`
 //! with `--resolve-open included-assignment:fixed`: every copy of an
 //! included container that an argument assignment fixes is written by the
-//! codec, and has no field; and with `negative-size:rest-of-packet`, which
-//! reads binary data of size -1 as Yamcs does.
+//! codec, and has no field; and with `--match-implementation
+//! negative-size:yamcs`, which reads binary data of size -1 much as Yamcs
+//! does.
 
 #[path = "mission/demo_assigned.rs"]
 mod demo_assigned;

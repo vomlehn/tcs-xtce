@@ -1285,7 +1285,7 @@ int xtce_pk_read_tag(xtce_pk_reader* r, unsigned bits, const char* f,
 
 /** Counts the bytes from the current position to the end of the packet,
  * for binary data that takes the rest of it (the Yamcs reading of a
- * SizeInBits of -1, --resolve-open negative-size:rest-of-packet).
+ * SizeInBits of -1, --match-implementation negative-size:yamcs).
  *
  * @param r    The reader.
  * @param max  The most bytes the field holds.

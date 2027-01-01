@@ -1205,6 +1205,14 @@ how to get the old behaviour back where there is a way.
   `reject`, the default, and `runtime-error` stay; a container whose
   entries take more than a fixed size in every packet is refused under
   both.
+- `--resolve-open negative-size` is gone: a binary `SizeInBits` of `-1`,
+  like any other negative size, is invalid, as a number of bits can't be
+  negative (undefined 52, in [the issues document][issues]; the user's
+  decision, 2026-12-31). `--match-implementation negative-size:yamcs`
+  reads `-1` as `negative-size:rest-of-packet` did, much as Yamcs
+  does; the manual's table of departures says where Yamcs differs.
+  Without it a document that uses `-1` is refused whole, where
+  `--skip-unsupported` used to skip only the packets that use it.
 
 ### Added
 

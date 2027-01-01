@@ -2389,8 +2389,16 @@ class RefusedExtensionsTest(unittest.TestCase):
         blob = ('<BinaryParameterType name="Blob"><BinaryDataEncoding>'
                 '<SizeInBits><FixedValue>-1</FixedValue></SizeInBits>'
                 '</BinaryDataEncoding></BinaryParameterType>')
-        self.refused(one_packet_doc(types=blob, l_type="Blob"),
-                     "SizeInBits of -1", "negative-size:rest-of-packet")
+        doc = one_packet_doc(types=blob, l_type="Blob")
+        # Invalid (undefined 52; the user's decision Q-dp-2, 2026-12-31).
+        with self.assertRaises(InvalidError) as cm:
+            Mission([doc])
+        self.assertIn("binary size -1 is negative", str(cm.exception))
+        self.assertIn('match_implementation=["negative-size:yamcs"]',
+                      str(cm.exception))
+        # Yamcs's reading of it.
+        m = Mission([doc], match_implementation=["negative-size:yamcs"])
+        self.assertIsNotNone(m.top)
 
     def test_array_member(self):
         types = ('<ArrayParameterType name="Pair" arrayTypeRef="U8">'

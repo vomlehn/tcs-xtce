@@ -9,9 +9,9 @@ use tcsxtce_parse::model::{
     Encoding, Hook, Item, Mission, Transform, VType, XformEnc,
 };
 use xtce::{
-    agg, assert_default_rejects, assert_reject_only, assert_rejected,
-    assert_rejects, assert_unsupported, compile, field, first, kind,
-    local_names, mission, node, resolved, unsupported,
+    agg, assert_default_rejects, assert_invalid, assert_reject_only,
+    assert_rejected, assert_rejects, assert_unsupported, compile, field, first,
+    kind, local_names, mission, node, resolved, unsupported,
 };
 
 // --- documents ----------------------------------------------------------
@@ -358,14 +358,13 @@ fn transformed_binary_least_significant_bit_first() {
 
 #[test]
 fn rest_of_packet() {
-    // A size of -1 is undefined 52, which --resolve-open
-    // negative-size:rest-of-packet reads as Yamcs does
-    // (tests/negative_size.rs).
-    assert_unsupported(
+    // A size of -1 is undefined 52, invalid, which --match-implementation
+    // negative-size:yamcs reads as Yamcs does (tests/negative_size.rs).
+    assert_invalid(
         &transform_mission("", r#"<ParameterRefEntry parameterRef="B"/>"#, -1),
-        "a binary SizeInBits of -1, which XTCE gives no meaning (undefined \
-         52): give it a size, or give --resolve-open \
-         negative-size:rest-of-packet",
+        "binary size -1 is negative, and SizeInBits is the number of bits \
+         the value occupies (undefined 52): give it a size, or give \
+         --match-implementation negative-size:yamcs",
     );
 }
 

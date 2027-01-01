@@ -2048,7 +2048,7 @@ impl<'m> Cx<'m> {
                     Some(d) => self.size(d, r, f),
                     None if e.rest => {
                         // The rest of the packet
-                        // (negative-size:rest-of-packet).
+                        // (negative-size:yamcs).
                         return format!(
                             "{{ let n = r.rest_bytes({}, {f})?; \
                              r.{read}(n, {f})? }}",

@@ -430,8 +430,8 @@ def bases(name: str) -> list[str]:
 
 # Yamcs's readings of the points XTCE leaves open, as the manual lists
 # them under "Documents written for other implementations".
-YAMCS_READINGS = ["negative-size:rest-of-packet", "calibrated-rounding:half-up",
-                  "path-scope:upward", "check-window-start:window-origin"]
+YAMCS_READINGS = ["calibrated-rounding:half-up", "path-scope:upward",
+                  "check-window-start:window-origin"]
 
 
 def local(msg: str, paths: list[Path]) -> str:
@@ -474,17 +474,19 @@ def compiled(tcs_xtce_bin: str, paths: list[Path], stem: str,
     # (its code; its documentation says otherwise), puts an outside alarm
     # range's inclusive bounds in the normal range, refuses a
     # FixedValueEntry shorter than its size, lets a type redefine any
-    # element of its base type's, and reads a calibrator's
-    # ThisParameterOperand as the raw value being calibrated. Where XTCE
-    # leaves a point open, they are read as Yamcs reads it, as the manual
-    # lists its readings, and as tcs-xtce read it by default before 1.0
-    # where Yamcs has no reading.
+    # element of its base type's, reads a calibrator's
+    # ThisParameterOperand as the raw value being calibrated, and gives
+    # binary data of size -1 a meaning. Where XTCE leaves a point open,
+    # they are read as Yamcs reads it, as the manual lists its readings,
+    # and as tcs-xtce read it by default before 1.0 where Yamcs has no
+    # reading.
     cmd = ([tcs_xtce_bin] + [str(p) for p in paths]
            + ["--skip-unsupported", "--match-implementation",
               "element-namespace:yamcs,system-parameters:yamcs,"
               "verifier-inheritance:yamcs,alarm-bounds:yamcs,"
               "fixed-value-short:yamcs,base-type-merge:yamcs,"
-              "command-container-base:yamcs,calibrator-this:yamcs",
+              "command-container-base:yamcs,calibrator-this:yamcs,"
+              "negative-size:yamcs",
               "--resolve-open",
               ",".join(["all:tcsxtce-0", *YAMCS_READINGS])])
     try:

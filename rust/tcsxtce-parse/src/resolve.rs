@@ -395,6 +395,17 @@ pub const DEPARTURES: &[Departure] = &[
                     packet answers is the parameter's last recorded value, \
                     as the Green Book's 3.4.4, 5.8.3 and 5.8.4 say",
     },
+    // Yamcs reads binary data whose SizeInBits is negative (undefined 52)
+    // by the bytes of the value when encoding (DataEncodingEncoder.
+    // encodeRawBinary, yamcs 5.14.2), and hands a decoding algorithm the
+    // rest of the packet (DataEncodingDecoder.extractRaw); tcs-xtce copies
+    // it for -1, reading plain data as the rest of the packet.
+    Departure {
+        tag: "negative-size",
+        implementations: &[("yamcs", "rest-of-packet")],
+        statement: "a binary SizeInBits is the number of bits the value \
+                    occupies, which can't be negative",
+    },
     // Yamcs takes a ground parameter for a telemetered one (undefined
     // 170): its DataSource.java treats GROUND as TELEMETERED.
     Departure {
@@ -2154,8 +2165,8 @@ mod tests {
         assert!(m.contains("overwrite, runtime-error"), "{m}");
         assert!(m.ends_with("overlap:tcsxtce-0 or all:tcsxtce-0"), "{m}");
         assert!(m.contains("tcs-xtce 0 took by default, overwrite"), "{m}");
-        let m = rejection("negative-size", "P", "it is -1");
-        assert!(m.contains("its other resolution, rest-of-packet"), "{m}");
+        let m = rejection("inherited-size", "P", "it has a size");
+        assert!(m.contains("its other resolution, shared"), "{m}");
         assert!(!m.contains("tcsxtce-0"), "{m}");
         let m = rejection_as("absent-compare", "P", "it may be absent", true);
         assert!(m.contains("absent-compare:tcsxtce-0 rejects it"), "{m}");

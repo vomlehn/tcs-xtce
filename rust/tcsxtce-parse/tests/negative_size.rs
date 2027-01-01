@@ -1,14 +1,15 @@
 //! Tests of a binary SizeInBits of -1, which XTCE gives no meaning
-//! (undefined 52): refused by default, and read as Yamcs reads it with
-//! `--resolve-open negative-size:rest-of-packet`.
+//! (undefined 52): refused as invalid, as a number of bits can't be
+//! negative (the user's decision Q-dp-2, 2026-12-31), and read as Yamcs
+//! reads it with `--match-implementation negative-size:yamcs`.
 
 mod xtce;
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::numbered;
-use tcsxtce_parse::dynxtce::{Algorithm, Datum, Mission, Resolutions};
+use tcsxtce_parse::dynxtce::{Algorithm, Datum, Error, Mission, Resolutions};
 use tcsxtce_parse::setting::Spelling;
-use xtce::{mission, resolved};
+use xtce::mission;
 
 /// Builds a mission of a packet P of an 8-bit A and binary data B of
 /// size -1, in the order given.
@@ -45,7 +46,18 @@ fn rest_mission(transform: &str, entries: &[&str]) -> String {
     )
 }
 
-/// Reads a mission with `negative-size:rest-of-packet`.
+/// Gives the readings of `--match-implementation negative-size:yamcs`.
+///
+/// # Returns
+///
+/// The readings.
+fn as_yamcs() -> Resolutions {
+    let mut r = Resolutions::default();
+    r.match_implementations(["negative-size:yamcs"]).unwrap();
+    r
+}
+
+/// Reads a mission with `--match-implementation negative-size:yamcs`.
 ///
 /// # Arguments
 ///
@@ -55,7 +67,7 @@ fn rest_mission(transform: &str, entries: &[&str]) -> String {
 ///
 /// The mission.
 fn yamcs(text: &str) -> Mission {
-    let resolve = Resolutions::parse(["negative-size:rest-of-packet"]).unwrap();
+    let resolve = as_yamcs();
     let m =
         Mission::read_from_with(numbered([text.as_bytes()]), &resolve).unwrap();
     assert_eq!(m.unsupported(), Vec::<String>::new());
@@ -92,19 +104,34 @@ fn round_trip(m: &Mission, data: &[u8]) -> (i128, Vec<u8>, Vec<u8>) {
 }
 
 #[test]
-fn a_size_of_minus_one_is_refused_by_default() {
+fn a_size_of_minus_one_is_invalid() {
     let text = rest_mission("", &["A", "B"]);
     let resolve = Resolutions::parse(std::iter::empty::<&str>()).unwrap();
     let e = Mission::read_from_with(numbered([text.as_bytes()]), &resolve)
-        .unwrap_err()
-        .render(Spelling::CommandLine);
-    assert!(e.contains("unsupported"), "{e}");
-    assert!(
-        e.contains("--resolve-open negative-size:rest-of-packet"),
-        "{e}"
-    );
-    // It is negative-size's reject refusal.
-    assert!(e.contains("--resolve-open negative-size:reject rejects it"));
+        .unwrap_err();
+    assert!(matches!(e, Error::Invalid(_)), "{e}");
+    let e = e.render(Spelling::CommandLine);
+    for says in [
+        "binary size -1 is negative",
+        "undefined 52",
+        "--match-implementation negative-size:yamcs",
+    ] {
+        assert!(e.contains(says), "{says}: {e}");
+    }
+    // It is no longer an open point.
+    assert!(Resolutions::parse(["negative-size:reject"]).is_err());
+    assert!(Resolutions::parse(["negative-size:rest-of-packet"]).is_err());
+}
+
+#[test]
+fn any_other_negative_size_is_invalid_even_as_yamcs() {
+    let text = rest_mission("", &["A", "B"])
+        .replace("<FixedValue>-1</FixedValue>", "<FixedValue>-8</FixedValue>");
+    let resolve = as_yamcs();
+    let e = Mission::read_from_with(numbered([text.as_bytes()]), &resolve)
+        .unwrap_err();
+    assert!(matches!(e, Error::Invalid(_)), "{e}");
+    assert!(e.to_string().contains("binary size -8 is negative"), "{e}");
 }
 
 #[test]
@@ -119,11 +146,10 @@ fn yamcs_reads_binary_data_of_size_minus_one_as_the_rest_of_the_packet() {
 
 #[test]
 fn yamcs_refuses_an_entry_after_the_rest_of_the_packet() {
-    let got = resolved(
-        &rest_mission("", &["B", "A"]),
-        "negative-size:rest-of-packet",
-    )
-    .unwrap_err();
+    let text = rest_mission("", &["B", "A"]);
+    let got = Mission::read_from_with(numbered([text.as_bytes()]), &as_yamcs())
+        .unwrap_err()
+        .render(Spelling::CommandLine);
     assert!(got.contains("make it the packet's last entry"), "{got}");
 }
 
@@ -165,7 +191,7 @@ fn yamcs_still_refuses_an_embedded_command() {
         r#"<BinaryParameterType name="Rest"><AncillaryDataSet>
         <AncillaryData name="Yamcs:EmbeddedTc"/></AncillaryDataSet>"#,
     );
-    let resolve = Resolutions::parse(["negative-size:rest-of-packet"]).unwrap();
+    let resolve = as_yamcs();
     let e = Mission::read_from_with(numbered([text.as_bytes()]), &resolve)
         .unwrap_err()
         .render(Spelling::CommandLine);
@@ -183,7 +209,7 @@ fn yamcs_refuses_the_rest_of_the_packet_in_a_repeated_container() {
         </ContainerRefEntry></EntryList></SequenceContainer>
         </ContainerSet>"#,
     );
-    let resolve = Resolutions::parse(["negative-size:rest-of-packet"]).unwrap();
+    let resolve = as_yamcs();
     let e = Mission::read_from_with(numbered([text.as_bytes()]), &resolve)
         .unwrap_err()
         .render(Spelling::CommandLine);

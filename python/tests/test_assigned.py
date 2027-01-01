@@ -2,8 +2,8 @@
 
 They are generated with ``--resolve-open included-assignment:fixed``:
 every copy of an included container that an argument assignment fixes is
-written by the codec, and has no field; and with
-``negative-size:rest-of-packet``, which reads binary data of size -1 as Yamcs
+written by the codec, and has no field; with ``--match-implementation
+negative-size:yamcs``, which reads binary data of size -1 much as Yamcs
 does; and with the other resolutions tests/mission/demo-assigned.options lists,
 each tested here. """
 

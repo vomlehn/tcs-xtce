@@ -1369,7 +1369,7 @@ impl<'m> Cx<'m> {
                     Some(d) => {
                         format!("r.bytes({}, {f})", self.size(d, r, f))
                     }
-                    // The rest of the packet (negative-size:rest-of-packet).
+                    // The rest of the packet (negative-size:yamcs).
                     None if e.rest => format!(
                         "r.bytes(r.rest_bytes({}, {f}), {f})",
                         e.bits / 8

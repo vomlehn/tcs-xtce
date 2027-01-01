@@ -5,8 +5,8 @@
 mod xtce;
 
 use xtce::{
-    assert_unsupported, command, compile, compile_skipping, mission,
-    try_compile_with, Options,
+    assert_invalid, assert_unsupported, command, compile, compile_skipping,
+    mission, try_compile_with, Options,
 };
 
 /// What every refusal of AncillaryData kept for tcs-xtce says.
@@ -233,25 +233,25 @@ fn rest_of_the_packet() {
         r#"<Parameter name="L" parameterTypeRef="U8">"#,
         r#"<Parameter name="L" parameterTypeRef="R">"#,
     );
-    // Undefined 52, which --resolve-open negative-size:rest-of-packet reads as
-    // Yamcs does (tests/negative_size.rs).
-    assert_unsupported(
+    // Undefined 52, invalid, which --match-implementation
+    // negative-size:yamcs reads as Yamcs does (tests/negative_size.rs).
+    assert_invalid(
         &text,
-        "a binary SizeInBits of -1, which XTCE gives no meaning (undefined \
-         52): give it a size, or give --resolve-open \
-         negative-size:rest-of-packet",
+        "binary size -1 is negative, and SizeInBits is the number of bits \
+         the value occupies (undefined 52): give it a size, or give \
+         --match-implementation negative-size:yamcs",
     );
 }
 
 #[test]
 fn embedded_tc() {
     // Yamcs:EmbeddedTc is unknown AncillaryData, so ignored; its size of
-    // -1 is refused, and with --resolve-open negative-size:rest-of-packet the
-    // embedded command is (tests/negative_size.rs).
-    assert_unsupported(
+    // -1 is refused as invalid, and with --match-implementation
+    // negative-size:yamcs the embedded command is (tests/negative_size.rs).
+    assert_invalid(
         &embedded(),
-        "a binary SizeInBits of -1, which XTCE gives no meaning (undefined \
-         52)",
+        "binary size -1 is negative, and SizeInBits is the number of bits \
+         the value occupies (undefined 52)",
     );
 }
 

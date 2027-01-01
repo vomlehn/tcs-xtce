@@ -38,6 +38,10 @@ use crate::pyfmt::{g, repr};
 use crate::resolve::{rejected, Resolutions};
 use crate::text::{code_unit, encode_text, find_unit, whole_field, wire_cap};
 
+/// The departure, `--match-implementation negative-size:yamcs`, that reads
+/// binary data of SizeInBits -1 as Yamcs does (undefined 52).
+pub(crate) const NEGATIVE_SIZE: &str = "negative-size";
+
 /// Gives the seconds in one of XTCE's time units.
 ///
 /// # Arguments
@@ -4719,10 +4723,11 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if its size is -1, which XTCE gives no meaning
-    /// (undefined 52), unless `negative-size:rest-of-packet` reads it as Yamcs
-    /// does, or isn't whole bytes, unless `binary-partial:right-aligned`
-    /// reads it (undefined 5); invalid if it is otherwise negative.
+    /// Invalid, if its size is negative, which a number of bits can't be
+    /// (undefined 52), but for -1 under `--match-implementation
+    /// negative-size:yamcs`, which reads it as Yamcs does; Unsupported,
+    /// if it isn't whole bytes, unless `binary-partial:right-aligned`
+    /// reads it (undefined 5).
     fn binary_encoding(
         &mut self,
         e: EncRef<'_>,
@@ -4753,23 +4758,21 @@ impl Compiler<'_> {
                 Ok(b)
             }
             IntValue::Int(-1)
-                if self.resolve.is("negative-size", "rest-of-packet") =>
+                if self.resolve.departs(NEGATIVE_SIZE).is_some() =>
             {
                 // The rest of the packet, or what a decoding algorithm
-                // takes of it.
+                // takes of it, as Yamcs reads it (undefined 52).
                 let mut b = BinaryEnc::new(MAX_FIELD_BITS);
                 b.rest = true;
                 Ok(b)
             }
-            IntValue::Int(-1) => crate::resolve::rejected(
-                "negative-size",
-                where_,
-                "a binary SizeInBits of -1, which XTCE gives no meaning \
-                 (undefined 52): give it a size, or give \x01--resolve-open \
-                 negative-size:rest-of-packet to read it as Yamcs does, as \
-                 the rest of the packet, or what a decoding algorithm takes \
-                 of it",
-            ),
+            IntValue::Int(-1) => invalid(format!(
+                "{where_}: binary size -1 is negative, and SizeInBits is \
+                 the number of bits the value occupies (undefined 52): give \
+                 it a size, or give \x01--match-implementation \
+                 {NEGATIVE_SIZE}:yamcs to read it as Yamcs does, as the rest \
+                 of the packet, or what a decoding algorithm takes of it"
+            )),
             IntValue::Int(n) => {
                 let bits = size(n, "binary", where_)?;
                 if bits % 8 != 0 && self.resolve.is("binary-partial", "reject")

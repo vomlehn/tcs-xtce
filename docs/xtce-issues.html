@@ -3191,9 +3191,10 @@ other escapes &quot;etc.&quot; covers is still open.</p>
 <p>A binary encoding's <tt class="docutils literal">SizeInBits</tt> is the &quot;Number of bits this value
 occupies on the stream&quot;, and its <tt class="docutils literal">FixedValue</tt> may be any <tt class="docutils literal">long</tt>, so
 the schema allows a negative size, which no number of bits can be. XTCE
-gives it no meaning. Yamcs reads <tt class="docutils literal"><span class="pre">-1</span></tt> as the rest of the packet, or,
-where a <tt class="docutils literal">FromBinaryTransformAlgorithm</tt> decodes the data, as whatever
-the algorithm takes (see <a class="reference external" href="xtce-extensions.html">Extensions to XTCE in other implementations</a>).</p>
+gives it no meaning. Yamcs 5.14.2 encodes data of size <tt class="docutils literal"><span class="pre">-1</span></tt> as all
+the bytes of the value, and decodes it as whatever a
+<tt class="docutils literal">FromBinaryTransformAlgorithm</tt> that decodes it takes, or, without
+one, as no bytes (see <a class="reference external" href="xtce-extensions.html">Extensions to XTCE in other implementations</a>).</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed; 6.1.2.1, ParameterTypeSet, p. 7:

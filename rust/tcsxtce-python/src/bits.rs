@@ -979,7 +979,7 @@ impl Reader {
 
     /// Counts the bytes from the current position to the end of the
     /// packet, for binary data that takes the rest of it (the Yamcs
-    /// reading of a SizeInBits of -1, `negative-size:rest-of-packet`).
+    /// reading of a SizeInBits of -1, `negative-size:yamcs`).
     ///
     /// # Arguments
     ///

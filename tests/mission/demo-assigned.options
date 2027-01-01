@@ -1,6 +1,5 @@
 --resolve-open included-assignment:fixed
 --resolve-open overlap:runtime-error
---resolve-open negative-size:rest-of-packet
 --resolve-open signed-one-bit:arithmetic
 --resolve-open bcd-size:nibbles
 --resolve-open wide-calibration:double
@@ -50,3 +49,4 @@
 --resolve-open custom-alarm-level:hook-level
 --resolve-open data-reflect:reflect-bits
 --resolve-open context-none-active:normal
+--match-implementation negative-size:yamcs

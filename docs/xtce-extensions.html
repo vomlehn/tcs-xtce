@@ -516,15 +516,19 @@ it is an extension. tcs-xtce refuses each where it would change a packet,
 naming the construct.</p>
 <dl class="docutils">
 <dt>Binary data of size <tt class="docutils literal"><span class="pre">-1</span></tt></dt>
-<dd>A binary <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt>, whose size Yamcs's decoding finds:
-the rest of the packet; what a <tt class="docutils literal">FromBinaryTransformAlgorithm</tt> that
-decodes it takes, as the PUS documents' time type has it; or, with
-<tt class="docutils literal">Yamcs:EmbeddedTc</tt>, the embedded packet's own length field. The
+<dd>A binary <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt>, whose size Yamcs finds as it goes:
+encoding, all the bytes of the value; decoding, what a
+<tt class="docutils literal">FromBinaryTransformAlgorithm</tt> that decodes it takes, as the PUS
+documents' time type has it, or, with <tt class="docutils literal">Yamcs:EmbeddedTc</tt>, the
+embedded packet's own length field. Without either, Yamcs 5.14.2
+decodes it as no bytes (<tt class="docutils literal">DataEncodingDecoder.extractRawBinary</tt>
+takes <tt class="docutils literal">SizeInBits / 8</tt> bytes, 0 for <tt class="docutils literal"><span class="pre">-1</span></tt>). The
 schema allows it, as a <tt class="docutils literal">FixedValue</tt> is any <tt class="docutils literal">xs:long</tt>, but XTCE
-gives it no meaning (<a class="reference external" href="xtce-issues.html#undefined-52">undefined 52</a>). tcs-xtce refuses it as
-unsupported by default; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">negative-size:rest-of-packet</span></tt> reads
-it as Yamcs does, but for <tt class="docutils literal">Yamcs:EmbeddedTc</tt>, which it still
-refuses.</dd>
+gives it no meaning (<a class="reference external" href="xtce-issues.html#undefined-52">undefined 52</a>), and a number of bits can't be
+negative. tcs-xtce refuses it as invalid; <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">negative-size:yamcs</span></tt> reads it much as Yamcs does (the manual's table
+of departures says where it differs), but for <tt class="docutils literal">Yamcs:EmbeddedTc</tt>,
+which it still refuses.</dd>
 <dt><tt class="docutils literal">_yamcs_ignore</tt></dt>
 <dd>A string's <tt class="docutils literal">Variable</tt> size from a <tt class="docutils literal">ParameterInstanceRef</tt> to
 <tt class="docutils literal">_yamcs_ignore</tt>, a name for no parameter, so that the

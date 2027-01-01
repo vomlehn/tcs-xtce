@@ -1318,7 +1318,7 @@ pub struct BinaryEnc {
     /// The bits another value gives it, at most `bits`.
     pub dyn_: Option<DynSize>,
     /// Whether it takes the rest of the packet, at most `bits` (the
-    /// Yamcs reading of a SizeInBits of -1, `negative-size:rest-of-packet`).
+    /// Yamcs reading of a SizeInBits of -1, `negative-size:yamcs`).
     pub rest: bool,
     /// Whether each byte's least significant bit is first.
     pub lsb: bool,
@@ -1883,7 +1883,7 @@ pub struct XformEnc {
     pub time: bool,
     /// Whether the decoding algorithm is offered the rest of the packet,
     /// at most `raw` bytes, and says how many it took (the Yamcs reading
-    /// of a SizeInBits of -1, `negative-size:rest-of-packet`).
+    /// of a SizeInBits of -1, `negative-size:yamcs`).
     pub rest: bool,
     /// For a time, what the seconds the decoding algorithm gives are
     /// multiplied by, its units' seconds times its scale
@@ -2051,7 +2051,7 @@ impl Encoding {
     }
 
     /// Says whether it is binary data that takes the rest of the packet
-    /// (`negative-size:rest-of-packet`), not what a decoding algorithm takes.
+    /// (`negative-size:yamcs`), not what a decoding algorithm takes.
     ///
     /// # Returns
     ///

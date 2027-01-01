@@ -1,10 +1,10 @@
 /* Tests of the codecs generated from tests/mission/demo-assigned.xtce
  * with --resolve-open included-assignment:fixed: every copy of an included
  * container that an argument assignment fixes is written by the codec, and
- * has no member; with negative-size:rest-of-packet, which reads binary data of
- * size -1 as Yamcs does; and with the other resolutions and departures the
- * Makefile lists, each tested here.  The Makefile builds this file both as
- * C and as C++.
+ * has no member; with --match-implementation negative-size:yamcs, which reads
+ * binary data of size -1 much as Yamcs does; and with the other resolutions
+ * and departures the Makefile lists, each tested here.  The Makefile builds
+ * this file both as C and as C++.
  */
 #include <stdio.h>
 #include <string.h>
@@ -203,8 +203,9 @@ static size_t count(const uint8_t* in, size_t n, uint8_t* out, size_t cap) {
 	return 1 + n;
 }
 
-/** Checks binary data of size -1 with negative-size:rest-of-packet: the rest of
- * the packet, or what a decoding algorithm takes of it. */
+/** Checks binary data of size -1 with --match-implementation
+ * negative-size:yamcs: the rest of the packet, or what a decoding algorithm
+ * takes of it. */
 static void rest_of_packet(void) {
 	static const uint8_t rest[] = {9, 1, 2, 3};
 	static const uint8_t counted[] = {2, 0xaa, 0xbb, 7};

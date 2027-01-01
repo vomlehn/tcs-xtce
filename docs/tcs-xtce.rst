@@ -4895,14 +4895,14 @@ Binary
    that fills the rest of a packet: the demo's ``Tailed`` command sizes
    its ``TailData`` from ``PacketLength``, less the float after it.
 
-   A ``SizeInBits`` of ``-1`` is refused as unsupported by default. The
-   schema allows it, as a ``FixedValue`` is any ``xs:long``, but XTCE
-   gives it no meaning (`undefined 52`_); Yamcs reads it as the rest of
-   the packet, or as what a transform algorithm that decodes it takes
-   (see `Extensions to XTCE in other implementations
-   <xtce-extensions.html>`__), and ``--resolve-open
-   negative-size:rest-of-packet`` reads it so too. Any other negative size is
-   refused.
+   A negative ``SizeInBits``, ``-1`` among them, is refused as invalid:
+   the schema allows it, as a ``FixedValue`` is any ``xs:long``, but the
+   size is the number of bits the value occupies, which can't be
+   negative (`reading-undefined-52`_). Yamcs gives ``-1`` a meaning (see
+   `Extensions to XTCE in other implementations
+   <xtce-extensions.html>`__), which ``--match-implementation
+   negative-size:yamcs`` copies (see `Matching other implementations:
+   --match-implementation`_).
 
 Times
    ``AbsoluteTime`` and ``RelativeTime`` types with an integer or float
@@ -6413,8 +6413,8 @@ Transform algorithms
    transform makes of them, in seconds, as a double like any other
    time. Its ``SizeInBits`` is its size on the wire, and the decoding
    transform must take all of those bytes; a ``SizeInBits`` of ``-1`` is
-   refused, as for other binary data, unless ``--resolve-open
-   negative-size:rest-of-packet`` offers the transform the rest of the packet,
+   refused, as for other binary data, unless ``--match-implementation
+   negative-size:yamcs`` offers the transform the rest of the packet,
    of which it takes what it says it takes. The size may come from another
    value, as the demo's ``XorVar``'s comes from ``XorLen``: that value
    stays a field the application sets when encoding, since the length
@@ -8149,6 +8149,24 @@ departure given two implementations that depart differently.
        an unknown value; the schema only defines the element. Without
        it, such a condition is refused as not supported yet
        (`reading-undefined-168`_).
+   * - ``negative-size``
+     - ``yamcs``
+     - Reads binary data whose ``SizeInBits`` is ``-1``
+       (``rest-of-packet``): encoding writes all the bytes of the value,
+       as Yamcs does (``DataEncodingEncoder.encodeRawBinary``, which
+       takes "all the data" for a negative size); data that a
+       ``FromBinaryTransformAlgorithm`` decodes is offered the rest of the
+       packet, and the algorithm says how much it takes, as Yamcs hands
+       its algorithm the packet's buffer (``DataEncodingDecoder.extractRaw``);
+       and other data, decoding, is the rest of the packet, whole bytes of
+       it, and must be the packet's last entry. Yamcs differs there: its
+       ``DataEncodingDecoder.extractRawBinary`` reads a fixed size's
+       ``SizeInBits / 8`` bytes, none for ``-1``, and its encoding lets
+       entries follow the data. Checked at Yamcs 5.14.2 (commit be5f7d1).
+       Its ``Yamcs:EmbeddedTc`` form is still refused, as is ``-1`` on a
+       string, an array element, an aggregate member or a container's
+       ``BinaryEncoding``, and any other negative size. Without it, a
+       negative size is invalid (`reading-undefined-52`_).
    * - ``packet-data-source``
      - ``yamcs``
      - Reads a container entry that places a parameter whose
@@ -8395,7 +8413,6 @@ the Element Description say, and documents written for them rely on it.
 statement or issue it bears on.
 Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it::
 
-   --resolve-open=negative-size:rest-of-packet
    --resolve-open=calibrated-rounding:half-up,path-scope:upward
    --resolve-open=check-window-start:window-origin
    --resolve-open=spline-point-order:step-above
@@ -8410,6 +8427,7 @@ for Yamcs, every departure it copies::
    --match-implementation=partial-byte-order:yamcs,utf-byte-order:yamcs
    --match-implementation=container-size:yamcs,alarm-bounds:yamcs
    --match-implementation=fixed-value-short:yamcs,calibrator-this:yamcs
+   --match-implementation=negative-size:yamcs
    --match-implementation=command-container-base:yamcs
 
 and for space_packet_parser,
@@ -8554,9 +8572,9 @@ other issues, ``all:tcsxtce-0``.
        <xtce-implementation-issues.html#public-documents>`__)
      - What tcs-xtce does
    * - Binary data of size ``-1``
-     - Refuses the packets that use it as unsupported, unless
-       ``--resolve-open negative-size:rest-of-packet``, which reads it as Yamcs
-       does but for ``Yamcs:EmbeddedTc``.
+     - Refuses the document as invalid, unless ``--match-implementation
+       negative-size:yamcs``, which reads it as that departure's entry
+       says, and refuses ``Yamcs:EmbeddedTc``.
    * - ``yamcs/strings-cmd.xml``
      - Refuses both commands as unsupported.
    * - ``yamcs-examples/pus20.xml``
