@@ -854,12 +854,13 @@ impl Reader {
     /// `PacketError` `BadSize` for data least significant bit first of
     /// more than a byte that isn't whole bytes, which XTCE gives no layout
     /// for (undefined 3).
-    fn binary_span(
+    fn check_binary_layout(
         &mut self,
         bits: usize,
         field: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
-        self.with(|r| r.binary_span(bits, F)).or_raise(field)
+        self.with(|r| r.check_binary_layout(bits, F))
+            .or_raise(field)
     }
 
     /// Skips padding up to a position, as a container whose size varies
@@ -1706,8 +1707,8 @@ impl Writer {
 
     /// Checks the layout of binary data whose size another value gives in
     /// bits, just written with `binary`, where that size isn't whole
-    /// bytes, as the reader's `binary_span` reads it: it occupies only its
-    /// bits, the next entry following at once (incomplete 6).
+    /// bytes, as the reader's `check_binary_layout` reads it: it occupies
+    /// only its bits, the next entry following at once (incomplete 6).
     ///
     /// # Arguments
     ///
@@ -1716,13 +1717,13 @@ impl Writer {
     ///
     /// # Errors
     ///
-    /// `PacketError` as the reader's `binary_span` gives it.
-    fn binary_span(
+    /// `PacketError` as the reader's `check_binary_layout` gives it.
+    fn check_binary_layout(
         &mut self,
         bits: usize,
         field: &Bound<'_, PyAny>,
     ) -> PyResult<()> {
-        self.with(field.py(), |w| w.binary_span(bits, F))?
+        self.with(field.py(), |w| w.check_binary_layout(bits, F))?
             .or_raise(field)
     }
 

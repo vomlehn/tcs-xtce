@@ -2499,7 +2499,7 @@ impl<'a> BitReader<'a> {
     /// `BadSize` if the data is least significant bit first and more than
     /// a byte but not whole bytes, which XTCE gives no layout for
     /// (undefined 3, `partial-bit-order-binary`).
-    pub fn binary_span(
+    pub fn check_binary_layout(
         &mut self,
         bits: usize,
         field: &'static str,

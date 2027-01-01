@@ -1361,7 +1361,7 @@ impl<'m> Cx<'m> {
                     // isn't whole bytes (incomplete 6).
                     Some(d) if e.dyn_bits => format!(
                         "(lambda n: (r.binary(n, {f}), \
-                         r.binary_span(n, {f}))[0])({})",
+                         r.check_binary_layout(n, {f}))[0])({})",
                         self.size(&d.in_bits(), r, f)
                     ),
                     Some(d) => {
@@ -3368,7 +3368,7 @@ impl<'m> PythonEmitter<'m> {
                     &format!("pk.write_binary_bits(w, {x}, _bits, {f})"),
                     depth,
                 );
-                self.line(&format!("w.binary_span(_bits, {f})"), depth);
+                self.line(&format!("w.check_binary_layout(_bits, {f})"), depth);
             }
             Encoding::Binary(e) if e.dyn_.is_some() => {
                 let d = e.dyn_.as_ref().expect("checked");

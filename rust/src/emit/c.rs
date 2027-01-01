@@ -3501,8 +3501,8 @@ impl<'m> CEmitter<'m> {
                     );
                     self.line(
                         &format!(
-                            "XTCE_PK_TRY(xtce_pk_read_binary_span(r, n, \
-                             {f}));"
+                            "XTCE_PK_TRY(xtce_pk_read_check_binary_layout(\
+                             r, n, {f}));"
                         ),
                         d,
                     );
@@ -4690,7 +4690,7 @@ impl<'m> CEmitter<'m> {
                 );
                 self.line(
                     &format!(
-                        "XTCE_PK_TRY(xtce_pk_write_binary_span(w, n, \
+                        "XTCE_PK_TRY(xtce_pk_write_check_binary_layout(w, n, \
                          {f}));"
                     ),
                     depth + 1,

@@ -290,8 +290,8 @@ impl<S: Sink> Writer<S> {
 
     /// Checks the layout of binary data whose size another value gives
     /// in bits, just written, where that size isn't whole bytes, as
-    /// [`BitReader::binary_span`] reads it: it occupies only its bits, the
-    /// next entry following at once (incomplete 6).
+    /// [`BitReader::check_binary_layout`] reads it: it occupies only its
+    /// bits, the next entry following at once (incomplete 6).
     ///
     /// # Arguments
     ///
@@ -300,10 +300,11 @@ impl<S: Sink> Writer<S> {
     ///
     /// # Errors
     ///
-    /// As [`BitReader::binary_span`]'s.
+    /// As [`BitReader::check_binary_layout`]'s.
     ///
-    /// [`BitReader::binary_span`]: crate::packet::BitReader::binary_span
-    pub fn binary_span(
+    /// [`BitReader::check_binary_layout`]:
+    ///     crate::packet::BitReader::check_binary_layout
+    pub fn check_binary_layout(
         &mut self,
         bits: usize,
         field: &'static str,

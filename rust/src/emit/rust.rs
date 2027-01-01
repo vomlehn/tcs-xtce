@@ -2068,7 +2068,7 @@ impl<'m> Cx<'m> {
                 let b = if e.dyn_bits {
                     format!(
                         "{{ let n = {n}; let b = r.{read}(n, {f})?; \
-                         r.binary_span(n, {f})?; b }}"
+                         r.check_binary_layout(n, {f})?; b }}"
                     )
                 } else if e.pad > 0 && !e.variable() {
                     format!("{{ let b = {b}; r.pad({}, {f})?; b }}", e.pad)
@@ -2851,7 +2851,7 @@ impl<'m> Cx<'m> {
                 format!(
                     "{{ let n = {n}; if {x}.len() != n.div_ceil(8) {{ {bad} }} \
                          pk::write_binary_bits(w, {data}, n, {f})?; \
-                         w.binary_span(n, {f})?; }}"
+                         w.check_binary_layout(n, {f})?; }}"
                 )
             }
             Encoding::Binary(e) if e.dyn_.is_some() => {

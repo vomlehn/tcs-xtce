@@ -741,12 +741,12 @@ pub fn xtce_pk_read_pad<'a>(
 /// than a byte that isn't whole bytes, which XTCE gives no layout for
 /// (undefined 3).
 #[ffi_export]
-pub fn xtce_pk_read_binary_span<'a>(
+pub fn xtce_pk_read_check_binary_layout<'a>(
     r: &'a mut xtce_pk_reader<'a>,
     bits: usize,
     f: Name,
 ) -> c_int {
-    r.run(f, |b| b.binary_span(bits, FIELD))
+    r.run(f, |b| b.check_binary_layout(bits, FIELD))
 }
 
 /// Skips padding up to a position, as a container whose size varies ends.

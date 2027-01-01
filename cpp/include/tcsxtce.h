@@ -1064,7 +1064,8 @@ int xtce_pk_read_pad(xtce_pk_reader* r, size_t bits, const char* f);
  * @return      0, or XTCE_PK_BAD_SIZE for data least significant bit
  *              first of more than a byte that isn't whole bytes, which
  *              XTCE gives no layout for (undefined 3). */
-int xtce_pk_read_binary_span(xtce_pk_reader* r, size_t bits, const char* f);
+int xtce_pk_read_check_binary_layout(xtce_pk_reader* r, size_t bits,
+				     const char* f);
 
 /** Skips padding up to a position, as a container whose size varies ends.
  *
@@ -1691,15 +1692,16 @@ int xtce_pk_write_zeros(xtce_pk_writer* w, size_t bits);
 
 /** Checks the layout of binary data whose size another value gives in
  * bits, just written with xtce_pk_write_binary, where that size isn't
- * whole bytes, as xtce_pk_read_binary_span reads it: it occupies only its
- * bits, the next entry following at once (incomplete 6).
+ * whole bytes, as xtce_pk_read_check_binary_layout reads it: it occupies
+ * only its bits, the next entry following at once (incomplete 6).
  *
  * @param w     The writer.
  * @param bits  The data's size in bits.
  * @param f     The data's field, for the error.
- * @return      0, or XTCE_PK_BAD_SIZE as xtce_pk_read_binary_span gives
- *              it. */
-int xtce_pk_write_binary_span(xtce_pk_writer* w, size_t bits, const char* f);
+ * @return      0, or XTCE_PK_BAD_SIZE as
+ *              xtce_pk_read_check_binary_layout gives it. */
+int xtce_pk_write_check_binary_layout(xtce_pk_writer* w, size_t bits,
+				      const char* f);
 
 /** Writes zero bits up to a position, as a container whose size varies
  * ends.

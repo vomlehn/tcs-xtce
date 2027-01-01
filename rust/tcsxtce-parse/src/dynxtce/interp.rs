@@ -2230,7 +2230,7 @@ fn read_plain(
                     // A size in bits, occupying only its bits where it
                     // isn't whole bytes (incomplete 6).
                     r.binary_reuse(n, b, F)?;
-                    r.binary_span(n, F)?;
+                    r.check_binary_layout(n, F)?;
                 } else {
                     r.bytes_reuse(n, b, F)?;
                 }
@@ -8362,7 +8362,7 @@ fn write_plain(
                         return Err(bad);
                     }
                     pk::write_binary_bits(w, data, n, F)?;
-                    w.binary_span(n, F)
+                    w.check_binary_layout(n, F)
                 }
                 Some(d) => {
                     if data.len() != size_of(d, vals, inner)? {

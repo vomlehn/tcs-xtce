@@ -776,8 +776,9 @@ pub fn xtce_pk_write_time_to_ctx<'a>(
 
 /// Checks the layout of binary data whose size another value gives in
 /// bits, just written with `xtce_pk_write_binary`, where that size isn't
-/// whole bytes, as `xtce_pk_read_binary_span` reads it: it occupies only
-/// its bits, the next entry following at once (incomplete 6).
+/// whole bytes, as `xtce_pk_read_check_binary_layout` reads it: it
+/// occupies only its bits, the next entry following at once (incomplete
+/// 6).
 ///
 /// # Arguments
 ///
@@ -787,14 +788,14 @@ pub fn xtce_pk_write_time_to_ctx<'a>(
 ///
 /// # Returns
 ///
-/// 0, or `XTCE_PK_BAD_SIZE` as `xtce_pk_read_binary_span` gives it.
+/// 0, or `XTCE_PK_BAD_SIZE` as `xtce_pk_read_check_binary_layout` gives it.
 #[ffi_export]
-pub fn xtce_pk_write_binary_span<'a>(
+pub fn xtce_pk_write_check_binary_layout<'a>(
     w: &'a mut xtce_pk_writer<'a>,
     bits: usize,
     f: Name,
 ) -> c_int {
-    w.run(f, |x| x.binary_span(bits, FIELD))
+    w.run(f, |x| x.check_binary_layout(bits, FIELD))
 }
 
 /// Writes zero bits, overwriting whatever a seek left there.
