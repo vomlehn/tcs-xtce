@@ -26,7 +26,8 @@ published; its fixes are on the main branch too, and are listed below.
 ### Changed
 
 These changes make a document, or a program's call, that 0.8.1 accepted
-fail; each says how to get the old behaviour back where there is a way.
+fail or read differently, or take away an option or a reading; each says
+how to get the old behaviour back where there is a way.
 
 - Every `--resolve-open` issue now refuses by default what its readings
   would read differently, and the message names the readings that relax
