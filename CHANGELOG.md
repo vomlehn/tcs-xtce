@@ -40,7 +40,8 @@ how to get the old behaviour back where there is a way.
   that `--skip-unsupported` leaves out what holds it instead of failing
   the run; before, most were refused as invalid. Each message says what
   the reference names, where, that nothing of that name exists, and how
-  to fix it (see "References that name nothing" in the manual).
+  to fix it (see "References that name nothing" in the manual)
+  ([#396](https://github.com/vomlehn/tcs-xtce/pull/396)).
 - Every `--resolve-open` issue now refuses by default what its readings
   would read differently, and the message names the readings that relax
   it. Give `--resolve-open all:tcsxtce-0` for the defaults of 0.8.1, or
