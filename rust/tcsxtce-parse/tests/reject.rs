@@ -170,12 +170,18 @@ fn string_size_includes_rejects_a_size_with_a_tag_or_terminator() {
         encoding="US-ASCII"><Variable maxSizeInBits="64">
         <TerminationChar>00</TerminationChar></Variable>
         </StringDataEncoding></StringParameterType>"#;
-    for bad in [
+    // A fixed size counts the tag and the terminator under every reading
+    // (XTCE 1.3 schema, line 4232; 660.1-G-2, p. 4-29), so it is taken.
+    for settled in [
         fixed("<TerminationChar>00</TerminationChar>"),
         fixed(r#"<LeadingSize sizeInBitsOfSizeTag="8"/>"#),
-        string_t(r#"encoding="US-ASCII""#),
-        terminated.to_string(),
     ] {
+        let doc = one_param(&settled, "");
+        let got = resolved(&doc, "string-size-includes:reject");
+        assert!(got.is_ok(), "{got:?}");
+    }
+    // maxSizeInBits stays open.
+    for bad in [string_t(r#"encoding="US-ASCII""#), terminated.to_string()] {
         assert_rejects_types(&bad, &fixed(""), "string-size-includes:reject");
     }
 }
