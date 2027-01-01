@@ -49,7 +49,11 @@ an alarm suspension, or a parameter to set at a stage other than
 ``complete``, of a command with some verifiers, where no document says
 when a stage with no verifier is reached, ``--resolve-open
 stage-without-verifier`` chooses (the user, 2026-12-27, for a parameter
-to set).
+to set). So it does for a parameter to set at ``complete`` of a command
+whose only verifiers are ``FailedVerifier`` elements, which no
+verifier marks a stage in the order for, where one more reading takes
+the stage as reached once every ``FailedVerifier``'s check window has
+closed without firing (the user, 2027-01-01, Q-dp-15).
 
 A ``failed`` stage where no ``FailedVerifier`` is given isn't covered
 here: ``failed`` isn't a step in the order the other stages follow, and

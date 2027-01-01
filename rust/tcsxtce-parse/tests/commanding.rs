@@ -1326,7 +1326,7 @@ fn a_stage_without_a_verifier_is_read_as_incomplete_12_says() {
         let e = read(&doc(&other, il), &[reject]).err().unwrap();
         for says in [
             "stage-without-verifier:reject rejects it",
-            "other resolution, assumed",
+            "or give --resolve-open stage-without-verifier:assumed",
             &format!("verificationToWaitFor=\"{stage}\""),
             element,
             "incomplete 12",
@@ -1409,7 +1409,7 @@ fn a_parameter_to_set_at_a_stage_without_a_verifier_is_incomplete_12s() {
         let e = read(&text, &[reject]).err().unwrap();
         for says in [
             "stage-without-verifier:reject rejects it",
-            "other resolution, assumed",
+            "or give --resolve-open stage-without-verifier:assumed",
             "meta-command /Sat/Sub/Cmd",
             "its ParameterToSet /Sat/T (given by /Sat/Sub/Cmd)",
             &format!("setOnVerification=\"{stage}\""),
@@ -1447,6 +1447,118 @@ fn a_parameter_to_set_at_a_stage_without_a_verifier_is_incomplete_12s() {
     // A stage whose verifiers all have an ArgumentRestrictionList is
     // undefined 156's and 157's (see
     // a_parameter_to_set_at_a_restricted_stage_is_undefined_156s_and_157s).
+}
+
+#[test]
+fn failed_windows_close_sets_a_failed_only_commands_parameter_at_complete() {
+    // Incomplete 12, for a parameter to set at complete on a meta-command
+    // whose only verifiers, its bases' included, are FailedVerifiers
+    // (the user, 2027-01-01, Q-dp-15): under
+    // stage-without-verifier:failed-windows-close it is read, to be set
+    // once every FailedVerifier's check window has closed without its
+    // condition holding, and reported as given. reject, the default,
+    // refuses it, offering both other readings.
+    let windows = "stage-without-verifier:failed-windows-close";
+    let to_set = |at: &str| {
+        format!(
+            r#"<ParameterToSetList>
+            <ParameterToSet parameterRef="/Sat/T" {at}>
+              <NewValue>5</NewValue></ParameterToSet>
+            </ParameterToSetList>"#
+        )
+    };
+    let failed = set(&simple("Failed", "", 1));
+    // The base's FailedVerifier, and one of the command's own.
+    for (base, own) in [(&failed[..], ""), ("", &failed[..])] {
+        let cmd = format!("{own}{}", to_set(""));
+        let (m, c) = read(&doc(base, &cmd), &[windows]).unwrap();
+        assert_eq!(m.parameters_to_set(c)[0].set_on, "complete");
+        assert!(m.warnings().is_empty(), "{:?}", m.warnings());
+    }
+    let text = doc(&failed, &to_set(r#"setOnVerification="complete""#));
+    assert!(read(&text, &[windows]).is_ok());
+    let e = read(&text, &["stage-without-verifier:reject"])
+        .err()
+        .unwrap();
+    for says in [
+        "stage-without-verifier:reject rejects it",
+        "one of its other resolutions, assumed, failed-windows-close",
+        "its ParameterToSet /Sat/T",
+        "CompleteVerifier",
+        "incomplete 12",
+    ] {
+        assert!(e.contains(says), "{says}: {e}");
+    }
+}
+
+#[test]
+fn failed_windows_close_refuses_what_it_does_not_read() {
+    // Under stage-without-verifier:failed-windows-close everything but a
+    // parameter to set at complete on a meta-command whose only verifiers
+    // are FailedVerifiers is refused as under reject (Q-dp-15), the
+    // message naming failed-windows-close as what refuses it and
+    // offering assumed: a parameter to set at another stage, one at
+    // complete on a command with no verifiers at all being read as
+    // before, an Interlock and an alarm suspension waiting for complete.
+    let windows = "stage-without-verifier:failed-windows-close";
+    let failed = set(&simple("Failed", "", 1));
+    let executing = r#"<ParameterToSetList>
+        <ParameterToSet parameterRef="/Sat/T"
+          setOnVerification="executing"><NewValue>5</NewValue>
+        </ParameterToSet></ParameterToSetList>"#;
+    let suspend = r#"<ParametersToSuspendAlarmsOnSet>
+        <ParameterToSuspendAlarmsOn parameterRef="/Sat/T"
+          suspenseTime="PT5S" verifierToTriggerOn="complete"/>
+        </ParametersToSuspendAlarmsOnSet>"#;
+    for (what, base, cmd) in [
+        ("executing", &failed[..], executing),
+        ("interlock", &failed[..], "<Interlock/>"),
+        ("interlock, no verifiers", "", "<Interlock/>"),
+        ("suspension", &failed[..], suspend),
+    ] {
+        let e = read(&doc(base, cmd), &[windows]).err().unwrap();
+        for says in [
+            "stage-without-verifier:failed-windows-close rejects it",
+            "or give --resolve-open stage-without-verifier:assumed",
+            "incomplete 12",
+        ] {
+            assert!(e.contains(says), "{what}: {says}: {e}");
+        }
+        // It isn't offered for what it doesn't read.
+        assert!(!e.contains(":failed-windows-close,"), "{what}: {e}");
+        assert!(!e.contains("assumed or"), "{what}: {e}");
+        assert!(
+            read(&doc(base, cmd), &["stage-without-verifier:assumed"]).is_ok(),
+            "{what}"
+        );
+    }
+}
+
+#[test]
+fn failed_windows_close_with_a_restricted_failed_verifier_is_undefined_156s() {
+    // Which windows are waited for depends on whether a FailedVerifier
+    // with an ArgumentRestrictionList is present (undefined 156): refused
+    // under verifier-restricted:reject, naming the verifier, and read
+    // under present-always, which counts it.
+    let windows = "stage-without-verifier:failed-windows-close";
+    let failed = set(&restricted("Failed", 2));
+    let cmd = r#"<ParameterToSetList>
+        <ParameterToSet parameterRef="/Sat/T"><NewValue>5</NewValue>
+        </ParameterToSet></ParameterToSetList>"#;
+    let text = doc(&failed, cmd);
+    let e = read(&text, &[windows, "verifier-restricted:reject"])
+        .err()
+        .unwrap();
+    for says in [
+        "verifier-restricted:reject rejects it",
+        "failed-windows-close",
+        "its FailedVerifier (given by /Sat/Base)",
+        "undefined 156",
+    ] {
+        assert!(e.contains(says), "{says}: {e}");
+    }
+    let present = "verifier-restricted:present-always";
+    assert!(read(&text, &[windows, present]).is_ok());
 }
 
 #[test]
@@ -1673,7 +1785,7 @@ fn an_interlock_of_a_command_without_verifiers_is_refused_by_default() {
         let e = read(&doc("", il), &[reject]).err().unwrap();
         for says in [
             "stage-without-verifier:reject rejects it",
-            "other resolution, assumed",
+            "or give --resolve-open stage-without-verifier:assumed",
             "meta-command /Sat/Sub/Cmd",
             "its Interlock (given by /Sat/Sub/Cmd)",
             &format!("verificationToWaitFor=\"{stage}\""),

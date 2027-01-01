@@ -6,9 +6,14 @@
 // 0 took it, by analogy with the Element Description, which takes it as
 // completed for a parameter to set but doesn't say when. A parameter to
 // set at complete is set once all the command's verifications have
-// passed, as the schema says, with no option.
+// passed, as the schema says, with no option. failed-windows-close (the
+// user, 2027-01-01, Q-dp-15) reads only a parameter to set at complete on
+// a meta-command whose only verifiers are FailedVerifiers: set once every
+// FailedVerifier's check window has closed without its condition
+// holding, and not if one holds; it refuses everything else as reject
+// does.
 was(
     "stage-without-verifier",
-    &["reject", "assumed"],
+    &["reject", "assumed", "failed-windows-close"],
     &["assumed"],
 )
