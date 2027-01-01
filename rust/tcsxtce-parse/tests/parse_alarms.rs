@@ -508,7 +508,8 @@ fn an_outside_multi_range_covers_what_is_outside_it() {
 #[test]
 fn change_alarms_are_monitored() {
     let change = r#"<DefaultAlarm minViolations="3"><ChangeAlarmRanges
-        changeBasis="percentageChange" spanOfInterestInSamples="4">
+        changeType="changePerSample" changeBasis="percentageChange"
+        spanOfInterestInSamples="4">
         <WarningRange maxInclusive="3"/></ChangeAlarmRanges>
         </DefaultAlarm>"#;
     let m = compile(&alarm_mission(change, "A A"));
@@ -524,7 +525,7 @@ fn change_alarms_are_monitored() {
     let (a1, a2) = (&n.alarms[0].alarm, &n.alarms[1].alarm);
     let d = a1.default.as_ref().expect("a default alarm");
     let c = d.change.as_ref().expect("change ranges");
-    assert_eq!((c.per_second, c.percent, c.samples), (true, true, 4));
+    assert_eq!((c.per_second, c.percent, c.samples), (false, true, 4));
     assert_eq!(d.min_violations, 3);
     assert!(a1.stateful() && a2.stateful());
     // Stateless alarms need no state.
@@ -569,7 +570,7 @@ fn change_rate_span_rejects_a_change_per_second() {
     for bad in [
         "",
         r#"changeType="changePerSecond""#,
-        r#"spanOfInterestInSamples="4""#,
+        r#"spanOfInterestInSamples="1""#,
     ] {
         assert_alarm_rejected(&change(bad), "change-rate-span:reject");
     }
@@ -583,6 +584,30 @@ fn change_rate_span_rejects_a_change_per_second() {
     let d = n.alarms[0].alarm.default.as_ref().expect("a default alarm");
     let c = d.change.as_ref().expect("change ranges");
     assert_eq!((c.per_second, c.samples), (true, 1));
+    // Under samples, a span above 1 is refused: the schema takes a time
+    // based change over spanOfInterestInSeconds, and nothing takes one
+    // over several samples. A span of 1 is taken, as is a per sample
+    // change of 4 samples.
+    let why = alarm_resolved(
+        &change(r#"spanOfInterestInSamples="4""#),
+        "change-rate-span:samples",
+    )
+    .unwrap_err();
+    assert!(why.contains("spanOfInterestInSamples of 4"), "{why}");
+    assert!(why.contains("(contradictory 71)"), "{why}");
+    for fine in [
+        r#"spanOfInterestInSamples="1""#,
+        r#"changeType="changePerSample" spanOfInterestInSamples="4""#,
+    ] {
+        assert_eq!(
+            alarm_resolved(
+                &change(fine),
+                "change-rate-span:samples,change-sample-span:total"
+            ),
+            Ok(()),
+            "{fine}"
+        );
+    }
 }
 
 /// Gives a mission whose packet P holds T, a relative time with a

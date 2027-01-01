@@ -36,8 +36,18 @@ Locations:
   another SpaceSystem into this SpaceSystem ParameterSet."; by analogy
   only, 4.4.5.4.2, "MetaCommandRef Element", p. 4-180: "The SpaceSystem
   containing the MetaCommandRef acts as if the MetaCommand being
-  referenced is in the MetaCommandSet."
+  referenced is in the MetaCommandSet."; 5.8.2, p. 5-28, Figure 5-5: a
+  ``ParameterRef`` to ``/B/Size`` held in SpaceSystem A, with the warning
+  that Size's own type reference must still resolve in B, which takes
+  Size as present in A.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `undefined 69 in the manual
 <tcs-xtce.html#reading-undefined-69>`__.
+
+The Element Description settles that the parameter is found under its
+own name where the ``ParameterRef`` is (4.3.3.1, p. 4-121; 5.8.2, p.
+5-28), so tcs-xtce follows it (`where the Element Description settles a
+point <tcs-xtce.html#where-the-element-description-settles-a-point>`__).
+What a name had already there, and a chain of ``ParameterRef`` elements,
+do stays open.

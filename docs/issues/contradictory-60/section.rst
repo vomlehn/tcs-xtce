@@ -30,3 +30,11 @@ Locations:
 
 tcs-xtce's reading: `contradictory 60 in the manual
 <tcs-xtce.html#reading-contradictory-60>`__.
+
+Why no option: the specification and schema give any derived container
+its bases' entries and criteria (XTCE 1.3 specification, 6.1.2.3.1, p.
+14; schema, ``BaseContainerType``, line 444), and nothing normative makes
+a message an exception, so tcs-xtce takes a message's container with its
+bases. The Element Description's "should be ignored for Message" (4.3.5,
+p. 4-155; 4.5.1, p. 4-182) conflicts with that, and the normative text
+wins.

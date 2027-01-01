@@ -3,11 +3,10 @@
      differ, which the readings of the resolve-open issue algorithm-output-value
      (undefined 100) take the value an algorithm computes as: an
      integer and floats with calibrators, and an enumeration. The Makefile
-     generates its Rust under algorithm-output:typed and
-     algorithm-output:double, with algorithm-output-value:raw and
-     algorithm-output-value:engineering, for
-     rust/tests/algorithm_output_value.rs to run; that test generates its C
-     and Python too.
+     generates its Rust and C under algorithm-output:typed with
+     algorithm-output-value:raw, for rust/tests/algorithm_output_value.rs
+     and cpp/tests/algorithm_output_value_test.c to run; that Rust test
+     generates its other readings, and its Python, too.
 
      Packet P holds X, a byte. AoCal, X / 4, is of a 16-bit unsigned
      integer type held in a byte, calibrated 10 + 2x; AoMode, X / 4, of an

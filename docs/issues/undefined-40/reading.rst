@@ -7,24 +7,24 @@
     are rejected, naming what was found (``--resolve-open
     alarm-pattern:reject``, its only resolution).
 
-    Whether a pattern must match the whole string or may match a part of
-    it is read two ways. Under ``--resolve-open alarm-match:whole``,
-    tcs-xtce 0's reading, tcs-xtce's own, as XML Schema's patterns are
-    read, the whole string must match. Under ``alarm-match:search`` a
-    part of it may, as Python's ``re.search`` finds one: the pattern may
-    start anywhere unless it begins with ``^``, and end anywhere unless it
-    ends with ``$``, which also matches before a newline that ends the
-    string, as a ``restrictionPattern`` is read
-    (`reading-undefined-18`_). The Element Description's example supports
-    it (660.1-G-2, 4.3.2.4.2.9.4, p. 4-74): a string type restricted to
-    "strings that start with 'REDALERT'" has a critical alarm with
-    ``matchPattern="SHIELDS DOWN TO"``, which can be raised only if a
-    pattern may match a part of the string.
+    A pattern may match a part of the string, as Python's ``re.search``
+    finds one: it may start anywhere unless it begins with ``^``, and end
+    anywhere unless it ends with ``$``, which also matches before a
+    newline that ends the string, as a ``restrictionPattern`` is read
+    (`reading-undefined-18`_).
 
-    By default tcs-xtce refuses as unsupported a string alarm whose
-    ``matchPattern`` matches some string in part and not as a whole
-    (``--resolve-open alarm-match:reject``), which it finds by comparing
-    the two automata: nearly every pattern does, even ``^ERR$``, which
-    under ``search`` also matches ``"ERR\n"``; ``[\s\S]*`` doesn't. The
-    reading of tcs-xtce 0 is ``alarm-match:whole``, which
-    ``alarm-match:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
+    Why no option for the match: the specification and the schemas don't
+    say whether a pattern must match the whole string or may match a part
+    of it, and the Element Description settles it (`Where the Element
+    Description settles a point`_). Its example restricts a string type to
+    "strings that start with 'REDALERT'" and gives it a critical alarm
+    with ``matchPattern="SHIELDS DOWN TO"``, "the critical alarm
+    regarding 'SHIELDS DOWN TO'", adding that any other REDALERT string is
+    only a warning (660.1-G-2, 4.3.2.4.2.9.4, p. 4-74); that alarm can be
+    raised only if a pattern may match a part of the string. Earlier
+    versions had a ``--resolve-open`` option for the point,
+    ``alarm-match``, which refused such a pattern by default; its reading
+    ``search`` is what tcs-xtce now always does, and its reading
+    ``whole``, tcs-xtce 0's, is gone. That ``$`` also matches before a
+    final newline is ``re.search``'s choice, which nothing in XTCE
+    settles.

@@ -1,7 +1,7 @@
 /* Tests of the codecs generated from
  * tests/mission/percent-change-baseline.xtce (incomplete 22): the level
- * each _monitor gives X, a warning on a rise of 40% or more, and Y, a
- * warning on a fall of 40% or more, on a run of
+ * each _monitor gives X and Y, each a warning on a change of 40% or more
+ * either way, on a run of
  * packets whose earlier samples are 0 or negative, as
  * rust/tests/percent_change_baseline.rs checks the Rust.  The Makefile
  * builds this file, both as C and as C++, once for each header it
@@ -15,7 +15,7 @@
  * - PB_INFINITE: infinite and absolute, from
  *   mission/percent_change_baseline_infinite.h;
  *
- * each with change-too-few:normal and change-sign:signed.
+ * each with change-too-few:normal.
  */
 #include <stdio.h>
 
@@ -66,15 +66,15 @@ struct run {
  * when X can't be (Q394); and a separate run from -10 to -5. */
 static const struct run RUNS_BUILT[] = {
 #if defined(PB_OLD)
-	{3, {0, 5, 7}, {0, 5, 7}, {N, A, W}, {N, A, N}, {NULL, "x", NULL}},
+	{3, {0, 5, 7}, {0, 5, 7}, {N, A, W}, {N, A, W}, {NULL, "x", NULL}},
 	{2, {0, 5}, {10, 5}, {N, A}, {N, W}, {NULL, "x"}},
-	{2, {-10, -5}, {-10, -5}, {N, W}, {N, N}, {NULL, NULL}},
+	{2, {-10, -5}, {-10, -5}, {N, W}, {N, W}, {NULL, NULL}},
 #elif defined(PB_NO_ALARM)
 	{6, {0, 5, 0, 0, -10, -5}, {0, 5, 0, 0, -10, -5},
-	 {N, N, N, N, N, N}, {N, N, W, N, N, W}, {NULL}},
+	 {N, N, W, N, N, W}, {N, N, W, N, N, W}, {NULL}},
 #else
 	{6, {0, 5, 0, 0, -10, -5}, {0, 5, 0, 0, -10, -5},
-	 {N, W, N, N, N, W}, {N, N, W, N, W, N}, {NULL}},
+	 {N, W, W, N, W, W}, {N, W, W, N, W, W}, {NULL}},
 #endif
 };
 

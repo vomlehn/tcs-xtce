@@ -22,3 +22,12 @@
      every reading, a decoded value's alarm is checked as any other's.
      ``decode-only`` was the reading before 1.0, which ``tcsxtce-0``
      gives.
+
+     Under ``decode-only``, a value set whose type's alarm, a default's
+     or a context's, is a ``CustomAlarm`` is refused, naming ``on-set``:
+     the schema says a ``CustomAlarm`` "Will trigger on changes to the
+     containing Parameter" (XTCE 1.3 schema, ``AlarmType``'s
+     ``CustomAlarm``, line 5813; 1.2, line 5434), and a value set changes
+     it, so checking it only on a value decoded contradicts the schema.
+     The text settles no more: for the other kinds of alarm the point
+     stays open.

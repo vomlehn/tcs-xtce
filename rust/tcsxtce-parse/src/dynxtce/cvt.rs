@@ -27,8 +27,8 @@
 //! A slot that a reference reads an earlier value of, a negative
 //! instance, has a ring of earlier values, made with the table, as deep
 //! as the furthest such reference reaches; every value recorded counts,
-//! whatever gave it (the user's ruling of 2026-12-22 under
-//! `instance-past`). Whether an initialValue counts is `--resolve-open
+//! whatever gave it (the user's ruling of 2026-12-22 on undefined 90).
+//! Whether an initialValue counts is `--resolve-open
 //! initial-in-history`'s (undefined 37; `docs/cvt-design.rst`, O4).
 //!
 //! The lock keeps each commit whole; it does not order commits. The value

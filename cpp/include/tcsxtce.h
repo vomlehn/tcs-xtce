@@ -4333,9 +4333,8 @@ size_t xtce_pk_describe_validity(xtce_pk_validity_ref v, xtce_bytes_mut buf);
 		XTCE_MUTN_(buf, cap))
 
 /* What an algorithm's output is: a double, as every output of a float
- * parameter is and every output under --resolve-open
- * algorithm-output:double; or, under algorithm-output:typed, an integer,
- * an enumeration's value and label, or a boolean. */
+ * parameter is; or, under --resolve-open algorithm-output:typed, an
+ * integer, an enumeration's value and label, or a boolean. */
 #define XTCE_PK_OUTPUT_FLOAT 0
 #define XTCE_PK_OUTPUT_INT 1
 #define XTCE_PK_OUTPUT_ENUM 2
@@ -4390,8 +4389,7 @@ typedef struct xtce_pk_labels_ref {
 } xtce_pk_labels_ref;
 
 /** Makes an output whose `present` and `value` are set a double, as every
- * output of a float parameter is, and every output under --resolve-open
- * algorithm-output:double: sets its `form`, `integer`, `label` and
+ * output of a float parameter is: sets its `form`, `integer`, `label` and
  * `error`.
  *
  * @param o  The output. */

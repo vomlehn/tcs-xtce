@@ -3043,6 +3043,13 @@ impl<'a> Compiler<'a> {
         for (texts, key) in &choices {
             let mut terms = Vec::new();
             for t in texts {
+                // A boolean's string chooses by the value it names, which
+                // a comparison writes as an xs:boolean (ambiguous 8).
+                let t = match vt.kind.as_str() {
+                    "bool" if *t == vt.one_string => "true",
+                    "bool" if *t == vt.zero_string => "false",
+                    _ => t.as_str(),
+                };
                 terms.push(self.comparison(
                     &sel,
                     "==",

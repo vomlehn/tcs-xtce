@@ -33,3 +33,10 @@ Locations:
 
 tcs-xtce's reading: `undefined 40 in the manual
 <tcs-xtce.html#reading-undefined-40>`__.
+
+Why no option for the match: the specification and schemas leave open
+whether a pattern matches the whole string, and the Element Description's
+example settles that a part of it may match (4.3.2.4.2.9.4, p. 4-74), so
+tcs-xtce follows it (`where the Element Description settles a point
+<tcs-xtce.html#where-the-element-description-settles-a-point>`__). The
+syntax stays open.

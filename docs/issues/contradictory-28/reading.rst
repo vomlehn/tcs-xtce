@@ -9,7 +9,9 @@
     packet holds, an entry left out giving way to the one before it;
     under ``instance-zero:first-in-packet`` the first, one left out giving
     way to the one after it. A meta-command's container keeps the first
-    entry of an argument, as an argument has no instances.
+    entry of an argument, as an argument has no instances. A negative
+    instance counts back from instance 0, wherever this point puts it
+    (`reading-undefined-90`_).
 
     By default tcs-xtce refuses a document that relies on this point as
     unsupported (``--resolve-open instance-zero:reject``); the reading above is

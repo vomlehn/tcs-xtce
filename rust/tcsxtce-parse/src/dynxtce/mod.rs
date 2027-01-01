@@ -69,6 +69,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 
 use crate::compile::commands::mc_node_key;
+use crate::compile::criteria::BoolForm;
 use crate::compile::types::member_path;
 use crate::compile::{
     qname, scoped, Compiler, Scoped, SourceDocument, TypeTable,
@@ -2712,6 +2713,7 @@ impl Mission {
                         crate::compile::criteria::ValueRules {
                             leap: &c.leap,
                             resolve: &c.resolve,
+                            bools: BoolForm::XsBoolean,
                         },
                     )?;
                     Ok((vt, init))
@@ -2846,6 +2848,7 @@ impl Mission {
                                 crate::compile::criteria::ValueRules {
                                     leap: &c.leap,
                                     resolve: &c.resolve,
+                                    bools: BoolForm::XsBoolean,
                                 },
                             )?;
                             Ok((vt, init))

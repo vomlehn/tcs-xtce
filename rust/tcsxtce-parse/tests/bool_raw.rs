@@ -53,7 +53,7 @@ const DOC: &str = r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
           <ParameterRefEntry parameterRef="Total"/>
           <ParameterRefEntry parameterRef="Extra">
             <IncludeCondition>
-              <Comparison parameterRef="Pump" value="ON"/>
+              <Comparison parameterRef="Pump" value="true"/>
             </IncludeCondition>
           </ParameterRefEntry>
         </EntryList>

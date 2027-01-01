@@ -9,6 +9,7 @@ use crate::generated as x;
 use crate::xml::XmlElement;
 use num_bigint::BigInt;
 
+use super::criteria::BoolForm;
 use super::criteria::{
     instance_of, walk_members, ArgKey, CondOf, CritRef, NoValueCtx, ValueRules,
     XRef,
@@ -1552,7 +1553,6 @@ impl Compiler<'_> {
                     let outer = self.condition.replace(CondOf::Named {
                         what: "a context calibrator's ContextMatch".into(),
                         ctx: NoValueCtx::Decode,
-                        judged: None,
                     });
                     let terms = self.match_(
                         CritRef::context(&mc.value),
@@ -2033,7 +2033,6 @@ impl Compiler<'_> {
             let outer = self.condition.replace(CondOf::Named {
                 what: "a DiscreteLookup".into(),
                 ctx: NoValueCtx::Decode,
-                judged: None,
             });
             let mut got = Ok(());
             for (c, value) in crits {
@@ -2355,6 +2354,7 @@ impl Compiler<'_> {
                 ValueRules {
                     leap: &self.leap,
                     resolve: &self.resolve,
+                    bools: BoolForm::XsBoolean,
                 },
             )?),
             None => vt.initial.clone(),

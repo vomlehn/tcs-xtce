@@ -17,5 +17,7 @@
 * -
   - ``decode-only``
   - The alarm is checked only on a value decoded; ``set_alarms`` is
-    refused. It was the default before 1.0; ``tcsxtce-0`` takes it.
+    refused. A ``CustomAlarm`` on a value set is refused, as the schema
+    says it triggers on changes to the parameter. It was the default
+    before 1.0; ``tcsxtce-0`` takes it.
     Source: tcs-xtce's own, as an alarm is a check on what is received.

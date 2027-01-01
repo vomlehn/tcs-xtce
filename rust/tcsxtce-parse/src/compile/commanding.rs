@@ -7,6 +7,7 @@ use std::sync::Arc;
 use crate::generated as x;
 use crate::pyfmt::repr;
 
+use super::criteria::BoolForm;
 use super::criteria::{
     distinct_input_names, input_name, inputs_of, literal, raw_form,
     raw_is_value, raw_literal, walk_members, xs_duration, CritRef, InputRef,
@@ -730,6 +731,7 @@ impl<'a> Compiler<'a> {
             ValueRules {
                 leap: &self.leap,
                 resolve: &self.resolve,
+                bools: BoolForm::XsBoolean,
             },
         )?;
         Ok(())
@@ -1108,6 +1110,7 @@ pub(super) fn check_value(
             ValueRules {
                 leap: &c.leap,
                 resolve: &c.resolve,
+                bools: BoolForm::XsBoolean,
             },
         )?;
     } else {
@@ -1138,8 +1141,9 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if it names nothing, or its instance is positive, a value
-    /// yet to come; unsupported if it is negative, where `instance-past`'s
-    /// readings may differ (see [`super::criteria::check_past`]).
+    /// yet to come; unsupported if it is negative, where `instance-zero`
+    /// doesn't say where instance 0 is (see
+    /// [`super::criteria::check_past`]).
     pub(super) fn param_data(
         &mut self,
         r: &str,

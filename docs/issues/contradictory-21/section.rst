@@ -29,5 +29,13 @@ Locations:
 tcs-xtce's reading: `contradictory 21 in the manual
 <tcs-xtce.html#reading-contradictory-21>`__.
 
+The schema's text rules out leaving the unallocated bits zero, the
+reading that takes the pattern for a whole idle container's: the pattern
+"is part of any unallocated space in the container". The Element
+Description's example, an ``IdlePacket`` derived from ``Header`` with an
+empty ``EntryList`` and no ``SizeInBits`` (4.3.4.4, p. 4-135), has no
+unallocated space, so it neither supports nor defeats that reading. How the
+pattern is laid in the space stays open.
+
 Differences between XTCE versions that bear on it: `1213-071
 <xtce-version-differences.html#v1213-071>`__.

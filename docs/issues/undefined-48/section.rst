@@ -39,3 +39,7 @@ Locations:
 
 tcs-xtce's reading: `undefined 48 in the manual
 <tcs-xtce.html#reading-undefined-48>`__.
+
+The schema settles that the output takes its parameter's type (lines
+2721, 3398, 3498 and 3625): a double that isn't a value of that type
+can't be one. How the double becomes one stays open.

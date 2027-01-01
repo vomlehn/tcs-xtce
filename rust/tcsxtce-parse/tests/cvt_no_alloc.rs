@@ -85,8 +85,13 @@ fn the_table_allocates_nothing_once_made() {
         </ContainerSet>"#,
         "",
     );
-    let m =
-        runtime(&text, "initial-in-history:counts,no-value-yet-decode:false");
+    // P's ValidityCondition reads Q, which another packet holds without
+    // P (incomplete 17).
+    let m = runtime(
+        &text,
+        "initial-in-history:counts,no-value-yet-decode:false,\
+         alarm-reevaluation:own-update",
+    );
     let c = m.container(m.top(), "/Sat/C").unwrap();
     let d = m.container(m.top(), "/Sat/D").unwrap();
     let f = m.container(m.top(), "/Sat/F").unwrap();

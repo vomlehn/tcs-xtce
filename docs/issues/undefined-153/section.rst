@@ -38,6 +38,10 @@ Locations:
   elements are those of telemetry; 4.4.5.3.7, "ParameterToSetList
   Element", p. 4-178, says when the value is set. None says when such an
   alarm is checked.
+* For a ``CustomAlarm`` alone the schema settles it: it "Will trigger on
+  changes to the containing Parameter" (XTCE 1.3 schema, line 5813; 1.2,
+  line 5434), and a ``ParameterToSet`` (line 2253) or the program packing
+  the value changes it, so its alarm is checked on a value set.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `undefined 153 in the manual

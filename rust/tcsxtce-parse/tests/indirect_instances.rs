@@ -407,7 +407,7 @@ fn messages() -> String {
 
 #[test]
 fn a_message_matches_on_the_value_the_packet_holds() {
-    let flags = format!("{LAST},message-container:with-base");
+    let flags = LAST.to_string();
     let m = runtime(&messages(), &flags);
     let path = |data: &[u8]| {
         let (node, _) = unpacked(&m, "P", data).unwrap();
@@ -484,8 +484,7 @@ fn a_size_from_a_value_that_may_be_stood_in_for_is_not_yet_supported() {
 fn counting_back_over_a_value_that_may_be_left_out_is_not_yet_supported() {
     let mut entries = vec![entry("H"), entry("S"), indirect("S")];
     entries.push(entry_when("Y", "H", -1, 1));
-    let flags = "instance-zero:last,absent-compare:absent-lowest,\
-                 instance-past:from-latest";
+    let flags = "instance-zero:last,absent-compare:absent-lowest";
     let got = refused(&packet(&entries), flags);
     for part in [
         "instance -1 of /Sat/H, counted back over H",

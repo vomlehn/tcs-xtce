@@ -27,10 +27,7 @@
      packet failing with ``NoValueYet``; the other two have
      ``not-evaluated``, ``false`` and ``true``. The current value
      table's design gives the readings (`Current Value Table design
-     <cvt-design.html>`__, O2). Under ``alarm-reevaluation:same-packet``
-     the last two decide too what a parameter gives that the packet
-     holding the value judged doesn't hold, which has no value there
-     whatever the table holds (`reading-incomplete-17`_).
+     <cvt-design.html>`__, O2).
      ``no-value-yet-validity``'s ``reject`` refuses as well the
      ``ValidityCondition`` of a parameter no container holds, whose
      value is one set or its ``initialValue``, which a processor may

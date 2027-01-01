@@ -31,3 +31,10 @@ Locations:
 
 tcs-xtce's reading: `contradictory 71 in the manual
 <tcs-xtce.html#reading-contradictory-71>`__.
+
+The two agree on one thing: the span in samples doesn't set how far back
+a change per second is taken. The schema calculates a time based change
+with ``spanOfInterestInSeconds`` (line 5920), and the Element Description
+ignores the span in samples then, so taking the change since the sample
+``spanOfInterestInSamples`` before, where that is above 1, is no
+reading.

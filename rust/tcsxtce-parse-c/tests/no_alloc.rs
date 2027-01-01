@@ -1463,8 +1463,10 @@ fn idle_pattern_follows_the_reading() {
     let why =
         refused_unsupported(IDLE_PATTERN, c"all:tcsxtce-0,idle-pattern:reject");
     assert!(why.contains("\"idle-pattern:reject\" rejects it"), "{why}");
-    // Read under whole-container, which ignores the pattern.
-    read_resolved(IDLE_PATTERN, c"all:tcsxtce-0,idle-pattern:whole-container");
+    // tcs-xtce 0's whole-container, which ignored the pattern, is gone,
+    // and its pin refuses it too (contradictory 21).
+    let why = refused_unsupported(IDLE_PATTERN, c"all:tcsxtce-0");
+    assert!(why.contains("idle-pattern"), "{why}");
 }
 
 /// A document whose FixedFrameStream `/Sat/S` carries container F, with

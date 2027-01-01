@@ -9,8 +9,7 @@ use tcsxtce_parse::model::Error;
 use tcsxtce_parse::resolve::Resolutions;
 use tcsxtce_parse::setting::Spelling;
 use xtce::{
-    assert_default_rejects, compile_with, mission, runtime, try_compile_with,
-    Options,
+    assert_rejected, compile_with, mission, runtime, try_compile_with, Options,
 };
 
 /// Builds a mission whose U8 V has an alarm reading U8 W: container P
@@ -129,27 +128,30 @@ fn an_alarm_reading_a_parameter_from_another_packet() {
         assert!(why.contains("(incomplete 17)"), "{why}");
         // Only the readings implemented are offered.
         assert!(why.contains("alarm-reevaluation:own-update"), "{why}");
-        assert!(why.contains("alarm-reevaluation:same-packet"), "{why}");
+        assert!(!why.contains("same-packet"), "{why}");
         assert!(!why.contains("any-named"), "{why}");
-        assert_default_rejects(&text, "alarm-reevaluation");
-        for flags in [
-            "alarm-reevaluation:own-update",
-            "alarm-reevaluation:same-packet",
-        ] {
-            compile_with(&[&text], &current(flags));
-        }
+        assert_rejected(&text, "alarm-reevaluation:reject");
+        compile_with(&[&text], &current("alarm-reevaluation:own-update"));
+        // tcs-xtce 0's same-packet, which gave W no value, is gone, and
+        // its pin refuses as reject does.
+        let gone = Resolutions::parse(["alarm-reevaluation:same-packet"]);
+        assert!(gone.is_err());
+        assert!(try_compile_with(
+            &[&text],
+            &current("alarm-reevaluation:tcsxtce-0")
+        )
+        .is_err());
         // Where every packet holding W holds V too, every reading agrees.
         compile_with(&[&doc(alarm, false)], &current(""));
     }
-    // The levels with P's own values, under both readings.
+    // The levels with P's own values.
+    let own = "alarm-reevaluation:own-update";
     let text = doc(CONDITIONS, true);
-    for flags in ["", "alarm-reevaluation:own-update"] {
-        assert_eq!(levels(&text, flags, [0, 1]), ["Some(Warning)"]);
-        assert_eq!(levels(&text, flags, [0, 2]), ["Some(Normal)"]);
-    }
+    assert_eq!(levels(&text, own, [0, 1]), ["Some(Warning)"]);
+    assert_eq!(levels(&text, own, [0, 2]), ["Some(Normal)"]);
     let text = doc(CONTEXT, true);
-    assert_eq!(levels(&text, "", [20, 1]), ["Some(Critical)"]);
-    assert_eq!(levels(&text, "", [20, 2]), ["Some(Normal)"]);
+    assert_eq!(levels(&text, own, [20, 1]), ["Some(Critical)"]);
+    assert_eq!(levels(&text, own, [20, 2]), ["Some(Normal)"]);
 }
 
 #[test]
@@ -332,37 +334,12 @@ const FLAG_CHANGES: [(&str, &[u8]); 5] = [
 ];
 
 #[test]
-fn same_packet_judges_a_context_with_its_own_packets_values_alone() {
+fn own_update_judges_a_context_with_the_tables_values() {
     use tcsxtce_parse::dynxtce::AlarmLevel::{Normal, Warning};
     let text = apart_doc(CONTEXT_M, "");
-    let levels = |reading: &str| -> Vec<_> {
-        let flags = [
-            "alarm-reevaluation:same-packet",
-            "context-none-active:normal",
-            reading,
-        ];
-        timeline(&text, &flags, &MODE_CHANGES)
-            .into_iter()
-            .map(|s| s.0)
-            .collect()
-    };
     // V's alarm has no DefaultAlarm: where its context doesn't hold, its
-    // level is normal (context-none-active:normal, incomplete 42).
-    // Value holds no M, so V's samples there read M as having no value,
-    // whatever the table holds: no-value-yet-context decides.
-    assert_eq!(
-        levels("no-value-yet-context:false"),
-        [Some(Warning), Some(Normal), Some(Normal)]
-    );
-    assert_eq!(
-        levels("no-value-yet-context:true"),
-        [Some(Warning), Some(Warning), Some(Warning)]
-    );
-    assert_eq!(
-        levels("no-value-yet-context:not-evaluated"),
-        [Some(Warning), None, None]
-    );
-    // Under own-update the table's M is read.
+    // level is normal (context-none-active:normal, incomplete 42). Value
+    // holds no M, so V's samples there read the table's M.
     let flags = [
         "alarm-reevaluation:own-update",
         "context-none-active:normal",
@@ -373,47 +350,28 @@ fn same_packet_judges_a_context_with_its_own_packets_values_alone() {
         .map(|s| s.0)
         .collect();
     assert_eq!(got, [Some(Warning), Some(Normal), Some(Warning)]);
-    // no-value-yet-context:reject, the default, refuses it under both.
-    for reading in ["same-packet", "own-update"] {
-        let flag = format!("alarm-reevaluation:{reading}");
-        let why = read_current(&text, &[&flag]).unwrap_err();
-        assert!(why.contains("no-value-yet-context"), "{why}");
-    }
+    // no-value-yet-context:reject, the default, refuses it.
+    let why =
+        read_current(&text, &["alarm-reevaluation:own-update"]).unwrap_err();
+    assert!(why.contains("no-value-yet-context"), "{why}");
 }
 
 #[test]
-fn same_packet_judges_validity_with_its_own_packets_values_alone() {
-    use tcsxtce_parse::dynxtce::Validity::{Invalid, Unjudged, Valid};
+fn own_update_judges_validity_with_the_tables_values() {
+    use tcsxtce_parse::dynxtce::Validity::{Invalid, Valid};
     let text = apart_doc(PLAIN_T, VALID_M);
-    let validity = |flags: &[&str]| -> Vec<_> {
-        timeline(&text, flags, &FLAG_CHANGES)
-            .into_iter()
-            .map(|s| s.1)
-            .collect()
-    };
-    let same = "alarm-reevaluation:same-packet";
-    assert_eq!(
-        validity(&[same, "no-value-yet-validity:false"]),
-        [Invalid, Invalid, Invalid]
-    );
-    assert_eq!(
-        validity(&[same, "no-value-yet-validity:true"]),
-        [Invalid, Valid, Valid]
-    );
-    assert_eq!(
-        validity(&[same, "no-value-yet-validity:not-evaluated"]),
-        [Invalid, Unjudged, Unjudged]
-    );
-    // Under own-update the table's M is read.
-    assert_eq!(
-        validity(&[
+    let validity: Vec<_> = timeline(
+        &text,
+        &[
             "alarm-reevaluation:own-update",
-            "no-value-yet-validity:false"
-        ]),
-        [Invalid, Valid, Invalid]
-    );
-    let why = read_current(&text, &[same]).unwrap_err();
-    assert!(why.contains("no-value-yet-validity"), "{why}");
+            "no-value-yet-validity:false",
+        ],
+        &FLAG_CHANGES,
+    )
+    .into_iter()
+    .map(|s| s.1)
+    .collect();
+    assert_eq!(validity, [Invalid, Valid, Invalid]);
 }
 
 #[test]
@@ -459,7 +417,7 @@ fn a_parameter_in_no_packet_never_reaches_alarm_reevaluation() {
     let text = apart_doc(PLAIN_T, VALID_M)
         .replace(r#"<ParameterRefEntry parameterRef="V"/>"#, "");
     assert!(!text.contains(r#"Entry parameterRef="V""#), "{text}");
-    for reading in ["reject", "own-update", "same-packet", "tcsxtce-0"] {
+    for reading in ["reject", "own-update", "tcsxtce-0"] {
         let flag = format!("alarm-reevaluation:{reading}");
         for nvy in ["reject", "not-evaluated", "false", "true"] {
             let nvy = format!("no-value-yet-validity:{nvy}");

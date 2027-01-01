@@ -1238,8 +1238,9 @@ pub struct Compiler<'a> {
     /// the node's address.
     pub(crate) node_included: HashMap<usize, Vec<Included<'a>>>,
     /// The nodes of the containers with an idlePattern other than 0, by
-    /// the node's address, which `--resolve-open idle-pattern:reject`
-    /// refuses where they may have bits no entry occupies.
+    /// the node's address, which `--resolve-open idle-pattern:reject`,
+    /// its only resolution, refuses where they may have bits no entry
+    /// occupies.
     pub(crate) idle: HashSet<usize>,
     /// The argument assignments of each meta-command compiled, by the
     /// node's address.
@@ -2234,16 +2235,15 @@ impl<'a> Compiler<'a> {
     /// Reads each ParameterRef of a ParameterSet, which XTCE says
     /// includes "a Parameter defined in another sub-system in this
     /// sub-system" (XTCE 1.3 schema, line 5505) without saying how a name finds
-    /// it there (undefined 69). Under `--resolve-open
-    /// parameter-set-ref:also-here` it gives the parameter it names its own
-    /// name in the ParameterRef's SpaceSystem too, in `param_imports`, so that
-    /// a reference finds it there as it would one declared there; the parameter
-    /// stays one parameter, compiled where it is defined. Under `ignore` it has
-    /// no effect on names, its reference only having to name a parameter. Under
-    /// `reject`, the default, the names are recorded as under `also-here`, and
-    /// a name that would find a parameter only by way of one is refused, here
-    /// or in [`Compiler::resolve_param`], as are what `also-here` alone
-    /// refuses.
+    /// it there (undefined 69). It gives the parameter it names its own
+    /// name in the ParameterRef's SpaceSystem too, in `param_imports`, so
+    /// that a reference finds it there as it would one declared there, as
+    /// the Element Description has it import the parameter "into this
+    /// SpaceSystem ParameterSet" (660.1-G-2, 4.3.3.1, p. 4-121); the
+    /// parameter stays one parameter, compiled where it is defined. What
+    /// is left open, a name had already there and a ParameterRef naming
+    /// one another includes, `--resolve-open parameter-set-ref:also-here`
+    /// reads as below, and `reject`, the default, refuses.
     ///
     /// # Errors
     ///
@@ -2255,8 +2255,7 @@ impl<'a> Compiler<'a> {
     /// each link, if ParameterRefs naming each other loop. Under
     /// `reject`, the same, but Unsupported, naming the flag, for a name
     /// already had and for a reference found by way of another
-    /// ParameterRef, which `ignore` reads otherwise. Under `ignore`,
-    /// Invalid for a reference that names no parameter.
+    /// ParameterRef.
     pub(super) fn import_parameters(&mut self) -> Result<()> {
         let refs = self.param_set_refs.clone();
         let place = |path: &Key, r: &x::ParameterRefType| {
@@ -2267,13 +2266,6 @@ impl<'a> Compiler<'a> {
             )
         };
         let reject = self.resolve.is("parameter-set-ref", "reject");
-        if self.resolve.is("parameter-set-ref", "ignore") {
-            for (path, r) in &refs {
-                self.resolve_param(&r.parameter_ref, path)
-                    .map_err(|e| self.locate(e, path, r.at))?;
-            }
-            return Ok(());
-        }
         // The name each gives -> its SpaceSystem, reference and place.
         let mut named: Table<(Key, &'a str, Pos)> = Table::default();
         for (path, r) in &refs {
@@ -2309,10 +2301,8 @@ impl<'a> Compiler<'a> {
                         &format!(
                             "it would include a parameter named {} in \
                              SpaceSystem {}, where {what}; XTCE doesn't say \
-                             whether a ParameterRef gives the parameter a \
-                             name there (undefined 69), and one reading \
-                             finds the names clash while another gives the \
-                             ParameterRef no effect on names",
+                             what a ParameterRef does where the name it \
+                             gives is had already (undefined 69)",
                             repr(name),
                             qname(path)
                         ),
@@ -2354,9 +2344,9 @@ impl<'a> Compiler<'a> {
                         &format!(
                             "it names {}, which is a parameter only by way \
                              of the ParameterRef in SpaceSystem {}; XTCE \
-                             doesn't say whether a ParameterRef gives a \
-                             parameter a name there (undefined 69): name \
-                             the parameter by its own path instead",
+                             doesn't say whether a ParameterRef may name a \
+                             parameter another includes (undefined 69): \
+                             name the parameter by its own path instead",
                             qname(&found),
                             qname(by)
                         ),
@@ -2578,9 +2568,10 @@ impl<'a> Compiler<'a> {
 
     /// Resolves a reference to a parameter, finding a parameter that a
     /// ParameterRef includes in a SpaceSystem as though it were declared
-    /// there, as `--resolve-open parameter-set-ref:also-here` has it do;
-    /// under `reject`, refusing one found so, as `ignore` would find
-    /// another parameter or none (undefined 69).
+    /// there, as the Element Description has a ParameterRef import it
+    /// "into this SpaceSystem ParameterSet" (660.1-G-2, 4.3.3.1, p. 4-121;
+    /// undefined 69), under every reading of `--resolve-open
+    /// parameter-set-ref`.
     ///
     /// # Arguments
     ///
@@ -2594,8 +2585,7 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if it names no parameter, or what [`Compiler::resolve`]
-    /// refuses; Unsupported, under `parameter-set-ref:reject`, if it
-    /// names a parameter only by way of a ParameterRef.
+    /// refuses.
     pub(crate) fn resolve_param(
         &self,
         ref_: &str,
@@ -2608,25 +2598,6 @@ impl<'a> Compiler<'a> {
         let Some(target) = self.param_imports.get(&key) else {
             return Ok(key);
         };
-        if self.resolve.is("parameter-set-ref", "reject") {
-            return crate::resolve::rejected(
-                "parameter-set-ref",
-                &format!(
-                    "parameter reference {} in {}",
-                    repr(ref_),
-                    qname(cur)
-                ),
-                &format!(
-                    "it finds {} only by way of the ParameterRef that \
-                     includes it in SpaceSystem {}; XTCE doesn't say whether \
-                     a ParameterRef gives a parameter a name there \
-                     (undefined 69): name the parameter by its own path, {}",
-                    qname(target),
-                    qname(&key[..key.len() - 1]),
-                    qname(target)
-                ),
-            );
-        }
         Ok(target.clone())
     }
 

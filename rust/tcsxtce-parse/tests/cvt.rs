@@ -76,7 +76,15 @@ fn read_with(flags: &str) -> Mission {
         </ContainerSet>"#,
         "",
     );
-    runtime(&text, flags)
+    // P's ValidityCondition reads Q, which D holds without P: it is
+    // judged on P's update, with Q's latest value (incomplete 17), which
+    // in C is the packet's own.
+    let own = "alarm-reevaluation:own-update";
+    if flags.is_empty() {
+        runtime(&text, own)
+    } else {
+        runtime(&text, &format!("{own},{flags}"))
+    }
 }
 
 /// Makes a table for a mission.

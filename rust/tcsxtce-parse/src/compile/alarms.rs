@@ -13,7 +13,7 @@ use crate::model::{
 };
 use crate::packet::in_band;
 use crate::pyfmt::repr;
-use crate::regex::{compile_match, same_strings};
+use crate::regex::compile_match;
 use crate::resolve::{rejected, Resolutions};
 
 /// Gives the index of a concern level.
@@ -680,7 +680,28 @@ impl Compiler<'_> {
             }
             // A change per second waits for spanOfInterestInSamples under
             // the schema, and ignores it under the Element Description
-            // (contradictory 71), whatever it is.
+            // (contradictory 71), whatever it is. Under samples a span
+            // above 1 is refused: the schema calculates a time based
+            // change with spanOfInterestInSeconds, and the samples span
+            // only a sample based one (XTCE 1.3 schema, line 5920), so
+            // nothing takes a change per second over several samples.
+            if per_second
+                && cr.span_of_interest_in_samples.is_some_and(|n| n > 1)
+                && self.resolve.is("change-rate-span", "samples")
+            {
+                return unsupported(format!(
+                    "{where_}: ChangeAlarmRanges of a change per second \
+                     (its changeType, changePerSecond, given or by \
+                     default) with a spanOfInterestInSamples of {}, and \
+                     the schema calculates a time based change with \
+                     spanOfInterestInSeconds, using the samples span only \
+                     for a sample based one, so nothing says what the \
+                     change since the sample that many before is a second \
+                     (contradictory 71): give spanOfInterestInSamples 1 \
+                     or less, or make the change a change per sample",
+                    cr.span_of_interest_in_samples.unwrap_or_default()
+                ));
+            }
             if per_second && self.resolve.is("change-rate-span", "reject") {
                 return crate::resolve::rejected(
                     "change-rate-span",
@@ -907,29 +928,9 @@ impl Compiler<'_> {
         }
         for sa in a.string_list.iter().flat_map(|l| l.string_alarm.iter()) {
             let p = &sa.match_pattern;
-            let search = self.resolve.is("alarm-match", "search");
-            let dfa = compile_match(p, search)?;
-            // Matching the whole string or a part of it (undefined 40)
-            // differ unless the two automata take the same strings; one
-            // too large to build may differ.
-            if self.resolve.is("alarm-match", "reject")
-                && !compile_match(p, true).is_ok_and(|s| same_strings(&dfa, &s))
-            {
-                return crate::resolve::rejected(
-                    "alarm-match",
-                    where_,
-                    &format!(
-                        "a string alarm's matchPattern, {}, that matches \
-                         some string in part and not as a whole, and XTCE \
-                         doesn't say which a pattern must match (undefined \
-                         40). A pattern matched in part may start anywhere \
-                         unless it begins with ^, and end anywhere unless it \
-                         ends with $, which also matches before a newline \
-                         that ends the string, as Python's $ does",
-                        repr(p)
-                    ),
-                );
-            }
+            // A pattern may match a part of the string, as the Element
+            // Description's example needs (undefined 40).
+            let dfa = compile_match(p)?;
             d.patterns
                 .push((std::sync::Arc::new(dfa), level_of(sa.alarm_level)));
         }
@@ -1239,7 +1240,10 @@ fn change_unjudged(
 /// `--resolve-open percent-change-baseline-zero` and
 /// `percent-change-baseline-negative` say (incomplete 22): XTCE says the
 /// change is a percentage, and not what it is of a sample of 0, nor
-/// whether a negative sample's sign is kept.
+/// whether a negative sample's sign is kept. The last is never reached:
+/// the ranges compare the percentage's absolute value (contradictory 27),
+/// which a negative sample's sign doesn't change, so no reading of it is
+/// refused.
 ///
 /// # Arguments
 ///
@@ -1255,8 +1259,7 @@ fn change_unjudged(
 ///
 /// # Errors
 ///
-/// Unsupported, under `percent-change-baseline-zero:reject` or
-/// `percent-change-baseline-negative:reject`.
+/// Unsupported, under `percent-change-baseline-zero:reject`.
 fn percent_change_baseline(
     res: &Resolutions,
     where_: &str,
@@ -1273,25 +1276,17 @@ fn percent_change_baseline(
         );
     }
     let negative = res.get("percent-change-baseline-negative");
-    if negative == "reject" {
-        return rejected(
-            "percent-change-baseline-negative",
-            where_,
-            "its ChangeAlarmRanges takes the change as a percentage of the \
-             earlier sample (changeBasis=\"percentageChange\"), and XTCE \
-             doesn't say whether the change is divided by a negative \
-             sample or by its absolute value (incomplete 22)",
-        );
-    }
     Ok((zero == "no-alarm", zero == "infinite", negative == "signed"))
 }
 
-/// Reads the sign of a change alarm's change as `--resolve-open
-/// change-sign` says (contradictory 27): the schema takes "the absolute
-/// value of each range and sampled value" (XTCE 1.3 schema, line 5920), the
-/// Element Description's examples compare the signed change. It reads a
-/// time's ChangePerSecondAlarmRanges, a change in seconds a second, as it
-/// reads a ChangeAlarmRanges (the user, 2026-12-23, suite Q388).
+/// Reads the sign of a change alarm's change. A ChangeAlarmRanges
+/// compares its absolute value, with no option: the schema says "To set
+/// the ranges use maxInclusive" and takes "the absolute value of each
+/// range and sampled value" (XTCE 1.3 schema, ChangeAlarmRangesType, line
+/// 5920; contradictory 27). A time's ChangePerSecondAlarmRanges, a change
+/// in seconds a second, whose type says nothing of absolute values, is
+/// read as `--resolve-open change-sign` says (the user, 2026-12-23, suite
+/// Q388).
 ///
 /// # Arguments
 ///
@@ -1306,27 +1301,30 @@ fn percent_change_baseline(
 ///
 /// # Errors
 ///
-/// Unsupported, under `change-sign:reject`, for a range that isn't
-/// symmetric about zero, which the readings judge differently; and under
-/// `change-sign:absolute`, for one with a negative bound that isn't, whose
-/// absolute value can be read several ways.
+/// Unsupported, for a ChangeAlarmRanges range with a negative bound that
+/// isn't symmetric about zero, whose absolute value nothing defines, and
+/// for a time's, the same under `change-sign:absolute`; under
+/// `change-sign:reject`, for a time's range that isn't symmetric about
+/// zero, which the readings judge differently.
 fn change_sign(
     ranges: RangesRef<'_>,
     res: &Resolutions,
     where_: &str,
 ) -> Result<bool> {
-    // What the ranges are, and, for a time's, that the schema's word on
-    // absolute values is a ChangeAlarmRanges', which it is read as.
-    let (name, whose) = match ranges {
-        RangesRef::Time(_) => (
-            "ChangePerSecondAlarmRanges",
-            ", without saying which a time's change takes",
-        ),
-        _ => ("ChangeAlarmRanges", ""),
+    let time = matches!(ranges, RangesRef::Time(_));
+    let name = if time {
+        "ChangePerSecondAlarmRanges"
+    } else {
+        "ChangeAlarmRanges"
     };
     let levels = ranges.levels();
     let odd = levels.iter().flatten().find(|r| !symmetric(r));
-    match res.get("change-sign") {
+    let reading = if time {
+        res.get("change-sign")
+    } else {
+        "absolute"
+    };
+    match reading {
         "reject" => match odd {
             Some(_) => rejected(
                 "change-sign",
@@ -1334,8 +1332,8 @@ fn change_sign(
                 &format!(
                     "a {name} range isn't symmetric about zero, and the \
                      schema compares a ChangeAlarmRanges' change by its \
-                     absolute value, the Element Description's examples \
-                     the signed change{whose} (contradictory 27)"
+                     absolute value without saying which a time's change \
+                     takes (contradictory 27)"
                 ),
             ),
             None => Ok(false),
@@ -1353,13 +1351,22 @@ fn change_sign(
                 .any(|v| *v < 0.0)
             };
             if odd.is_some_and(|r| negative(r)) {
+                let how = if time {
+                    "under \x02--resolve-open change-sign:absolute "
+                } else {
+                    "as the schema compares its absolute value, "
+                };
+                let or_signed = if time {
+                    ", or give change-sign:signed"
+                } else {
+                    ""
+                };
                 return unsupported(format!(
-                    "{where_}: a {name} range has a negative bound \
-                     and isn't symmetric about zero, and under \
-                     \x02--resolve-open change-sign:absolute nothing says what \
-                     the absolute value of such a range is (contradictory \
-                     27): give the range bounds of 0 or more, or make it \
-                     symmetric about zero, or give change-sign:signed"
+                    "{where_}: a {name} range has a negative bound and \
+                     isn't symmetric about zero, and {how}nothing says \
+                     what the absolute value of such a range is \
+                     (contradictory 27): give the range bounds of 0 or \
+                     more, or make it symmetric about zero{or_signed}"
                 ));
             }
             Ok(true)

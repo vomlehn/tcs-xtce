@@ -26,6 +26,28 @@ pub struct ValueRules<'a> {
     pub leap: &'a LeapTable,
     /// How each issue XTCE leaves open is resolved.
     pub resolve: &'a Resolutions,
+    /// Which form a boolean value written where the value is takes
+    /// (ambiguous 8).
+    pub bools: BoolForm,
+}
+
+/// Which form a boolean value written in a document takes, which XTCE
+/// gives by where the value is written (ambiguous 8).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoolForm {
+    /// An `xs:boolean`: `true` or `1`, `false` or `0`, as the schema
+    /// writes a comparison's, an assignment's, a `NewValue`'s and a
+    /// Parameter's or Argument's `initialValue` (XTCE 1.3 schema, lines
+    /// 1106, 1364, 1391, 1434, 1691, 2268, 4651 and 4697).
+    XsBoolean,
+    /// One of the type's `oneStringValue` and `zeroStringValue`, as a
+    /// boolean type's own `initialValue` "must match" (XTCE 1.3 schema,
+    /// `BooleanDataType`, line 3404).
+    TypeStrings,
+    /// Neither said: a Member's `initialValue` (XTCE 1.3 schema,
+    /// `MemberType`, line 3680), which `--resolve-open boolean-values`
+    /// reads.
+    Open,
 }
 use crate::model::Records;
 use crate::model::{
@@ -353,12 +375,6 @@ pub enum CondOf {
         /// The context it is read in, for a parameter it reads with no
         /// value yet.
         ctx: NoValueCtx,
-        /// For an alarm's criteria or a ValidityCondition, the key of
-        /// the parameter whose value they judge, as its Local gives it,
-        /// which `--resolve-open alarm-reevaluation:same-packet`
-        /// (incomplete 17) judges with its own packet's values alone;
-        /// `None` for any other condition.
-        judged: Option<String>,
     },
 }
 
@@ -1223,10 +1239,9 @@ pub(crate) fn walk_members(
 /// Checks a reference to a negative instance of a parameter outside any
 /// packet, in a meta-command's verifiers, significances, constraints or
 /// conditions, which tcs-xtce reports as written for the system that runs
-/// them (undefined 90). The readings of `--resolve-open instance-past`
-/// agree there only where `instance-zero:last` puts instance 0 at the
-/// latest value: from it, `from-latest` and `from-instance-zero` count
-/// back alike.
+/// them. A negative instance counts back from instance 0 (undefined 90),
+/// which only `--resolve-open instance-zero:last` places outside a packet,
+/// at the latest value (contradictory 28).
 ///
 /// # Arguments
 ///
@@ -1237,36 +1252,32 @@ pub(crate) fn walk_members(
 ///
 /// # Errors
 ///
-/// Unsupported, if the instance is negative and neither `instance-past`
-/// is `from-latest` nor `instance-zero` is `last`.
+/// Unsupported, if the instance is negative and `instance-zero` isn't
+/// `last`.
 pub(crate) fn check_past(
     instance: i64,
     name: &str,
     where_: &str,
     res: &crate::resolve::Resolutions,
 ) -> Result<()> {
-    if instance >= 0
-        || res.is("instance-past", "from-latest")
-        || res.is("instance-zero", "last")
-    {
+    if instance >= 0 || res.is("instance-zero", "last") {
         return Ok(());
     }
-    let zero = res.get("instance-zero");
     let what = format!(
-        "instance {instance} of {name}, a value before the latest by \
-         {n} under --resolve-open instance-past:from-latest, but counted \
-         back from instance 0 under from-instance-zero, and \
-         instance-zero:{zero} doesn't put instance 0 at the latest value \
-         (undefined 90)",
+        "instance {instance} of {name}, the value {n} before instance 0, \
+         which is the latest value by one reading and the first in a \
+         container by another (contradictory 28)",
         n = -instance
     );
-    if res.is("instance-past", "reject") {
-        return crate::resolve::rejected("instance-past", where_, &what);
+    if res.is("instance-zero", "reject") {
+        return crate::resolve::rejected("instance-zero", where_, &what);
     }
     unsupported(format!(
-        "{where_}: {what}. Outside a packet, tcs-xtce can't say where \
-         instance 0 is then; give --resolve-open instance-zero:last, which \
-         puts it at the latest value, or instance-past:from-latest"
+        "{where_}: {what}. Outside a packet there is no first value in a \
+         container, so tcs-xtce can't say where instance 0 is under \
+         --resolve-open instance-zero:{}; give instance-zero:last, which \
+         puts it at the latest value",
+        res.get("instance-zero")
     ))
 }
 
@@ -1376,11 +1387,9 @@ pub(crate) fn not_yet_picked<T>(
 /// Finds the value of a scope that a reference's instance names. Instance
 /// 0 is where `--resolve-open instance-zero` puts it: the one decoded
 /// last under `last`, the first in the packet under `first-in-packet`
-/// (contradictory 28). A negative instance -n is, as `instance-past`
-/// reads it (undefined 90), the value n before the one decoded last under
-/// `from-latest`, or the value n before instance 0 under
-/// `from-instance-zero`; `reject` refuses it where the two pick different
-/// values. A value the packet may leave out (an entry with an
+/// (contradictory 28). A negative instance -n is the value n before
+/// instance 0, as the schema counts forward and back from instance 0 on
+/// one scale (undefined 90). A value the packet may leave out (an entry with an
 /// IncludeCondition, or a parameter an IndirectParameterRefEntry can
 /// choose) is no value of the packet where it is left out (XTCE 1.3
 /// schema, ParameterInstanceRefType: instance 0 is the current value;
@@ -1406,7 +1415,7 @@ pub(crate) fn not_yet_picked<T>(
 /// # Errors
 ///
 /// Unsupported, if the instance is positive, or before the first; or
-/// where `instance-zero` or `instance-past` refuses it; or for a negative
+/// where `instance-zero` refuses it; or for a negative
 /// instance where the packet may leave out a value it counts, which
 /// tcs-xtce doesn't count as a packet is decoded yet.
 pub fn instance_pick(
@@ -1433,8 +1442,8 @@ pub fn instance_pick(
     }
     let len = found.len();
     // How far back the instance is, which i64::MIN's would overflow as
-    // an i64, and past the end of `found` refused at once: neither reading
-    // finds a value that far back, so instance-past's readings agree.
+    // an i64, and past the end of `found` refused at once: no place of
+    // instance 0 finds a value that far back.
     let back = usize::try_from(instance.unsigned_abs()).unwrap_or(usize::MAX);
     let times = |n: usize| format!("{n} time{}", if n > 1 { "s" } else { "" });
     if back >= len {
@@ -1503,60 +1512,23 @@ pub fn instance_pick(
             }
         };
     }
-    // The value each reading of instance-past picks, as an index into
-    // `found`, if the packet holds it.
-    let latest = (back < len).then_some(back);
-    let from_zero = zero
-        .as_ref()
-        .ok()
-        .and_then(|z| z.checked_add(back))
-        .filter(|i| *i < len);
-    if res.is("instance-past", "reject") && latest != from_zero {
-        let zero_is = match &zero {
-            Ok(z) if *z == len - 1 => "the first in the packet".to_string(),
-            Ok(_) => "the latest".to_string(),
-            Err(_) => "unplaced, as instance-zero:reject refuses it".into(),
-        };
-        return crate::resolve::rejected(
-            "instance-past",
-            where_,
-            &format!(
-                "instance {instance} of {key}, which the packet holds {} \
-                 before it: the value {back} before the latest by one \
-                 reading, and {back} before instance 0, here {zero_is}, by \
-                 another (undefined 90)",
-                times(len)
-            ),
-        );
-    }
-    if res.is("instance-past", "from-instance-zero") {
-        let z = match zero {
-            Ok(z) => z,
-            Err(what) => {
-                return crate::resolve::rejected("instance-zero", where_, &what)
-            }
-        };
-        return match from_zero {
-            Some(i) => Ok(Some((*found[i], Vec::new()))),
-            None => unsupported(format!(
-                "{where_}: instance {instance} of {key}, {back} before \
-                 instance 0. The packet holds {key} {} before the \
-                 reference, and --resolve-open instance-zero:{} puts \
-                 instance 0 at the {} of them, so none comes {back} before \
-                 it. --resolve-open instance-past:from-latest counts back \
-                 from the latest value instead",
-                times(len),
-                res.get("instance-zero"),
-                if z == 0 { "latest" } else { "first" },
-            )),
-        };
-    }
-    match latest {
+    // The value -n is, n before instance 0, if the packet holds it.
+    let z = match zero {
+        Ok(z) => z,
+        Err(what) => {
+            return crate::resolve::rejected("instance-zero", where_, &what)
+        }
+    };
+    match z.checked_add(back).filter(|i| *i < len) {
         Some(i) => Ok(Some((*found[i], Vec::new()))),
         None => unsupported(format!(
-            "{where_}: instance {instance} of {key}, which the packet holds \
-             {} before it",
-            times(len)
+            "{where_}: instance {instance} of {key}, {back} before \
+             instance 0. The packet holds {key} {} before the reference, \
+             and --resolve-open instance-zero:{} puts instance 0 at the {} \
+             of them, so none comes {back} before it",
+            times(len),
+            res.get("instance-zero"),
+            if z == 0 { "latest" } else { "first" },
         )),
     }
 }
@@ -1689,9 +1661,8 @@ pub fn literal(
             }
         }
         "bool" => {
-            // xs:boolean, or the type's own strings (ambiguous 8): where
-            // the value is in one form and not the other, or the two give
-            // it different values, the readings differ.
+            // xs:boolean, or the type's own strings, as where the value is
+            // written says (ambiguous 8).
             let xs = match s {
                 "true" | "1" => Some(true),
                 "false" | "0" => Some(false),
@@ -1700,44 +1671,142 @@ pub fn literal(
             let own = (s == vt.one_string)
                 .then_some(true)
                 .or((s == vt.zero_string).then_some(false));
-            if (xs.is_some() || own.is_some())
-                && xs != own
-                && vx.resolve.is("boolean-values", "reject")
-            {
-                let form = |v: Option<bool>| match v {
-                    Some(true) => "true",
-                    Some(false) => "false",
-                    None => "not a value",
-                };
-                return crate::resolve::rejected(
-                    "boolean-values",
-                    where_,
-                    &format!(
-                        "value {} of boolean type {}, whose strings are {} \
-                         and {}, is {} as an xs:boolean and {} as one of \
-                         the type's strings, and XTCE doesn't say which \
-                         form a boolean written in a document takes \
-                         (ambiguous 8)",
-                        repr(text),
-                        vt.key,
-                        repr(&vt.one_string),
-                        repr(&vt.zero_string),
-                        form(xs),
-                        form(own)
-                    ),
-                );
-            }
-            if s == vt.one_string || s == "true" || s == "1" {
-                Ok(Lit::Bool(true))
-            } else if s == vt.zero_string || s == "false" || s == "0" {
-                Ok(Lit::Bool(false))
-            } else {
-                bad()
+            match vx.bools {
+                BoolForm::XsBoolean => xs.map_or_else(
+                    || {
+                        unsupported(format!(
+                            "{where_}: value {} of boolean type {} is no \
+                             xs:boolean, which is how the XTCE schema writes \
+                             a boolean here (ambiguous 8): write true or 1, \
+                             false or 0{}",
+                            repr(text),
+                            vt.key,
+                            if own.is_some() {
+                                ", rather than one of the type's strings"
+                            } else {
+                                ""
+                            }
+                        ))
+                    },
+                    |v| Ok(Lit::Bool(v)),
+                ),
+                BoolForm::TypeStrings => match own {
+                    Some(v) => Ok(Lit::Bool(v)),
+                    None => type_string_literal(vt, text, where_),
+                },
+                BoolForm::Open => open_bool_literal(vt, s, text, where_, vx),
             }
         }
         "string" => Ok(Lit::Str(text.to_string())),
         _ => from_hex(s).map_or_else(bad, |b| Ok(Lit::Bytes(b))),
     }
+}
+
+/// Refuses a boolean type's own initialValue that is neither of the
+/// type's strings, as the schema's rule says the value "must match either
+/// the oneStringValue or the zeroStringValue" (XTCE 1.3 schema, line
+/// 3404). A type that gives no strings has the schema's defaults, `True`
+/// and `False` (contradictory 39).
+///
+/// # Arguments
+///
+/// * `vt`     - The boolean type.
+/// * `text`   - The value as written.
+/// * `where_` - Where it is written, for error messages.
+///
+/// # Returns
+///
+/// Never a value: the value is neither string.
+///
+/// # Errors
+///
+/// Invalid, always.
+fn type_string_literal(vt: &VType, text: &str, where_: &str) -> Result<Lit> {
+    invalid(format!(
+        "{where_}: value {} of boolean type {} is neither of its strings, \
+         {} and {}, which the XTCE schema says a boolean type's \
+         initialValue must match",
+        repr(text),
+        vt.key,
+        repr(&vt.one_string),
+        repr(&vt.zero_string)
+    ))
+}
+
+/// Reads a boolean value written where XTCE gives no form, a Member's
+/// initialValue, as `--resolve-open boolean-values` says (ambiguous 8):
+/// refused where it is in one form, an xs:boolean or one of the type's
+/// strings, and not the other, or the two give it different values; or
+/// taken in either form, the type's strings first.
+///
+/// # Arguments
+///
+/// * `vt`     - The boolean type.
+/// * `s`      - The value, stripped.
+/// * `text`   - The value as written.
+/// * `where_` - Where it is written, for error messages.
+/// * `vx`     - The rules values are read with.
+///
+/// # Returns
+///
+/// The value.
+///
+/// # Errors
+///
+/// Unsupported, under `boolean-values:reject` as above; Invalid, for a
+/// value in neither form.
+fn open_bool_literal(
+    vt: &VType,
+    s: &str,
+    text: &str,
+    where_: &str,
+    vx: ValueRules<'_>,
+) -> Result<Lit> {
+    let xs = match s {
+        "true" | "1" => Some(true),
+        "false" | "0" => Some(false),
+        _ => None,
+    };
+    let own = (s == vt.one_string)
+        .then_some(true)
+        .or((s == vt.zero_string).then_some(false));
+    if (xs.is_some() || own.is_some())
+        && xs != own
+        && vx.resolve.is("boolean-values", "reject")
+    {
+        let form = |v: Option<bool>| match v {
+            Some(true) => "true",
+            Some(false) => "false",
+            None => "not a value",
+        };
+        return crate::resolve::rejected(
+            "boolean-values",
+            where_,
+            &format!(
+                "value {} of boolean type {}, whose strings are {} and {}, \
+                 is {} as an xs:boolean and {} as one of the type's \
+                 strings, and XTCE doesn't say which form a Member's \
+                 initialValue takes (ambiguous 8)",
+                repr(text),
+                vt.key,
+                repr(&vt.one_string),
+                repr(&vt.zero_string),
+                form(xs),
+                form(own)
+            ),
+        );
+    }
+    if let Some(v) = own.or(xs) {
+        return Ok(Lit::Bool(v));
+    }
+    invalid(format!(
+        "{where_}: value {} of boolean type {} is neither an xs:boolean nor \
+         one of its strings, {} and {}",
+        repr(text),
+        vt.key,
+        repr(&vt.one_string),
+        repr(&vt.zero_string)
+    ))
 }
 
 /// Cuts an integer outside what its field holds to the field's least
@@ -4669,20 +4738,6 @@ impl Compiler<'_> {
                 r.instance
             )));
         }
-        if let CondOf::Named {
-            judged: Some(mine),
-            ctx,
-            ..
-        } = of
-        {
-            if self.resolve.is("alarm-reevaluation", "same-packet")
-                && self.apart(&pkey, mine)
-            {
-                return self.own_packet_ref(
-                    *ctx, &key, &pkey, &name, r, members, where_, back,
-                );
-            }
-        }
         // Each earlier value is kept in a ring made with the table, so
         // how far back the mission may reach is a limit of its setup.
         if back > self.history_depth {
@@ -4768,7 +4823,6 @@ impl Compiler<'_> {
             back,
             withheld,
             raw,
-            own_packet: false,
         });
         self.table_reads
             .push(crate::model::TableRead { local, node });
@@ -4969,77 +5023,6 @@ impl Compiler<'_> {
             .into_iter()
             .filter_map(|(_, k)| k)
             .collect()
-    }
-
-    /// Makes the value an alarm's criteria or a ValidityCondition read of
-    /// a parameter that comes in a packet without the value they judge,
-    /// under `--resolve-open alarm-reevaluation:same-packet` (incomplete
-    /// 17): they are judged with the values of the packet the judged
-    /// value comes in alone, which holds none of the parameter, so the
-    /// current value table is never read, and what the comparison gives
-    /// is what the context's `no-value-yet-` point gives a parameter with
-    /// no value (undefined 129), whatever the table holds and whether or
-    /// not the parameter has an initialValue.
-    ///
-    /// # Arguments
-    ///
-    /// * `ctx`     - The context the criteria are read in.
-    /// * `key`     - The parameter's key.
-    /// * `pkey`    - Its qualified name.
-    /// * `name`    - Its name as the reference writes it, for messages.
-    /// * `r`       - The reference.
-    /// * `members` - The member and index steps after the parameter's name.
-    /// * `where_`  - What the criteria are in, for error messages.
-    /// * `back`    - How many values before the latest it reads.
-    ///
-    /// # Returns
-    ///
-    /// The value, as [`Self::table_ref`] gives one.
-    ///
-    /// # Errors
-    ///
-    /// Unsupported, under the context's `no-value-yet-` point's `reject`,
-    /// naming the readings that relax it, and for another parameter's
-    /// AlarmConditions always; Invalid or Unsupported, as resolving the
-    /// parameter, its type or its members refuses them.
-    #[allow(clippy::too_many_arguments)] // the reference and its names
-    fn own_packet_ref(
-        &mut self,
-        ctx: NoValueCtx,
-        key: &Key,
-        pkey: &str,
-        name: &str,
-        r: &XRef,
-        members: &[Step],
-        where_: &str,
-        back: u32,
-    ) -> Result<Found> {
-        let (vt, _) = self.param_value_parts(key)?;
-        let (member, mvt) = walk_members(
-            &vt,
-            members,
-            &format!("{where_}: criterion on {pkey}"),
-        )?;
-        let head = format!(
-            "it reads parameter {name}, which comes in a packet without the \
-             value it judges, and under \u{2}--resolve-open \
-             alarm-reevaluation:same-packet it is judged with the values of \
-             that value's packet alone (incomplete 17)"
-        );
-        let why = "this packet doesn't hold the parameter, so it has no \
-                   value here, and XTCE doesn't say what a condition reading \
-                   a parameter with no value gives (undefined 129)";
-        let unset = self.no_value_reading(ctx, where_, &head, why, "")?;
-        let local = self.local(&r.name, pkey, mvt.clone());
-        local.get_mut(&mut self.recs).table = Some(TableRef {
-            path: member,
-            unset,
-            back,
-            withheld: false,
-            raw: false,
-            own_packet: true,
-        });
-        Ok((local, Vec::new(), mvt, ref_text(pkey, members)))
     }
 
     /// Checks that `--resolve-open withheld-across-packets` says what a
@@ -5929,6 +5912,7 @@ impl Compiler<'_> {
                     ValueRules {
                         leap: &self.leap,
                         resolve: &self.resolve,
+                        bools: BoolForm::XsBoolean,
                     },
                 )?,
                 false,
@@ -6114,6 +6098,7 @@ impl Compiler<'_> {
             ValueRules {
                 leap: &self.leap,
                 resolve: &self.resolve,
+                bools: BoolForm::XsBoolean,
             },
         )?;
         let mut leaves = Vec::new();

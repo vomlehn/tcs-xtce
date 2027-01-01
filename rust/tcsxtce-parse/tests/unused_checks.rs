@@ -122,19 +122,19 @@ fn an_unused_argument_type_is_refused() {
 
 #[test]
 fn an_unused_parameter_is_refused() {
-    // An initialValue that is a value as an xs:boolean but not as one
-    // of the type's strings (ambiguous 8), of a parameter no container
+    // A Parameter's initialValue that is no xs:boolean, as the schema
+    // writes a boolean there (ambiguous 8), of a parameter no container
     // holds.
     let t = r#"
         <BooleanParameterType name="B" oneStringValue="ON"
           zeroStringValue="OFF"><IntegerDataEncoding sizeInBits="8"/>
         </BooleanParameterType>"#;
     let p = r#"<Parameter name="Y" parameterTypeRef="B"
-        initialValue="1"/>"#;
+        initialValue="True"/>"#;
     refused(
         &with_unused(t, p, "", ""),
         "boolean-values:reject",
-        &["/Sat/Y", "boolean-values:reject rejects it"],
+        &["/Sat/Y", "is no xs:boolean"],
     );
 }
 

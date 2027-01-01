@@ -1317,3 +1317,62 @@ fn a_1_2_character_width_as_a_limit_is_not_built() {
     assert!(err.contains("is not implemented yet"), "{err}");
     assert!(err.contains("undefined 180"), "{err}");
 }
+
+/// A parameter with a DefaultAlarm of the attributes given and a warning
+/// above 10.
+///
+/// # Arguments
+///
+/// * `attrs` - The DefaultAlarm's attributes, written out.
+///
+/// # Returns
+///
+/// What the SpaceSystem holds.
+fn with_default_alarm(attrs: &str) -> String {
+    format!(
+        r#" <TelemetryMetaData>
+  <ParameterTypeSet>
+   <IntegerParameterType name="T" signed="false">
+    <IntegerDataEncoding sizeInBits="8"/>
+    <DefaultAlarm{attrs}>
+     {RANGES}
+    </DefaultAlarm>
+   </IntegerParameterType>
+  </ParameterTypeSet>
+  <ParameterSet>
+   <Parameter name="t" parameterTypeRef="T"/>
+  </ParameterSet>
+  <ContainerSet>
+   <SequenceContainer name="Packet">
+    <EntryList>
+     <ParameterRefEntry parameterRef="t"/>
+    </EntryList>
+   </SequenceContainer>
+  </ContainerSet>
+ </TelemetryMetaData>"#
+    )
+}
+
+#[test]
+fn a_1_2_alarm_without_min_conformance_takes_min_violations() {
+    // Contradictory 26: XTCE 1.2 gives minConformance no default, and its
+    // annotation says an absent one is minViolations (1.2 schema, lines
+    // 5421, 5444 and 5446), which nothing in 1.2 contradicts; so a 1.2
+    // alarm reads with no option, by default, as the 1.3 alarm that
+    // writes minConformance as its minViolations, not refused as
+    // min-conformance:reject refuses the 1.3 one.
+    same(
+        &doc(NS12, &with_default_alarm(r#" minViolations="3""#)),
+        &doc(
+            NS13,
+            &with_default_alarm(r#" minViolations="3" minConformance="3""#),
+        ),
+        &["--dump-model"],
+    );
+    refused(
+        &doc(NS13, &with_default_alarm(r#" minViolations="3""#)),
+        &["--dump-model"],
+        "min-conformance",
+        &["one", "min-violations"],
+    );
+}

@@ -1,10 +1,6 @@
 // A container's non-zero idlePattern where it may have bits no entry
-// occupies (contradictory 21): refused, as the schema puts the
-// pattern in those bits; or the pattern of a whole idle container,
-// as the Element Description says and tcs-xtce 0 read it, which a
-// packet codec never makes, leaving the bits zero.
-was(
-    "idle-pattern",
-    &["reject", "whole-container"],
-    &["whole-container"],
-)
+// occupies (contradictory 21): refused, the only reading for now, as
+// the schema puts the pattern in those bits and XTCE doesn't say how it
+// is laid there. tcs-xtce 0's whole-container, which left the bits
+// zero, is gone: the schema's text rules it out.
+issue("idle-pattern", &["reject"])

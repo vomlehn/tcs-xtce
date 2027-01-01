@@ -30,11 +30,10 @@
      ``calibration-precision`` and the spline issues say, and the
      calibrator may read any value the packet holds and doesn't compute.
      The double is calibrated as it is, unrounded, whatever the type's
-     encoding. Under ``algorithm-output:double`` the output is then the
-     calibrated double, unrounded, for an integer type as for a float.
-     Under ``typed`` the calibrated double is made a value of the type as
-     an uncalibrated one is: an integer's rounded into its own
-     ``sizeInBits`` and ``signed``, failing with ``OutOfRange`` outside
+     encoding. For a float type the output is then the calibrated double,
+     unrounded. Under ``algorithm-output:typed`` the calibrated double is made a
+     value of the type as an uncalibrated one is: an integer's rounded into its
+     own ``sizeInBits`` and ``signed``, failing with ``OutOfRange`` outside
      them or its ``ValidRange``, and an enumeration's named by the label
      that lists the double rounded, as `reading-undefined-48`_ says. A
      calibrator that gives no value, such as a spline the double is
@@ -43,8 +42,7 @@
      ``error`` of ``XTCE_PK_CALIBRATION``, and in Python the
      ``PacketError`` ``Calibration``, returned, not raised. The type is
      compiled as decoding compiles it, so that ``calibrated-rounding``
-     must say how a calibrated integer type rounds, even under
-     ``algorithm-output:double``.
+     must say how a calibrated integer type rounds.
 
      A boolean's output is true for any value but 0 under either reading,
      and a value held as text is the same number under both, so neither

@@ -28,24 +28,24 @@
     packet that holds the value judged doesn't hold the parameter read,
     which the run-time codec otherwise reads from the current value
     table (`reading-undefined-168`_). Under
-    ``alarm-reevaluation:same-packet``, tcs-xtce 0's reading, an alarm or
-    condition is evaluated when a packet holding its value is decoded,
-    with that packet's values alone: the parameter read has no value
-    there, whatever the table holds, and what a comparison of it gives
-    is what the ``no-value-yet-`` point of the condition's context gives
-    a parameter with no value (`reading-undefined-129`_), with or
-    without an ``initialValue``: ``no-value-yet-context`` for an alarm's
-    ``ContextMatch`` and ``no-value-yet-validity`` for a
-    ``ValidityCondition``, each refusing it under its ``reject``, and
-    ``no-value-yet-alarm``, which refuses it, for an ``AlarmConditions``.
-    ``alarm-reevaluation:tcsxtce-0`` and ``all:tcsxtce-0`` give
-    ``same-packet`` too. Under ``alarm-reevaluation:own-update`` it is
-    evaluated when its own parameter is updated, with the latest value
-    of each other parameter, as XTCE says of a ``CustomAlarm``: the
-    table's value of a parameter the packet doesn't hold. In a packet
-    that holds them all that is the packet's values, which gives what
-    ``same-packet`` does. ``alarm-reevaluation:any-named``, evaluating
+    ``alarm-reevaluation:own-update`` it is evaluated when its own
+    parameter is updated, with the latest value of each other parameter,
+    as XTCE says of a ``CustomAlarm``: the table's value of a parameter
+    the packet doesn't hold. In a packet that holds them all that is the
+    packet's values. ``alarm-reevaluation:any-named``, evaluating
     the alarm or condition again whenever a parameter it reads is
     updated, is refused as not implemented: in a packet without the
     value judged it needs that value from an earlier packet, and a
     processor to evaluate it when the other packet comes.
+
+    Earlier versions also offered the reading ``same-packet`` of
+    ``alarm-reevaluation``, tcs-xtce 0's reading, under which the alarm or
+    condition was judged with the values of its own packet alone, the
+    parameter read having no value there whatever the table held. It is
+    gone: the schema makes instance 0 "the current value of the parameter or
+    the first value in a container" (XTCE 1.3 schema,
+    ``ParameterInstanceRefType``, line 1035; 1.2, line 998), and a parameter
+    the packet doesn't hold has no first value in that container, so the
+    current value applies; the Element Description agrees (660.1-G-2, 3.4.4,
+    pp. 3-17 and 3-18). So ``all:tcsxtce-0`` refuses such an alarm or
+    condition, as ``reject`` does.

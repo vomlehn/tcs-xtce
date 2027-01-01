@@ -648,7 +648,7 @@ fn a_parameter_no_packet_holds_never_reaches_alarm_reevaluation() {
     // document: reject refuses X first, and on-set and on-set-and-initial
     // aren't built.
     let never = "validity-without-packet:never";
-    for reading in ["reject", "own-update", "same-packet", "tcsxtce-0"] {
+    for reading in ["reject", "own-update", "tcsxtce-0"] {
         let flag = format!("alarm-reevaluation:{reading}");
         read(&unheld_validity("Z"), &[never, &flag]);
     }
@@ -1143,7 +1143,11 @@ fn an_alarm_reading_an_algorithms_output_is_refused_naming_its_order() {
     );
     let got = refused(
         &text,
-        &["alarm-reevaluation:own-update", "algorithm-output:double"],
+        &[
+            "alarm-reevaluation:own-update",
+            "algorithm-output:typed",
+            "calibrated-rounding:half-away",
+        ],
     );
     assert!(got.contains("derivation-order:reject"), "{got}");
     assert!(got.contains("undefined 185"), "{got}");
@@ -1173,7 +1177,11 @@ fn an_alarm_reading_an_output_no_packet_holds_does_not_reach_reevaluation() {
     assert!(!text.contains(r#"name="Other""#), "{text}");
     let got = refused(
         &text,
-        &["alarm-reevaluation:reject", "algorithm-output:double"],
+        &[
+            "alarm-reevaluation:reject",
+            "algorithm-output:typed",
+            "calibrated-rounding:half-away",
+        ],
     );
     assert!(got.contains("derivation-order:reject"), "{got}");
     assert!(!got.contains("alarm-reevaluation"), "{got}");

@@ -10,9 +10,11 @@
      codec and the C and Python bridges read it as it is.
 
      Container P holds X and Y, each an 8-bit signed value whose change
-     since the sample before it is taken as a percentage of that sample.
-     X's change is a warning when it is a rise of 40% or more, Y's when it
-     is a fall of 40% or more, so that the sign of the change shows. -->
+     since the sample before it is taken as a percentage of that sample,
+     a warning when it is 40% or more either way: the ranges compare its
+     absolute value (contradictory 27), so a negative sample's sign makes
+     no difference. Y lets one that can't be judged be seen to leave the
+     other judged. -->
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
     name="PercentBaseline">
   <TelemetryMetaData>
@@ -27,20 +29,10 @@
           </ChangeAlarmRanges>
         </DefaultAlarm>
       </IntegerParameterType>
-      <IntegerParameterType name="Fall" signed="true">
-        <IntegerDataEncoding sizeInBits="8" encoding="twosComplement"/>
-        <DefaultAlarm>
-          <ChangeAlarmRanges changeType="changePerSample"
-              changeBasis="percentageChange" spanOfInterestInSamples="1"
-              rangeForm="inside">
-            <WarningRange maxInclusive="-40"/>
-          </ChangeAlarmRanges>
-        </DefaultAlarm>
-      </IntegerParameterType>
     </ParameterTypeSet>
     <ParameterSet>
       <Parameter name="X" parameterTypeRef="Rise"/>
-      <Parameter name="Y" parameterTypeRef="Fall"/>
+      <Parameter name="Y" parameterTypeRef="Rise"/>
     </ParameterSet>
     <ContainerSet>
       <SequenceContainer name="P">

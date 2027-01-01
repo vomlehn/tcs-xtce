@@ -4,7 +4,8 @@
 //! to pack it, rather than decoded. Refused by default; checked each time
 //! it is set under `on-set`, which `set_alarms` and each ParameterToSet's
 //! `check_alarm` report; checked only on decoding under `decode-only`,
-//! the reading of tcs-xtce 0.
+//! the reading of tcs-xtce 0, but for a CustomAlarm, which decode-only
+//! refuses.
 
 mod xtce;
 
@@ -275,5 +276,50 @@ fn a_decoded_value_is_checked_under_every_reading() {
             [("Lvl".to_string(), Some(AlarmLevel::Warning))],
             "{reading}"
         );
+    }
+}
+
+#[test]
+fn decode_only_refuses_a_custom_alarm_on_a_value_set() {
+    // Undefined 153: a CustomAlarm "Will trigger on changes to the
+    // containing Parameter" (XTCE 1.3 schema, line 5813), and a value set
+    // by a ParameterToSet or packed by the program changes it, so
+    // decode-only, which checks it only on a value decoded, is ruled out
+    // for it, tcs-xtce 0's pin too; on-set reads it.
+    let custom = |text: String| {
+        text.replace(
+            r#"<IntegerParameterType name="Level" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <DefaultAlarm><StaticAlarmRanges rangeForm="outside">
+          <WarningRange minInclusive="0" maxInclusive="10"/>
+        </StaticAlarmRanges></DefaultAlarm></IntegerParameterType>"#,
+            r#"<IntegerParameterType name="Level" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <DefaultAlarm><CustomAlarm><InputAlgorithm name="Judge">
+          <InputSet><InputParameterInstanceRef parameterRef="Lvl"/>
+          </InputSet></InputAlgorithm></CustomAlarm></DefaultAlarm>
+        </IntegerParameterType>"#,
+        )
+    };
+    for (text, what) in [
+        (custom(doc("", SET_LVL)), "ParameterToSet Lvl"),
+        (custom(doc(PACK_LVL, "")), "the application sets Lvl"),
+    ] {
+        assert!(text.contains("CustomAlarm"));
+        // The hook gives the CustomAlarm's level (undefined 42).
+        for reading in [
+            "command-alarm-check:decode-only,custom-alarm-level:hook-level",
+            "command-alarm-check:tcsxtce-0,custom-alarm-level:hook-level",
+        ] {
+            let e = read(&text, reading).unwrap_err();
+            assert!(e.contains(what), "{reading}: {e}");
+            assert!(e.contains("CustomAlarm"), "{reading}: {e}");
+            assert!(e.contains("command-alarm-check:on-set"), "{e}");
+        }
+        read(
+            &text,
+            "command-alarm-check:on-set,custom-alarm-level:hook-level",
+        )
+        .unwrap();
     }
 }

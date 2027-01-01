@@ -16,12 +16,6 @@ mod xtce;
 #[path = "mission/algorithm_output_value_typed_raw.rs"]
 mod typed_raw;
 
-#[path = "mission/algorithm_output_value_double_raw.rs"]
-mod double_raw;
-
-#[path = "mission/algorithm_output_value_double_eng.rs"]
-mod double_eng;
-
 use std::process::Command;
 use tcsxtce::packet::Packet;
 use tcsxtce_parse::dynxtce::numbered;
@@ -42,18 +36,6 @@ const TYPED_ENG: &str = "unlisted-enum:runtime-error,\
                          calibrated-rounding:half-away,\
                          algorithm-output:typed,\
                          algorithm-output-value:engineering";
-
-/// The readings `algorithm-output:double` with `raw`.
-const DOUBLE_RAW: &str = "unlisted-enum:runtime-error,\
-                          calibrated-rounding:half-away,\
-                          algorithm-output:double,\
-                          algorithm-output-value:raw";
-
-/// The readings `algorithm-output:double` with `engineering`.
-const DOUBLE_ENG: &str = "unlisted-enum:runtime-error,\
-                          calibrated-rounding:half-away,\
-                          algorithm-output:double,\
-                          algorithm-output-value:engineering";
 
 /// The outputs for each of [`XS`] under `typed` and `raw`: AoCal, X / 4
 /// calibrated 10 + 2x and rounded half away from zero; AoMode, X / 4
@@ -78,28 +60,6 @@ const WANT_TYPED_ENG: [&str; 4] = [
     "ao_cal=1, ao_ctx=2.5, ao_spline=5.0, ao_plain=4",
     "ao_cal=3, ao_ctx=5.0, ao_spline=10.0, ao_plain=9",
     "ao_cal=64, ao_ctx=127.5, ao_spline=255.0, ao_plain=254",
-];
-
-/// The outputs for each of [`XS`] under `double` and `raw`: the doubles
-/// computed, those of calibrated types calibrated, unrounded.
-const WANT_DOUBLE_RAW: [&str; 4] = [
-    "ao_cal=10.5, ao_mode=0.25, ao_ctx=1.5, ao_spline=10.0, ao_plain=0.0",
-    "ao_cal=12.5, ao_mode=1.25, ao_ctx=7.5, ao_spline=error(Calibration), \
-     ao_plain=4.0",
-    "ao_cal=15.0, ao_mode=2.5, ao_ctx=1005.0, ao_spline=error(Calibration), \
-     ao_plain=9.0",
-    "ao_cal=137.5, ao_mode=63.75, ao_ctx=382.5, \
-     ao_spline=error(Calibration), ao_plain=254.0",
-];
-
-/// The outputs for each of [`XS`] under `double` and `engineering`: the
-/// doubles computed.
-const WANT_DOUBLE_ENG: [&str; 4] = [
-    "ao_cal=0.25, ao_mode=0.25, ao_ctx=0.5, ao_spline=1.0, ao_plain=0.0",
-    "ao_cal=1.25, ao_mode=1.25, ao_ctx=2.5, ao_spline=5.0, ao_plain=4.0",
-    "ao_cal=2.5, ao_mode=2.5, ao_ctx=5.0, ao_spline=10.0, ao_plain=9.0",
-    "ao_cal=63.75, ao_mode=63.75, ao_ctx=127.5, ao_spline=255.0, \
-     ao_plain=254.0",
 ];
 
 /// The mission's text.
@@ -273,14 +233,6 @@ fn the_generated_rust_takes_outputs_as_its_readings_say() {
     for (i, x) in XS.iter().enumerate() {
         let got = typed_raw::P::decode(&[*x]).unwrap().algorithms().unwrap();
         assert_eq!(got.to_string(), WANT_TYPED_RAW[i], "{x}, typed, raw");
-        let got = double_raw::P::decode(&[*x]).unwrap().algorithms().unwrap();
-        assert_eq!(got.to_string(), WANT_DOUBLE_RAW[i], "{x}, double, raw");
-        let got = double_eng::P::decode(&[*x]).unwrap().algorithms().unwrap();
-        assert_eq!(
-            got.to_string(),
-            WANT_DOUBLE_ENG[i],
-            "{x}, double, engineering"
-        );
     }
 }
 
@@ -288,8 +240,6 @@ fn the_generated_rust_takes_outputs_as_its_readings_say() {
 fn the_runtime_codec_takes_outputs_as_its_readings_say() {
     assert_eq!(runtime(&document(), TYPED_RAW), owned(&WANT_TYPED_RAW));
     assert_eq!(runtime(&without_mode(), TYPED_ENG), owned(&WANT_TYPED_ENG));
-    assert_eq!(runtime(&document(), DOUBLE_RAW), owned(&WANT_DOUBLE_RAW));
-    assert_eq!(runtime(&document(), DOUBLE_ENG), owned(&WANT_DOUBLE_ENG));
 }
 
 #[test]
@@ -297,8 +247,6 @@ fn the_generated_python_takes_outputs_as_its_readings_say() {
     for (doc, readings, want) in [
         (document(), TYPED_RAW, WANT_TYPED_RAW),
         (without_mode(), TYPED_ENG, WANT_TYPED_ENG),
-        (document(), DOUBLE_RAW, WANT_DOUBLE_RAW),
-        (document(), DOUBLE_ENG, WANT_DOUBLE_ENG),
     ] {
         if let Some(got) = in_python(&doc, readings) {
             assert_eq!(got, owned(&want), "{readings}");
@@ -311,8 +259,6 @@ fn the_generated_c_calibrates_under_raw_and_compiles() {
     for (doc, readings, raw) in [
         (document(), TYPED_RAW, true),
         (without_mode(), TYPED_ENG, false),
-        (document(), DOUBLE_RAW, true),
-        (document(), DOUBLE_ENG, false),
     ] {
         let code = generate(&doc, "c", readings);
         for call in ["P_output0(", "xtce_pk_output_uncalibrated("] {
@@ -327,30 +273,18 @@ fn the_generated_c_calibrates_under_raw_and_compiles() {
 #[test]
 fn outputs_whose_raw_and_engineering_values_differ_are_refused() {
     let doc = document();
-    for readings in [
-        "unlisted-enum:runtime-error,\
-         calibrated-rounding:half-away,algorithm-output:typed",
-        "unlisted-enum:runtime-error,\
-         calibrated-rounding:half-away,algorithm-output:double",
-    ] {
-        let why = refused(&doc, readings);
-        assert!(
-            why.contains("algorithm-output-value:reject rejects it"),
-            "{why}"
-        );
-        assert!(why.contains("(undefined 100)"), "{why}");
-        for alg in ["MakeCal", "MakeCtx", "MakeSpline"] {
-            assert!(why.contains(alg), "{readings}: {alg}: {why}");
-        }
-        // An enumeration's raw and engineering values differ only where
-        // it is made a value of its type.
-        let typed = readings.ends_with("typed");
-        assert_eq!(why.contains("MakeMode"), typed, "{readings}: {why}");
-        assert!(!why.contains("MakePlain"), "{why}");
-    }
     let readings = "unlisted-enum:runtime-error,\
                     calibrated-rounding:half-away,algorithm-output:typed";
     let why = refused(&doc, readings);
+    assert!(
+        why.contains("algorithm-output-value:reject rejects it"),
+        "{why}"
+    );
+    assert!(why.contains("(undefined 100)"), "{why}");
+    for alg in ["MakeCal", "MakeCtx", "MakeSpline", "MakeMode"] {
+        assert!(why.contains(alg), "{alg}: {why}");
+    }
+    assert!(!why.contains("MakePlain"), "{why}");
     assert!(
         why.contains("/Sat/AoCal is of type /Sat/Cal, whose calibrator"),
         "{why}"
@@ -359,11 +293,12 @@ fn outputs_whose_raw_and_engineering_values_differ_are_refused() {
         why.contains("/Sat/AoMode is of type /Sat/Mode, an enumeration"),
         "{why}"
     );
+    // tcs-xtce 0's engineering, with the enumeration it refuses left out.
     match xtce::try_compile_with(
-        &[&doc],
+        &[&without_mode()],
         &xtce::Options::resolving(
             "unlisted-enum:runtime-error,\
-             calibrated-rounding:half-away,algorithm-output:double,\
+             calibrated-rounding:half-away,algorithm-output:typed,\
              algorithm-output-value:tcsxtce-0",
         ),
     ) {
@@ -374,7 +309,7 @@ fn outputs_whose_raw_and_engineering_values_differ_are_refused() {
 
 #[test]
 fn a_calibrated_float_output_is_refused_by_default() {
-    // A float's output is the double under both readings of
+    // A float's output is the double under every reading of
     // algorithm-output, and still raw or engineering where it is
     // calibrated.
     let doc = document();

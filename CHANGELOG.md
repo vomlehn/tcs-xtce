@@ -974,8 +974,10 @@ how to get the old behaviour back where there is a way.
     strings are `True` and `False`, the schema's defaults, where the
     default took `true` and `false`; `lowercase` is gone. A value written
     `true` for a type without strings of its own is then an `xs:boolean`
-    and not one of its strings, which `--resolve-open boolean-values`
-    refuses by default; `boolean-values:either` takes it.
+    and not one of its strings: taken where XTCE writes an `xs:boolean`,
+    refused in the type's own `initialValue`, and in a Member's refused
+    by `--resolve-open boolean-values` by default (see the boolean forms
+    entry under Changed).
   - `name-characters` (contradictory 32): a name takes every character
     the schema's `NameType` allows.
   - `sync-pattern-length` (contradictory 43): a sync pattern longer than
@@ -1034,6 +1036,113 @@ how to get the old behaviour back where there is a way.
     is refused as private to that meta-command whatever the reading, where
     `reject` named `named` as taking it; one that extends a container of
     a `CommandContainerSet` or of telemetry is still `reject` or `named`.
+- A string alarm's `matchPattern` may match a part of the string, and
+  `--resolve-open alarm-match` is gone with its readings: the Element
+  Description's example raises "SHIELDS DOWN TO" in a string that starts
+  with "REDALERT" (undefined 40, in [the issues document][issues]).
+  `search` is what every version now does; `whole`, tcs-xtce 0's
+  reading, is gone, so `all:tcsxtce-0` no longer matches only the whole
+  string. Anchor a pattern with `^` and `$` to match the whole. In
+  Rust, `tcsxtce_parse::regex::compile_match` takes only the pattern,
+  and `same_strings`, which only the refusal used, is gone.
+- A negative `instance` counts back from instance 0, wherever
+  `--resolve-open instance-zero` puts it, and `--resolve-open
+  instance-past` is gone with its readings: the schema counts forward
+  and back from instance 0 on one scale (undefined 90, in [the issues
+  document][issues]). `from-instance-zero` is what every version now
+  does; `from-latest`, tcs-xtce 0's reading, is gone, so under
+  `instance-zero:first-in-packet` a negative instance within the packet
+  is refused, and by default `instance-zero:reject` refuses it where
+  `instance-past:reject` did. `all:tcsxtce-0` reads it as before, as
+  its `instance-zero:last` puts instance 0 at the latest value.
+- `--resolve-open idle-pattern` keeps only `reject`: its reading
+  `whole-container`, tcs-xtce 0's, which took a container's
+  `idlePattern` for a whole idle container's and left the bits no entry
+  occupies zero, is gone, as the schema says the pattern "is part of any
+  unallocated space in the container" (contradictory 21, in [the issues
+  document][issues]). `all:tcsxtce-0` now refuses such a packet too; how
+  the pattern is laid in those bits stays open, and writing it is
+  planned.
+- Under `--resolve-open command-alarm-check:decode-only`, and so under
+  `tcsxtce-0`, a value of a CommandMetaData parameter type whose alarm is
+  a `CustomAlarm`, set by a `ParameterToSet` or packed by the program, is
+  refused, naming `on-set`: the schema says a `CustomAlarm` "Will trigger
+  on changes to the containing Parameter" (undefined 153, in [the issues
+  document][issues]). Other kinds of alarm are read as before.
+- A message whose container has a `BaseContainer` always has its bases'
+  entries and criteria, and `--resolve-open message-container` is gone
+  with its readings: the specification gives every derived container its
+  bases' entries and criteria, and the Element Description's "should be
+  ignored for Message", which contradicts it, gives way to the normative
+  text (contradictory 60, in [the issues document][issues]). `with-base`,
+  tcs-xtce 0's reading, is what every version now does, and such a
+  message is no longer refused by default.
+- A ParameterSet's `ParameterRef` gives the parameter it includes its
+  own name in the `ParameterRef`'s SpaceSystem under every reading, so a
+  name found through one is no longer refused by default, and
+  `--resolve-open parameter-set-ref` keeps `reject` and `also-here` only
+  for a name had already there and a chain of them: the Element
+  Description imports the parameter "into this SpaceSystem ParameterSet"
+  (undefined 69, in [the issues document][issues]). `ignore`, tcs-xtce
+  0's reading, under which a `ParameterRef` had no effect on names, is
+  gone, so `all:tcsxtce-0` now finds the parameter through it.
+- `--resolve-open alarm-reevaluation` loses its reading `same-packet`,
+  tcs-xtce 0's, which judged an alarm or `ValidityCondition` with its own
+  packet's values alone, giving a parameter that packet doesn't hold no
+  value: the schema makes instance 0 the parameter's current value where
+  the container doesn't hold it (incomplete 17, in [the issues
+  document][issues]). `all:tcsxtce-0` now refuses such an alarm or
+  condition, as `reject` does; `own-update` reads the current value
+  table. In Rust, `TableRef::own_packet` is gone.
+- A `ChangeAlarmRanges` always compares the absolute value of the change
+  with its ranges, and `--resolve-open change-sign` now reads only a
+  time's `ChangePerSecondAlarmRanges`: the schema takes "the absolute
+  value of each range and sampled value", and the Element Description's
+  examples use only ranges symmetric about zero (contradictory 27, in
+  [the issues document][issues]). `change-sign:signed`, tcs-xtce 0's
+  reading, no longer applies to a `ChangeAlarmRanges`, so
+  `all:tcsxtce-0` compares its absolute value too; a range of one with a
+  negative bound that isn't symmetric about zero is refused under every
+  reading. So `--resolve-open percent-change-baseline-negative` is never
+  reached, as its readings differ only in the change's sign, and its
+  `reject` refuses nothing; `tests/mission/percent-change-baseline.xtce`
+  gives Y the same ranges as X.
+- `--resolve-open algorithm-output` loses its reading `double`, tcs-xtce
+  0's, under which an algorithm's output of an integer, enumerated or
+  boolean type was the double the algorithm computed: the schema gives
+  each such type values a double such as 0.5 is not (undefined 48, in
+  [the issues document][issues]). `reject` and `typed` remain, and
+  `all:tcsxtce-0` now refuses such an output as `reject` does. The test
+  codecs of `tests/mission/algorithm-output-value.xtce` are generated
+  under `typed` alone.
+- `--resolve-open change-rate-span:samples` takes a change per second
+  since the sample before only, refusing a `spanOfInterestInSamples`
+  above 1 as unsupported: the schema calculates a time based change with
+  `spanOfInterestInSeconds` and the samples span only a sample based one,
+  and the Element Description ignores it (contradictory 71, in [the
+  issues document][issues]). Earlier versions, and so `tcsxtce-0`, took
+  the change since the sample that many before. The demo mission's
+  `TrPctType` becomes a change per sample.
+- A boolean value written in a document takes the form the schema gives
+  where it is written: an `xs:boolean` (`true`, `1`, `false`, `0`) in a
+  comparison, an assignment, a `NewValue` and a Parameter's or
+  Argument's `initialValue`, and one of the type's strings in a boolean
+  type's own `initialValue`, which must match one (ambiguous 8, in [the
+  issues document][issues]). One of the type's strings in the first is
+  refused as unsupported, and anything else in the second is an issue
+  in the document. `--resolve-open boolean-values` now reads only a
+  Member's `initialValue`, which gives no form; its `either`, tcs-xtce
+  0's, no longer applies elsewhere, so `all:tcsxtce-0` reads those
+  places this way too. The run-time codec's text of a boolean is one of
+  its type's strings, read back the same way, and an
+  `IndirectParameterRefEntry` chosen by a boolean compares it with
+  `true` or `false`. In Rust, `ValueRules` has a new field, `bools`, of
+  the new type `BoolForm`. The demo mission's `Arm` compares `Force`
+  with `true`.
+- The manual says an XTCE 1.2 document's alarm without a
+  `minConformance` reads its `minViolations`, with no option, as the 1.2
+  schema says, and `--resolve-open min-conformance` reads XTCE 1.3
+  documents only (contradictory 26); a new test checks it.
 
 ### Added
 

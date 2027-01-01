@@ -9,7 +9,7 @@
 # rust/tests/message_match_layout.rs, which generates its C and Python
 # itself.
 MML      := tests/mission/message-match-layout.xtce
-MML_RES  := message-match-layout:each-candidate,message-container:with-base
+MML_RES  := message-match-layout:each-candidate
 MML_GEN  := rust/tests/mission/message_match_layout.rs
 
 GROUP_GEN += $(MML_GEN)

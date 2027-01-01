@@ -24,11 +24,14 @@ mod infinite;
 use tcsxtce::packet::AlarmLevel::{self, Normal, Warning};
 
 /// The value of both X and Y in each packet: a rise from 0, a fall to 0,
-/// no change from 0, a fall from 0, and a rise from a negative value.
+/// no change from 0, a fall from 0, and a rise from a negative value. The
+/// ranges compare the change's absolute value (contradictory 27), so a
+/// fall of 40% or more is a warning as a rise is, and dividing by a
+/// negative sample or by its absolute value gives the same levels.
 const VALUES: [i8; 6] = [0, 5, 0, 0, -10, -5];
 
-/// The levels of X (a warning on a rise of 40% or more) and of Y (on a
-/// fall of 40% or more) in each packet, and the error's kind and the
+/// The levels of X and Y (a warning on a change of 40% or more) in each
+/// packet, and the error's kind and the
 /// value it names, if the monitor fails.
 type Levels = Vec<(
     Option<AlarmLevel>,
@@ -100,7 +103,7 @@ fn tcsxtce_0_fails_on_a_change_from_0_and_divides_by_the_absolute_value() {
     want.push((None, None, Some(("PercentOfZero", "x"))));
     assert_eq!(levels!(old, both(&[0, 5])), want);
     // absolute: -10 to -5 is a rise of 50%.
-    assert_eq!(levels!(old, both(&[-10, -5])), ok(&[(n, n), (w, n)]));
+    assert_eq!(levels!(old, both(&[-10, -5])), ok(&[(n, n), (w, w)]));
 }
 
 #[test]
@@ -116,28 +119,30 @@ fn a_value_that_cant_be_judged_leaves_the_others_judged() {
 #[test]
 fn a_sample_that_cant_be_judged_is_recorded() {
     // Q404: 5's change from 0 can't be judged, but 5 is recorded: 7's
-    // change is taken from it, a rise of 40%, a warning for X.
+    // change is taken from it, a rise of 40%, a warning.
     let (n, w) = (Normal, Warning);
     let mut want = ok(&[(n, n)]);
     want.push((None, None, Some(("PercentOfZero", "x"))));
-    want.extend(ok(&[(w, n)]));
+    want.extend(ok(&[(w, w)]));
     assert_eq!(levels!(old, both(&[0, 5, 7])), want);
 }
 
 #[test]
 fn no_alarm_raises_nothing_from_0_and_signed_divides_by_the_sample() {
     // The rise from 0, no change from 0 and the fall from 0 raise
-    // nothing; -10 to -5 is -50%, a fall, under signed.
+    // nothing; 5 to 0 is a fall of 100%, and -10 to -5 is -50% under
+    // signed, each a warning as an absolute value.
     let (n, w) = (Normal, Warning);
-    let want = ok(&[(n, n), (n, n), (n, w), (n, n), (n, n), (n, w)]);
+    let want = ok(&[(n, n), (n, n), (w, w), (n, n), (n, n), (w, w)]);
     assert_eq!(levels!(no_alarm, both(&VALUES)), want);
 }
 
 #[test]
 fn infinite_rises_and_falls_without_bound_from_0_and_not_from_0_to_0() {
-    // 0 to 5 is an infinite rise, 0 to 0 no change, 0 to -10 an infinite
-    // fall; -10 to -5 is a rise of 50% under absolute.
+    // 0 to 5 is an infinite rise, 5 to 0 a fall of 100%, 0 to 0 no
+    // change, 0 to -10 an infinite fall; -10 to -5 is a rise of 50% under
+    // absolute: every change but none a warning.
     let (n, w) = (Normal, Warning);
-    let want = ok(&[(n, n), (w, n), (n, w), (n, n), (n, w), (w, n)]);
+    let want = ok(&[(n, n), (w, w), (w, w), (n, n), (w, w), (w, w)]);
     assert_eq!(levels!(infinite, both(&VALUES)), want);
 }

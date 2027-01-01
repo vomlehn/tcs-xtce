@@ -93,7 +93,7 @@ Once it is built, the refusals of undefined 168 go, for every condition
 It also gives storage to readings already planned that wait for values
 kept across packets: ``--resolve-open forward-condition:history``
 (`contradictory 79 <xtce-issues.html#contradictory-79>`__),
-``instance-past``'s history reading (`undefined 90
+the history reading of a negative ``instance`` (`undefined 90
 <xtce-issues.html#undefined-90>`__) and ``absent-initial``'s planned
 last-value reading (`undefined 37 <xtce-issues.html#undefined-37>`__);
 and it is the fix for known fault 13, a valid document refused because
@@ -370,9 +370,9 @@ nothing is set unless the whole packet decodes:
    ``ContextMatch`` -- reads each parameter it names from one of three
    places, decided when the mission is read, not while decoding:
 
-   a. the packet, where an entry before the condition holds the
-      parameter (``instance-zero`` and ``instance-past`` say which
-      copy, as now); where that entry's own ``IncludeCondition`` left
+   a. the packet, where an entry before the condition holds the parameter
+      (``instance-zero`` says which copy, and a negative instance counts back
+      from it, as now); where that entry's own ``IncludeCondition`` left
       it out of this packet, ``left-out-read`` decides (`O7`_);
    b. a later entry of the same packet: `contradictory 79
       <xtce-issues.html#contradictory-79>`__'s ``forward-condition``,
@@ -387,9 +387,7 @@ nothing is set unless the whole packet decodes:
    both). A ``ValidityCondition`` or an alarm that reads a parameter of
    another packet reads the table's entry, when the alarm is evaluated
    as ``alarm-reevaluation`` says (`incomplete 17
-   <xtce-issues.html#incomplete-17>`__); under its ``same-packet``,
-   which judges them with the packet's values alone, it reads no
-   value, and the condition's ``no-value-yet-`` point decides. Where one reads an output that
+   <xtce-issues.html#incomplete-17>`__). Where one reads an output that
    an algorithm computes from this packet, ``derivation-order``
    decides (`O6`_): under ``after-derivation`` the processor runs the
    algorithms the packet triggers before this step, their outputs
@@ -517,8 +515,9 @@ A negative instance read before that many values have come has no
 value yet (`No value yet, and initial values`_); whether an
 ``initialValue`` is one of those values is ``initial-in-history``'s
 (`O4`_). Inside a container,
-``instance-past``'s readings stay as they are; its planned ``history``
-reading, an earlier packet's value, reads the ring.
+a negative instance counts back from instance 0 within the packet, as
+now; its planned history reading, an earlier packet's value, reads the
+ring.
 
 Positive instances stay refused (#241's U46).
 
@@ -756,7 +755,8 @@ Refusals it lifts
        ``-constraint``, ``-significance`` and ``-time`` still wait for
        the processor, which evaluates those contexts.
    * - undefined 90
-     - ``instance-past``'s planned history reading reads the rings.
+     - The planned history reading of a negative ``instance`` reads the
+       rings.
    * - undefined 37
      - ``absent-initial``'s planned ``last-value`` reading reads the
        entry; the new ``left-out-read``'s ``last-value`` reading is
@@ -1217,7 +1217,7 @@ A guess, from the size of the store and of #310:
    ``left-out-read``'s ``reject`` and ``absent`` don't need the table
    and could come before phase 1, its ``last-value`` refused as not yet
    implemented until then.
-3. History rings, ``instance-past``'s history reading and
+3. History rings, the history reading of a negative ``instance`` and
    ``initial-in-history``. About 3 days.
 4. Snapshots and persistence (`D8`_). About 3 days.
 

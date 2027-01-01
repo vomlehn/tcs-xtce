@@ -1909,28 +1909,22 @@ impl super::Compiler<'_> {
                 );
             }
         }
-        if self.resolve.is("idle-pattern", "reject") {
-            let idle = node
-                .chain(&self.recs)
-                .into_iter()
-                .find(|n| self.idle.contains(&n.index()));
-            if let (Some(n), Some(what)) =
-                (idle, unused_bits(&items, &self.recs))
-            {
-                return crate::resolve::rejected(
-                    "idle-pattern",
-                    where_,
-                    &format!(
-                        "container {} has an idlePattern other than 0, and \
-                         the packet may have {what}, bits no entry occupies; \
-                         the XTCE schema puts the idle pattern in such bits, \
-                         while the Element Description makes it the pattern \
-                         of a whole container sent when there is no \
-                         telemetry, leaving them zero (contradictory 21)",
-                        n.get(&self.recs).key
-                    ),
-                );
-            }
+        let idle = node
+            .chain(&self.recs)
+            .into_iter()
+            .find(|n| self.idle.contains(&n.index()));
+        if let (Some(n), Some(what)) = (idle, unused_bits(&items, &self.recs)) {
+            return crate::resolve::rejected(
+                "idle-pattern",
+                where_,
+                &format!(
+                    "container {} has an idlePattern other than 0, and the \
+                     packet may have {what}, bits no entry occupies; the \
+                     XTCE schema puts the idle pattern in such bits, and \
+                     doesn't say how it is laid there (contradictory 21)",
+                    n.get(&self.recs).key
+                ),
+            );
         }
         if !self.resolve.is("unused-bits", "reject") {
             return Ok(());

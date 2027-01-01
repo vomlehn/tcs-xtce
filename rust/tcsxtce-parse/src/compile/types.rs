@@ -2,7 +2,7 @@
 //! arrays and aggregates, as the Python parser's `vtype` and what it
 //! calls make them.
 
-use super::criteria::ValueRules;
+use super::criteria::{BoolForm, ValueRules};
 use std::sync::Arc;
 
 use crate::generated as x;
@@ -1502,6 +1502,10 @@ impl Compiler<'_> {
                 ValueRules {
                     leap: &self.leap,
                     resolve: &self.resolve,
+                    // A boolean type's initialValue "must match either
+                    // the oneStringValue or the zeroStringValue" (XTCE
+                    // 1.3 schema, line 3404; ambiguous 8).
+                    bools: BoolForm::TypeStrings,
                 },
             )?;
             // A Member's own initialValue takes precedence over its
@@ -1847,8 +1851,9 @@ impl Compiler<'_> {
     }
 
     /// Says what an algorithm's output becomes of the double the algorithm
-    /// computes: the double itself, or a value of its parameter's type, as
-    /// `--resolve-open algorithm-output` says (undefined 48); and whether
+    /// computes: the double itself for a float type, and for another a
+    /// value of its parameter's type, as `--resolve-open algorithm-output`
+    /// allows (undefined 48); and whether
     /// that double is first calibrated, as the raw value of the
     /// parameter, as `--resolve-open algorithm-output-value` says
     /// (undefined 100).
@@ -1903,7 +1908,7 @@ impl Compiler<'_> {
                 }
                 _ => false,
             } && matches!(kind, "IntegerParameterType" | "FloatParameterType");
-        if reading == "double" || kind == "FloatParameterType" {
+        if kind == "FloatParameterType" {
             let cal =
                 self.output_value(calibrated, false, &tkey, pkey, where_)?;
             return Ok((OutForm::Double, cal));
@@ -1944,8 +1949,7 @@ impl Compiler<'_> {
                      algorithm-output:typed makes the double an algorithm \
                      computes a value of a float, integer, enumerated or \
                      boolean type only, as nothing makes a number a value of \
-                     this one: give the parameter one of those types, or \
-                     take the double as it is with algorithm-output:double"
+                     this one: give the parameter one of those types"
                 ))
             }
         }
@@ -1986,8 +1990,7 @@ impl Compiler<'_> {
                  signed integer holds, in which tcs-xtce gives an \
                  algorithm's integer output, a limitation of its own: give \
                  the type a range of its own (a ValidRange) inside -2^127 \
-                 to 2^127 - 1, or take the double as it is with \
-                 \x01--resolve-open algorithm-output:double"
+                 to 2^127 - 1, or make the parameter's type a float type"
             ));
         }
         Ok((
@@ -3382,6 +3385,9 @@ impl Compiler<'_> {
                     ValueRules {
                         leap: &self.leap,
                         resolve: &self.resolve,
+                        // A Member's initialValue has no boolean form of
+                        // its own (ambiguous 8).
+                        bools: BoolForm::Open,
                     },
                 )?),
                 None => mt.initial.clone(),
@@ -3551,8 +3557,8 @@ impl Compiler<'_> {
             ));
         }
         // A negative instance is checked when the size is bound to a
-        // value of the packet, where instance-past's readings can be told
-        // apart (see criteria::instance_of).
+        // value of the packet, where instance 0 is known (see
+        // criteria::instance_of).
         let slope = adj.as_ref().and_then(|a| a.slope).unwrap_or(1.0);
         let intercept = adj.as_ref().and_then(|a| a.intercept).unwrap_or(0.0);
         if !(slope.is_finite() && intercept.is_finite()) {

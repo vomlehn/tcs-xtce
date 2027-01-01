@@ -442,9 +442,9 @@ $(BUILD)/float_type_size_test_cxx: tests/float_type_size_test.c \
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(RT_LIBS) -lm -o $@
 
-# The codecs of tests/mission/algorithm-output-value.xtce, generated three
-# ways (undefined 100): AOV_TYPED_RAW, AOV_DOUBLE_RAW and AOV_DOUBLE_ENG
-# choose the header.
+# The codec of tests/mission/algorithm-output-value.xtce (undefined 100),
+# generated under algorithm-output:typed and algorithm-output-value:raw:
+# AOV_TYPED_RAW chooses its header.
 AOV_DEPS := include/tcsxtce.h $(TCSXTCE_LIB)
 AOV_SRC  := tests/algorithm_output_value_test.c
 AOV_H    := tests/mission/algorithm_output_value
@@ -458,26 +458,6 @@ $(BUILD)/aov_typed_raw_test_cxx: $(AOV_SRC) $(AOV_H)_typed_raw.h \
 		$(AOV_DEPS) | $(BUILD)
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -DAOV_TYPED_RAW \
 		-x c++ $< -x none $(RT_LIBS) -o $@
-
-$(BUILD)/aov_double_raw_test: $(AOV_SRC) $(AOV_H)_double_raw.h \
-		$(AOV_DEPS) | $(BUILD)
-	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DAOV_DOUBLE_RAW $< \
-		$(RT_LIBS) -o $@
-
-$(BUILD)/aov_double_raw_test_cxx: $(AOV_SRC) $(AOV_H)_double_raw.h \
-		$(AOV_DEPS) | $(BUILD)
-	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests \
-		-DAOV_DOUBLE_RAW -x c++ $< -x none $(RT_LIBS) -o $@
-
-$(BUILD)/aov_double_eng_test: $(AOV_SRC) $(AOV_H)_double_eng.h \
-		$(AOV_DEPS) | $(BUILD)
-	$(CC) -std=c11 $(CFLAGS) $(WARN) -Iinclude -Itests -DAOV_DOUBLE_ENG $< \
-		$(RT_LIBS) -o $@
-
-$(BUILD)/aov_double_eng_test_cxx: $(AOV_SRC) $(AOV_H)_double_eng.h \
-		$(AOV_DEPS) | $(BUILD)
-	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests \
-		-DAOV_DOUBLE_ENG -x c++ $< -x none $(RT_LIBS) -o $@
 
 # The codecs of tests/mission/undefined-arithmetic.xtce, generated two
 # ways (undefined 47): UAR_FAIL and UAR_FLOAT choose the header.
@@ -650,8 +630,6 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
       $(BUILD)/hook_failures_test $(BUILD)/hook_failures_test_cxx \
       $(BUILD)/int128_test $(BUILD)/int128_test_cxx \
       $(BUILD)/aov_typed_raw_test $(BUILD)/aov_typed_raw_test_cxx \
-      $(BUILD)/aov_double_raw_test $(BUILD)/aov_double_raw_test_cxx \
-      $(BUILD)/aov_double_eng_test $(BUILD)/aov_double_eng_test_cxx \
       $(BUILD)/ua_fail_test $(BUILD)/ua_fail_test_cxx \
       $(BUILD)/ua_float_test $(BUILD)/ua_float_test_cxx \
       $(BUILD)/sb_first_test $(BUILD)/sb_first_test_cxx \
@@ -715,10 +693,6 @@ test: $(BUILD)/roundtrip_test $(BUILD)/c_api_test $(BUILD)/observe_test \
 	$(BUILD)/int128_test_cxx
 	$(BUILD)/aov_typed_raw_test
 	$(BUILD)/aov_typed_raw_test_cxx
-	$(BUILD)/aov_double_raw_test
-	$(BUILD)/aov_double_raw_test_cxx
-	$(BUILD)/aov_double_eng_test
-	$(BUILD)/aov_double_eng_test_cxx
 	$(BUILD)/ua_fail_test
 	$(BUILD)/ua_fail_test_cxx
 	$(BUILD)/ua_float_test

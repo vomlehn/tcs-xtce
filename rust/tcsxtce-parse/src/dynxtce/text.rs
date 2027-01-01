@@ -23,7 +23,7 @@ use std::sync::Arc;
 use num_bigint::BigInt;
 use num_traits::ToPrimitive;
 
-use crate::compile::criteria::{self, ValueRules};
+use crate::compile::criteria::{self, BoolForm, ValueRules};
 use crate::compile::json::column_order;
 use crate::model::{Count, Encoding, Lit, Step, VType};
 use crate::pyfmt::repr;
@@ -528,8 +528,8 @@ fn scalar_forms(
             None => vec![double_text(*x)],
         },
         (_, Lit::Bool(b)) => {
-            // The type's own string, then the xs:boolean, which
-            // `--resolve-open boolean-values` decides between.
+            // The type's own string, which a type's initialValue must
+            // match (ambiguous 8), then the xs:boolean.
             let own = if *b { &vt.one_string } else { &vt.zero_string };
             let xs = if *b { "true" } else { "false" };
             let mut out = vec![own.clone()];
@@ -741,7 +741,9 @@ fn json_rows(
 
 impl Mission {
     /// Gives the leap seconds and resolutions the mission's values are
-    /// read with.
+    /// read with, as a type's own initialValue is read: a boolean one of
+    /// its type's strings, which is how a boolean is written (ambiguous
+    /// 8).
     ///
     /// # Returns
     ///
@@ -750,6 +752,7 @@ impl Mission {
         ValueRules {
             leap: &self.leap,
             resolve: &self.resolve,
+            bools: BoolForm::TypeStrings,
         }
     }
 

@@ -6,8 +6,17 @@
     says "The alarm also requires the spanOfInterest in both samples and
     seconds to have passed before it is to trigger" (XTCE 1.3 schema, line
     5920): a change per second, ``changeType="changePerSecond"`` or by
-    default, is the change since the sample ``spanOfInterestInSamples``
-    before, and raises nothing until there is one. A
+    default, is the change since the sample before, and raises nothing
+    until there is one. A ``spanOfInterestInSamples`` above 1 is refused
+    as unsupported under every reading: the same annotation says "For
+    time based rate of change alarms, the time specified in
+    spanOfInterestInSeconds is used to calculate the change", and uses the
+    span in samples to calculate only a sample based one, and the Element
+    Description says the span in samples "should be ignored" for a change
+    per second (660.1-G-2, 4.3.2.3.7.3.4, p. 4-61), so nothing takes a
+    change per second over several samples. Earlier versions took it
+    since the sample ``spanOfInterestInSamples`` before; give the span 1
+    or less, or make the change a change per sample. A
     ``spanOfInterestInSeconds`` other than 0 is refused as
     `reading-incomplete-30`_ says; ``--skip-unsupported`` leaves out that
     field's alarm and lists it with what was skipped.

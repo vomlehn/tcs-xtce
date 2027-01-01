@@ -1731,10 +1731,7 @@ mod tests {
         assert!(m.contains("give alarm-reevaluation reject or own-update"));
         let m = refused("no-value-yet-input:wait");
         assert!(m.contains("give no-value-yet-input reject, the default"));
-        assert_eq!(
-            implemented_others("alarm-reevaluation"),
-            ["own-update", "same-packet"]
-        );
+        assert_eq!(implemented_others("alarm-reevaluation"), ["own-update"]);
         // A pin never gives a resolution that isn't implemented.
         for is in ISSUES {
             for v in is.versions {
@@ -1858,13 +1855,12 @@ mod tests {
 
     /// Readings the manual names as not implemented yet: each
     /// `tag:reading`, which its "Not implemented" list describes.
-    const PLANNED: [&str; 8] = [
+    const PLANNED: [&str; 7] = [
         "alarm-context-count:count-per-context",
         "check-span:zero-field",
         "forward-condition:history",
         "idle-pattern:fill-gaps",
         "inherited-size:own-packet",
-        "instance-past:history",
         "set-on-failed:any-failure",
         "verifier-restricted:per-values",
     ];

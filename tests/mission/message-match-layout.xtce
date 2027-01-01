@@ -2,7 +2,7 @@
 <!-- Messages told apart by a parameter their containers lay out, for the
      readings of where a message's MatchCriteria find their values when
      the messages' containers differ (incomplete 21), the resolve-open
-     message-match-layout. It is read with message-container:with-base.
+     message-match-layout.
      The Makefile generates its Rust with
      message-match-layout:each-candidate; rust/tests/message_match_layout.rs
      tests it, and generates its C and Python and reads it into the

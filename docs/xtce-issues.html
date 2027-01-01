@@ -6881,6 +6881,11 @@ pattern may match part of the string.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-40">undefined 40 in the manual</a>.</p>
+<p>Why no option for the match: the specification and schemas leave open
+whether a pattern matches the whole string, and the Element Description's
+example settles that a part of it may match (4.3.2.4.2.9.4, p. 4-74), so
+tcs-xtce follows it (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description settles a point</a>). The
+syntax stays open.</p>
 </div>
 <div class="section" id="undefined-41-how-kinds-of-alarm-combine">
 <span id="undefined-41"></span><h3>Undefined 41: How kinds of alarm combine</h3>
@@ -7086,6 +7091,10 @@ types may have alarms, and 4.4.2.3, &quot;Alarms&quot;, p. 4-160, that the alarm
 elements are those of telemetry; 4.4.5.3.7, &quot;ParameterToSetList
 Element&quot;, p. 4-178, says when the value is set. None says when such an
 alarm is checked.</li>
+<li>For a <tt class="docutils literal">CustomAlarm</tt> alone the schema settles it: it &quot;Will trigger on
+changes to the containing Parameter&quot; (XTCE 1.3 schema, line 5813; 1.2,
+line 5434), and a <tt class="docutils literal">ParameterToSet</tt> (line 2253) or the program packing
+the value changes it, so its alarm is checked on a value set.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-153">undefined 153 in the manual</a>.</p>
@@ -7194,6 +7203,9 @@ to a <tt class="docutils literal">FloatParameterType</tt>.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-48">undefined 48 in the manual</a>.</p>
+<p>The schema settles that the output takes its parameter's type (lines
+2721, 3398, 3498 and 3625): a double that isn't a value of that type
+can't be one. How the double becomes one stays open.</p>
 </div>
 <div class="section" id="undefined-49-comparing-floats">
 <span id="undefined-49"></span><h3>Undefined 49: Comparing floats</h3>
@@ -7327,10 +7339,19 @@ define a ParameterRef, which is used to import a Parameter defined in
 another SpaceSystem into this SpaceSystem ParameterSet.&quot;; by analogy
 only, 4.4.5.4.2, &quot;MetaCommandRef Element&quot;, p. 4-180: &quot;The SpaceSystem
 containing the MetaCommandRef acts as if the MetaCommand being
-referenced is in the MetaCommandSet.&quot;</li>
+referenced is in the MetaCommandSet.&quot;; 5.8.2, p. 5-28, Figure 5-5: a
+<tt class="docutils literal">ParameterRef</tt> to <tt class="docutils literal">/B/Size</tt> held in SpaceSystem A, with the warning
+that Size's own type reference must still resolve in B, which takes
+Size as present in A.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-69">undefined 69 in the manual</a>.</p>
+<p>The Element Description settles that the parameter is found under its
+own name where the <tt class="docutils literal">ParameterRef</tt> is (4.3.3.1, p. 4-121; 5.8.2, p.
+5-28), so tcs-xtce follows it (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description settles a
+point</a>).
+What a name had already there, and a chain of <tt class="docutils literal">ParameterRef</tt> elements,
+do stays open.</p>
 </div>
 <div class="section" id="undefined-70-a-spacesystem-s-alias-as-a-step-of-a-reference-path">
 <span id="undefined-70"></span><h3>Undefined 70: A SpaceSystem's alias as a step of a reference path</h3>
@@ -7826,6 +7847,14 @@ forward in time), but this is not recommended.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-90">undefined 90 in the manual</a>.</p>
+<p>Why no option for where the count starts: the schema's annotation puts
+positive, zero and negative instances on one scale, forward and backward
+in time from instance 0, the current value or &quot;the first value in a
+container&quot; (<tt class="docutils literal">ParameterInstanceRefType</tt>, XTCE 1.3 schema line 1035, 1.2
+line 998). So a negative instance counts back from instance 0, wherever it
+is; counting back from the latest value would, where instance 0 is the
+first of several, give +1 and -1 one value. What a recorded value is, a
+value of the same packet or of an earlier one, stays open.</p>
 </div>
 <div class="section" id="undefined-91-a-relative-path-not-found-from-its-own-spacesystem">
 <span id="undefined-91"></span><h3>Undefined 91: A relative path not found from its own SpaceSystem</h3>
@@ -9605,7 +9634,14 @@ its <tt class="docutils literal">AlarmConditions</tt> (lines 5806 and 5808), and
 <li>660.1-G-2: 4.3.2.3.3.3, &quot;AlarmConditions&quot;, p. 4-49, and 4.3.2.3.4,
 &quot;ContextAlarmList&quot;, p. 4-53: the conditions and contexts are
 expressions evaluated to find the level or the active definition;
-nothing on when.</li>
+nothing on when; 3.4.4, &quot;ParameterInstanceReferences&quot;, pp. 3-17 and
+3-18: the value comes from a conceptual value table or a container,
+the container taking precedence only where it holds the parameter.</li>
+<li>XTCE 1.3 schema, <tt class="docutils literal">ParameterInstanceRefType</tt> (line 1035; 1.2, line
+998): instance 0 is &quot;the current value of the parameter or the first
+value in a container&quot;, which for a parameter the packet doesn't hold
+rules out giving it no value; what stays open is when the alarm is
+evaluated again.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-17">incomplete 17 in the manual</a>.</p>
@@ -10260,6 +10296,14 @@ xsd:boolean is used&quot;; 4.3.2.4.7.2, &quot;oneStringValue Attribute&quot;, p.
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-8">ambiguous 8 in the manual</a>.</p>
+<p>Where the value is written settles its form: the XTCE 1.3 schema writes a
+comparison's, an assignment's, a <tt class="docutils literal">NewValue</tt>'s and a Parameter's or
+Argument's <tt class="docutils literal">initialValue</tt> as an <tt class="docutils literal">xs:boolean</tt> (lines 1106, 1364, 1391,
+1434, 1691, 2268, 4651 and 4697), as the Element Description does
+(3.4.3.2.6, p. 3-9), and a boolean type's own <tt class="docutils literal">initialValue</tt> as one of
+its strings, by the rule its appinfo gives (line 3404). Only a Member's
+<tt class="docutils literal">initialValue</tt> (<tt class="docutils literal">MemberType</tt>, line 3680) gives no form, and stays
+open.</p>
 </div>
 <div class="section" id="ambiguous-22-a-boolean-s-engineering-value">
 <span id="ambiguous-22"></span><h3>Ambiguous 22: A boolean's engineering value</h3>
@@ -13217,6 +13261,13 @@ this applies to special idle packets&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-21">contradictory 21 in the manual</a>.</p>
+<p>The schema's text rules out leaving the unallocated bits zero, the
+reading that takes the pattern for a whole idle container's: the pattern
+&quot;is part of any unallocated space in the container&quot;. The Element
+Description's example, an <tt class="docutils literal">IdlePacket</tt> derived from <tt class="docutils literal">Header</tt> with an
+empty <tt class="docutils literal">EntryList</tt> and no <tt class="docutils literal">SizeInBits</tt> (4.3.4.4, p. 4-135), has no
+unallocated space, so it neither supports nor defeats that reading. How the
+pattern is laid in the space stays open.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-071">1213-071</a>.</p>
 </div>
 <div class="section" id="contradictory-22-including-an-abstract-container-that-others-derive-from">
@@ -13604,6 +13655,13 @@ Service&quot;.</li>
 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-60">contradictory 60 in the manual</a>.</p>
+<p>Why no option: the specification and schema give any derived container
+its bases' entries and criteria (XTCE 1.3 specification, 6.1.2.3.1, p.
+14; schema, <tt class="docutils literal">BaseContainerType</tt>, line 444), and nothing normative makes
+a message an exception, so tcs-xtce takes a message's container with its
+bases. The Element Description's &quot;should be ignored for Message&quot; (4.3.5,
+p. 4-155; 4.5.1, p. 4-182) conflicts with that, and the normative text
+wins.</p>
 </div>
 <div class="section" id="contradictory-61-the-inheritance-example-s-abstract-packet">
 <span id="contradictory-61"></span><h3>Contradictory 61: The inheritance example's abstract packet</h3>
@@ -14364,6 +14422,13 @@ calculated&quot;, which can be read either way.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-27">contradictory 27 in the manual</a>.</p>
+<p>Why no option for a <tt class="docutils literal">ChangeAlarmRanges</tt>: the schema's annotation
+compares the change and the ranges without their signs, and sets the ranges
+with <tt class="docutils literal">maxInclusive</tt> (XTCE 1.3 schema, line 5920); the Element
+Description's examples use only ranges symmetric about zero, where the
+signed and absolute change agree, so nothing contradicts it. A time's
+<tt class="docutils literal">ChangePerSecondAlarmRanges</tt> (<tt class="docutils literal">TimeAlarmRangesType</tt>, lines 6279 and
+6281) says nothing of absolute values, and stays open.</p>
 </div>
 <div class="section" id="contradictory-28-instance-0">
 <span id="contradictory-28"></span><h3>Contradictory 28: Instance 0</h3>
@@ -14969,6 +15034,12 @@ samples and seconds&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-71">contradictory 71 in the manual</a>.</p>
+<p>The two agree on one thing: the span in samples doesn't set how far back
+a change per second is taken. The schema calculates a time based change
+with <tt class="docutils literal">spanOfInterestInSeconds</tt> (line 5920), and the Element Description
+ignores the span in samples then, so taking the change since the sample
+<tt class="docutils literal">spanOfInterestInSamples</tt> before, where that is above 1, is no
+reading.</p>
 </div>
 <div class="section" id="contradictory-88-spanofinterestinsamples-above-1">
 <span id="contradictory-88"></span><h3>Contradictory 88: <tt class="docutils literal">spanOfInterestInSamples</tt> above 1</h3>

@@ -12,7 +12,7 @@
 # cpp/tests/percent_change_baseline_test.c.
 PB       := tests/mission/percent-change-baseline.xtce
 PB_TOOL  := $(TCS_XTCE) $(PB) --source-name $(PB)
-PB_RES   := change-too-few:normal,change-sign:signed
+PB_RES   := change-too-few:normal
 PB_Z     := percent-change-baseline-zero
 PB_N     := percent-change-baseline-negative
 PB_GEN   := rust/tests/mission/percent_change_baseline_old.rs \

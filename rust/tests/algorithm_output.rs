@@ -1,7 +1,7 @@
 //! Tests of `--resolve-open algorithm-output` (undefined 48): an
 //! algorithm's output of an integer, enumerated or boolean type refused,
-//! given as the double the algorithm computes, or made a value of its
-//! type, in the generated Rust, Python and C and in the run-time codec.
+//! or made a value of its type, in the generated Rust, Python and C and in
+//! the run-time codec.
 //! The Makefile generates the Rust of `tests/mission/algorithm-output.xtce`
 //! rounding towards zero (`calibrated-rounding:half-up`), half away from
 //! zero (`calibrated-rounding:half-away`) and half to even
@@ -33,12 +33,6 @@ use tcsxtce_parse::setting::Spelling;
 /// AoMode's value its raw value, which a label lists (undefined 100).
 const TYPED: &str = "algorithm-output:typed,valid-range:runtime-error,\
                      boolean-value:boolean,algorithm-output-value:raw";
-
-/// The readings the mission is read with for its outputs as doubles:
-/// Ranged, a type no packet lays out under them but checked all the same,
-/// has its ValidRange read as tcs-xtce 0 read it (contradictory 34).
-const DOUBLE_READINGS: &str =
-    "algorithm-output:double,valid-range:runtime-error";
 
 /// The values of X each test decodes.
 const XS: [u8; 5] = [1, 5, 10, 101, 255];
@@ -77,18 +71,6 @@ const HALF_EVEN: [&str; 5] = [
     "ao_small=48, ao_ranged=50, ao_mode=error(InvalidValue), ao_flag=true, \
      ao_half=50.5",
     TRUNC[4],
-];
-
-/// What the outputs are for each of [`XS`] under
-/// `algorithm-output:double`: the doubles the algorithms compute.
-const DOUBLE: [&str; 5] = [
-    "ao_small=-2.5, ao_ranged=0.5, ao_mode=0.25, ao_flag=0.0, ao_half=0.5",
-    "ao_small=-0.5, ao_ranged=2.5, ao_mode=1.25, ao_flag=4.0, ao_half=2.5",
-    "ao_small=2.0, ao_ranged=5.0, ao_mode=2.5, ao_flag=9.0, ao_half=5.0",
-    "ao_small=47.5, ao_ranged=50.5, ao_mode=25.25, ao_flag=100.0, \
-     ao_half=50.5",
-    "ao_small=124.5, ao_ranged=127.5, ao_mode=63.75, ao_flag=254.0, \
-     ao_half=127.5",
 ];
 
 /// The mission's text.
@@ -228,7 +210,6 @@ fn the_runtime_codec_gives_outputs_of_their_types() {
     let zero: &'static str =
         Box::leak(format!("{TYPED},calibrated-rounding:toward-zero").into());
     assert_eq!(runtime(&document(), zero), TRUNC);
-    assert_eq!(runtime(&document(), DOUBLE_READINGS), DOUBLE);
 }
 
 #[test]
@@ -244,9 +225,6 @@ fn the_generated_python_gives_outputs_of_their_types() {
             assert_eq!(got, want, "calibrated-rounding:{rounding}");
         }
     }
-    if let Some(got) = in_python(&document(), DOUBLE_READINGS) {
-        assert_eq!(got, DOUBLE);
-    }
 }
 
 #[test]
@@ -259,7 +237,6 @@ fn the_generated_c_compiles_as_c_and_cxx() {
         format!("{TYPED},calibrated-rounding:half-away"),
         format!("{TYPED},calibrated-rounding:half-even"),
         format!("{TYPED},calibrated-rounding:toward-zero"),
-        DOUBLE_READINGS.to_string(),
     ] {
         let code = generate(&document(), "c", &readings);
         for call in [
@@ -267,8 +244,7 @@ fn the_generated_c_compiles_as_c_and_cxx() {
             "xtce_pk_output_enum(",
             "xtce_pk_output_bool(",
         ] {
-            let typed = readings.starts_with("algorithm-output:typed");
-            assert_eq!(code.contains(call), typed, "{readings}: {call}");
+            assert!(code.contains(call), "{readings}: {call}");
         }
         support::assert_compiles(&code, &["c", "c++"]);
     }
@@ -314,14 +290,17 @@ fn outputs_of_other_than_float_types_are_refused_by_default() {
         why.contains("its output parameter /Sat/AoMode is of an enumerated"),
         "{why}"
     );
-    xtce::assert_default_rejects(&doc, "algorithm-output");
-    match xtce::try_compile_with(
-        &[&doc],
-        &xtce::Options::resolving("algorithm-output:tcsxtce-0"),
-    ) {
-        Ok(_) => {}
-        Err(e) => panic!("algorithm-output:tcsxtce-0: {e}"),
-    }
+    xtce::assert_rejected(&doc, "algorithm-output:reject");
+    // tcs-xtce 0's double, whatever the output's type, is gone: its pin
+    // refuses as reject does.
+    assert!(Resolutions::parse(["algorithm-output:double"]).is_err());
+    let why = refused(
+        &doc,
+        "algorithm-output:tcsxtce-0,valid-range:runtime-error,\
+         boolean-value:boolean",
+    );
+    assert!(why.contains("(undefined 48)"), "{why}");
+    assert!(why.contains("algorithm-output:reject rejects it"), "{why}");
 }
 
 #[test]
@@ -353,7 +332,7 @@ fn typed_outputs_of_types_no_number_becomes_are_refused() {
         why.contains("its output parameter /Sat/AoFlag is of a string type"),
         "{why}"
     );
-    assert!(why.contains("algorithm-output:double"), "{why}");
+    assert!(!why.contains("algorithm-output:double"), "{why}");
     assert!(!why.contains("MakeSmall"), "{why}");
 }
 

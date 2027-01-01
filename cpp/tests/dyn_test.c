@@ -1868,7 +1868,7 @@ static void run_included_assignments(const xtce_dyn_document *docs,
 typedef struct batch2_case {
 	/* The file, in the missions' directory. */
 	const char *file;
-	/* The readings it is read with. */
+	/* The readings it is read with, or NULL for the defaults. */
 	const char *readings;
 	/* NULL if it is read, else text the refusal holds. */
 	const char *refusal;
@@ -1914,12 +1914,11 @@ static void run_readings_batch2(const char *dir)
 		{"auto-invert.xtce", "sync-check:consecutive,"
 		 "auto-invert-count:failed-verify,"
 		 "auto-invert-lock-loss:revert", NULL},
-		{"message-match-layout.xtce", "message-container:with-base",
-		 "incomplete 21"},
-		{"message-match-layout.xtce", "message-container:with-base,"
+		{"message-match-layout.xtce", NULL, "incomplete 21"},
+		{"message-match-layout.xtce",
 		 "message-match-layout:shared-base",
 		 "message-match-layout:each-candidate"},
-		{"message-match-layout.xtce", "message-container:with-base,"
+		{"message-match-layout.xtce",
 		 "message-match-layout:each-candidate", NULL},
 	};
 #undef CRC_INIT
@@ -1940,7 +1939,7 @@ static void run_readings_batch2(const char *dir)
 
 		snprintf(path, sizeof path, "%s/%s", dir, c->file);
 		snprintf(what, sizeof what, "%s under %s", c->file,
-			 c->readings);
+			 c->readings != NULL ? c->readings : "the defaults");
 		doc = slurp(path, &len);
 		check(doc != NULL, path);
 		if (doc == NULL)
@@ -6129,32 +6128,34 @@ static void percent_run(const char *doc, const char *readings,
 
 /** Checks what a change alarm's percentage of an earlier sample of 0 or
  * below is under each reading of percent-change-baseline-zero and
- * percent-change-baseline-negative (incomplete 22), that each one's
- * reject refuses the mission, and that an empty --resolve-open value or
- * item is refused.
+ * percent-change-baseline-negative (incomplete 22), that the first's
+ * reject refuses the mission and the second's, never reached as the
+ * ranges compare the percentage's absolute value (contradictory 27),
+ * doesn't, and that an empty --resolve-open value or item is refused.
  *
  * @param dir  The directory of the test missions. */
 static void run_percent_change_baseline(const char *dir)
 {
 	static const int8_t values[] = {0, 5, 0, 0, -10, -5};
 	static const int8_t negative[] = {-10, -5};
-	/* Q394: X's rise from 0 can't be judged, but Y's fall from 10 to 5
-	 * is. */
+	/* Q394: X's rise from 0 can't be judged, but Y's fall from 10 to 5,
+	 * 50% as an absolute value, is. */
 	static const int8_t x_from_0[] = {0, 5};
 	static const int8_t y_from_10[] = {10, 5};
 	enum { N = XTCE_PK_NORMAL, W = XTCE_PK_WARNING, F = -1 };
 	/* A change from 0 fails, but its sample is recorded (Q404): 0 after
-	 * 5 is judged, and -5 after -10. */
+	 * 5 is judged, and -5 after -10, each a warning as an absolute
+	 * value. */
 	static const level_pair fails[] = {
-		{N, N}, {F, F}, {N, W}, {F, F}, {F, F}, {W, N},
+		{N, N}, {F, F}, {W, W}, {F, F}, {F, F}, {W, W},
 	};
 	static const level_pair others_judged[] = {{N, N}, {F, W}};
-	static const level_pair absolute[] = {{N, N}, {W, N}};
+	static const level_pair absolute[] = {{N, N}, {W, W}};
 	static const level_pair no_alarm[] = {
-		{N, N}, {N, N}, {N, W}, {N, N}, {N, N}, {N, W},
+		{N, N}, {N, N}, {W, W}, {N, N}, {N, N}, {W, W},
 	};
 	static const level_pair infinite[] = {
-		{N, N}, {W, N}, {N, W}, {N, N}, {N, W}, {W, N},
+		{N, N}, {W, W}, {W, W}, {N, N}, {W, W}, {W, W},
 	};
 	static const char *const empty[] = {
 		"name-scope:local,,overlap:overwrite",
@@ -6211,50 +6212,54 @@ static void run_percent_change_baseline(const char *dir)
 	doc[len] = '\0';
 	free(raw);
 	docs[0] = XTCE_DYN_DOC(NULL, doc, len);
-	for (i = 0; i < 2; i++) {
-		static const char *const rejects[] = {
-			"change-too-few:normal,change-sign:signed,"
-			"percent-change-baseline-negative:absolute",
-			"change-too-few:normal,change-sign:signed,"
-			"percent-change-baseline-zero:infinite",
-		};
-		static const char *const named[] = {
+	{
+		static const char named[] =
 			"what the change is when that sample is 0 (incomplete "
-			"22)",
-			"divided by a negative sample or by its absolute value "
-			"(incomplete 22)",
-		};
+			"22)";
 		xtce_dyn_mission *m = NULL;
 		xtce_dyn_read_error *why = NULL;
 		xtce_dyn_result r = xtce_dyn_mission_read_resolved(
-			docs, 1, rejects[i], &m, &why);
+			docs, 1,
+			"change-too-few:normal,"
+			"percent-change-baseline-negative:absolute",
+			&m, &why);
 
 		check(r.status != XTCE_DYN_STATUS_OK && m == NULL
-		      && read_error_says(why, named[i]),
-		      named[i]);
+		      && read_error_says(why, named),
+		      named);
+		xtce_dyn_mission_free(m);
+		r = xtce_dyn_mission_read_resolved(
+			docs, 1,
+			"change-too-few:normal,"
+			"percent-change-baseline-zero:infinite",
+			&m, &why);
+		check(r.status == XTCE_DYN_STATUS_OK && m != NULL
+		      && why == NULL,
+		      "percent-change-baseline-negative:reject refuses "
+		      "nothing");
 		xtce_dyn_mission_free(m);
 	}
 	percent_run(doc,
-		    "change-too-few:normal,change-sign:signed,"
+		    "change-too-few:normal,"
 		    "percent-change-baseline-zero:tcsxtce-0,"
 		    "percent-change-baseline-negative:tcsxtce-0",
 		    values, NULL, 6, fails);
 	percent_run(doc,
-		    "change-too-few:normal,change-sign:signed,"
+		    "change-too-few:normal,"
 		    "percent-change-baseline-zero:tcsxtce-0,"
 		    "percent-change-baseline-negative:tcsxtce-0",
 		    x_from_0, y_from_10, 2, others_judged);
-	percent_run(doc, "change-too-few:normal,change-sign:signed,"
+	percent_run(doc, "change-too-few:normal,"
 			 "all:tcsxtce-0",
 		    negative, NULL, 2, absolute);
 	percent_run(doc,
-		    "change-too-few:normal,change-sign:signed,"
+		    "change-too-few:normal,"
 		    "percent-change-baseline-zero:no-alarm,"
 		    "percent-change-baseline-negative:signed",
 		    values, NULL, 6, no_alarm);
 	/* The last reading of an issue wins: reject, then infinite. */
 	percent_run(doc,
-		    "change-too-few:normal,change-sign:signed,"
+		    "change-too-few:normal,"
 		    "percent-change-baseline-zero:reject,"
 		    "percent-change-baseline-negative:absolute,"
 		    "percent-change-baseline-zero:infinite",
@@ -6277,7 +6282,7 @@ static void run_percent_change_baseline(const char *dir)
 		xtce_dyn_read_error *why = NULL;
 		xtce_dyn_result r = xtce_dyn_mission_read_allow(
 			docs, 1,
-			"change-too-few:normal,change-sign:signed,"
+			"change-too-few:normal,"
 			"percent-change-baseline-zero:infinite,"
 			"percent-change-baseline-negative:absolute",
 			NULL, good_allow[i], 0, NULL, &m, &why);
@@ -6317,7 +6322,7 @@ static void run_percent_change_baseline(const char *dir)
 		xtce_dyn_read_error *why = NULL;
 		xtce_dyn_result r = xtce_dyn_mission_read_schema(
 			docs, 1,
-			"change-too-few:normal,change-sign:signed,"
+			"change-too-few:normal,"
 			"percent-change-baseline-zero:infinite,"
 			"percent-change-baseline-negative:absolute",
 			NULL, "all", 0, NULL, "/nonexistent/tcs-xtce-schemas",

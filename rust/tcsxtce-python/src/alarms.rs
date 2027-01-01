@@ -488,8 +488,7 @@ fn derived_py<'py>(
 }
 
 /// Makes what an algorithm gave a double, as every output of a float
-/// parameter is, and every output under `--resolve-open
-/// algorithm-output:double`.
+/// parameter is.
 ///
 /// # Arguments
 ///

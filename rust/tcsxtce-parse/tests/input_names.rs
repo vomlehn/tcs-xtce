@@ -58,10 +58,13 @@ fn doc(alarm: &str, entries: &str, tail: &str) -> String {
             <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
           <IntegerParameterType name="Watched" signed="false">
             <IntegerDataEncoding sizeInBits="8"/>{alarm}
-          </IntegerParameterType></ParameterTypeSet>
+          </IntegerParameterType>
+          <FloatParameterType name="F8">
+            <IntegerDataEncoding sizeInBits="8"/></FloatParameterType>
+          </ParameterTypeSet>
         <ParameterSet><Parameter name="Temp" parameterTypeRef="U8"/>
           <Parameter name="W" parameterTypeRef="Watched"/>
-          <Parameter name="O" parameterTypeRef="U8"/></ParameterSet>
+          <Parameter name="O" parameterTypeRef="F8"/></ParameterSet>
         <ContainerSet><SequenceContainer name="P"><EntryList>
           <ParameterRefEntry parameterRef="Temp"/>
           <ParameterRefEntry parameterRef="/Sat/Sub/Temp"/>

@@ -3,18 +3,9 @@
  * runtime describes them, for packets whose X is 1, 5, 10 and 255, as
  * rust/tests/algorithm_output_value.rs checks the Rust, the run-time codec
  * and the Python.  The Makefile builds this file, both as C and as C++,
- * once for each header it generates, defining one of:
- *
- * - AOV_TYPED_RAW: --resolve-open algorithm-output:typed and
- *   algorithm-output-value:raw, from
- *   mission/algorithm_output_value_typed_raw.h;
- * - AOV_DOUBLE_RAW: algorithm-output:double and algorithm-output-value:raw,
- *   from mission/algorithm_output_value_double_raw.h;
- * - AOV_DOUBLE_ENG: algorithm-output:double and
- *   algorithm-output-value:engineering, from
- *   mission/algorithm_output_value_double_eng.h;
- *
- * each with calibrated-rounding:half-away.
+ * defining AOV_TYPED_RAW: --resolve-open algorithm-output:typed,
+ * algorithm-output-value:raw and calibrated-rounding:half-away, from
+ * mission/algorithm_output_value_typed_raw.h.
  */
 #include <stdio.h>
 #include <string.h>
@@ -22,12 +13,8 @@
 #define SAT_HOOKS /* this file defines the mission's hooks */
 #if defined(AOV_TYPED_RAW)
 #include "mission/algorithm_output_value_typed_raw.h"
-#elif defined(AOV_DOUBLE_RAW)
-#include "mission/algorithm_output_value_double_raw.h"
-#elif defined(AOV_DOUBLE_ENG)
-#include "mission/algorithm_output_value_double_eng.h"
 #else
-#error "define AOV_TYPED_RAW, AOV_DOUBLE_RAW or AOV_DOUBLE_ENG"
+#error "define AOV_TYPED_RAW"
 #endif
 
 /* The values of X each packet holds. */
@@ -40,7 +27,6 @@ static const uint8_t XS[4] = {1, 5, 10, 255};
  * calibrated by a spline from (0, 0) to (4, 40); and AoPlain, X - 1 of an
  * uncalibrated byte. */
 static const char* const WANT[4] = {
-#if defined(AOV_TYPED_RAW)
 	"ao_cal=11, ao_mode=OFF, ao_ctx=1.5, ao_spline=10.0, ao_plain=0",
 	"ao_cal=13, ao_mode=ON, ao_ctx=7.5, ao_spline=error(Calibration), "
 	"ao_plain=4",
@@ -48,21 +34,6 @@ static const char* const WANT[4] = {
 	"ao_spline=error(Calibration), ao_plain=9",
 	"ao_cal=138, ao_mode=error(InvalidValue), ao_ctx=382.5, "
 	"ao_spline=error(Calibration), ao_plain=254",
-#elif defined(AOV_DOUBLE_RAW)
-	"ao_cal=10.5, ao_mode=0.25, ao_ctx=1.5, ao_spline=10.0, ao_plain=0.0",
-	"ao_cal=12.5, ao_mode=1.25, ao_ctx=7.5, ao_spline=error(Calibration), "
-	"ao_plain=4.0",
-	"ao_cal=15.0, ao_mode=2.5, ao_ctx=1005.0, "
-	"ao_spline=error(Calibration), ao_plain=9.0",
-	"ao_cal=137.5, ao_mode=63.75, ao_ctx=382.5, "
-	"ao_spline=error(Calibration), ao_plain=254.0",
-#else
-	"ao_cal=0.25, ao_mode=0.25, ao_ctx=0.5, ao_spline=1.0, ao_plain=0.0",
-	"ao_cal=1.25, ao_mode=1.25, ao_ctx=2.5, ao_spline=5.0, ao_plain=4.0",
-	"ao_cal=2.5, ao_mode=2.5, ao_ctx=5.0, ao_spline=10.0, ao_plain=9.0",
-	"ao_cal=63.75, ao_mode=63.75, ao_ctx=127.5, ao_spline=255.0, "
-	"ao_plain=254.0",
-#endif
 };
 
 /**

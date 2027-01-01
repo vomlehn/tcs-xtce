@@ -7,16 +7,18 @@
 //! (`change-sample-span`) and what level the samples between those it
 //! judges have (`change-unjudged`), what its percentage of an earlier
 //! sample of 0 or below is (`percent-change-baseline-zero` and
-//! `percent-change-baseline-negative`), and whether a string alarm's
-//! pattern matches the whole string (`alarm-match`): each default
-//! refusal, and each other reading's effect on the run-time codec.
+//! `percent-change-baseline-negative`): each default refusal, and each
+//! other reading's effect on the run-time codec; and that a string
+//! alarm's pattern matches a part of the string, which the Element
+//! Description settles.
 
 mod xtce;
 
 use tcsxtce_parse::dynxtce::Mission;
 use tcsxtce_parse::setting::Spelling;
 use xtce::{
-    assert_rejected, assert_rejects, mission, resolved, runtime, typed,
+    assert_rejected, assert_rejects, mission, resolved, runtime, try_compile,
+    typed,
 };
 
 /// A mission whose parameter X is an 8-bit unsigned integer with a
@@ -222,36 +224,39 @@ fn change(bounds: &str) -> String {
 }
 
 #[test]
-fn change_alarms_follow_change_sign() {
-    // Contradictory 27: the schema takes the change's absolute value, the
-    // Element Description's examples the signed change.
+fn change_alarms_compare_the_absolute_value() {
+    // Contradictory 27: the schema takes the change's absolute value,
+    // and the Element Description's examples use only ranges symmetric
+    // about zero, so a ChangeAlarmRanges compares the absolute value
+    // under every reading of change-sign, which reads only a time's
+    // ChangePerSecondAlarmRanges.
     let rise = alarmed("", &change(r#"minInclusive="5""#));
     let both = r#"minInclusive="-5" maxInclusive="5""#;
     let symmetric = alarmed("", &change(both));
-    assert_rejects(&rise, &symmetric, "change-sign:reject");
-    let got = resolved(&rise, "change-sign:reject").unwrap_err();
-    assert!(got.contains("isn't symmetric about zero"), "{got}");
-    assert!(got.contains("(contradictory 27)"), "{got}");
-    assert!(got.contains("signed, absolute"), "{got}");
-    // A fall of 7 is in the range only as an absolute value.
-    let signed = runtime(&rise, "change-sign:signed");
-    let want = ["Some(Normal)", "Some(Normal)", "Some(Warning)"];
-    assert_eq!(levels(&signed, &[10, 3, 20]), want);
-    let absolute = runtime(&rise, "change-sign:absolute");
+    // A fall of 7 is in the range as an absolute value.
     let want = ["Some(Normal)", "Some(Warning)", "Some(Warning)"];
-    assert_eq!(levels(&absolute, &[10, 3, 20]), want);
-    // A symmetric range gives the same either way.
-    for reading in ["change-sign:signed", "change-sign:absolute"] {
+    for reading in [
+        "change-sign:reject",
+        "change-sign:signed",
+        "change-sign:absolute",
+        "change-sign:tcsxtce-0",
+    ] {
+        let m = runtime(&rise, reading);
+        assert_eq!(levels(&m, &[10, 3, 20]), want, "{reading}");
         let m = runtime(&symmetric, reading);
         let want = ["Some(Normal)", "Some(Normal)", "Some(Warning)"];
         assert_eq!(levels(&m, &[10, 30, 27]), want, "{reading}");
     }
     // Nothing says what the absolute value of a range with a negative
-    // bound is, unless the range is symmetric about zero.
+    // bound is, unless the range is symmetric about zero: refused under
+    // every reading, with no reading offered.
     let fall = alarmed("", &change(r#"maxInclusive="-5""#));
-    let got = resolved(&fall, "change-sign:absolute").unwrap_err();
-    assert!(got.contains("give change-sign:signed"), "{got}");
-    assert!(got.contains("(contradictory 27)"), "{got}");
+    for reading in ["change-sign:signed", "change-sign:absolute"] {
+        let got = resolved(&fall, reading).unwrap_err();
+        assert!(got.contains("(contradictory 27)"), "{got}");
+        assert!(got.contains("as the schema compares"), "{got}");
+        assert!(!got.contains("change-sign:signed"), "{got}");
+    }
 }
 
 /// A mission whose parameter X is a relative time, held as an 8-bit
@@ -368,8 +373,9 @@ fn a_percentage_of_an_earlier_sample_of_0_fails_the_monitor() {
     assert!(got[1].contains("the alarm of X can't be judged"), "{got:?}");
     assert!(got[1].contains("of the earlier sample"), "{got:?}");
     assert!(got[1].contains("absoluteChange"), "{got:?}");
-    // A fall to 0 is -100% of the earlier sample.
-    let want = ["Some(Normal)", "Some(Normal)"];
+    // A fall to 0 is -100% of the earlier sample, a warning as an
+    // absolute value (contradictory 27).
+    let want = ["Some(Normal)", "Some(Warning)"];
     assert_eq!(levels_or_error(&m, &[5, 0]), want);
 }
 
@@ -634,8 +640,11 @@ fn bytes(values: &[i8]) -> Vec<u8> {
 #[test]
 fn a_percentage_of_an_earlier_sample_of_0_or_below_follows_its_settings() {
     // Incomplete 22: XTCE doesn't say what a percentage of 0 is, nor
-    // whether a negative sample's sign is kept. Each default refuses any
-    // percentage change, and tcsxtce-0 takes error and absolute.
+    // whether a negative sample's sign is kept. The default of the first
+    // refuses any percentage change, and tcsxtce-0 takes error and
+    // absolute. The second is never reached: the ranges compare the
+    // percentage's absolute value (contradictory 27), which the sign
+    // doesn't change, so its reject refuses nothing.
     let text = signed_percent();
     // The same change, absolute, relies on neither.
     let absolute = alarmed(
@@ -643,17 +652,16 @@ fn a_percentage_of_an_earlier_sample_of_0_or_below_follows_its_settings() {
         &PERCENT_WARNING.replace(r#" changeBasis="percentageChange""#, ""),
     );
     assert_ne!(absolute, alarmed("", PERCENT_WARNING));
-    for reject in [
-        "percent-change-baseline-zero:reject",
-        "percent-change-baseline-negative:reject",
-    ] {
-        assert_rejects(&text, &absolute, reject);
-        let got = resolved(&text, reject).unwrap_err();
-        assert!(got.contains("(incomplete 22)"), "{got}");
-    }
+    let reject = "percent-change-baseline-zero:reject";
+    assert_rejects(&text, &absolute, reject);
+    let got = resolved(&text, reject).unwrap_err();
+    assert!(got.contains("(incomplete 22)"), "{got}");
+    let negative = "percent-change-baseline-zero:error,\
+                    percent-change-baseline-negative:reject";
+    assert_eq!(resolved(&text, negative), Ok(()));
     let read = |zero: &str, negative: &str| {
         format!(
-            "change-sign:signed,percent-change-baseline-zero:{zero},\
+            "percent-change-baseline-zero:{zero},\
              percent-change-baseline-negative:{negative}"
         )
     };
@@ -663,15 +671,17 @@ fn a_percentage_of_an_earlier_sample_of_0_or_below_follows_its_settings() {
     assert!(got[1].contains("the alarm of X can't be judged"), "{got:?}");
     let want = ["Some(Normal)", "Some(Warning)"];
     assert_eq!(levels_or_error(&m, &bytes(&[-10, -5])), want);
-    // no-alarm: nothing from 0; signed: -10 to -5 is -50%, no warning.
+    // no-alarm: nothing from 0; signed: -10 to -5 is -50%, a warning as
+    // an absolute value, as 5 to 0, -100%, is.
+    let (n, w) = ("Some(Normal)", "Some(Warning)");
     let m = runtime(&text, &read("no-alarm", "signed"));
     let got = levels_or_error(&m, &bytes(&[0, 5, 0, 0, -10, -5]));
-    assert_eq!(got, ["Some(Normal)"; 6]);
-    // infinite: 0 to 5 is an infinite rise, 0 to 0 no change.
+    assert_eq!(got, [n, n, w, n, n, w]);
+    // infinite: 0 to 5 is an infinite rise, and 0 to -10 an infinite
+    // fall, a warning as an absolute value; 0 to 0 no change.
     let m = runtime(&text, &read("infinite", "absolute"));
     let got = levels_or_error(&m, &bytes(&[0, 5, 0, 0, -10, -5]));
-    let (n, w) = ("Some(Normal)", "Some(Warning)");
-    assert_eq!(got, [n, w, n, n, n, w]);
+    assert_eq!(got, [n, w, w, n, w, w]);
 }
 
 #[test]
@@ -863,25 +873,41 @@ fn string_levels(m: &Mission, packets: &[&[u8]]) -> Vec<String> {
 }
 
 #[test]
-fn string_patterns_follow_alarm_match() {
-    // Undefined 40: nothing says whether a matchPattern matches the whole
-    // string or a part of it. They agree where the two automata take the
-    // same strings, as [\s\S]* does, and differ on an anchored pattern:
-    // a searched $ also matches before a newline that ends the string.
-    let reject = "alarm-match:reject";
-    assert_rejects(&patterned("ERR"), &patterned(r"[\s\S]*"), reject);
-    for bad in ["^ERR", "ERR$", "^ERR.$", "(?i)ok"] {
-        let got = resolved(&patterned(bad), reject).unwrap_err();
-        assert!(got.contains("(undefined 40)"), "{bad}: {got}");
-    }
-    // whole: " ERR" and "ERR " don't match "ERR"; search: both do.
+fn string_patterns_match_a_part_of_the_string() {
+    // Undefined 40: the Element Description's example (4.3.2.4.2.9.4,
+    // p. 4-74) raises a critical alarm on "SHIELDS DOWN TO" in a string
+    // that starts with "REDALERT", so a pattern may match a part of the
+    // string, with no option: " ERR" and "ERR " match "ERR", and a
+    // pattern that matches in part and not as a whole isn't refused.
     let packets: [&[u8]; 3] = [b"ERR ", b" ERR", b"OK  "];
-    let m = runtime(&patterned("ERR"), "alarm-match:whole");
-    let want = ["Some(Normal)", "Some(Normal)", "Some(Normal)"];
-    assert_eq!(string_levels(&m, &packets), want);
-    let m = runtime(&patterned("ERR"), "alarm-match:search");
+    let m = runtime(&patterned("ERR"), "");
     let want = ["Some(Critical)", "Some(Critical)", "Some(Normal)"];
     assert_eq!(string_levels(&m, &packets), want);
+    // ^ and $ anchor it, $ also before a newline that ends the string.
+    let packets: [&[u8]; 4] = [b"ERR ", b" ERR", b"XERR", b"ER\n "];
+    let m = runtime(&patterned("^ERR"), "");
+    let want = [
+        "Some(Critical)",
+        "Some(Normal)",
+        "Some(Normal)",
+        "Some(Normal)",
+    ];
+    assert_eq!(string_levels(&m, &packets), want);
+    let m = runtime(&patterned("ERR$"), "");
+    let want = [
+        "Some(Normal)",
+        "Some(Critical)",
+        "Some(Critical)",
+        "Some(Normal)",
+    ];
+    assert_eq!(string_levels(&m, &packets), want);
+    // By default, too, and the old option is gone.
+    try_compile(&patterned("^ERR")).unwrap();
+    // The issue is gone, and its readings with it.
+    let got = tcsxtce_parse::resolve::Resolutions::parse(["alarm-match:whole"])
+        .unwrap_err()
+        .render(tcsxtce_parse::setting::Spelling::CommandLine);
+    assert!(got.contains("no issue 'alarm-match'"), "{got}");
 }
 
 /// ChangeAlarmRanges of a change per sample of the inside form: a warning

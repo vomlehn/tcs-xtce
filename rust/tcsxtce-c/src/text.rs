@@ -452,8 +452,7 @@ pub struct xtce_pk_label {
 }
 
 /// Makes an output whose `present` and `value` are set a double, as
-/// every output of a float parameter is, and every output under
-/// `--resolve-open algorithm-output:double`.
+/// every output of a float parameter is.
 ///
 /// # Arguments
 ///

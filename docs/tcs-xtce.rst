@@ -1122,10 +1122,9 @@ own. The forms are:
      - A value that no form reads back as
    * - Boolean
      - The type's own string, ``oneStringValue`` or ``zeroStringValue``,
-       else ``true`` or ``false``; in JSON, ``true`` or ``false``
-     - Under ``--resolve-open boolean-values:reject``, the default, a
-       boolean whose strings aren't ``true`` and ``false``, as a document's
-       is
+       as a boolean type's own ``initialValue`` is; in JSON, ``true`` or
+       ``false``
+     - Text that is neither of the type's strings
    * - String
      - The string, with each backslash doubled, as XTCE's C escapes read
        it; in JSON, a JSON string
@@ -1163,12 +1162,9 @@ are read whole, taking the size the text gives, whatever
 those govern a document's ``initialValue``, which must be fitted to a
 size the document doesn't know, while text given at run time carries
 its own size, as their ``current`` reading takes it. Every other point
-is read as the mission's readings say, as a document's ``initialValue``
-is. Under ``--resolve-open boolean-values:reject``, the default, that
-means a boolean outside JSON whose type's strings aren't ``true`` and
-``false`` is refused both ways -- and XTCE's default strings are
-``True`` and ``False``, so under the default reading every such
-boolean is; ``boolean-values:either`` reads and writes them. The
+is read as the mission's readings say, as a type's own ``initialValue``
+is: a boolean outside JSON is one of its type's strings
+(`reading-ambiguous-8`_). The
 members of an aggregate that its JSON leaves out start with their
 type's ``initialValue``, as they do in a document, or with no value
 where the type gives none. Reading and writing text
@@ -5158,10 +5154,10 @@ Criteria
    an enumeration one of its labels, or, as the Green Book's examples have
    it, one of
    its values (any other number is refused); a boolean ``true``,
-   ``false``, ``1`` or ``0``, or the type's ``oneStringValue`` or
-   ``zeroStringValue``, the form XTCE's initial values take, where the
-   two forms differ only under ``--resolve-open boolean-values:either``
-   (see `reading-ambiguous-8`_); a relative
+   ``false``, ``1`` or ``0``, an ``xs:boolean``, which is how the schema
+   writes one there, and in a boolean type's own ``initialValue`` its
+   ``oneStringValue`` or ``zeroStringValue`` (see
+   `reading-ambiguous-8`_); a relative
    time an ``xs:duration`` (``PT1M30.5S``; years and months only as
    ``--resolve-open calendar-units`` reads them, as for time units); and an absolute time an ``xs:dateTime``,
    counted from its ``Epoch``. From ``UNIX`` or an epoch given as a date,
@@ -5555,8 +5551,8 @@ Verifiers and significance
    duration as described in Durations below. A parameter, container or
    SpaceSystem named that doesn't exist, a value that doesn't fit, a
    positive ``instance`` (a value yet to come), a negative one unless
-   ``--resolve-open instance-past:from-latest`` or ``instance-zero:last``
-   lets it be reported as written (`reading-undefined-90`_), or a
+   ``--resolve-open instance-zero:last`` lets it be reported as written
+   (`reading-undefined-90`_), or a
    percentage or change from a value that
    isn't a number, is refused. An algorithm's
    inputs, here and in a context's or a transmission constraint's
@@ -5930,9 +5926,8 @@ Alarms
      ``defaultAlarmLevel``. An ``enumerationLabel`` that is none of the
      type's labels is an error in the documents, as XTCE asks for that
      check (see below).
-   * ``StringAlarmList``: the level of the first ``matchPattern`` that the
-     whole string matches (``--resolve-open alarm-match:whole``), or a
-     part of it (``alarm-match:search``), else ``defaultAlarmLevel`` (see
+   * ``StringAlarmList``: the level of the first ``matchPattern`` that a
+     part of the string matches, else ``defaultAlarmLevel`` (see
      `reading-undefined-40`_). Patterns use
      Python's syntax (as Java's mostly does), without backreferences or
      lookarounds; ``\d``, ``\w`` and ``\s`` are ASCII. The generator
@@ -6035,30 +6030,33 @@ Alarms
      changed since the sample ``spanOfInterestInSamples`` before it, or
      for a span above 1 as ``--resolve-open change-sample-span`` says
      (`contradictory 88`_), per sample or (``changePerSecond``, the
-     default) per second between the two samples' times, and with
+     default) per second between the two samples' times, which, as
+     ``--resolve-open change-rate-span`` reads it, is taken from the
+     sample before, a span above 1 being refused (`contradictory 71`_),
+     and with
      ``changeBasis="percentageChange"`` as a percentage of the earlier
      sample: a change from a positive Q to the later R is
      100 (R - Q) / Q, so that a rise from 10 to 15 is 50% and a fall is
      negative. XTCE doesn't say what the percentage is when Q is 0 or
      negative (`incomplete 22`_), so a ``ChangeAlarmRanges`` with
-     ``changeBasis="percentageChange"`` is refused by default; under
-     ``--resolve-open percent-change-baseline-negative:absolute`` a
-     negative Q gives 100 (R - Q) / \|Q\|, and under ``signed``
-     100 (R - Q) / Q, and ``percent-change-baseline-zero`` says what a
-     Q of 0 gives (see `reading-incomplete-22`_). Until there is an earlier
+     ``changeBasis="percentageChange"`` is refused by default, as
+     ``--resolve-open percent-change-baseline-zero`` says what a Q of 0
+     gives; a negative Q makes no difference to the level, as the ranges
+     compare the percentage's absolute value (see
+     `reading-incomplete-22`_). Until there is an earlier
      sample, the value's level is as ``--resolve-open change-too-few``
      says (`incomplete 18`_): the change raises nothing, or the value has
      no level; between the samples judged under
      ``change-sample-span:decimate``, as ``--resolve-open
      change-unjudged`` says (`incomplete 19`_); when the times are equal,
-     the change raises nothing. A range that isn't symmetric about
-     zero is refused by default, as the schema compares the change's
-     absolute value with it and the Element Description's examples the
-     signed change
-     (`contradictory 27`_): ``--resolve-open change-sign:signed`` compares
-     the signed change, ``change-sign:absolute`` its absolute value.
+     the change raises nothing. The change's absolute value is compared
+     with the ranges, as the schema says (`contradictory 27`_); a range
+     with a negative bound that isn't symmetric about zero is refused.
    * ``ChangePerSecondAlarmRanges`` of relative times: the same, per
-     second, in ``timeUnits``.
+     second, in ``timeUnits``, but for the sign: a range that isn't
+     symmetric about zero is refused by default, ``--resolve-open
+     change-sign:signed`` compares the signed change, and
+     ``change-sign:absolute`` its absolute value.
 
    The demo's ``Alarmed`` packet has one of each kind that a packet can
    judge alone, ``Trend`` the others, and ``MemberAlarmed`` alarms of
@@ -6814,17 +6812,15 @@ Messages
    gives the message when its criteria hold, and ``==`` comparisons fix
    their values when encoding. The demo's ``PulseStart`` and
    ``PulseStop`` are ``Pulse`` packets of two kinds. A message whose
-   container has a ``BaseContainer`` is refused by default where its
-   base lays out values or has criteria (see `reading-contradictory-60`_).
+   container has a ``BaseContainer`` has its bases' entries and criteria
+   (see `reading-contradictory-60`_).
 
 Instances
    A ``ParameterInstanceRef`` (in a criterion, a size, a location or a
    calibrator) names the value of a parameter decoded last before it, its
    ``instance`` 0. A negative ``instance`` looks further back, in the same
-   packet: -1 is the value decoded before the latest under
-   ``--resolve-open instance-past:from-latest``, or the value before
-   instance 0 under ``from-instance-zero``; by default a negative
-   ``instance`` is refused where the two differ (`undefined 90`_). An
+   packet: -1 is the value decoded before instance 0, wherever
+   ``--resolve-open instance-zero`` puts it (`undefined 90`_). An
    ``instance`` further back than the packet's layout holds the value
    before the reference, or a positive ``instance`` (a value yet to
    come), is not supported, since that value would come from another
@@ -7059,7 +7055,7 @@ Medium priority
      no entry of the container answers, which "refers to a conceptual
      received telemetry table" (5.8.3, p. 5-29). It needs a store of each
      parameter's last value across packets, the store a history reading
-     of ``instance-past`` would need too. Until then, such an
+     of a negative ``instance`` would need too. Until then, such an
      ``IncludeCondition`` is refused, ``reject`` being
      ``forward-condition``'s only reading. The same store would let
      ``--match-implementation`` copy Yamcs's reading of a derived
@@ -7127,15 +7123,14 @@ Low priority
      read. Until then, ``change-seconds-span:reject`` refuses a change
      per second with a ``spanOfInterestInSeconds`` other than 0.
      Evidence: none; not core; cost: medium.
-   * ``--resolve-open instance-past:history``, a reading of
-     `undefined 90`_ in which a negative ``instance`` is a value of the
+   * A reading of `undefined 90`_ in which a negative ``instance`` that
+     counts back past the packet's first value is a value of the
      parameter received before, in an earlier packet. It needs each such
      parameter's recent values kept, as many as its most negative
      ``instance`` asks, in room sized when the mission is read. Until
-     then, ``instance-past``'s readings, ``from-latest`` and
-     ``from-instance-zero``, read it within the packet, and ``reject``
-     refuses it where those two differ. Evidence: none; not core; cost:
-     medium.
+     then, a negative ``instance`` is read within the packet, and one
+     that counts back past the packet's first value is refused.
+     Evidence: none; not core; cost: medium.
    * A ``MetaCommandRef`` that names a ``BlockMetaCommand``, which XTCE
      neither allows nor forbids (`undefined 61`_): refused as
      unsupported, or, with ``--skip-unsupported``, left out with a
@@ -7317,10 +7312,7 @@ Ignored, without a warning
    its ``classification``, which is reported, an integer or float
    encoding's ``changeThreshold`` (see `reading-contradictory-53`_), and
    ``AncillaryData`` other than tcs-xtce's own (see Ancillary data),
-   which is reported. A
-   container's ``idlePattern`` is ignored too under ``--resolve-open
-   idle-pattern:whole-container``, as unallocated bits are zero (see
-   `contradictory 21`_); so are an ``OutputParameterRef``'s
+   which is reported. So are an ``OutputParameterRef``'s
    ``outputName``, as an algorithm's outputs are named by their
    parameters, and a ``PCMStream``'s ``bitRateInBPS``, as streams only
    find frames. A string type's ``characterWidth`` is ignored too, but

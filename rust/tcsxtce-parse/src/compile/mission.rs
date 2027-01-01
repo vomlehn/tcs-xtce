@@ -2383,7 +2383,8 @@ impl<'a> Compiler<'a> {
             for f in found {
                 let Some(a) = f.alarm.clone() else { continue };
                 if a.command {
-                    if let Some(e) = self.command_alarm_refusal(n, &f.xtce) {
+                    if let Some(e) = self.command_alarm_refusal(n, &a, &f.xtce)
+                    {
                         self.drop_failed(n, e)?;
                         continue;
                     }
@@ -2467,12 +2468,15 @@ impl<'a> Compiler<'a> {
     /// whose type, one a CommandMetaData defines, has the alarm: the
     /// application sets that value to pack it, and XTCE doesn't say
     /// whether the alarm of a value set, rather than decoded, is checked
-    /// (undefined 153). The caller drops the alarm, so that parsing
-    /// refuses the document unless `skip_unsupported` is set.
+    /// (undefined 153). Under `decode-only` it refuses such an alarm that
+    /// is a CustomAlarm, which the schema says triggers on changes to the
+    /// parameter. The caller drops the alarm, so that parsing refuses the
+    /// document unless `skip_unsupported` is set.
     ///
     /// # Arguments
     ///
     /// * `n`     - The packet.
+    /// * `a`     - The alarm.
     /// * `value` - The value's name from XTCE names, such as `Cmd.Level`.
     ///
     /// # Returns
@@ -2482,12 +2486,11 @@ impl<'a> Compiler<'a> {
     fn command_alarm_refusal(
         &self,
         n: &Shared<Node>,
+        a: &crate::model::Alarm,
         value: &str,
     ) -> Option<Error> {
         let nb = n.get(&self.recs);
-        if !nb.in_command_metadata
-            || !self.resolve.is("command-alarm-check", "reject")
-        {
+        if !nb.in_command_metadata {
             return None;
         }
         let what = if nb.kind == "tm" {
@@ -2495,9 +2498,21 @@ impl<'a> Compiler<'a> {
         } else {
             "meta-command"
         };
+        let where_ = format!("{what} {}", nb.key);
+        if self.resolve.is("command-alarm-check", "decode-only") {
+            if !a.has_custom() {
+                return None;
+            }
+            let does = format!("the application sets {value} to pack it,");
+            return super::sending::decode_only_custom::<()>(&where_, &does)
+                .err();
+        }
+        if !self.resolve.is("command-alarm-check", "reject") {
+            return None;
+        }
         crate::resolve::rejected::<()>(
             "command-alarm-check",
-            &format!("{what} {}", nb.key),
+            &where_,
             &format!(
                 "the application sets {value}, whose type is a parameter \
                  type of CommandMetaData with an alarm, to pack it, and \
@@ -2553,7 +2568,7 @@ impl<'a> Compiler<'a> {
                         &a.path,
                         scope,
                         &w,
-                        judged(NoValueCtx::Context, own.local, &self.recs),
+                        judged(NoValueCtx::Context),
                     )? {
                         Some(t) => t,
                         None => continue,
@@ -2834,7 +2849,7 @@ impl<'a> Compiler<'a> {
                 &ppath,
                 &scope,
                 &where_,
-                judged(NoValueCtx::Validity, lc, &self.recs),
+                judged(NoValueCtx::Validity),
             )? {
                 // As an alarm's are, with --skip-unsupported dropping it.
                 let reread = self.reject_reevaluation(
@@ -3657,7 +3672,7 @@ impl<'a> Compiler<'a> {
                         scope,
                         known,
                         where_,
-                        judged(NoValueCtx::Alarm, own.local, &self.recs),
+                        judged(NoValueCtx::Alarm),
                     );
                     terms?
                 }
@@ -4541,24 +4556,21 @@ fn members_with_keys(vt: &VType, out: &mut Vec<Member>) {
 }
 
 /// Describes an alarm's criteria or a ValidityCondition, for compiling
-/// them: what reads a parameter its packet doesn't carry, in which
-/// context, judging which parameter's value.
+/// them: what reads a parameter its packet doesn't carry, and in which
+/// context.
 ///
 /// # Arguments
 ///
-/// * `ctx`  - The context they are read in, for a parameter they read
-///            with no value yet.
-/// * `own`  - The field the value judged is in.
-/// * `recs` - The records the field is in.
+/// * `ctx` - The context they are read in, for a parameter they read
+///           with no value yet.
 ///
 /// # Returns
 ///
 /// What they are.
-fn judged(ctx: NoValueCtx, own: &Shared<Local>, recs: &Records) -> CondOf {
+fn judged(ctx: NoValueCtx) -> CondOf {
     CondOf::Named {
         what: "the condition".to_string(),
         ctx,
-        judged: Some(own.get(recs).key.clone()),
     }
 }
 

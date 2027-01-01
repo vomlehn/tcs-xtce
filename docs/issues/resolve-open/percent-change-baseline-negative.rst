@@ -1,8 +1,8 @@
 * - ``percent-change-baseline-negative``
   - ``reject``
-  - Every ``ChangeAlarmRanges`` with
-    ``changeBasis="percentageChange"`` is refused as unsupported, as
-    each may meet a negative earlier sample (`incomplete 22`_).
+  - Never reached: a ``ChangeAlarmRanges`` compares the absolute value
+    of its change (`contradictory 27`_), and the readings differ only
+    in its sign, so nothing is refused (`incomplete 22`_).
 * -
   - ``absolute``
   - The change from a negative earlier sample Q is

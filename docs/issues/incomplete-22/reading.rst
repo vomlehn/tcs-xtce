@@ -35,8 +35,11 @@
       second as any other change, and stays infinite.
 
     ``--resolve-open percent-change-baseline-negative`` says what the
-    change from a negative earlier sample Q is (``reject``, the default,
-    refuses the alarm):
+    change from a negative earlier sample Q is. It is never reached: a
+    ``ChangeAlarmRanges`` compares the change's absolute value with its
+    ranges (`reading-contradictory-27`_), and the readings below differ
+    only in the change's sign, so they give the same level, and
+    ``reject``, the default, refuses nothing:
 
     * ``absolute`` (tcs-xtce 0's reading; ``tcsxtce-0`` and
       ``all:tcsxtce-0`` give it too): 100 (R - Q) / \|Q\|, the change

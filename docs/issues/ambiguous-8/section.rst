@@ -43,3 +43,12 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 8 in the manual
 <tcs-xtce.html#reading-ambiguous-8>`__.
+
+Where the value is written settles its form: the XTCE 1.3 schema writes a
+comparison's, an assignment's, a ``NewValue``'s and a Parameter's or
+Argument's ``initialValue`` as an ``xs:boolean`` (lines 1106, 1364, 1391,
+1434, 1691, 2268, 4651 and 4697), as the Element Description does
+(3.4.3.2.6, p. 3-9), and a boolean type's own ``initialValue`` as one of
+its strings, by the rule its appinfo gives (line 3404). Only a Member's
+``initialValue`` (``MemberType``, line 3680) gives no form, and stays
+open.

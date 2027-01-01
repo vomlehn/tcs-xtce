@@ -805,86 +805,58 @@ fn sized_by_instance(instance: i64) -> String {
 
 #[test]
 fn instance_past() {
-    // Undefined 90: instance -1 of N, the N before the last in the packet
-    // under from-latest, as tcs-xtce 0 read it, and the N before instance
-    // 0 under from-instance-zero; reject refuses it only where the two
-    // differ, which they don't under instance-zero:last.
+    // Undefined 90: instance -1 of N is the N before instance 0, as the
+    // schema counts forward and back from instance 0 on one scale, with
+    // no option; where instance 0 is, instance-zero says (contradictory
+    // 28). Under instance-zero:last it is the N before the last.
     let doc = sized_by_instance(-1);
     let data = [1, 2, 0xaa, 0xbb];
-    for flags in [
-        "instance-past:from-latest",
-        "instance-past:from-latest,instance-zero:first-in-packet",
-        "instance-past:from-latest,instance-zero:reject",
-        "instance-past:reject",
-        "instance-past:from-instance-zero",
-    ] {
-        assert_eq!(refusal(&doc, flags), "", "{flags}");
-        assert_eq!(again(&read(&doc, flags), &data), [1, 2, 0xaa], "{flags}");
-    }
-    // Where instance 0 is the first N, nothing comes before it; where
-    // instance-zero refuses instance 0, it has no place to count from.
-    for zero in ["first-in-packet", "reject"] {
-        let got = refusal(
-            &doc,
-            &format!("instance-past:reject,instance-zero:{zero}"),
-        );
-        assert!(got.contains("instance-past:reject rejects it"), "{got}");
-        assert!(got.contains("(undefined 90)"), "{got}");
-        assert!(got.contains("from-latest"), "{got}");
-    }
-    let got = refusal(
-        &doc,
-        "instance-past:from-instance-zero,instance-zero:first-in-packet",
+    assert_eq!(refusal(&doc, "instance-zero:last"), "");
+    assert_eq!(
+        again(&read(&doc, "instance-zero:last"), &data),
+        [1, 2, 0xaa]
     );
+    // Where instance 0 is the first N, nothing in the packet comes
+    // before it, where tcs-xtce 0 counted back from the last N.
+    let got = refusal(&doc, "instance-zero:first-in-packet");
     assert!(got.contains("none comes 1 before it"), "{got}");
-    assert!(
-        got.contains("instance-past:from-latest counts back"),
-        "{got}"
-    );
-    let got = refusal(
-        &doc,
-        "instance-past:from-instance-zero,instance-zero:reject",
-    );
+    // Where instance-zero refuses instance 0, it has no place to count
+    // from, and so by default.
+    let got = refusal(&doc, "instance-zero:reject");
     assert!(got.contains("instance-zero:reject rejects it"), "{got}");
-    // This version's defaults refuse it.
+    assert!(got.contains("(contradictory 28)"), "{got}");
     match Mission::read_from_with(
         numbered([doc.as_bytes()]),
         &Resolutions::default(),
     ) {
         Err(Error::Unsupported(m)) => {
-            assert!(m.contains("instance-past:reject"), "{m}")
+            assert!(m.contains("instance-zero:reject"), "{m}")
         }
         other => panic!("by default {other:?}"),
     }
-    // With N once, neither reading finds an N before it, so reject
-    // doesn't apply, and the packet's lack of one is refused.
+    // The old option is gone.
+    assert!(Resolutions::parse(["instance-past:from-latest"]).is_err());
+    // With N once, no place of instance 0 finds an N before it, and the
+    // packet's lack of one is refused.
     let once = doc.replacen(r#"<ParameterRefEntry parameterRef="N"/>"#, "", 1);
-    for flags in [
-        "instance-past:reject,instance-zero:first-in-packet",
-        "instance-past:from-latest",
-    ] {
+    for flags in ["instance-zero:first-in-packet", "instance-zero:last"] {
         let got = refusal(&once, flags);
         assert!(got.contains("which the packet holds 1 time"), "{got}");
         assert!(!got.contains("rejects it"), "{got}");
     }
-    // The most negative instance is refused, not overflowed, under every
-    // reading.
+    // The most negative instance is refused, not overflowed, wherever
+    // instance 0 is.
     for flags in [
-        "instance-past:reject",
-        "instance-past:from-latest",
-        "instance-past:from-instance-zero",
-        "instance-past:from-instance-zero,instance-zero:first-in-packet",
+        "instance-zero:reject",
+        "instance-zero:last",
+        "instance-zero:first-in-packet",
     ] {
         let got = refusal(&sized_by_instance(i64::MIN), flags);
         assert!(got.contains("which the packet holds 2 times"), "{got}");
     }
-    // A positive instance, a value yet to come, is refused under every
-    // reading.
-    for flags in [
-        "instance-past:reject",
-        "instance-past:from-latest",
-        "instance-past:from-instance-zero",
-    ] {
+    // A positive instance, a value yet to come, is refused wherever
+    // instance 0 is.
+    for flags in ["instance-zero:reject", "instance-zero:last"] {
         let got = refusal(&sized_by_instance(1), flags);
         assert!(got.contains("a value yet to come"), "{flags}: {got}");
     }

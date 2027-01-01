@@ -1667,27 +1667,20 @@ fn derived_message(base: &str, b: &str) -> String {
 }
 
 #[test]
-fn message_container_reads_a_derived_container_as_asked() {
-    // The schema puts a derived container's base's entries in a message,
-    // the Element Description leaves them out (contradictory 60).
+fn a_message_of_a_derived_container_has_its_bases() {
+    // Contradictory 60: the specification gives a derived container its
+    // base's entries and criteria, and the Element Description's "should
+    // be ignored for Message" loses to it, so a message of C is a packet
+    // derived from C, with H from B, with no option.
     let header = r#"<ParameterRefEntry parameterRef="H"/>"#;
     let text = derived_message("", header);
-    let got = resolved(&text, "message-container:reject").unwrap_err();
-    assert!(
-        got.contains("its container /Sat/C has a BaseContainer"),
-        "{got}"
-    );
-    assert!(got.contains("(contradictory 60)"), "{got}");
-    assert!(got.contains("its other resolution, with-base"), "{got}");
-    assert_default_rejects(&text, "message-container");
-    // A base that lays out nothing and has no criteria reads the same.
-    resolved(&derived_message("", ""), "message-container:reject").unwrap();
-    let crit = r#"<RestrictionCriteria><Comparison parameterRef="K"
-        value="4"/></RestrictionCriteria>"#;
-    let got = resolved(&derived_message(crit, ""), "message-container:reject");
-    assert!(got.is_err(), "{got:?}");
     let message = |flags: &'static str| {
-        let m = compile_with(&[&text], &Options::resolving(flags));
+        let opts = if flags.is_empty() {
+            Options::default()
+        } else {
+            Options::resolving(flags)
+        };
+        let m = compile_with(&[&text], &opts);
         let msg = *m
             .nodes
             .iter()
@@ -1707,15 +1700,27 @@ fn message_container_reads_a_derived_container_as_asked() {
             n.criteria.len(),
         )
     };
-    // with-base: a container derived from C, with H from B.
     assert_eq!(
-        message("message-container:with-base"),
+        message(""),
         (Some("/Sat/C".to_string()), vec!["H".into(), "K".into()], 1)
     );
-    assert_eq!(
-        message("all:tcsxtce-0"),
-        message("message-container:with-base")
-    );
+    assert_eq!(message("all:tcsxtce-0"), message(""));
+    // Criteria on the base are the base's: refused, if at all, for what
+    // they compare, not for the message.
+    let crit = r#"<RestrictionCriteria><Comparison parameterRef="K"
+        value="4"/></RestrictionCriteria>"#;
+    if let Err(e) = xtce::try_compile(&derived_message(crit, header)) {
+        let m = e.render(Spelling::CommandLine);
+        assert!(!m.contains("message-container"), "{m}");
+        assert!(!m.contains("contradictory 60"), "{m}");
+    }
+    // The old option is gone.
+    let got = tcsxtce_parse::resolve::Resolutions::parse([
+        "message-container:reject",
+    ])
+    .unwrap_err()
+    .render(Spelling::CommandLine);
+    assert!(got.contains("no issue 'message-container'"), "{got}");
 }
 
 #[test]

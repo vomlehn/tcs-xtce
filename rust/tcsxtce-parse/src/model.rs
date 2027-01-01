@@ -3590,6 +3590,20 @@ pub struct Alarm {
 value_record!(Alarm, "Alarm", [path, default, contexts, note, key]);
 
 impl Alarm {
+    /// Says whether any of the alarm's definitions, its default or a
+    /// context's, is a CustomAlarm, which the XTCE 1.3 schema evaluates
+    /// whenever its parameter changes (line 5813; undefined 153).
+    ///
+    /// # Returns
+    ///
+    /// Whether one is.
+    pub fn has_custom(&self) -> bool {
+        self.default.iter().any(|d| d.custom.is_some())
+            || self.contexts.iter().any(|(_, d)| d.custom.is_some())
+    }
+}
+
+impl Alarm {
     /// Lists the alarm's definitions.
     ///
     /// # Returns
@@ -3956,13 +3970,6 @@ pub struct TableRef {
     /// decides: `--resolve-open raw-of-unencoded:no-value` (incomplete
     /// 35; `docs/cvt-design.rst`, O5).
     pub raw: bool,
-    /// Whether the condition is an alarm's or a ValidityCondition judged
-    /// with its own packet's values alone, under `--resolve-open
-    /// alarm-reevaluation:same-packet` (incomplete 17), the parameter
-    /// coming in a packet without the value judged: the table is never
-    /// read, the value is always absent, and `unset` decides. Such a
-    /// value is no [`TableRead`].
-    pub own_packet: bool,
 }
 
 /// What a comparison of a value read from the current value table gives

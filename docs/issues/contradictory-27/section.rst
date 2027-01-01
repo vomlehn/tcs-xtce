@@ -34,3 +34,11 @@ Locations:
 
 tcs-xtce's reading: `contradictory 27 in the manual
 <tcs-xtce.html#reading-contradictory-27>`__.
+
+Why no option for a ``ChangeAlarmRanges``: the schema's annotation
+compares the change and the ranges without their signs, and sets the ranges
+with ``maxInclusive`` (XTCE 1.3 schema, line 5920); the Element
+Description's examples use only ranges symmetric about zero, where the
+signed and absolute change agree, so nothing contradicts it. A time's
+``ChangePerSecondAlarmRanges`` (``TimeAlarmRangesType``, lines 6279 and
+6281) says nothing of absolute values, and stays open.

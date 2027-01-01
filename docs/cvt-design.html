@@ -481,7 +481,7 @@ criteria;</li>
 <p>It also gives storage to readings already planned that wait for values
 kept across packets: <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:history</span></tt>
 (<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>),
-<tt class="docutils literal"><span class="pre">instance-past</span></tt>'s history reading (<a class="reference external" href="xtce-issues.html#undefined-90">undefined 90</a>) and <tt class="docutils literal"><span class="pre">absent-initial</span></tt>'s planned
+the history reading of a negative <tt class="docutils literal">instance</tt> (<a class="reference external" href="xtce-issues.html#undefined-90">undefined 90</a>) and <tt class="docutils literal"><span class="pre">absent-initial</span></tt>'s planned
 last-value reading (<a class="reference external" href="xtce-issues.html#undefined-37">undefined 37</a>);
 and it is the fix for known fault 13, a valid document refused because
 its alarm context, validity condition or criterion reads a parameter
@@ -753,9 +753,9 @@ a <tt class="docutils literal">DiscreteLookup</tt>'s criteria, a context calibra
 <tt class="docutils literal">ContextMatch</tt> -- reads each parameter it names from one of three
 places, decided when the mission is read, not while decoding:</p>
 <ol class="loweralpha simple">
-<li>the packet, where an entry before the condition holds the
-parameter (<tt class="docutils literal"><span class="pre">instance-zero</span></tt> and <tt class="docutils literal"><span class="pre">instance-past</span></tt> say which
-copy, as now); where that entry's own <tt class="docutils literal">IncludeCondition</tt> left
+<li>the packet, where an entry before the condition holds the parameter
+(<tt class="docutils literal"><span class="pre">instance-zero</span></tt> says which copy, and a negative instance counts back
+from it, as now); where that entry's own <tt class="docutils literal">IncludeCondition</tt> left
 it out of this packet, <tt class="docutils literal"><span class="pre">left-out-read</span></tt> decides (<a class="reference internal" href="#o7">O7</a>);</li>
 <li>a later entry of the same packet: <a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>'s <tt class="docutils literal"><span class="pre">forward-condition</span></tt>,
 whose planned <tt class="docutils literal">history</tt> reading is the table's entry;</li>
@@ -769,9 +769,7 @@ A packet whose decoding fails leaves it as it was.</p>
 packet's values first and the table's behind them (a <tt class="docutils literal">Look</tt> over
 both). A <tt class="docutils literal">ValidityCondition</tt> or an alarm that reads a parameter of
 another packet reads the table's entry, when the alarm is evaluated
-as <tt class="docutils literal"><span class="pre">alarm-reevaluation</span></tt> says (<a class="reference external" href="xtce-issues.html#incomplete-17">incomplete 17</a>); under its <tt class="docutils literal"><span class="pre">same-packet</span></tt>,
-which judges them with the packet's values alone, it reads no
-value, and the condition's <tt class="docutils literal"><span class="pre">no-value-yet-</span></tt> point decides. Where one reads an output that
+as <tt class="docutils literal"><span class="pre">alarm-reevaluation</span></tt> says (<a class="reference external" href="xtce-issues.html#incomplete-17">incomplete 17</a>). Where one reads an output that
 an algorithm computes from this packet, <tt class="docutils literal"><span class="pre">derivation-order</span></tt>
 decides (<a class="reference internal" href="#o6">O6</a>): under <tt class="docutils literal"><span class="pre">after-derivation</span></tt> the processor runs the
 algorithms the packet triggers before this step, their outputs
@@ -891,8 +889,9 @@ bound, rather than made.</p>
 value yet (<a class="reference internal" href="#no-value-yet-and-initial-values">No value yet, and initial values</a>); whether an
 <tt class="docutils literal">initialValue</tt> is one of those values is <tt class="docutils literal"><span class="pre">initial-in-history</span></tt>'s
 (<a class="reference internal" href="#o4">O4</a>). Inside a container,
-<tt class="docutils literal"><span class="pre">instance-past</span></tt>'s readings stay as they are; its planned <tt class="docutils literal">history</tt>
-reading, an earlier packet's value, reads the ring.</p>
+a negative instance counts back from instance 0 within the packet, as
+now; its planned history reading, an earlier packet's value, reads the
+ring.</p>
 <p>Positive instances stay refused (#241's U46).</p>
 <p>The alarm monitor keeps its own samples, which count only the values
 an alarm judged; it does not share the ring, as the two count
@@ -1131,7 +1130,8 @@ new <tt class="docutils literal"><span class="pre">no-value-yet-decode</span></t
 the processor, which evaluates those contexts.</td>
 </tr>
 <tr><td>undefined 90</td>
-<td><tt class="docutils literal"><span class="pre">instance-past</span></tt>'s planned history reading reads the rings.</td>
+<td>The planned history reading of a negative <tt class="docutils literal">instance</tt> reads the
+rings.</td>
 </tr>
 <tr><td>undefined 37</td>
 <td><tt class="docutils literal"><span class="pre">absent-initial</span></tt>'s planned <tt class="docutils literal"><span class="pre">last-value</span></tt> reading reads the
@@ -1585,7 +1585,7 @@ decided that don't need history: <tt class="docutils literal"><span class="pre">
 <tt class="docutils literal"><span class="pre">left-out-read</span></tt>'s <tt class="docutils literal">reject</tt> and <tt class="docutils literal">absent</tt> don't need the table
 and could come before phase 1, its <tt class="docutils literal"><span class="pre">last-value</span></tt> refused as not yet
 implemented until then.</li>
-<li>History rings, <tt class="docutils literal"><span class="pre">instance-past</span></tt>'s history reading and
+<li>History rings, the history reading of a negative <tt class="docutils literal">instance</tt> and
 <tt class="docutils literal"><span class="pre">initial-in-history</span></tt>. About 3 days.</li>
 <li>Snapshots and persistence (<a class="reference internal" href="#d8">D8</a>). About 3 days.</li>
 </ol>

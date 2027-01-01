@@ -1,28 +1,36 @@
 27. .. _reading-contradictory-27:
 
     **Change alarms: absolute or signed** (`contradictory 27`_). tcs-xtce
-    compares the signed change with the ranges as given, as the Element
-    Description's examples do: "severe range: x <= -10 and x >= 10"
-    (660.1-G-2, 4.3.2.3.7.4, p. 4-61, and 4.3.2.3.7.5, p. 4-62).
-    ``--resolve-open change-sign:absolute`` compares the change's absolute
-    value with them, as the schema says: "it is further assumed the
-    absolute value of each range and sampled value it taken to evaluate
-    the alarm" (XTCE 1.3 schema, ``ChangeAlarmRangesType``, line 5920).
-    The two agree on a range symmetric about zero, its minimum the
-    negative of its maximum, both inclusive or both exclusive: such a
-    range holds a change exactly when it holds the change's absolute
-    value. On any other range they differ, for changes of one sign at
-    least. Under ``absolute``, a range with a negative bound that isn't
-    symmetric about zero is refused as unsupported, as nothing says what
-    the absolute value of such a range is; ranges with bounds of 0 or
-    more, as the schema's annotation sets them with ``maxInclusive``, are
-    compared as given. A time's ``ChangePerSecondAlarmRanges``, whose
-    type says nothing of absolute values, bounds a change in seconds a
-    second, and is read the same way under each resolution, as a
-    ``ChangeAlarmRanges`` is (the user, 2026-12-23): refused, compared
-    signed, or compared as an absolute value.
+    compares the absolute value of a ``ChangeAlarmRanges``' change with
+    its ranges, as the schema says: "it is further assumed the absolute
+    value of each range and sampled value it taken to evaluate the alarm"
+    (XTCE 1.3 schema, ``ChangeAlarmRangesType``, line 5920). Ranges with
+    bounds of 0 or more, as the annotation sets them with
+    ``maxInclusive``, are compared as given, and a range symmetric about
+    zero, its minimum the negative of its maximum, both inclusive or both
+    exclusive, holds a change exactly when it holds the change's absolute
+    value. A range with a negative bound that isn't symmetric about zero
+    is refused as unsupported, the only choice, as nothing says what the
+    absolute value of such a range is, and no reading of it is reasonable.
 
-    By default tcs-xtce refuses a document that relies on this point as
-    unsupported (``--resolve-open change-sign:reject``); the reading above
-    is ``change-sign:signed``, which ``change-sign:tcsxtce-0`` and
-    ``all:tcsxtce-0`` give too.
+    Why no option for a ``ChangeAlarmRanges``: the schema's annotation
+    says "To set the ranges use maxInclusive" and compares the change and
+    the ranges without their signs (line 5920; XTCE 1.2 the same). The
+    Element Description's examples, "severe range: x <= -10 and x >= 10"
+    (660.1-G-2, 4.3.2.3.7.4, p. 4-61, and 4.3.2.3.7.5, p. 4-62), use only
+    ranges symmetric about zero, where the signed and absolute change
+    agree, so they don't contradict it. Earlier versions had
+    ``--resolve-open change-sign`` decide it; its reading ``absolute`` is
+    what tcs-xtce now always does for a ``ChangeAlarmRanges``, and its
+    reading ``signed``, tcs-xtce 0's, no longer applies to one, so
+    ``all:tcsxtce-0`` compares its absolute value too.
+
+    A time's ``ChangePerSecondAlarmRanges``, whose type says nothing of
+    absolute values (``TimeAlarmRangesType``, lines 6279 and 6281), bounds
+    a change in seconds a second, and stays open; the user's decision of
+    2026-12-23 ties it to ``--resolve-open change-sign``: by default a
+    range of it that isn't symmetric about zero is refused as unsupported
+    (``change-sign:reject``); ``change-sign:signed``, which
+    ``change-sign:tcsxtce-0`` and ``all:tcsxtce-0`` give too, compares the
+    signed change, and ``change-sign:absolute`` its absolute value, as a
+    ``ChangeAlarmRanges``' is.

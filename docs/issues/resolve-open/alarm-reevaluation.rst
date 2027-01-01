@@ -23,11 +23,3 @@
   - The alarm is evaluated again on each update of a parameter it
     reads, too. Not implemented: it needs a processor (see
     `reading-incomplete-17`_).
-* -
-  - ``same-packet``
-  - The alarm or ``ValidityCondition`` is evaluated only with values
-    of the packet its own value comes in, when that packet is decoded:
-    a parameter that packet doesn't hold has no value there, whatever
-    the current value table holds, and the ``no-value-yet-`` point of
-    the condition's context decides what it gives. It was the default
-    before 1.0; ``tcsxtce-0`` takes it. Source: tcs-xtce's own.

@@ -40,3 +40,12 @@ Locations:
 
 tcs-xtce's reading: `undefined 90 in the manual
 <tcs-xtce.html#reading-undefined-90>`__.
+
+Why no option for where the count starts: the schema's annotation puts
+positive, zero and negative instances on one scale, forward and backward
+in time from instance 0, the current value or "the first value in a
+container" (``ParameterInstanceRefType``, XTCE 1.3 schema line 1035, 1.2
+line 998). So a negative instance counts back from instance 0, wherever it
+is; counting back from the latest value would, where instance 0 is the
+first of several, give +1 and -1 one value. What a recorded value is, a
+value of the same packet or of an earlier one, stays open.

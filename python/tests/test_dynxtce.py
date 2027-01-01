@@ -960,8 +960,9 @@ class DynamicTest(unittest.TestCase):
 
     def test_idle_pattern_readings(self):
         # A container with an idlePattern and bits no entry occupies (4 of
-        # 8) is refused under idle-pattern:reject, naming the setting, and
-        # read under whole-container, which ignores the pattern.
+        # 8) is refused under idle-pattern:reject, its only reading, naming
+        # the setting, under tcs-xtce 0's pin too: whole-container, which
+        # ignored the pattern, is gone (contradictory 21).
         text = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/'
                 b'20250214" name="Sat"><TelemetryMetaData>'
                 b'<ParameterTypeSet><IntegerParameterType name="U4" '
@@ -976,13 +977,10 @@ class DynamicTest(unittest.TestCase):
                                     r'idle-pattern:reject"\] rejects it'):
             Mission([text],
                     resolve_open=["all:tcsxtce-0", "idle-pattern:reject"])
-        m = Mission([text],
-                    resolve_open=["all:tcsxtce-0",
-                                  "idle-pattern:whole-container"])
-        scratch, store = m.scratch(), m.store()
-        m.unpack(m.container(m.top, "/Sat/P"), bytes([0xA5]), scratch)
-        store.commit(scratch)
-        self.assertEqual(store.get(m.parameter(m.top, "/Sat/A")), 10)
+        with self.assertRaisesRegex(ValueError, "idle-pattern"):
+            Mission([text], resolve_open=["all:tcsxtce-0"])
+        with self.assertRaisesRegex(ValueError, "whole-container"):
+            Mission([text], resolve_open=["idle-pattern:whole-container"])
 
     def test_a_times_raw_value_is_its_count(self):
         # At is scaled by 0.5 and offset by 10, For is plain seconds: each
@@ -1134,10 +1132,8 @@ class DynamicTest(unittest.TestCase):
         ("auto-invert.xtce",
          ["sync-check:consecutive", "auto-invert-count:failed-verify",
           "auto-invert-lock-loss:revert"], None),
-        ("message-match-layout.xtce", ["message-container:with-base"],
-         "incomplete 21"),
-        ("message-match-layout.xtce",
-         ["message-container:with-base", "message-match-layout:shared-base"],
+        ("message-match-layout.xtce", [], "incomplete 21"),
+        ("message-match-layout.xtce", ["message-match-layout:shared-base"],
          "message-match-layout:each-candidate")]
 
     def test_batch2_readings_are_taken_or_refused(self):
@@ -1156,9 +1152,7 @@ class DynamicTest(unittest.TestCase):
         # containers lay out the value compared each themselves are told
         # apart.
         doc = (MISSION / "message-match-layout.xtce").read_bytes()
-        m = Mission([doc],
-                    resolve_open=["message-container:with-base",
-                                  "message-match-layout:each-candidate"])
+        m = Mission([doc], resolve_open=["message-match-layout:each-candidate"])
         scratch = m.scratch()
         for container, data, want in [
                 ("/Msg/Own/CX", b"\x01\x07", "/Msg/Own/OX"),
@@ -1270,14 +1264,14 @@ class DynamicTest(unittest.TestCase):
         # Several values add up, in order, and an issue's last reading
         # overrides every earlier one, in one value or across values.
         doc = (MISSION / "percent-change-baseline.xtce").read_bytes()
-        base = "change-too-few:normal,change-sign:signed"
+        base = "change-too-few:normal"
         zero = "percent-change-baseline-zero"
         negative = "percent-change-baseline-negative"
         m = Mission([doc],
                     resolve_open=[f"{base},{zero}:error,{negative}:signed",
                                   f"{zero}:infinite", f"{negative}:absolute"])
         self.assertEqual(self.percent_levels(m, (0, 5, -10, -5))[1],
-                         ("warning", "normal"))
+                         ("warning", "warning"))
         with self.assertRaisesRegex(ValueError, f'{zero}:reject"\\]'):
             Mission([doc],
                     resolve_open=[f"{base},{zero}:infinite",
@@ -1327,36 +1321,38 @@ class DynamicTest(unittest.TestCase):
         return got
 
     def test_a_percentage_of_0_or_below_follows_its_settings(self):
-        # Incomplete 22: each setting's reject refuses the mission; X is a
-        # warning on a rise of 40% or more, Y on a fall of 40% or more.
+        # Incomplete 22: the first setting's reject refuses the mission;
+        # X and Y are each a warning on a change of 40% or more either
+        # way. The ranges compare the percentage's absolute value
+        # (contradictory 27), which a negative sample's sign doesn't
+        # change, so the second's reject refuses nothing.
         doc = (MISSION / "percent-change-baseline.xtce").read_bytes()
-        base = "change-too-few:normal,change-sign:signed"
+        base = "change-too-few:normal"
         zero = "percent-change-baseline-zero"
         negative = "percent-change-baseline-negative"
-        for refused in (zero, negative):
-            other = negative if refused == zero else zero
-            with self.assertRaisesRegex(ValueError,
-                                        f'{refused}:reject"\\] rejects it'):
-                Mission([doc],
-                        resolve_open=[f"{base},{other}:tcsxtce-0,{refused}"
-                                      ":reject"])
+        with self.assertRaisesRegex(ValueError,
+                                    f'{zero}:reject"\\] rejects it'):
+            Mission([doc],
+                    resolve_open=[f"{base},{negative}:tcsxtce-0,{zero}:reject"])
+        Mission([doc],
+                resolve_open=[f"{base},{zero}:tcsxtce-0,{negative}:reject"])
         values = (0, 5, 0, 0, -10, -5)
         n, w = "normal", "warning"
         for readings, want in (
                 # A change from 0 fails, naming X, but its sample is
                 # recorded (Q404): 0 after 5 is judged.
                 ([f"{zero}:tcsxtce-0", f"{negative}:tcsxtce-0"],
-                 [(n, n), ("PercentOfZero", "X", (None, None)), (n, w),
+                 [(n, n), ("PercentOfZero", "X", (None, None)), (w, w),
                   ("PercentOfZero", "X", (None, None)),
-                  ("PercentOfZero", "X", (None, None)), (w, n)]),
+                  ("PercentOfZero", "X", (None, None)), (w, w)]),
                 ([f"{zero}:no-alarm", f"{negative}:signed"],
-                 [(n, n), (n, n), (n, w), (n, n), (n, n), (n, w)]),
+                 [(n, n), (n, n), (w, w), (n, n), (n, n), (w, w)]),
                 ([f"{zero}:infinite", f"{negative}:absolute"],
-                 [(n, n), (w, n), (n, w), (n, n), (n, w), (w, n)])):
+                 [(n, n), (w, w), (w, w), (n, n), (w, w), (w, w)])):
             m = Mission([doc], resolve_open=[base, *readings])
             self.assertEqual(self.percent_levels(m, values), want, readings)
         m = Mission([doc], resolve_open=[base, "all:tcsxtce-0"])
-        self.assertEqual(self.percent_levels(m, (-10, -5)), [(n, n), (w, n)])
+        self.assertEqual(self.percent_levels(m, (-10, -5)), [(n, n), (w, w)])
         # Q394: X's change from 0 can't be judged, but Y's fall from 10
         # to 5 after it is: the exception carries Y's warning.
         self.assertEqual(self.percent_levels(m, ((0, 10), (5, 5))),

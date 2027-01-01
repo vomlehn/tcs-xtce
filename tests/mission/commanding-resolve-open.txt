@@ -16,7 +16,7 @@ block-packets:per-step
 boolean-value:boolean
 check-window-start:window-origin
 fixed-value-check:ignore
-instance-past:from-latest
+instance-zero:last
 stage-without-verifier:assumed
 unlisted-enum:runtime-error
 verifier-restricted:present-always

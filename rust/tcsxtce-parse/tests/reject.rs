@@ -198,12 +198,11 @@ fn boolean_strings_are_the_schemas_by_default() {
     // version's defaults, where they used to be refused.
     // A LeadingSize's unit, and whether a string's size counts it
     // (undefined 12), a boolean's engineering value (ambiguous 22), raw
-    // values other than 0 and 1 (undefined 13), and whether True, a
-    // string, may stand where an xs:boolean might (ambiguous 8), and a
-    // packet both P and Q match (ambiguous 24), are other points.
+    // values other than 0 and 1 (undefined 13), and a packet both P and
+    // Q match (ambiguous 24), are other points.
     let others = "size-tag-unit:bytes,string-size-includes:counted-in,\
                   boolean-value:boolean,unlisted-enum:runtime-error,\
-                  boolean-values:either,non-abstract-base:derived";
+                  non-abstract-base:derived";
     let current = |text: &str| {
         try_compile_with(&[text], &Options::current(others))
             .map(|_| ())
@@ -214,31 +213,25 @@ fn boolean_strings_are_the_schemas_by_default() {
         sizeInBitsOfSizeTag="8"/></Variable></StringDataEncoding>
         </BooleanParameterType>"#;
     assert_eq!(current(&one_param(held, "")), Ok(()));
-    let int = r#"<BooleanParameterType name="T"><IntegerDataEncoding
-        sizeInBits="8"/></BooleanParameterType>"#;
-    let when = r#"<SequenceContainer name="Q"><EntryList><ParameterRefEntry
-        parameterRef="X"/></EntryList><BaseContainer containerRef="P">
-        <RestrictionCriteria><Comparison parameterRef="X" value="True"/>
-        </RestrictionCriteria></BaseContainer></SequenceContainer>"#;
-    assert_eq!(current(&one_param(int, when)), Ok(()));
+    // A boolean type's own initialValue takes one of its strings, here
+    // the default True (ambiguous 8).
+    let int = r#"<BooleanParameterType name="T" initialValue="True">
+        <IntegerDataEncoding sizeInBits="8"/></BooleanParameterType>"#;
+    assert_eq!(current(&one_param(int, "")), Ok(()));
 }
 
 #[test]
-fn boolean_values_rejects_a_value_the_two_forms_differ_on() {
-    // An xs:boolean, or one of the type's strings (ambiguous 8).
+fn boolean_values_rejects_a_member_value_the_two_forms_differ_on() {
+    // A Member's initialValue gives no boolean form: an xs:boolean, or
+    // one of the type's strings (ambiguous 8).
     let with = |one: &str, zero: &str, v: &str| {
-        let t = format!(
-            r#"<BooleanParameterType name="T" oneStringValue="{one}"
+        format!(
+            r#"<BooleanParameterType name="B" oneStringValue="{one}"
             zeroStringValue="{zero}"><IntegerDataEncoding sizeInBits="8"/>
-            </BooleanParameterType>"#
-        );
-        let q = format!(
-            r#"<SequenceContainer name="Q"><EntryList><ParameterRefEntry
-            parameterRef="X"/></EntryList><BaseContainer containerRef="P">
-            <RestrictionCriteria><Comparison parameterRef="X" value="{v}"/>
-            </RestrictionCriteria></BaseContainer></SequenceContainer>"#
-        );
-        one_param(&t, &q)
+            </BooleanParameterType><AggregateParameterType name="T">
+            <MemberList><Member name="M" typeRef="B" initialValue="{v}"/>
+            </MemberList></AggregateParameterType>"#
+        )
     };
     let fine = with("true", "false", "false");
     // A string of the type's only, an xs:boolean only, and one that is
@@ -249,7 +242,30 @@ fn boolean_values_rejects_a_value_the_two_forms_differ_on() {
         with("true", "false", "0"),
         with("0", "1", "0"),
     ] {
-        assert_rejects(&bad, &fine, "boolean-values:reject");
+        assert_rejects_types(&bad, &fine, "boolean-values:reject");
+    }
+}
+
+#[test]
+fn a_comparisons_boolean_is_an_xs_boolean() {
+    // Ambiguous 8: the schema writes a comparison's boolean as an
+    // xs:boolean, under every reading of boolean-values.
+    let t = r#"<BooleanParameterType name="T" oneStringValue="on"
+        zeroStringValue="off"><IntegerDataEncoding sizeInBits="8"/>
+        </BooleanParameterType>"#;
+    let q = |v: &str| {
+        format!(
+            r#"<SequenceContainer name="Q"><EntryList><ParameterRefEntry
+            parameterRef="X"/></EntryList><BaseContainer containerRef="P">
+            <RestrictionCriteria><Comparison parameterRef="X" value="{v}"/>
+            </RestrictionCriteria></BaseContainer></SequenceContainer>"#
+        )
+    };
+    for flags in ["boolean-values:reject", "boolean-values:either"] {
+        let got = resolved(&one_param(t, &q("on")), flags).unwrap_err();
+        assert!(got.contains("is no xs:boolean"), "{flags}: {got}");
+        assert!(!got.contains("boolean-values"), "{flags}: {got}");
+        resolved(&one_param(t, &q("1")), flags).unwrap();
     }
 }
 

@@ -3,9 +3,8 @@
 //! UTF-8 bytes ([`Dfa`]) that the runtimes walk byte by byte, as the
 //! Python parser's `regex.py` did. A string matches when the whole of it
 //! matches the automaton; a pattern that may match a part of the string
-//! (a `restrictionPattern`, or a `matchPattern` under `--resolve-open
-//! alarm-match:search`) is compiled with what may come before and after
-//! it, so that its automaton matches the whole.
+//! (a `matchPattern` or a `restrictionPattern`) is compiled with what
+//! may come before and after it, so that its automaton matches the whole.
 //!
 //! Patterns are parsed by `regex-syntax`: literals, `.`, classes (`[a-z]`,
 //! `[^...]`, `\d`, `\w`, `\s` and their negations, which are ASCII),
@@ -827,90 +826,25 @@ pub fn compile_pattern(pattern: &str) -> Result<Dfa> {
     compile(pattern, Attr::Match, false)
 }
 
-/// Compiles a `matchPattern` into a minimal DFA over UTF-8 bytes, as
-/// `--resolve-open alarm-match` reads it.
+/// Compiles a `matchPattern` into a minimal DFA over UTF-8 bytes, which
+/// a part of the string may match, as the Element Description's example
+/// needs (undefined 40): `^` ties the pattern to the string's start, and
+/// `$` to its end, or before a newline that ends it, as Python's do.
 ///
 /// # Arguments
 ///
 /// * `pattern` - The pattern.
-/// * `search`  - Whether it may match a part of the string
-///               (`alarm-match:search`), rather than the whole
-///               (`alarm-match:whole`); a searched pattern is compiled
-///               as [`compile_restriction`] compiles one.
 ///
 /// # Returns
 ///
-/// The automaton, which matches the whole of each string the pattern
-/// matches.
+/// The automaton, which matches the whole of each string that has a part
+/// the pattern matches.
 ///
 /// # Errors
 ///
 /// As [`compile_pattern`]'s.
-pub fn compile_match(pattern: &str, search: bool) -> Result<Dfa> {
-    compile(pattern, Attr::Match, search)
-}
-
-/// Says whether two automata accept the same strings, walking both at
-/// once over every byte from their starts.
-///
-/// # Arguments
-///
-/// * `a` - One automaton.
-/// * `b` - The other.
-///
-/// # Returns
-///
-/// Whether they do.
-pub fn same_strings(a: &Dfa, b: &Dfa) -> bool {
-    /// Gives where an automaton goes from a state on a byte.
-    ///
-    /// # Arguments
-    ///
-    /// * `d` - The automaton.
-    /// * `q` - The state, or `None` once no string can match.
-    /// * `c` - The byte.
-    ///
-    /// # Returns
-    ///
-    /// The next state, or `None` if no string can match.
-    fn step(d: &Dfa, q: Option<u16>, c: u8) -> Option<u16> {
-        let q = q? as usize;
-        let (lo, hi) = (*d.starts.get(q)?, *d.starts.get(q + 1)?);
-        d.trans
-            .get(lo as usize..hi as usize)?
-            .iter()
-            .find(|t| t.0 <= c && c <= t.1)
-            .map(|t| t.2)
-    }
-    /// Says whether an automaton accepts in a state.
-    ///
-    /// # Arguments
-    ///
-    /// * `d` - The automaton.
-    /// * `q` - The state, or `None`.
-    ///
-    /// # Returns
-    ///
-    /// Whether it does.
-    fn accepts(d: &Dfa, q: Option<u16>) -> bool {
-        q.and_then(|q| d.accept.get(q as usize).copied())
-            .unwrap_or(false)
-    }
-    let start = (Some(0u16), Some(0u16));
-    let mut seen = std::collections::HashSet::from([start]);
-    let mut todo = vec![start];
-    while let Some((qa, qb)) = todo.pop() {
-        if accepts(a, qa) != accepts(b, qb) {
-            return false;
-        }
-        for c in 0..=u8::MAX {
-            let next = (step(a, qa, c), step(b, qb, c));
-            if next != (None, None) && seen.insert(next) {
-                todo.push(next);
-            }
-        }
-    }
-    true
+pub fn compile_match(pattern: &str) -> Result<Dfa> {
+    compile(pattern, Attr::Match, true)
 }
 
 /// Compiles a string type's `restrictionPattern` into a minimal DFA over

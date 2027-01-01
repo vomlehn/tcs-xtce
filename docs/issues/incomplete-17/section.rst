@@ -27,7 +27,14 @@ Locations:
 * 660.1-G-2: 4.3.2.3.3.3, "AlarmConditions", p. 4-49, and 4.3.2.3.4,
   "ContextAlarmList", p. 4-53: the conditions and contexts are
   expressions evaluated to find the level or the active definition;
-  nothing on when.
+  nothing on when; 3.4.4, "ParameterInstanceReferences", pp. 3-17 and
+  3-18: the value comes from a conceptual value table or a container,
+  the container taking precedence only where it holds the parameter.
+* XTCE 1.3 schema, ``ParameterInstanceRefType`` (line 1035; 1.2, line
+  998): instance 0 is "the current value of the parameter or the first
+  value in a container", which for a parameter the packet doesn't hold
+  rules out giving it no value; what stays open is when the alarm is
+  evaluated again.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `incomplete 17 in the manual

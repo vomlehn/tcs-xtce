@@ -331,12 +331,11 @@ fn booleans_follow_the_boolean_readings() {
     let m = read(OLD);
     assert_eq!(one(&m, "B", Datum::Bool(true)), "yes");
     assert_eq!(one(&m, "B", Datum::Bool(false)), "no");
-    // Under the default reading, a boolean written as either form is
-    // refused, as a document's initialValue is: its type's strings aren't
-    // true and false (ambiguous 8).
+    // A boolean is written as one of its type's strings, as a type's
+    // initialValue must match one (ambiguous 8), under every reading of
+    // boolean-values, which reads only a Member's initialValue.
     let m = read(&format!("{OLD},boolean-values:reject"));
-    let e = unwritable(&m, "B", &[Some(Datum::Bool(true))]);
-    assert!(e.contains("boolean-values"), "{e}");
+    assert_eq!(one(&m, "B", Datum::Bool(true)), "yes");
 }
 
 #[test]

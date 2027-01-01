@@ -1,10 +1,12 @@
 //! Tests of a ParameterSet's `ParameterRef`, which includes a parameter
 //! defined in another SpaceSystem without XTCE saying how a name finds it
-//! there (undefined 69): refused by default (`--resolve-open
-//! parameter-set-ref:reject`) where a name would find a parameter only by
-//! way of one, under `also-here` found under its own name in the
-//! ParameterRef's SpaceSystem, as one declared there would be, and under
-//! `ignore`, tcs-xtce 0's reading, of no effect on names.
+//! there (undefined 69): found under its own name in the ParameterRef's
+//! SpaceSystem, as one declared there would be, as the Element Description
+//! says, under every reading; where that name is had already, or the
+//! ParameterRef names what another includes, refused by default
+//! (`--resolve-open parameter-set-ref:reject`) and read under
+//! `also-here`. `ignore`, tcs-xtce 0's reading, of no effect on names, is
+//! gone.
 
 mod xtce;
 
@@ -17,9 +19,6 @@ const ALIAS: &str = "parameter-set-ref:also-here";
 
 /// The default reading, which refuses only where the others differ.
 const REJECT: &str = "parameter-set-ref:reject";
-
-/// The reading under which a ParameterRef has no effect on names.
-const IGNORE: &str = "parameter-set-ref:ignore";
 
 /// Builds a mission whose root Sat declares an 8-bit X, and holds
 /// SpaceSystem B, which declares a 16-bit X, and SpaceSystem A, whose
@@ -127,24 +126,29 @@ fn field_key(m: &Mission, name: &str) -> String {
 fn assert_rejected(got: &str) {
     assert!(got.contains("undefined 69"), "{got}");
     assert!(got.contains("parameter-set-ref:reject rejects it"), "{got}");
-    assert!(got.contains("also-here, ignore"), "{got}");
+    assert!(got.contains("its other resolution, also-here"), "{got}");
 }
 
 #[test]
-fn reject_refuses_a_name_found_only_through_a_parameter_ref() {
+fn a_name_found_through_a_parameter_ref_is_taken_by_default() {
+    // The Element Description imports the parameter "into this
+    // SpaceSystem ParameterSet" (4.3.3.1, p. 4-121): X from A is B's
+    // 16-bit X, under reject, the default, and tcs-xtce 0's pin alike.
     let text = doc(&refs(&["/Sat/B/X"]), "X", "", "");
-    let got = read(&text, &[REJECT])
-        .expect_err("refused")
-        .render(Spelling::CommandLine);
-    assert!(got.contains("parameter reference 'X' in /Sat/A"), "{got}");
-    assert!(got.contains("finds /Sat/B/X only by way"), "{got}");
-    assert_rejected(&got);
-    // So does the default of this version.
-    let opts = Options::current("absolute-path:root-named");
-    let got = try_compile_with(&[text.as_str()], &opts)
-        .expect_err("refused")
-        .render(Spelling::CommandLine);
-    assert_rejected(&got);
+    let m = read(&text, &[REJECT]).unwrap();
+    assert_eq!(field_key(&m, "P"), "/Sat/B/X");
+    assert_eq!(node(&m, "P").max_bytes, 2);
+    for pin in ["absolute-path:root-named", "all:tcsxtce-0"] {
+        let opts = Options::current(pin);
+        let m = try_compile_with(&[text.as_str()], &opts)
+            .unwrap_or_else(|e| panic!("{pin}: {e}"));
+        assert_eq!(field_key(&m, "P"), "/Sat/B/X", "{pin}");
+    }
+    // The old reading is gone.
+    let e = tcsxtce_parse::resolve::Resolutions::parse([
+        "parameter-set-ref:ignore",
+    ]);
+    assert!(e.is_err());
 }
 
 #[test]
@@ -173,9 +177,6 @@ fn reject_refuses_a_name_a_declared_parameter_has() {
         "{got}"
     );
     assert_rejected(&got);
-    // Under ignore the two don't meet.
-    let m = read(&doc(ps, "X", "", ""), &[IGNORE]).unwrap();
-    assert_eq!(field_key(&m, "P"), "/Sat/A/X");
 }
 
 #[test]
@@ -190,46 +191,6 @@ fn reject_refuses_a_parameter_ref_found_through_another() {
     assert!(got.contains("ParameterRef '/Sat/C/X'"), "{got}");
     assert!(got.contains("in SpaceSystem /Sat/C"), "{got}");
     assert_rejected(&got);
-}
-
-#[test]
-fn ignore_gives_a_parameter_ref_no_effect_on_names() {
-    // X from A is the root's 8-bit X, as though A had no ParameterRef.
-    let m = read(&doc(&refs(&["/Sat/B/X"]), "X", "", ""), &[IGNORE]).unwrap();
-    assert_eq!(field_key(&m, "P"), "/Sat/X");
-    assert_eq!(node(&m, "P").max_bytes, 1);
-    // A path through A finds nothing.
-    let got = read(&doc(&refs(&["/Sat/B/X"]), "/Sat/A/X", "", ""), &[IGNORE])
-        .expect_err("refused")
-        .render(Spelling::CommandLine);
-    assert!(got.contains("unresolved parameter reference"), "{got}");
-}
-
-#[test]
-fn ignore_refuses_a_reference_that_names_nothing() {
-    let got = read(&doc(&refs(&["/Sat/B/Y"]), "/Sat/X", "", ""), &[IGNORE])
-        .expect_err("refused")
-        .render(Spelling::CommandLine);
-    assert!(
-        got.contains("unresolved parameter reference '/Sat/B/Y'"),
-        "{got}"
-    );
-}
-
-#[test]
-fn tcsxtce_0_ignores_a_parameter_ref() {
-    // tcs-xtce 0 skipped a ParameterSet's ParameterRef.
-    for pin in [
-        "name-scope:upward,absolute-path:root-named,\
-         parameter-set-ref:tcsxtce-0",
-        "all:tcsxtce-0",
-    ] {
-        let opts = Options::current(pin);
-        let text = doc(&refs(&["/Sat/B/X"]), "X", "", "");
-        let m = try_compile_with(&[text.as_str()], &opts)
-            .unwrap_or_else(|e| panic!("{pin}: {e}"));
-        assert_eq!(field_key(&m, "P"), "/Sat/X", "{pin}");
-    }
 }
 
 #[test]
@@ -360,7 +321,7 @@ fn also_here_refuses_a_reference_that_names_nothing() {
 #[test]
 fn also_here_includes_from_command_meta_data_too() {
     // A's CommandMetaData includes B's X, which a command's container
-    // then holds by its name in A.
+    // then holds by its name in A, under every reading.
     let tc = r#"<CommandMetaData><ParameterSet>
           <ParameterRef parameterRef="/Sat/B/X"/>
         </ParameterSet><MetaCommandSet><MetaCommand name="Go">
@@ -370,10 +331,8 @@ fn also_here_includes_from_command_meta_data_too() {
         </CommandMetaData>"#;
     let text = doc("", "/Sat/X", tc, "");
     assert!(text.contains("name=\"Go\""), "{text}");
-    let got = read(&text, &[REJECT])
-        .expect_err("refused")
-        .render(Spelling::CommandLine);
-    assert!(got.contains("parameter-set-ref:reject rejects it"), "{got}");
-    let m = read(&text, &[ALIAS]).unwrap();
-    assert_eq!(field_key(&m, "Go"), "/Sat/B/X");
+    for flags in [REJECT, ALIAS] {
+        let m = read(&text, &[flags]).unwrap();
+        assert_eq!(field_key(&m, "Go"), "/Sat/B/X", "{flags}");
+    }
 }

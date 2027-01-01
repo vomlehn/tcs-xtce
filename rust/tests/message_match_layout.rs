@@ -1,8 +1,7 @@
 //! Tests of `--resolve-open message-match-layout` (incomplete 21), where
 //! a message's MatchCriteria find the values they compare when the
 //! messages' containers differ, on
-//! `tests/mission/message-match-layout.xtce`, read with
-//! `message-container:with-base`: `reject`,
+//! `tests/mission/message-match-layout.xtce`: `reject`,
 //! which refuses messages whose readings differ; `each-candidate`, which
 //! tests each message's criteria in its own container; and `shared-base`,
 //! which needs the compared values in a base the containers share. Each is
@@ -28,9 +27,6 @@ use tcsxtce_parse::model::Error;
 use tcsxtce_parse::setting::Spelling;
 use xtce::{compile_with, try_compile_with, Options};
 
-/// The readings of the other issues the mission reaches.
-const OTHERS: &str = "message-container:with-base";
-
 /// Each packet tried: the container it is decoded as, its bytes, and the
 /// packet it is, its message where its criteria hold. Shared's are read
 /// alike by every reading; Own's only by each-candidate.
@@ -52,7 +48,7 @@ const PACKETS: [(&str, [u8; 2], &str); 5] = [
 ///
 /// The `--resolve-open` value, never freed, as the test options need.
 fn flags(reading: &str) -> &'static str {
-    let f = format!("message-match-layout:{reading},{OTHERS}");
+    let f = format!("message-match-layout:{reading}");
     Box::leak(f.into_boxed_str())
 }
 

@@ -1,10 +1,9 @@
 48. .. _reading-undefined-48:
 
     **A computed value for an integer or enumeration** (`undefined 48`_).
-    An algorithm computes a double. Under ``--resolve-open
-    algorithm-output:double``, tcs-xtce's own reading, every output is
-    that double, whatever its parameter's type. Under
-    ``algorithm-output:typed`` an output takes its parameter's type, as
+    An algorithm computes a double. An output of a float type is that
+    double. Under ``--resolve-open algorithm-output:typed`` an output of
+    another type takes its parameter's type, as
     an output parameter is "a parameter that will be updated by this
     algorithm" (XTCE 1.3 schema, ``OutputParameterRefType``, line 2721;
     XTCE 1.3 specification, 6.1.2.6.4, p. 11: the outputs "are named
@@ -41,11 +40,20 @@
 
     By default tcs-xtce refuses as unsupported an algorithm whose output
     parameter isn't of a float type (``--resolve-open
-    algorithm-output:reject``). The reading of tcs-xtce 0 is
-    ``algorithm-output:double``, which ``algorithm-output:tcsxtce-0`` and
-    ``all:tcsxtce-0`` give too. Under ``typed``, ``calibrated-rounding:reject``
-    refuses an integer or enumerated output, as the readings of
-    `undefined 14`_ round it differently. Whether the double is the raw
-    or the engineering value of an output parameter whose type has a
-    calibrator, or of an enumeration under ``typed``, is
+    algorithm-output:reject``). Under ``typed``,
+    ``calibrated-rounding:reject`` refuses an integer or enumerated output,
+    as the readings of `undefined 14`_ round it differently. Whether the
+    double is the raw or the engineering value of an output parameter
+    whose type has a calibrator, or of an enumeration under ``typed``, is
     `reading-undefined-100`_, under either reading.
+
+    Why the double itself is no reading: an output parameter is "a parameter
+    that will be updated by this algorithm" (XTCE 1.3 schema, line 2721),
+    and its type says what values it has: an integer type's are integers
+    (line 3625), a boolean's "two values only" (line 3398), an enumeration's
+    its labels (line 3498). A double such as 0.5, which the schema's own
+    example algorithm "4 8 /" computes (line 2857), is none of them. Earlier
+    versions offered the reading ``double`` of ``algorithm-output``,
+    tcs-xtce 0's reading, under which every output was that double whatever
+    its type; it is gone, and ``all:tcsxtce-0`` refuses such an output as
+    ``reject`` does.

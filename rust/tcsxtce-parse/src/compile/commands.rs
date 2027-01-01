@@ -18,6 +18,7 @@ use super::containers::{
     check_tail, has_transform, holds_entries, included_sized, inherits_entries,
     EndSized, Indirect, SegRef, Segs,
 };
+use super::criteria::BoolForm;
 use super::criteria::{
     entry_text, literal, ArgKey, CondOf, CritRef, NoValueCtx, ValueRules,
 };
@@ -1627,6 +1628,7 @@ impl<'a> Compiler<'a> {
                 ValueRules {
                     leap: &self.leap,
                     resolve: &self.resolve,
+                    bools: BoolForm::XsBoolean,
                 },
             )?),
             None => lvt.initial.clone(),
@@ -1637,10 +1639,12 @@ impl<'a> Compiler<'a> {
 
     /// Compiles a Message: the container it names, chosen by its
     /// MatchCriteria, like a container derived from it with no entries of
-    /// its own. Where that container has a BaseContainer, XTCE reads the
-    /// message both with the base's entries and without (contradictory
-    /// 60): `--resolve-open message-container:with-base` takes them, as
-    /// for a container derived from it; `reject` refuses it.
+    /// its own. Where that container has a BaseContainer, the message has
+    /// the base's entries and criteria, as any container derived from it
+    /// does (XTCE 1.3 specification, 6.1.2.3.1, p. 14); the Element
+    /// Description's "those items should be ignored for Message" (4.3.5,
+    /// p. 4-155) contradicts that, and the normative text wins
+    /// (contradictory 60).
     ///
     /// # Arguments
     ///
@@ -1682,7 +1686,6 @@ impl<'a> Compiler<'a> {
             let ckey =
                 self.container_key(&m.container_ref.container_ref, &path)?;
             let base = self.tm_node(&ckey)?;
-            self.message_base(&ckey, &base, &where_)?;
             if base.get(&self.recs).error.is_some() {
                 return unsupported(format!(
                     "base container {} is not supported",
@@ -1864,50 +1867,6 @@ impl<'a> Compiler<'a> {
             }
         }
         Ok(())
-    }
-
-    /// Refuses, under `--resolve-open message-container:reject`, a
-    /// message whose container's BaseContainer the schema and the
-    /// Element Description read differently (contradictory 60): one whose
-    /// base lays out values, or that has RestrictionCriteria.
-    ///
-    /// # Arguments
-    ///
-    /// * `ckey`   - The key of the message's container.
-    /// * `cont`   - The container's node.
-    /// * `where_` - What the message is, for error messages.
-    ///
-    /// # Errors
-    ///
-    /// Unsupported, under `reject`, for such a message.
-    fn message_base(
-        &self,
-        ckey: &Key,
-        cont: &Shared<Node>,
-        where_: &str,
-    ) -> Result<()> {
-        let (_, sc) = self.containers.get(ckey).unwrap();
-        if sc.base_container.is_none()
-            || !self.resolve.is("message-container", "reject")
-        {
-            return Ok(());
-        }
-        let c = cont.get(&self.recs);
-        let laid = c.base.is_some_and(|b| !b.all_items(&self.recs).is_empty());
-        if !laid && c.criteria.is_empty() {
-            return Ok(());
-        }
-        crate::resolve::rejected(
-            "message-container",
-            where_,
-            &format!(
-                "its container {} has a BaseContainer, whose entries and \
-                 criteria the schema puts in the message and the Element \
-                 Description leaves out (contradictory 60): name a container \
-                 without one, or one whose base lays out nothing",
-                c.key
-            ),
-        )
     }
 
     /// Compiles a MetaCommand, and its bases, once.
@@ -2479,6 +2438,7 @@ impl<'a> Compiler<'a> {
         let vx = ValueRules {
             leap: &self.leap,
             resolve: &self.resolve,
+            bools: BoolForm::XsBoolean,
         };
         let yamcs = self.resolve.departs(WHOLE_PART_ISSUE).is_some();
         for a in out.iter_mut().filter(|a| a.vtype.is_some()) {
@@ -2603,6 +2563,7 @@ impl<'a> Compiler<'a> {
         let vx = ValueRules {
             leap: &self.leap,
             resolve: &self.resolve,
+            bools: BoolForm::XsBoolean,
         };
         let leaves: Vec<(Vec<PathStep>, Lit)> = part_leaves(a, where_, vx)?
             .into_iter()
@@ -2951,6 +2912,7 @@ impl<'a> Compiler<'a> {
                     ValueRules {
                         leap: &self.leap,
                         resolve: &self.resolve,
+                        bools: BoolForm::XsBoolean,
                     },
                 )?;
                 if let Term::AllOf(t) = &c {
@@ -3505,7 +3467,6 @@ impl<'a> Compiler<'a> {
                             let outer = self.condition.replace(CondOf::Named {
                                 what: format!("{text}: its IncludeCondition"),
                                 ctx: NoValueCtx::Decode,
-                                judged: None,
                             });
                             let got =
                                 self.match_(c, path, values, where_, arg_key);
@@ -4466,6 +4427,7 @@ impl<'a> Compiler<'a> {
             ValueRules {
                 leap: &self.leap,
                 resolve: &self.resolve,
+                bools: BoolForm::XsBoolean,
             },
         )?);
         inner.extend(self.asserted_criteria(
@@ -4503,6 +4465,7 @@ impl<'a> Compiler<'a> {
             ValueRules {
                 leap: &self.leap,
                 resolve: &self.resolve,
+                bools: BoolForm::XsBoolean,
             },
         )?);
         let mut out = self.pad_and_wrap(

@@ -356,6 +356,11 @@ impl<'a> Compiler<'a> {
                      is checked (undefined 153)",
                 );
             }
+            if vt.as_deref().is_some_and(command_custom)
+                && self.resolve.is("command-alarm-check", "decode-only")
+            {
+                return decode_only_custom(&where_, "it sets");
+            }
             let check_alarm =
                 alarmed && self.resolve.is("command-alarm-check", "on-set");
             let value = match &p.choice {
@@ -985,6 +990,61 @@ fn command_alarm(vt: &VType) -> bool {
         }
         _ => vt.alarm.as_ref().is_some_and(|a| a.command),
     }
+}
+
+/// Tells whether a value of a type has a CustomAlarm that a parameter
+/// type of CommandMetaData defines, one of its members' or elements'
+/// too.
+///
+/// # Arguments
+///
+/// * `vt` - The value's type.
+///
+/// # Returns
+///
+/// Whether it does.
+fn command_custom(vt: &VType) -> bool {
+    match &vt.enc {
+        Encoding::Array(e) => command_custom(&e.elem),
+        Encoding::Aggregate(e) => {
+            e.members.iter().any(|m| command_custom(&m.vtype))
+        }
+        _ => vt
+            .alarm
+            .as_ref()
+            .is_some_and(|a| a.command && a.has_custom()),
+    }
+}
+
+/// Refuses, under `--resolve-open command-alarm-check:decode-only`, a
+/// value set rather than decoded whose type's alarm is a CustomAlarm:
+/// the XTCE schema says a CustomAlarm "Will trigger on changes to the
+/// containing Parameter" (XTCE 1.3 schema, line 5813; 1.2, line 5434),
+/// and a value set changes it, so checking it only on a value decoded
+/// contradicts the schema (undefined 153).
+///
+/// # Arguments
+///
+/// * `where_` - What sets the value, for the message.
+/// * `does`   - What it does to the value, such as "it sets".
+///
+/// # Returns
+///
+/// Never.
+///
+/// # Errors
+///
+/// Unsupported, always, naming `on-set`, which reads it.
+pub(super) fn decode_only_custom<T>(where_: &str, does: &str) -> Result<T> {
+    crate::model::unsupported(format!(
+        "{where_}: {does} a value whose type is a parameter type of \
+         CommandMetaData with a CustomAlarm, which the XTCE schema says \
+         triggers on changes to the parameter, so \x02--resolve-open \
+         command-alarm-check:decode-only, which checks an alarm only on a \
+         value decoded, can't read it (undefined 153); give \x01--resolve-open \
+         command-alarm-check:on-set, which checks it each time the value is \
+         set"
+    ))
 }
 
 /// Tells whether two references name the same value.

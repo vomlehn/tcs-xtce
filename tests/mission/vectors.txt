@@ -195,7 +195,7 @@ tm 0a08c02a000641200000006496  # trend: no history yet; one sample over 100
 tm 0a08c02a000641400000006496  # trend: a change of 2; two samples over 100
 tm 0a08c02a000641a00000012c32  # trend: a change of 8; 100% a second; one sample in range
 tm 0a08c02a000641a00000012c32  # trend: no change; 100% a second; two samples in range
-tm 0a08c02a0006bf8000000001c8  # trend: a change of -21; -50% a second; TrPct 1, so TrSticky, over 100, isn't valid
+tm 0a08c02a0006bf8000000001c8  # trend: a change of -21; -50% a second; TrPct 1, a fall of over 99%, critical as an absolute value, so TrSticky, over 100, isn't valid
 tm 0a12c02a0008412000000100060004  # derive: 10 m/s; 6 / 4
 tm 0a12c02a000640200000000007  # derive: 2.5 m/s; no DrB
 tm 0a12c02a00083f8000000100030000  # derive: 1 m/s; 3 / 0
@@ -354,8 +354,8 @@ tm 0a9fc02a00190000000000000000000000000000000000400000000000000077  # wide labe
 tm 0a9fc02a0018007fffffffffffffff00000000000000007fffffffffffffff  # wide labels: WideLabel UPPER and WideHuge TOPMOST at the ends of their ranges; TOPMOST is critical
 tm 0a9fc02a001840000000000000000040000000000000000000000000000000  # wide labels: unlisted values past 64 bits, refused: a WideLabel of 2^70 and a WideHuge of 2^126
 tm 0a9fc02a0018800000000000000000ffffffffffffffffffffffffffffffff  # wide labels: the smallest WideLabel and the largest WideHuge, both unlisted, refused
-tm 0a08c02a000641200000006496  # trend, validity: TrSticky over 100, one sample in alarm of the two it needs
-tm 0a08c02a000641200000000032  # trend, validity: TrPct 0, so TrSticky isn't valid and its sample isn't counted
+tm 0a08c02a000641200000006496  # trend, validity: TrSticky over 100, one sample in alarm of the two it needs; TrPct 100, a fall from 300 two samples before, critical
+tm 0a08c02a000641200000000032  # trend, validity: TrPct 0, a fall of 100%, critical, so TrSticky isn't valid and its sample isn't counted
 tm 0a08c02a000641200000006496  # trend, validity: TrSticky over 100 again, the second sample in a row, raised
 tm 09dbc02a000503486b416455  # dwell by name: HkA 100, whose alarm Bands reads HkA itself: warning
 tm 0aa8c02a001400400000000a01020304960602013c023c01650000  # member alarms: MaGrid[2][1] and MaProbes[0].Gain1 over 100, both records over 50 once

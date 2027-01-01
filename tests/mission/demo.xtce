@@ -1114,8 +1114,10 @@
       <IntegerParameterType name="TrPctType" signed="false">
         <IntegerDataEncoding sizeInBits="16"/>
         <DefaultAlarm>
+          <!-- A change per sample: a change per second can't be taken
+               over more than one sample (contradictory 71). -->
           <ChangeAlarmRanges changeBasis="percentageChange"
-            spanOfInterestInSamples="2">
+            changeType="changePerSample" spanOfInterestInSamples="2">
             <CriticalRange maxInclusive="50"/>
           </ChangeAlarmRanges>
         </DefaultAlarm>
@@ -5614,7 +5616,7 @@
           <BaseContainer containerRef="CCSDSCommandContainer"/>
         </CommandContainer>
       </MetaCommand>
-      <!-- Level is sent only when Force is yes; two copies of a 72-bit
+      <!-- Level is sent only when Force is true; two copies of a 72-bit
            pattern, 4 bits apart, end it. -->
       <MetaCommand name="Arm">
         <BaseMetaCommand metaCommandRef="CCSDSCommand">
@@ -5636,7 +5638,7 @@
                   <Condition>
                     <ArgumentInstanceRef argumentRef="Force"/>
                     <ComparisonOperator>==</ComparisonOperator>
-                    <Value>yes</Value>
+                    <Value>true</Value>
                   </Condition>
                 </BooleanExpression>
               </IncludeCondition>

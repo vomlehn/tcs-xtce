@@ -1808,34 +1808,18 @@ fn idle_gap(pattern: &str) -> String {
 #[test]
 fn idle_pattern() {
     // Contradictory 21: the schema puts an idlePattern in a container's
-    // unallocated bits, the Element Description makes it a whole idle
-    // container's. A non-zero one where the container has a gap is
-    // refused by default.
+    // unallocated bits, and doesn't say how it is laid there. A non-zero
+    // one where the container has a gap is refused, the only reading, by
+    // tcs-xtce 0's pin too: its whole-container, which left the gap zero,
+    // is gone.
     let doc = idle_gap("0xAA");
     let why = refused(&doc, "idle-pattern:reject");
     assert!(why.contains("(contradictory 21)"), "{why}");
     assert!(why.contains("container /Sat/P has an idlePattern"), "{why}");
     assert!(why.contains("a gap a location may leave"), "{why}");
-    assert_default_rejects(&doc, "idle-pattern");
-    // Under whole-container, tcs-xtce 0's reading, the pattern is
-    // ignored: the gap is written as zeros, and isn't checked.
-    let flags = "idle-pattern:whole-container";
-    let script = r#"print(sat.P(a=10, b=0x55).to_bytes().hex())
-print(vals(sat.P.decode(bytes.fromhex("a555"))))
-"#;
-    if let Some(got) = in_python(&doc, flags, script) {
-        assert_eq!(got, ["a055", "[10, 85]"]);
-    }
-    let m = runtime(&doc, flags);
-    let none: [String; 0] = [];
-    unpacked(&m, "/Sat/P", &[0xa5, 0x55], &none, debug).unwrap();
-    let g = generated(&doc, flags);
-    rust::emit(&g, "test.xtce", true);
-    let cs = c::emit(&g, "test.xtce", None).unwrap();
-    if have_cc() {
-        assert_compiles(&cs, &["c", "c++"]);
-    }
-    // A zero pattern, in any form, fills a gap as both readings do.
+    let why = refused(&doc, "all:tcsxtce-0");
+    assert!(why.contains("(contradictory 21)"), "{why}");
+    // A zero pattern, in any form, leaves a gap zero, as any gap is.
     for zero in ["0", "0x00", "0b0", "0o0", "-0", " 0 "] {
         generated(&idle_gap(zero), "idle-pattern:reject");
     }
@@ -1879,13 +1863,12 @@ fn idle_pattern_of_a_base_container() {
     let why = refused(&doc, "idle-pattern:reject");
     assert!(why.contains("container /Sat/P has an idlePattern"), "{why}");
     assert!(why.contains("/Sat/Q"), "{why}");
-    generated(&doc, "idle-pattern:whole-container");
 }
 
 #[test]
 fn idle_pattern_must_be_an_integer() {
     for bad in ["0xZZ", "0x", "AA", "1 2", "0b2", "12O"] {
-        let why = invalid_under(&idle_gap(bad), "idle-pattern:whole-container");
+        let why = invalid_under(&idle_gap(bad), "idle-pattern:reject");
         // The check against the schema refuses it, first.
         assert!(
             why.contains(&format!(
@@ -2361,9 +2344,9 @@ fn alarm_bounds() {
 
 #[test]
 fn alarm_match() {
-    // Undefined 40: a matchPattern matches the whole string, or a part
-    // of it, as the Element Description's example (4.3.2.4.2.9.4, p.
-    // 4-74) needs for "SHIELDS DOWN TO" in a string starting "REDALERT".
+    // Undefined 40: a matchPattern matches a part of the string, as the
+    // Element Description's example (4.3.2.4.2.9.4, p. 4-74) needs for
+    // "SHIELDS DOWN TO" in a string starting "REDALERT", with no option.
     let doc = container(
         r#"<StringParameterType name="ST"><StringDataEncoding><SizeInBits>
             <Fixed><FixedValue>32</FixedValue></Fixed></SizeInBits>
@@ -2374,31 +2357,25 @@ fn alarm_match() {
         r#"<ParameterRefEntry parameterRef="S"/>"#,
         "",
     );
-    let why = refused(&doc, "alarm-match:reject");
-    assert!(why.contains("(undefined 40)"), "{why}");
-    assert_default_rejects(&doc, "alarm-match");
     let script = r#"for s in (b"ERR ", b" ERR"):
     ((_, level),) = sat.P.decode(s).alarms()
     print(level.name)
 "#;
-    for (flags, want) in [
-        ("alarm-match:whole", ["NORMAL", "NORMAL"]),
-        ("alarm-match:search", ["CRITICAL", "CRITICAL"]),
-    ] {
-        if let Some(got) = in_python(&doc, flags, script) {
-            assert_eq!(got, want, "{flags}");
-        }
-        if have_cc() {
-            let g = generated(&doc, flags);
-            assert_compiles(&c::emit(&g, "test.xtce", None).unwrap(), &["c"]);
-        }
+    if let Some(got) = in_python(&doc, "", script) {
+        assert_eq!(got, ["CRITICAL", "CRITICAL"]);
+    }
+    if have_cc() {
+        let g = generated(&doc, "");
+        assert_compiles(&c::emit(&g, "test.xtce", None).unwrap(), &["c"]);
     }
 }
 
 #[test]
 fn change_sign() {
     // Contradictory 27: a change alarm's range of 5 and up, inside, holds
-    // a fall of 7 only as an absolute value.
+    // a fall of 7 as an absolute value, which a ChangeAlarmRanges
+    // compares under every reading of change-sign, which reads only a
+    // time's ChangePerSecondAlarmRanges.
     let doc = container(
         r#"<IntegerParameterType name="A" signed="false">
             <IntegerDataEncoding sizeInBits="8"/><DefaultAlarm>
@@ -2415,12 +2392,13 @@ for t, x in enumerate((10, 3, 20)):
     print(level.name)
 "#;
     for (flags, want, abs) in [
-        ("change-sign:signed", ["NORMAL", "NORMAL", "WARNING"], false),
+        ("change-sign:signed", ["NORMAL", "WARNING", "WARNING"], true),
         (
             "change-sign:absolute",
             ["NORMAL", "WARNING", "WARNING"],
             true,
         ),
+        ("all:tcsxtce-0", ["NORMAL", "WARNING", "WARNING"], true),
     ] {
         if let Some(got) = in_python(&doc, flags, script) {
             assert_eq!(got, want, "{flags}");
@@ -2530,16 +2508,18 @@ fn percent_change_baseline() {
         r#"<ParameterRefEntry parameterRef="X"/>"#,
         "",
     );
-    for tag in [
-        "percent-change-baseline-zero",
-        "percent-change-baseline-negative",
-    ] {
-        assert_default_rejects(&doc, tag);
-    }
+    assert_default_rejects(&doc, "percent-change-baseline-zero");
     let why = refused(&doc, "percent-change-baseline-zero:reject");
     assert!(why.contains("(incomplete 22)"), "{why}");
-    let why = refused(&doc, "percent-change-baseline-negative:reject");
-    assert!(why.contains("(incomplete 22)"), "{why}");
+    // The ranges compare the percentage's absolute value (contradictory
+    // 27), which a negative sample's sign doesn't change, so
+    // percent-change-baseline-negative is never reached: its reject
+    // refuses nothing.
+    generated(
+        &doc,
+        "change-too-few:normal,percent-change-baseline-zero:error,\
+         percent-change-baseline-negative:reject",
+    );
     let script = r#"m = sat.AlarmMonitor()
 for t, x in enumerate((0, 5, 0, 0, -10, -5)):
     print(attempt(lambda: sat.P.decode(bytes([x & 0xff])).monitor(
@@ -2547,30 +2527,33 @@ for t, x in enumerate((0, 5, 0, 0, -10, -5)):
 "#;
     // Under error, a change from 0 fails, but its sample is recorded
     // (Q404): 0 after 5 is a fall of 100%, and -5 after -10 a rise of
-    // 50%.
+    // 50%, or a fall of 50% divided by the signed sample; the ranges
+    // compare the absolute value (contradictory 27), so both are
+    // warnings, and a change from 0 under infinite is one whatever its
+    // sign.
     let (n, w, e) = ("NORMAL", "WARNING", "error PercentOfZero");
     for (flags, want, rs, c_flags) in [
         (
-            "change-too-few:normal,change-sign:signed,\
+            "change-too-few:normal,\
              percent-change-baseline-zero:tcsxtce-0,\
              percent-change-baseline-negative:tcsxtce-0",
-            [n, e, n, e, e, w],
+            [n, e, w, e, e, w],
             "percent_zero: pk::PercentZero::Error, percent_signed: false",
             "",
         ),
         (
-            "change-too-few:normal,change-sign:signed,\
+            "change-too-few:normal,\
              percent-change-baseline-zero:no-alarm,\
              percent-change-baseline-negative:signed",
-            [n, n, n, n, n, n],
+            [n, n, w, n, n, w],
             "percent_zero: pk::PercentZero::NoAlarm, percent_signed: true",
             "XTCE_PK_CHANGE_ZERO_NO_ALARM | XTCE_PK_CHANGE_NEGATIVE_SIGNED",
         ),
         (
-            "change-too-few:normal,change-sign:signed,\
+            "change-too-few:normal,\
              percent-change-baseline-zero:infinite,\
              percent-change-baseline-negative:absolute",
-            [n, w, n, n, n, w],
+            [n, w, w, n, w, w],
             "percent_zero: pk::PercentZero::Infinite, percent_signed: false",
             "XTCE_PK_CHANGE_ZERO_INFINITE",
         ),
@@ -3069,10 +3052,8 @@ const C_MAIN: &str = r#"int main(void) {
 #[test]
 fn instance_past() {
     // Undefined 90: M is 1, 2, 3, then U 1.5, so instance -1 of M is 2
-    // and U 15.0; with M 2, 1, 3, it is 1 and U 1.5. That is so counting
-    // back from the latest M (from-latest), and from instance 0 where
-    // instance-zero:last puts it there (from-instance-zero), so reject,
-    // which refuses only where the two differ, reads it too; in the
+    // and U 15.0; with M 2, 1, 3, it is 1 and U 1.5, counting back from
+    // instance 0, which instance-zero:last puts at the latest M; in the
     // run-time codec, the generated Python run, and the Rust and C
     // emitted.
     let doc = past_calibrated();
@@ -3082,28 +3063,12 @@ fn instance_past() {
     );
     // U is encoded through its calibrators, which calibrator-inverse:invert
     // inverts (undefined 158), so that the criteria are emitted.
-    let agree = [
-        "instance-past:from-latest,calibrator-inverse:invert",
-        "instance-past:from-latest,instance-zero:first-in-packet,\
-         calibrator-inverse:invert",
-        "instance-past:from-latest,instance-zero:reject,\
-         calibrator-inverse:invert",
-        "instance-past:reject,calibrator-inverse:invert",
-        "instance-past:from-instance-zero,calibrator-inverse:invert",
-    ];
-    for flags in agree {
+    for flags in ["instance-zero:last,calibrator-inverse:invert"] {
         let m = runtime(&doc, flags);
         let u = ["/Sat/U".to_string()];
         for (h, want) in packets.iter().zip(["Float(15.0)", "Float(1.5)"]) {
             let got = unpacked(&m, "/Sat/P", &unhex(h), &u, debug);
-            if flags.contains("instance-zero:reject") {
-                // A store refuses to choose among M's three values
-                // (contradictory 28; the user, 2026-12-27).
-                let e = got.unwrap_err();
-                assert!(e.contains("more than one value"), "{flags}: {e}");
-            } else {
-                assert_eq!(got.unwrap(), [want], "{flags}: {h}");
-            }
+            assert_eq!(got.unwrap(), [want], "{flags}: {h}");
         }
         if let Some(got) = in_python(&doc, flags, &script) {
             assert_eq!(got, ["15.0", "1.5"], "{flags}");
@@ -3118,31 +3083,18 @@ fn instance_past() {
             assert_compiles(&cs, &["c++"]);
         }
     }
-    // Where instance-zero puts instance 0 at the first M, or refuses it,
-    // the readings differ: reject refuses, and from-instance-zero finds
-    // nothing before instance 0.
-    for zero in ["first-in-packet", "reject"] {
-        let flags: &'static str = Box::leak(
-            format!("instance-past:reject,instance-zero:{zero}").into(),
-        );
-        let got = refused(&doc, flags);
-        assert!(got.contains("instance-past:reject rejects it"), "{got}");
-    }
-    let got = refused(
-        &doc,
-        "instance-past:from-instance-zero,instance-zero:first-in-packet",
-    );
+    // Where instance-zero puts instance 0 at the first M, nothing comes
+    // before it, where tcs-xtce 0 counted back from the latest M; where
+    // it refuses instance 0, there is nothing to count from.
+    let got = refused(&doc, "instance-zero:first-in-packet");
     assert!(got.contains("none comes 1 before it"), "{got}");
-    let got = refused(
-        &doc,
-        "instance-past:from-instance-zero,instance-zero:reject",
-    );
+    let got = refused(&doc, "instance-zero:reject");
     assert!(got.contains("instance-zero:reject rejects it"), "{got}");
     // This version's defaults, instance-zero:reject among them, refuse it.
     match try_compile_with(&[&doc], &Options::current("")) {
         Err(Error::Unsupported(m)) => {
             let m = m.render(Spelling::CommandLine);
-            assert!(m.contains("instance-past:reject rejects it"), "{m}")
+            assert!(m.contains("instance-zero:reject rejects it"), "{m}")
         }
         other => panic!("by default {:?}", other.err()),
     }

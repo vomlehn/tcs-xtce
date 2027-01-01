@@ -5,7 +5,7 @@
 
 mod xtce;
 
-use tcsxtce_parse::compile::criteria::{literal, ValueRules};
+use tcsxtce_parse::compile::criteria::{literal, BoolForm, ValueRules};
 use tcsxtce_parse::compile::{Compiler, TypeTable};
 use tcsxtce_parse::dynxtce::numbered;
 use tcsxtce_parse::leap::LeapTable;
@@ -800,6 +800,7 @@ fn a_time_without_a_zone_is_utc_under_time_zone_utc() {
         let vx = ValueRules {
             leap: &c.leap,
             resolve: &c.resolve,
+            bools: BoolForm::XsBoolean,
         };
         literal(&vt, v, false, "here", vx).unwrap()
     };
@@ -826,6 +827,7 @@ fn a_time_without_a_zone_is_of_the_epochs_scale_under_epoch_scale() {
         let vx = ValueRules {
             leap: &c.leap,
             resolve: &c.resolve,
+            bools: BoolForm::XsBoolean,
         };
         match literal(&vt, v, false, "here", vx).unwrap() {
             Lit::Float(x) => x,
@@ -851,6 +853,47 @@ fn a_time_without_a_zone_is_of_the_epochs_scale_under_epoch_scale() {
 }
 
 #[test]
+fn a_boolean_takes_the_form_where_it_is_written_gives() {
+    // Ambiguous 8: a comparison, an assignment and a Parameter's or
+    // Argument's initialValue write a boolean as an xs:boolean; a boolean
+    // type's own initialValue as one of its strings, which it must match;
+    // a Member's initialValue gives no form, and boolean-values reads it.
+    let text = mission(FORMS, "");
+    let doc = Document::from_bytes(text.as_bytes()).unwrap();
+    let mut c = Compiler::new(vec![&doc.root], false).unwrap();
+    c.resolve = Resolutions::parse(["all:tcsxtce-0"]).unwrap();
+    let key = vec!["Sat".to_string(), "B".to_string()];
+    let vt = c.vtype(&key, TypeTable::Param).unwrap();
+    let read = |bools: BoolForm, v: &str, flags: &str| {
+        let r = Resolutions::parse([flags]).unwrap();
+        let vx = ValueRules {
+            leap: &c.leap,
+            resolve: &r,
+            bools,
+        };
+        literal(&vt, v, false, "here", vx).map_err(|e| e.to_string())
+    };
+    let reject = "boolean-values:reject";
+    for (v, want) in [("true", true), ("1", true), ("false", false)] {
+        assert_eq!(read(BoolForm::XsBoolean, v, reject), Ok(Lit::Bool(want)));
+    }
+    let why = read(BoolForm::XsBoolean, "True", reject).unwrap_err();
+    assert!(why.contains("is no xs:boolean"), "{why}");
+    assert_eq!(
+        read(BoolForm::TypeStrings, "True", reject),
+        Ok(Lit::Bool(true))
+    );
+    let why = read(BoolForm::TypeStrings, "true", reject).unwrap_err();
+    assert!(why.contains("initialValue must match"), "{why}");
+    // A Member's: refused where the forms differ, or either taken.
+    let why = read(BoolForm::Open, "true", reject).unwrap_err();
+    assert!(why.contains("boolean-values:reject"), "{why}");
+    let either = "boolean-values:either";
+    assert_eq!(read(BoolForm::Open, "true", either), Ok(Lit::Bool(true)));
+    assert_eq!(read(BoolForm::Open, "True", either), Ok(Lit::Bool(true)));
+}
+
+#[test]
 fn values_in_xtces_forms() {
     // A Comparison's or ArgumentAssignment's value is "a string compliant
     // with the XML schema (xs) type specified for each XTCE type ...
@@ -867,6 +910,7 @@ fn values_in_xtces_forms() {
         let vx = ValueRules {
             leap: &c.leap,
             resolve: &c.resolve,
+            bools: BoolForm::XsBoolean,
         };
         literal(&vt, v, raw, "here", vx)
     };
@@ -884,7 +928,6 @@ fn values_in_xtces_forms() {
         // An enumeration's value is a label (contradictory 10).
         ("E", "ON", false, int(1)),
         ("B", "true", false, Lit::Bool(true)),
-        ("B", "True", false, Lit::Bool(true)),
         ("B", "0", false, Lit::Bool(false)),
         ("R", "PT5S", false, Lit::Float(5.0)),
         ("R", "PT1M30.5S", false, Lit::Float(90.5)),
@@ -924,6 +967,10 @@ fn values_in_xtces_forms() {
             Err(e) => panic!("{t} {v}: {e}"),
         }
     }
+    // A comparison's boolean is an xs:boolean, not one of the type's
+    // strings (ambiguous 8).
+    let why = value("B", "True", false).unwrap_err().to_string();
+    assert!(why.contains("is no xs:boolean"), "{why}");
     let bad = [
         // Those forms have no sign, and only their own digits.
         ("U8", "-0x07", false, "does not fit int type /Sat/U8"),
@@ -1032,6 +1079,7 @@ fn times_too_large_say_so() {
         let vx = ValueRules {
             leap: &c.leap,
             resolve: &c.resolve,
+            bools: BoolForm::XsBoolean,
         };
         literal(&vt, v, false, "here", vx)
     };
@@ -1110,6 +1158,7 @@ fn prefixed_integers_follow_integer_prefix() {
             let vx = ValueRules {
                 leap: &c.leap,
                 resolve: &c.resolve,
+                bools: BoolForm::XsBoolean,
             };
             literal(&vt, v, raw, "here", vx)
         };
@@ -1869,6 +1918,7 @@ fn an_enumerations_value_is_a_label() {
         let vx = ValueRules {
             leap: &c.leap,
             resolve: &resolve,
+            bools: BoolForm::XsBoolean,
         };
         literal(&vt, v, false, "here", vx)
             .map_err(|e| e.render(Spelling::CommandLine))
