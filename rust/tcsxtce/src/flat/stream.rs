@@ -571,6 +571,9 @@ pub struct FrameState {
     /// How many times Verify has failed since the stream was last locked
     /// or inverted.
     pub fails: u32,
+    /// In Check under the spec's `check_within`, the frames passed there
+    /// without a good pattern, the miss that took it there not counted.
+    pub missed: u32,
     /// 1 if AutoInvert has inverted the stream, else 0.
     pub flip: u8,
     /// How many times it has entered each state, indexed by the state's
@@ -604,6 +607,7 @@ impl FrameState {
             good: 0,
             searched: 0,
             fails: 0,
+            missed: 0,
             flip: 0,
             entered: [0; 4],
         }
@@ -1009,7 +1013,9 @@ pub fn pattern_at(
 /// under `from-locking-frame`, each once the place of the pattern after it has
 /// come, and under `reject` stops at a frame found outside Lock; in Lock, a
 /// missed pattern sends it to Check, where `check` good patterns in a row lock
-/// it again and a missed one sends it back to Search; a `check` of 0 goes back
+/// it again and a missed one sends it back to Search, or, with the spec's
+/// `check_within`, one good pattern within `check` frames locks it again and
+/// `check` frames without one send it back to Search; a `check` of 0 goes back
 /// to Lock, or on to Search, at once, as the spec's `check_relock` says.
 /// Searching `invert_after` bits (when not 0) without finding a pattern inverts
 /// the bits, as does failing Verify `invert_fails` times (when not 0) since the
@@ -1188,8 +1194,12 @@ impl Frames<'_, '_> {
                 let from = self.st.state;
                 if from != LOCK {
                     let s = &mut *self.st;
+                    // Under sync-check:within-frames one good marker in
+                    // Check is enough (ambiguous 10).
                     let need = if s.state == VERIFY {
                         sp.verify
+                    } else if sp.check_within {
+                        1
                     } else {
                         sp.check
                     };
@@ -1211,6 +1221,7 @@ impl Frames<'_, '_> {
                 let s = &mut *self.st;
                 s.enter(CHECK);
                 s.good = 0;
+                s.missed = 0;
                 s.cur = next;
                 s.cur_good = false;
                 s.cur_given = false;
@@ -1223,6 +1234,17 @@ impl Frames<'_, '_> {
                         s.lose_lock(sp);
                     }
                 }
+            } else if self.st.state == CHECK
+                && sp.check_within
+                && self.st.missed + 1 < sp.check
+            {
+                // Under sync-check:within-frames Check waits up to
+                // `check` frames for one good marker (ambiguous 10).
+                let s = &mut *self.st;
+                s.missed += 1;
+                s.cur = next;
+                s.cur_good = false;
+                s.cur_given = false;
             } else {
                 let s = &mut *self.st;
                 if s.state == VERIFY {
@@ -1694,6 +1716,7 @@ mod tests {
             verify: 1,
             check: 1,
             check_relock: false,
+            check_within: false,
             frames_given: FramesGiven::FromLockingFrame,
             invert_after: 0,
             invert_fails: 0,
@@ -1747,6 +1770,7 @@ mod tests {
             verify: 1,
             check: 1,
             check_relock: false,
+            check_within: false,
             frames_given: FramesGiven::LockedOnly,
             invert_after: 0,
             invert_fails: 0,
@@ -1783,6 +1807,71 @@ mod tests {
         let s = st.status();
         assert_eq!((s.state, s.entered), (SyncState::Lock, [0, 1, 1, 0]));
         assert_eq!(&got[..n], &[0xa5, 0x03]);
+    }
+
+    /// Under sync-check:within-frames one good pattern within `check`
+    /// frames of the miss that took the stream to Check locks it again,
+    /// and `check` frames without one send it to Search; under
+    /// consecutive, a miss in Check sends it to Search at once
+    /// (ambiguous 10).
+    #[test]
+    fn check_within_frames_relocks_on_one_good_pattern() {
+        // The states entered, [Search, Verify, Lock, Check], after the
+        // bytes, with check 3 and the reading given.
+        let run = |within: bool, data: &[u8]| {
+            let spec = FrameSpec {
+                frame_bits: 16,
+                pattern: &[0xa5],
+                mask: &[0xff],
+                pattern_bits: 8,
+                location: 0,
+                max_errors: 0,
+                aperture: 0,
+                verify: 0,
+                check: 3,
+                check_relock: false,
+                check_within: within,
+                frames_given: FramesGiven::LockedOnly,
+                invert_after: 0,
+                invert_fails: 0,
+                invert_revert: false,
+                pcm: Pcm::Nrzl,
+                inverted: false,
+                invert_bits: false,
+                invert_start: false,
+                start_one: false,
+            };
+            let mut st =
+                FrameState::new(Line::of(spec.pcm, false, false, false, false));
+            let (mut bits, mut frame) = ([0u8; 256], [0u8; 2]);
+            Frames {
+                spec: &spec,
+                st: &mut st,
+                bits: &mut bits,
+                frame: &mut frame,
+                invert: None,
+            }
+            .push(data, &mut |_: &[u8]| {})
+            .expect("no InvertAlgorithm to fail");
+            let s = st.status();
+            (s.state, s.entered)
+        };
+        // Locked, two frames missed, then a good one.
+        let relock = [
+            0xa5, 0x01, 0xa5, 0x02, 0x00, 0x03, 0x00, 0x04, 0xa5, 0x05, 0xa5,
+            0x06,
+        ];
+        assert_eq!(run(true, &relock), (SyncState::Lock, [0, 0, 2, 1]));
+        assert_eq!(run(false, &relock), (SyncState::Lock, [1, 0, 2, 1]));
+        // Locked, then misses: still in Check after two, in Search after
+        // the third.
+        let two = [0xa5, 0x01, 0xa5, 0x02, 0x00, 0x03, 0x00, 0x04, 0x00, 0x05];
+        assert_eq!(run(true, &two), (SyncState::Check, [0, 0, 1, 1]));
+        let three = [
+            0xa5, 0x01, 0xa5, 0x02, 0x00, 0x03, 0x00, 0x04, 0x00, 0x05, 0x00,
+            0x06, 0x00,
+        ];
+        assert_eq!(run(true, &three), (SyncState::Search, [1, 0, 1, 1]));
     }
 
     /// Each reading of frames-given gives the frames it says, each once
@@ -1825,6 +1914,7 @@ mod tests {
                 verify: 1,
                 check: 1,
                 check_relock: false,
+                check_within: false,
                 frames_given: given,
                 invert_after: 0,
                 invert_fails: 0,
@@ -1904,6 +1994,7 @@ mod tests {
             verify: 2,
             check: 1,
             check_relock: false,
+            check_within: false,
             frames_given: FramesGiven::FromLockingFrame,
             invert_after: 0,
             invert_fails: 0,
@@ -1991,6 +2082,7 @@ mod tests {
                 verify: 0,
                 check: 0,
                 check_relock: relock,
+                check_within: false,
                 frames_given: FramesGiven::FromLockingFrame,
                 invert_after: 0,
                 invert_fails: 0,
@@ -2053,6 +2145,7 @@ mod tests {
             verify: 0,
             check: 1,
             check_relock: false,
+            check_within: false,
             frames_given: FramesGiven::FromLockingFrame,
             invert_after: 0,
             invert_fails: 0,

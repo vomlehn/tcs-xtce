@@ -9144,6 +9144,13 @@ pub struct FrameSpec<'a> {
     /// (incomplete 40); when false, it goes on to Search then
     /// (`search-at-once`). Any other `check` ignores it.
     pub check_relock: bool,
+    /// Whether Check goes back to Lock at one good pattern found within
+    /// `check` frames of the miss that took the stream there, and on to
+    /// Search after `check` frames without one, as `--resolve-open
+    /// sync-check:within-frames` reads it (ambiguous 10); when false,
+    /// Check needs `check` good patterns in a row, a miss sending it to
+    /// Search (`consecutive`).
+    pub check_within: bool,
     /// Which frames are given, as `--resolve-open frames-given` reads it
     /// (undefined 188): under [`FramesGiven::Reject`] a frame whose
     /// pattern was found outside Lock stops the synchronizer once it is
@@ -9230,12 +9237,13 @@ pub const fn frame_sync_bits(
 /// pattern took it into Lock, each once the place of the pattern after it has
 /// come; under [`FramesGiven::Reject`] a frame found outside Lock stops it.  In
 /// Lock, a missed pattern sends it to Check, where `check` good patterns in a
-/// row lock it again and a missed one sends it back to Search; a `check` of 0
-/// goes back to Lock, or on to Search, at once, as `check_relock`
-/// says.  Searching `invert_after` bits (when not 0) without finding a pattern
-/// inverts the bits, as does failing Verify `invert_fails` times (when not 0)
-/// since the stream was last locked or inverted; with `invert_revert`, losing
-/// the lock undoes the inversion.  It keeps up to `BITS` bits and gives frames
+/// row lock it again and a missed one sends it back to Search, or, with
+/// `check_within`, one good pattern within `check` frames locks it again; a
+/// `check` of 0 goes back to Lock, or on to Search, at once, as
+/// `check_relock` says.  Searching `invert_after` bits (when not 0) without
+/// finding a pattern inverts the bits, as does failing Verify `invert_fails`
+/// times (when not 0) since the stream was last locked or inverted; with
+/// `invert_revert`, losing the lock undoes the inversion.  It keeps up to `BITS` bits and gives frames
 /// of `BYTES` bytes; the generated stream types choose both.
 pub type FrameSync<'a, const BITS: usize, const BYTES: usize> =
     FrameSyncIn<'a, [u8; BITS], [u8; BYTES]>;
@@ -12316,6 +12324,7 @@ mod tests {
             verify: 1,
             check: 1,
             check_relock: false,
+            check_within: false,
             frames_given: FramesGiven::FromLockingFrame,
             invert_after: 0,
             invert_fails: 0,
@@ -12364,6 +12373,7 @@ mod tests {
             verify: 1,
             check: 1,
             check_relock: false,
+            check_within: false,
             frames_given: FramesGiven::FromLockingFrame,
             // One bit searched in vain inverts the stream.
             invert_after: 1,

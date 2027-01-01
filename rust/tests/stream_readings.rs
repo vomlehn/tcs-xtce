@@ -1551,6 +1551,108 @@ fn the_generated_python_ends_check_as_check_zero_says() {
 }
 
 /// Gives a document with one fixed frame stream, Inv, of 16-bit frames
+/// led by the 8-bit pattern A5, which locks on the first pattern found and
+/// whose Check takes 3 frames: `checkToLockGoodFrames` is 3, which
+/// sync-check's readings take differently (ambiguous 10).
+///
+/// # Returns
+///
+/// The document.
+fn check_three_doc() -> String {
+    doc_with(
+        r#"
+      <FixedFrameStream name="Inv" frameLengthInBits="16">
+        <ContainerRef containerRef="Frame"/>
+        <SyncStrategy verifyToLockGoodFrames="0"
+                      checkToLockGoodFrames="3">
+          <SyncPattern pattern="A5" patternLengthInBits="8"/>
+        </SyncStrategy>
+      </FixedFrameStream>"#,
+    )
+}
+
+/// The bytes the sync-check tests push, and the frames each reading
+/// finds. Two frames lock the stream; the third's place holds 00 and the
+/// fourth's 33, both missed; the fifth's holds A5 44. `within-frames`
+/// stays in Check through both misses, finds A5 44 within 3 frames and
+/// locks again on it; `consecutive` searches again at the second miss,
+/// finds the A5 a byte off the grid, gives A5 33 from there, misses the
+/// next two and searches again, to find A5 44. A frame is given once the
+/// place of the pattern after it has come, so the last, A5 66, is not.
+///
+/// # Returns
+///
+/// The stream of bytes, and the frames each reading finds, as
+/// hexadecimal text: `within-frames`', then `consecutive`'s.
+fn check_three_case() -> (Vec<Vec<u8>>, String, String) {
+    let data = vec![vec![
+        0xa5, 0x11, 0xa5, 0x22, 0x00, 0xa5, 0x33, 0x00, 0xa5, 0x44, 0xa5, 0x55,
+        0xa5, 0x66,
+    ]];
+    (
+        data,
+        "a511a522a544a555".into(),
+        "a511a522a533a544a555".into(),
+    )
+}
+
+#[test]
+fn the_sync_check_readings_set_what_check_does() {
+    let readings = [("within-frames", true), ("consecutive", false)];
+    for (value, within) in readings {
+        let flags = sync_with("sync-check", value);
+        let m = compile_with(&[&check_three_doc()], &Options::current(flags));
+        assert_eq!(m.streams[0].get(&m.recs).check_within, within, "{value}");
+        // The generated Rust gives the runtime the reading.
+        let code = rust::emit(&m, "inv.xtce", false);
+        assert!(
+            code.contains(&format!("check_within: {within},")),
+            "{value}"
+        );
+    }
+    let got = refusal(&check_three_doc(), sync_without("sync-check"));
+    assert!(got.contains("within-frames"), "{got}");
+}
+
+#[test]
+fn the_run_time_codec_ends_check_as_sync_check_says() {
+    let (data, within, consecutive) = check_three_case();
+    let readings = [("within-frames", within), ("consecutive", consecutive)];
+    for (value, want) in readings {
+        let flags = sync_with("sync-check", value);
+        let got = runtime_frames(&check_three_doc(), flags, &data, None);
+        assert_eq!(got, [want], "{value}");
+    }
+}
+
+#[test]
+fn the_generated_c_ends_check_as_sync_check_says() {
+    let (data, within, consecutive) = check_three_case();
+    let readings = [("within-frames", within), ("consecutive", consecutive)];
+    for (value, want) in readings {
+        let flags = sync_with("sync-check", value);
+        let Some(got) = c_frames(&check_three_doc(), flags, &data, None) else {
+            return;
+        };
+        assert_eq!(got, [want], "{value}");
+    }
+}
+
+#[test]
+fn the_generated_python_ends_check_as_sync_check_says() {
+    let (data, within, consecutive) = check_three_case();
+    let readings = [("within-frames", within), ("consecutive", consecutive)];
+    for (value, want) in readings {
+        let flags = sync_with("sync-check", value);
+        let Some(got) = python_frames(&check_three_doc(), flags, &data, None)
+        else {
+            return;
+        };
+        assert_eq!(got, [want], "{value}");
+    }
+}
+
+/// Gives a document with one fixed frame stream, Inv, of 16-bit frames
 /// led by the 8-bit pattern A5, which locks on the good pattern after the
 /// one Search finds and takes one to lock again after a miss.
 ///

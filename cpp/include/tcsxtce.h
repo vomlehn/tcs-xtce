@@ -4853,6 +4853,12 @@ typedef struct xtce_pk_frame_spec {
 	 * the miss that took the stream there (--resolve-open
 	 * check-zero:relock-at-once), not on to Search (search-at-once). */
 	bool check_relock;
+	/* Whether Check goes back to Lock at one good pattern found within
+	 * `check` frames of the miss that took the stream there, and on to
+	 * Search after `check` frames without one (--resolve-open
+	 * sync-check:within-frames), not needs `check` good patterns in a
+	 * row (consecutive). */
+	bool check_within;
 	/* Which frames are given (--resolve-open frames-given):
 	 * XTCE_PK_FRAMES_REJECT, XTCE_PK_FRAMES_LOCKED_ONLY or
 	 * XTCE_PK_FRAMES_FROM_LOCKING; any other value is read as
@@ -4901,8 +4907,10 @@ typedef struct xtce_pk_frame_spec {
  * it into Lock, each once the place of the pattern after it has come; under
  * XTCE_PK_FRAMES_REJECT a frame found outside Lock stops it.  In Lock, a
  * missed pattern sends it to Check, where `check` good patterns in a row
- * lock it again and a missed one sends it back to Search; a `check` of 0
- * goes back to Lock, or on to Search, at once, as `check_relock` says.
+ * lock it again and a missed one sends it back to Search, or, with
+ * `check_within`, one good pattern within `check` frames locks it again; a
+ * `check` of 0 goes back to Lock, or on to Search, at once, as
+ * `check_relock` says.
  * Searching `invert_after` bits (when not 0) without finding a pattern, or
  * Verify failing `invert_fails` times (when not 0), inverts the bits, and
  * losing the lock undoes that when `invert_revert` is set.  It keeps up to
@@ -4957,6 +4965,9 @@ typedef struct xtce_pk_frame_sync {
 	/* How many times Verify has failed since the stream was last locked
 	 * or inverted. */
 	unsigned fails;
+	/* In Check under check_within, the frames passed there without a
+	 * good pattern, the miss that took it there not counted. */
+	unsigned missed;
 	/* 1 if AutoInvert has inverted the stream, else 0. */
 	uint8_t flip;
 	/* How many times it has entered each state, indexed by

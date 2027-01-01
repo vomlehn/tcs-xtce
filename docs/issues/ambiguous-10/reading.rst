@@ -23,7 +23,16 @@
     name, Check needs ``checkToLockGoodFrames`` good markers in a row, and
     a miss sends it back to Search. Verify, too, needs good markers in a
     row after the one Search found; and a miss in Verify sends it back to
-    Search, which looks again from the bit after that marker. One good marker within the frames isn't offered yet.
+    Search, which looks again from the bit after that marker. Under
+    ``sync-check:within-frames``, the annotation's reading, Check goes
+    back to Lock at the first good marker in the
+    ``checkToLockGoodFrames`` frames after the miss that took the stream
+    there, and on to Search once that many frames have passed without
+    one, looking again from the bit after the last marker found; Verify
+    is counted as under ``consecutive``. The readings are applied alike
+    in the generated Rust, C and Python and in the run-time codec: the
+    ``FrameSpec`` of Rust, ``xtce_pk_frame_spec`` of C and ``FrameSync``
+    of Python carry them as ``check_within``.
 
     By default tcs-xtce refuses as unsupported a fixed frame stream's
     ``SyncStrategy`` with a ``checkToLockGoodFrames`` above 1, where the

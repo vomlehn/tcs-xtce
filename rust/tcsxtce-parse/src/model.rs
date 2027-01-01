@@ -6878,6 +6878,12 @@ pub struct Stream {
     /// `search-at-once`, where it goes on to Search then, and for any
     /// other `check`.
     pub check_relock: bool,
+    /// Whether Check goes back to Lock at one good marker within `check`
+    /// frames of the miss that took the stream there, and on to Search
+    /// after `check` frames without one, under `--resolve-open
+    /// sync-check:within-frames` (ambiguous 10); false under
+    /// `consecutive`, where it needs `check` good markers in a row.
+    pub check_within: bool,
     /// Which frames are given, the reading of `--resolve-open
     /// frames-given` (undefined 188): `reject`, `locked-only` or
     /// `from-locking-frame`; empty where the stream has no sync states.
@@ -6988,6 +6994,7 @@ value_record!(
         verify,
         check,
         check_relock,
+        check_within,
         frames_given,
         invert_after,
         invert_fails,

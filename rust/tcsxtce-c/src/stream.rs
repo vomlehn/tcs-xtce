@@ -155,6 +155,12 @@ pub struct xtce_pk_frame_spec<'a> {
     /// the miss that took the stream there (`--resolve-open
     /// check-zero:relock-at-once`), not on to Search (`search-at-once`).
     pub check_relock: bool,
+    /// Whether Check goes back to Lock at one good pattern found within
+    /// `check` frames of the miss that took the stream there, and on to
+    /// Search after `check` frames without one (`--resolve-open
+    /// sync-check:within-frames`), not needs `check` good patterns in a
+    /// row (`consecutive`).
+    pub check_within: bool,
     /// Which frames are given, as `--resolve-open frames-given` reads it:
     /// `XTCE_PK_FRAMES_REJECT`, `XTCE_PK_FRAMES_LOCKED_ONLY` or
     /// `XTCE_PK_FRAMES_FROM_LOCKING`; any other code is read as
@@ -239,6 +245,9 @@ pub struct xtce_pk_frame_sync<'a> {
     /// How many times Verify has failed since the stream was last locked
     /// or inverted.
     pub fails: c_uint,
+    /// In Check under the spec's `check_within`, the frames passed there
+    /// without a good pattern, the miss that took it there not counted.
+    pub missed: c_uint,
     /// 1 if AutoInvert has inverted the stream, else 0.
     pub flip: u8,
     /// How many times it has entered each state, indexed by
@@ -273,6 +282,7 @@ impl<'a> xtce_pk_frame_sync<'a> {
             verify: sp.verify,
             check: sp.check,
             check_relock: sp.check_relock,
+            check_within: sp.check_within,
             frames_given: FramesGiven::of(sp.frames_given)
                 .unwrap_or(FramesGiven::Reject),
             invert_after: sp.invert_after,
@@ -307,6 +317,7 @@ impl<'a> xtce_pk_frame_sync<'a> {
             good: self.good,
             searched: self.searched,
             fails: self.fails,
+            missed: self.missed,
             flip: self.flip,
             entered: self.entered,
         }
@@ -332,6 +343,7 @@ impl<'a> xtce_pk_frame_sync<'a> {
         self.good = st.good;
         self.searched = st.searched;
         self.fails = st.fails;
+        self.missed = st.missed;
         self.flip = st.flip;
         self.entered = st.entered;
     }
@@ -535,6 +547,7 @@ pub fn xtce_pk_frame_sync_init<'a>(
         good: 0,
         searched: 0,
         fails: 0,
+        missed: 0,
         flip: 0,
         entered: [0; 4],
         invert: None,

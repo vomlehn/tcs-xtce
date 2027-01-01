@@ -552,6 +552,9 @@ impl Compiler<'_> {
                 ),
             );
         }
+        // Under within-frames one good marker within that many frames
+        // is enough; the two readings agree where it is 1 or less.
+        out.check_within = self.resolve.is("sync-check", "within-frames");
         if out.check == 0 {
             self.check_zero(&mut out, &where_)?;
         }

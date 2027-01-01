@@ -294,6 +294,11 @@ impl FrameSync {
     ///                     stream there (`--resolve-open
     ///                     check-zero:relock-at-once`), not on to Search
     ///                     (`search-at-once`).
+    /// * `check_within`  - Whether Check goes back to Lock at one good
+    ///                     pattern within `check` frames of the miss that
+    ///                     took the stream there (`--resolve-open
+    ///                     sync-check:within-frames`), not needs `check`
+    ///                     good patterns in a row (`consecutive`).
     /// * `frames_given`  - Which frames are given (`--resolve-open
     ///                     frames-given`): `"reject"`, `"locked-only"` or
     ///                     `"from-locking-frame"`.
@@ -317,7 +322,8 @@ impl FrameSync {
                         pcm = "NRZL", inverted = false, invert_fails = 0,
                         invert_revert = false, invert_bits = false,
                         invert_start = false, start_one = false,
-                        check_relock = false, frames_given = "reject",
+                        check_relock = false, check_within = false,
+                        frames_given = "reject",
                         stream = String::new(), inverter = String::new()))]
     #[allow(clippy::too_many_arguments)] // Python's keyword arguments
     fn new(
@@ -339,6 +345,7 @@ impl FrameSync {
         invert_start: bool,
         start_one: bool,
         check_relock: bool,
+        check_within: bool,
         frames_given: &str,
         stream: String,
         inverter: String,
@@ -361,6 +368,7 @@ impl FrameSync {
             verify,
             check,
             check_relock,
+            check_within,
             frames_given,
             invert_after,
             invert_fails,

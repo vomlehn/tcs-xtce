@@ -655,6 +655,7 @@ fn synchronizer<'m>(
             verify: st.verify as u32,
             check: st.check as u32,
             check_relock: st.check_relock,
+            check_within: st.check_within,
             frames_given: FramesGiven::named(&st.frames_given)
                 .unwrap_or(FramesGiven::Reject),
             invert_after: st.invert_after.max(0) as u64,

@@ -4066,6 +4066,7 @@ impl<'m> RustEmitter<'m> {
                     ("verify", st.verify.to_string()),
                     ("check", st.check.to_string()),
                     ("check_relock", tf(st.check_relock).into()),
+                    ("check_within", tf(st.check_within).into()),
                     (
                         "frames_given",
                         format!(

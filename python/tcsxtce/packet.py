@@ -623,8 +623,8 @@ class FrameSync:
                  invert_fails: int = 0, invert_revert: bool = False,
                  invert_bits: bool = False, invert_start: bool = False,
                  start_one: bool = False, check_relock: bool = False,
-                 frames_given: str = "reject", stream: str = "",
-                 inverter: str = "") -> None:
+                 check_within: bool = False, frames_given: str = "reject",
+                 stream: str = "", inverter: str = "") -> None:
         """Makes a synchronizer in Search, with no bits.
 
         Args:
@@ -666,6 +666,11 @@ class FrameSync:
                            there (``--resolve-open
                            check-zero:relock-at-once``), not on to Search
                            (``search-at-once``).
+            check_within:  Whether Check goes back to Lock at one good
+                           pattern within ``check`` frames of the miss that
+                           took the stream there (``--resolve-open
+                           sync-check:within-frames``), not needs ``check``
+                           good patterns in a row (``consecutive``).
             frames_given:  Which frames are given (``--resolve-open
                            frames-given``): ``"reject"``, which stops the
                            synchronizer at a frame whose pattern was found
@@ -685,7 +690,7 @@ class FrameSync:
             frame_bits, pattern, mask, pattern_bits, location, max_errors,
             aperture, verify, check, invert_after, pcm, inverted, invert_fails,
             invert_revert, invert_bits, invert_start, start_one, check_relock,
-            frames_given, stream, inverter)
+            check_within, frames_given, stream, inverter)
         self.invert = None
 
     def push(self, data) -> list:
