@@ -586,7 +586,7 @@ one.
 
 So a document is either valid against the schema, or not read at all:
 what tcs-xtce says of a document's meaning is said only of one the
-schema allows. So a reference with ``:``, which the schema's patterns
+schema allows, with the one deliberate departure below. So a reference with ``:``, which the schema's patterns
 refuse, is never read as naming an item through an alias
 (`contradictory 70`_, and its reading in the list below).
 
@@ -611,12 +611,28 @@ document is converted to 1.3 with tcs-xtcee), unless
 ``--match-implementation element-namespace:yamcs`` reads elements by
 their names alone, as Yamcs does; then it is read unchecked.
 
-libxml2 accepts a reference to an array's entry or an aggregate's member
-whose name is one character long, such as ``T[2]`` or ``T.m``, which the
-schema's pattern, read literally, refuses and the schema's description
-of the type allows; the check leaves it to the reader, which refuses it
-as invalid as the document is read, as the pattern is the schema's rule
-(`reading-contradictory-89`_).
+One departure from the schema's patterns is deliberate: a
+``parameterRef`` or ``outputParameterRef`` with an index or a member
+after a name of one character, such as ``T[2]``, ``T.m`` or ``S/T[2]``,
+is valid, though the pattern of ``ExpandedNameReferenceWithPathType``
+(XTCE 1.3 schema, line 5371), read as XML Schema reads a pattern,
+refuses it. Everything else in XTCE allows it: the type's annotation
+(line 5368), which says arrays and aggregates are possible and that
+the name is a ``NameType``, which may be one character; the same
+reference without a path, ``ExpandedNameReferenceNoPathType`` (line
+5355), whose pattern allows ``T[2]``; the specification's Note on Names
+(XTCE 1.3, 6.1, p. 5); and the Element Description (CCSDS 660.1-G-2,
+3.3.3.2, p. 3-3). The pattern refuses it only by how it is built: its
+group for indexes and members begins with a second name, so a name of
+one character can't come before an index or a member. Where the
+normative texts conflict, the Element Description breaks the tie, so
+tcs-xtce excuses the pattern's refusal of exactly this case, always,
+and reads the reference like any other; every other value the pattern
+refuses is still refused (`reading-contradictory-89`_). libxml2 2.15.2
+accepts these values anyway, through a fault in how it matches such
+patterns (it takes ``a[1]x`` too, which the pattern refuses), so the
+decision is tcs-xtce's own reader's, not libxml2's: the reader refuses
+every reference the pattern refuses but this case.
 
 Nothing is fetched from the network while checking: libxml2 reads each
 document without network access, expands no entity and loads no DTD,

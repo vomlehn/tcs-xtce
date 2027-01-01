@@ -356,9 +356,13 @@ pub fn check(
     let unreadable = problems.iter().all(|p| p.domain == DOMAIN_PARSER);
     let lines = Lines::new(text);
     let prefix = xtce_prefix(doc);
+    let excused = excused(&problems);
     let mut found: Vec<Found> = Vec::new();
     let mut seen: Vec<Option<String>> = Vec::new();
     for p in &problems {
+        if excused.contains(&(p.node_path.clone(), attribute_named(p))) {
+            continue;
+        }
         // An identity constraint's complaint at a node already refused,
         // such as a key whose field is the value refused, says nothing
         // more.
@@ -419,6 +423,71 @@ pub fn check(
     })
 }
 
+/// Names the attribute a problem is about, as libxml2 writes it.
+///
+/// # Arguments
+///
+/// * `p` - The problem.
+///
+/// # Returns
+///
+/// The attribute's name, such as `parameterRef` or
+/// `{http://www.w3.org/XML/1998/namespace}lang`; `None` for an element's
+/// text or content.
+fn attribute_named(p: &Problem) -> Option<String> {
+    quoted(&p.message, ", attribute '").map(str::to_string)
+}
+
+/// Finds the values whose refusal by the schema tcs-xtce always excuses:
+/// a reference of `ExpandedNameReferenceWithPathType` with an index or a
+/// member after a name of one character, such as `a[1]`, which the
+/// type's pattern refuses though the rest of XTCE allows it
+/// (contradictory 89; see [`crate::path_reference`]). Nothing else the
+/// pattern refuses is excused.
+///
+/// libxml2 2.15.2 happens to accept these values, through a fault in how
+/// it matches such patterns, so this matters for a libxml2 without that
+/// fault; it keeps the reader, not libxml2's fault, the place that
+/// decides.
+///
+/// # Arguments
+///
+/// * `problems` - What libxml2 reported.
+///
+/// # Returns
+///
+/// Each excused value's node path and attribute, as [`attribute_named`]
+/// gives it; every problem there, the pattern's and the type's that
+/// follows it, is left out.
+fn excused(problems: &[Problem]) -> Vec<(Option<String>, Option<String>)> {
+    problems
+        .iter()
+        .filter(|p| short_name_refused(p))
+        .map(|p| (p.node_path.clone(), attribute_named(p)))
+        .collect()
+}
+
+/// Says whether a problem is the pattern of
+/// `ExpandedNameReferenceWithPathType` refusing an index or a member
+/// after a name of one character (see [`excused`]).
+///
+/// # Arguments
+///
+/// * `p` - What libxml2 reported.
+///
+/// # Returns
+///
+/// Whether it is.
+fn short_name_refused(p: &Problem) -> bool {
+    use crate::path_reference::{form, Form, WITH_PATH};
+    p.code == PATTERN
+        && p.domain != DOMAIN_PARSER
+        && p.str2.as_deref() == Some(WITH_PATH)
+        && p.str1
+            .as_deref()
+            .is_some_and(|v| matches!(form(v), Form::ShortName { .. }))
+}
+
 /// Reads a document checked against its schema first, as reading a whole
 /// document does: [`check_document`], then the reading.
 ///
@@ -471,6 +540,10 @@ pub fn checked<T>(
 /// libxml2's `XML_SCHEMAV_CVC_IDC`: an identity constraint (a key, a
 /// unique constraint or a key reference) broken.
 const IDC: i32 = 1877;
+
+/// libxml2's code for a value its type's pattern doesn't match,
+/// XML_SCHEMAV_CVC_PATTERN_VALID.
+const PATTERN: i32 = 1839;
 
 /// Makes one error of each place refused.
 ///
@@ -1345,6 +1418,41 @@ mod tests {
             str3: None,
             int1: 0,
         }
+    }
+
+    #[test]
+    fn a_short_name_refused_by_the_pattern_is_excused() {
+        // libxml2 2.15.2 accepts these, but a validator that applies the
+        // pattern exactly refuses them, and tcs-xtce reads them as valid
+        // (contradictory 89).
+        let with_path = crate::path_reference::WITH_PATH;
+        for v in ["a[1]", "q.w", "S/a[1]", "a[1][2].b", "/S/a.b[2]"] {
+            let p = at_attribute(PATTERN, "[facet 'pattern']", v, with_path);
+            assert!(short_name_refused(&p), "{v}");
+            let type_too = at_attribute(1824, "not valid", v, "");
+            assert_eq!(
+                excused(&[p, type_too]),
+                [(Some("/*".to_string()), Some("a".to_string()))],
+                "{v}"
+            );
+        }
+    }
+
+    #[test]
+    fn nothing_else_the_pattern_refuses_is_excused() {
+        let with_path = crate::path_reference::WITH_PATH;
+        // Values the pattern refuses that XTCE doesn't allow either.
+        for v in ["a[x]", "a..b", "ab[1", "a:b", "a[1]c"] {
+            let p = at_attribute(PATTERN, "[facet 'pattern']", v, with_path);
+            assert!(!short_name_refused(&p), "{v}");
+        }
+        // The same value refused by another type's pattern.
+        let p = at_attribute(PATTERN, "[facet 'pattern']", "a[1]", "[a-z]+");
+        assert!(!short_name_refused(&p));
+        // Another kind of problem with the value.
+        let p = at_attribute(1830, "[facet 'length']", "a[1]", with_path);
+        assert!(!short_name_refused(&p));
+        assert!(excused(&[p]).is_empty());
     }
 
     #[test]

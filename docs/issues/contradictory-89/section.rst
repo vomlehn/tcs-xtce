@@ -73,9 +73,12 @@ pattern nor any reading of it; so its validation can't be relied on to
 judge these references. Python's ``re.fullmatch``, which reads the pattern
 as XML Schema does, refuses ``a[1]`` and takes ``ab[1]``.
 
-Why no option: the pattern is a validity rule of XTCE's normative part
-(XTCE 1.3, clause 2, p. 1, and 6.3, p. 16), and the annotation is
-documentation, which makes no reference valid.
+Why no option: the normative texts conflict, the pattern against the
+annotation, the sibling ``ExpandedNameReferenceNoPathType`` and the
+specification's Note on Names, and the Element Description (3.3.3.2)
+breaks the tie: such a reference is valid, and the pattern's refusal of
+it, which comes from its group for indexes and members beginning with a
+second name, is excused for exactly this case.
 
 tcs-xtce's reading: `contradictory 89 in the manual
 <tcs-xtce.html#reading-contradictory-89>`__.

@@ -6,8 +6,8 @@
      ``.`` before it, such as ``ab[1]c``, ``ab.c[1]d``, ``S/ab[1]c`` or
      ``ab[1][2]c``, naming the value, the attribute and the element, and
      saying to put a ``.`` before a member's name, as in ``ab[1].c``. It
-     does so under every reading of `contradictory 89`_, and no setting
-     relaxes it.
+     does so whatever the length of the name before the index (see
+     `contradictory 89`_), and no setting relaxes it.
 
      Why no option: no reading of the pattern is reasonable. Nothing in
      XTCE says what a name after an index would name: the annotation of

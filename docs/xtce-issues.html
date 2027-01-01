@@ -8998,9 +8998,15 @@ where the furthest entries do. For a container that a
 <tt class="docutils literal">SequenceEntryProcessor.extractContainerEntry</tt> moves on by the
 <tt class="docutils literal">SizeInBits</tt> of the root of the included container's chain, where
 that has one, under any reading of this point.</p>
+<p>Settled where a matched container's size always holds its entries: the
+schema's <tt class="docutils literal">SizeInBits</tt> is the bits a container occupies (XTCE 1.3
+schema, line 3904), and the schema is XTCE's normative part (XTCE 1.3,
+clause 2, p. 1, and 6.3, p. 16), over the Element Description's sizing
+of the union by its largest <tt class="docutils literal">EntryList</tt> (5.5, p. 5-15). Open where the
+entries may run past the size.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-41">incomplete 41 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">union-size</span></tt>, with the resolutions <tt class="docutils literal">reject</tt>, the default, and
-<tt class="docutils literal"><span class="pre">declared-size</span></tt>.</p>
+<span class="pre">union-size</span></tt>, for a size its container's entries may run past, with the
+resolutions <tt class="docutils literal">reject</tt>, the default, and <tt class="docutils literal"><span class="pre">declared-size</span></tt>.</p>
 </div>
 <div class="section" id="incomplete-21-where-a-message-s-matchcriteria-find-their-values">
 <span id="incomplete-21"></span><h3>Incomplete 21: Where a message's <tt class="docutils literal">MatchCriteria</tt> find their values</h3>
@@ -11592,6 +11598,13 @@ extended, 80&quot;, which the type's <tt class="docutils literal">FloatSizeInBit
 line 4132, XTCE 1.2 line 3896), of 32, 64 and 128, doesn't allow.</li>
 <li>660.0-B-2: as XTCE 1.2, p. 17, and through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Why no option for a size the schema's notes give only other formats:
+the schema's <tt class="docutils literal">appinfo</tt> on <tt class="docutils literal">sizeInBits</tt> (XTCE 1.3 schema, line 4072)
+has the size checked against the format, and its notes say which sizes
+each format takes; the Element Description's leaving that to the
+implementation (4.3.2.2.5.7.1, p. 4-34) conflicts with it, and the
+schema is XTCE's normative part (XTCE 1.3, clause 2, p. 1, and 6.3,
+p. 16).</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-6">contradictory 6 in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-7-more-than-one-size-on-a-string">
@@ -11828,6 +11841,10 @@ of the valid labels for the ParameterType is specified&quot;; 4.4.5.2.3.3,
 argument of type <tt class="docutils literal">ONorOFFEnum</tt>.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Why no option: the schema, XTCE's normative part (XTCE 1.3, clause 2,
+p. 1, and 6.3, p. 16), gives a label in every place, as the Element
+Description's text does; only an example of the Element Description
+conflicts with it.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-10">contradictory 10 in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-11-a-value-too-large-for-what-it-is-compared-with">
@@ -12091,6 +12108,10 @@ zeroStringValue Attribute, p. 4-98: &quot;(default is 'false')&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-39">contradictory 39 in the manual</a>.</p>
+<p>Why no option: the schema's defaults are what a document that leaves
+the attributes out has, and the schema is XTCE's normative part (XTCE
+1.3, clause 2, p. 1, and 6.3, p. 16); the Element Description's
+lowercase defaults conflict with it.</p>
 </div>
 <div class="section" id="contradictory-40-what-an-epoch-may-be">
 <span id="contradictory-40"></span><h3>Contradictory 40: What an <tt class="docutils literal">Epoch</tt> may be</h3>
@@ -12966,6 +12987,10 @@ one, the entry repeats one time, resulting in two entries&quot;; 5.3.3,
 as an entry without RepeatEntry&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Why no option for XTCE 1.3: its schema, XTCE's normative part (XTCE 1.3,
+clause 2, p. 1, and 6.3, p. 16), makes the count the number of entries;
+the Element Description conflicts with it. XTCE 1.2's text fits both
+readings, so the point stays open for XTCE 1.2 documents.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-15">contradictory 15 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-080">1213-080</a>, <a class="reference external" href="xtce-version-differences.html#v1213-081">1213-081</a>.</p>
 </div>
@@ -13266,10 +13291,11 @@ and <tt class="docutils literal">&lt;xtce:FixedFrameStream <span class="pre">nam
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-43">contradictory 43 in the manual</a>.</p>
-<p>For a pattern that holds more than its <tt class="docutils literal">patternLengthInBits</tt>,
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sync-pattern-length</span></tt> gives a choice of readings; a
-reading that takes the whole pattern is not offered, as it contradicts
-the schema.</p>
+<p>Why no option: the schema, XTCE's normative part (XTCE 1.3, clause 2,
+p. 1, and 6.3, p. 16), says to truncate the pattern from the left, and
+its <tt class="docutils literal">BinaryDataType</tt> annotation (XTCE 1.3 schema, lines 3351 and 3365)
+says that truncating from the left drops the most significant bits;
+the Element Description's example conflicts with it.</p>
 </div>
 <div class="section" id="contradictory-44-an-includecondition-the-5-5-example-doesn-t-have">
 <span id="contradictory-44"></span><h3>Contradictory 44: An <tt class="docutils literal">IncludeCondition</tt> the 5.5 example doesn't have</h3>
@@ -13603,6 +13629,11 @@ container. Read by the schema, the example makes no packet.</p>
 4-91.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Why no option: the schema, XTCE's normative part (XTCE 1.3, clause 2, p.
+1, and 6.3, p. 16), says an abstract container or meta-command is not
+instantiated (XTCE 1.3 schema, lines 661 and 2102), as the Element
+Description's inheritance rules do; only its inheritance example makes
+one a packet.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-61">contradictory 61 in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-79-a-condition-on-a-value-that-comes-later">
@@ -13735,11 +13766,19 @@ MetaCommand&quot;.</li>
 <tt class="docutils literal">BaseMetaCommand</tt> (line 953) says &quot;Arguments of the base MetaCommand
 are further specified&quot; (line 955), and its <tt class="docutils literal">ArgumentAssignmentList</tt>
 (line 959) has <tt class="docutils literal"><span class="pre">minOccurs=&quot;0&quot;</span></tt>.</li>
-<li>660.1-G-2: not addressed; 4.4.5.2.3.3, &quot;ArgumentAssignmentList
-Element&quot;, p. 4-163, describes the list without saying whether it is
-required.</li>
+<li>660.1-G-2: 4.4.5.2.3.3, &quot;ArgumentAssignmentList Element&quot;, p. 4-163,
+describes the list without saying whether it is required; Table 4-20,
+p. 4-164, gives a child's assignments &quot;if present&quot; and otherwise the
+parent's content; and two examples derive a meta-command with no list:
+4.4.5.2.4.1, p. 4-165 (<tt class="docutils literal">BaseCmd</tt>), and 5.6.3.2, p. 5-23
+(<tt class="docutils literal">CCSDSCommand</tt>).</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Why no option: the schema's <tt class="docutils literal"><span class="pre">minOccurs=&quot;0&quot;</span></tt> is a validity rule of
+XTCE's normative part (XTCE 1.3, clause 2, p. 1, and 6.3, p. 16), and
+no <tt class="docutils literal">appinfo</tt> requires the list; the annotation's &quot;required&quot; is
+documentation, which gives meaning but makes no document invalid. The
+Element Description agrees with the schema.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-24">contradictory 24 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-089">1213-089</a>.</p>
 </div>
@@ -13786,6 +13825,13 @@ which the schema gives <tt class="docutils literal"><span class="pre">minOccurs=
 line 1822); 4.4.5.2.4.6, p. 4-167: &quot;It should not be included otherwise&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Settled for a <tt class="docutils literal">CommandContainer</tt> without a <tt class="docutils literal">BaseContainer</tt>: the
+Element Description's rule, that the container is inherited only where
+the <tt class="docutils literal">BaseContainer</tt> is set, holds, and its sentence that the XTCE
+syntax requires the <tt class="docutils literal">BaseContainer</tt> (4.4.5.2.4.1, p. 4-165) conflicts
+with the schema's <tt class="docutils literal"><span class="pre">minOccurs=&quot;0&quot;</span></tt> (XTCE 1.3 schema, line 1881), the
+schema being XTCE's normative part (XTCE 1.3, clause 2, p. 1, and 6.3,
+p. 16).</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-25">contradictory 25 in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-62-systemname-on-an-argument">
@@ -14224,7 +14270,10 @@ p. 15: &quot;CommandContainers may also be constructed using inheritance&quot;.<
 <tt class="docutils literal">containerRef</tt> takes any container's name. It may not: that
 <tt class="docutils literal">BaseContainer</tt>'s annotation (line 1883): &quot;When a MetaCommand
 inherits/extends another MetaCommand, this references the
-CommandContainer from the BaseMetaCommand&quot;.</li>
+CommandContainer from the BaseMetaCommand&quot;. It may not, for another
+meta-command's container: <tt class="docutils literal">MetaCommandType</tt>'s annotation (line
+2039): &quot;A MetaCommand's CommandContainer is private except as
+referred to in BaseMetaCommand&quot;.</li>
 <li>XTCE 1.2 specification: not addressed, as in 1.3.</li>
 <li>XTCE 1.2 schema: the same, <tt class="docutils literal">CommandContainerType</tt> (line 1810), its
 <tt class="docutils literal">BaseContainer</tt> of <tt class="docutils literal">BaseContainerType</tt> (line 405), and the
@@ -14247,6 +14296,12 @@ its Table 4-20, &quot;MetaCommand Inheritance Rules&quot;, for
 CommandContainer/BaseContainer set. Otherwise, it is not inherited&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Another meta-command's container is settled: the schema makes it private
+to the meta-commands that name it as their <tt class="docutils literal">BaseMetaCommand</tt>, and the
+schema is XTCE's normative part (XTCE 1.3, clause 2, p. 1, and 6.3, p.
+16), so the Element Description's general &quot;can extend another
+MetaCommand/CommandContainer&quot; doesn't reach it. A container of a
+<tt class="docutils literal">CommandContainerSet</tt> or of telemetry stays open.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-80">contradictory 80 in the manual</a>.</p>
 </div>
 </div>
@@ -14476,7 +14531,13 @@ backslash.</li>
 <li>660.1-G-2: 3.3.3.1, &quot;General&quot;, p. 3-3: &quot;'NameType' is a restricted
 string with the pattern of '[^./:[] ]+'&quot;, the 1.2 pattern.</li>
 <li>660.0-B-2: as XTCE 1.2, p. 15.</li>
+<li>XTCE 1.3 specification: clause 2, &quot;Conformance&quot;, p. 1, and 6.3, &quot;The
+Schema&quot;, p. 16: the schema is normative, and a document that complies
+with it and its <tt class="docutils literal">appinfo</tt> rules is compliant.</li>
 </ul>
+<p>Why no option: the schema's pattern is the normative rule for names
+(XTCE 1.3, clause 2 and 6.3), and the Note on Names is no validity rule,
+so a name the pattern allows is compliant.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-32">contradictory 32 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-001">1213-001</a>.</p>
 </div>
@@ -14549,6 +14610,12 @@ as the annotation reads it, but also <tt class="docutils literal">a[1]x</tt>, wh
 pattern nor any reading of it; so its validation can't be relied on to
 judge these references. Python's <tt class="docutils literal">re.fullmatch</tt>, which reads the pattern
 as XML Schema does, refuses <tt class="docutils literal">a[1]</tt> and takes <tt class="docutils literal">ab[1]</tt>.</p>
+<p>Why no option: the normative texts conflict, the pattern against the
+annotation, the sibling <tt class="docutils literal">ExpandedNameReferenceNoPathType</tt> and the
+specification's Note on Names, and the Element Description (3.3.3.2)
+breaks the tie: such a reference is valid, and the pattern's refusal of
+it, which comes from its group for indexes and members beginning with a
+second name, is excused for exactly this case.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-89">contradictory 89 in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-33-the-default-rangeform">
@@ -14581,6 +14648,12 @@ of its default, to inside&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-33">contradictory 33 in the manual</a>.</p>
+<p>Why no option: the schema's <tt class="docutils literal"><span class="pre">default=&quot;outside&quot;</span></tt> is what a range that
+leaves <tt class="docutils literal">rangeForm</tt> out has, and the schema is XTCE's normative part
+(XTCE 1.3, clause 2, p. 1, and 6.3, p. 16); the two sentences of the
+Element Description that call inside the default conflict with it, and
+with the Element Description's own 4.3.2.3.7.2.1 and the first part of
+4.3.2.3.8.1.</p>
 </div>
 <div class="section" id="contradictory-34-a-received-value-outside-its-validrange">
 <span id="contradictory-34"></span><h3>Contradictory 34: A received value outside its <tt class="docutils literal">ValidRange</tt></h3>

@@ -2045,13 +2045,13 @@ impl<'a> Reader<'a> {
 
     /// Parses an attribute holding a reference of XTCE 1.3's
     /// `ExpandedNameReferenceWithPathType`: refuses one holding white
-    /// space as [`Reader::attr_reference`] does, then one that no reading
-    /// of the type allows, and one with an index or a member after a name
-    /// of one character, which the type's pattern refuses (contradictory
-    /// 89), and one with a name directly after an
-    /// index, as in `ab[1]c`, which the type's pattern allows and nothing
-    /// gives a meaning, under every reading (undefined 143). One holding a
-    /// `:` no reading allows, as no reference names an alias
+    /// space as [`Reader::attr_reference`] does, then one that XTCE
+    /// doesn't allow, and one with a name directly after an index, as in
+    /// `ab[1]c`, which the type's pattern allows and nothing gives a
+    /// meaning (undefined 143). One with an index or a member after a
+    /// name of one character, as in `a[1]`, is taken, as XTCE allows it,
+    /// though the type's pattern refuses it (contradictory 89). One
+    /// holding a `:` is refused, as no reference names an alias
     /// (contradictory 70); see [`crate::path_reference`].
     ///
     /// # Arguments
@@ -2066,11 +2066,10 @@ impl<'a> Reader<'a> {
     ///
     /// # Errors
     ///
-    /// Fails as [`Reader::attr_reference`] does; at the start tag, if no
-    /// reading allows the reference, saying what a reference is; if its
-    /// name before an index or a member is one character; and if a name
-    /// follows an index directly, saying to put a `.` before a member's
-    /// name.
+    /// Fails as [`Reader::attr_reference`] does; at the start tag, if XTCE
+    /// doesn't allow the reference, saying what a reference is; and if a
+    /// name follows an index directly, saying to put a `.` before a
+    /// member's name.
     pub fn attr_path_reference(
         &self,
         tag: &Tag<'a>,
@@ -2081,7 +2080,9 @@ impl<'a> Reader<'a> {
         let v = self.attr_reference(tag, name, raw)?;
         let where_ = || format!("attribute {name} on <{}>", tag.name);
         match pr::form(&v) {
-            Form::Valid => Ok(v),
+            // An index or a member after a one-character name is valid
+            // (contradictory 89), though the type's pattern refuses it.
+            Form::Valid | Form::ShortName { .. } => Ok(v),
             Form::NameAfterIndex { at } => Err(self.error_at(
                 tag.offset,
                 format!(
@@ -2089,10 +2090,6 @@ impl<'a> Reader<'a> {
                     where_(),
                     pr::name_after_index_message(&v, at)
                 ),
-            )),
-            Form::ShortName { name: one } => Err(self.error_at(
-                tag.offset,
-                format!("{}: {}", where_(), pr::short_name_message(&v, one)),
             )),
             Form::Invalid => Err(self.error_at(
                 tag.offset,

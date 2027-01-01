@@ -984,9 +984,6 @@ how to get the old behaviour back where there is a way.
   - `base-assignments` (contradictory 24): a `BaseMetaCommand` without
     an `ArgumentAssignmentList` assigns nothing, as the schema's
     `minOccurs="0"` allows.
-  - `path-short-name` (contradictory 89): an index or member after a
-    name of one character is refused as invalid, as the schema's pattern
-    refuses it; the reading `any-name` is gone.
   - `enum-number` (contradictory 10): an enumeration's value is one of
     its labels; a number that is no label is refused, where the pin
     `label-first` took it as a value, and `value-first` is gone.
@@ -1008,6 +1005,18 @@ how to get the old behaviour back where there is a way.
     `Count` is `--resolve-open repeat-count-12`'s, refused by default,
     `count-all` or `count-extra`, which adds one as the document is
     converted.
+- `path-short-name` (contradictory 89) is settled with no option: a
+  `parameterRef` or `outputParameterRef` with an index or a member after
+  a name of one character, such as `a[1]`, `q.w` or `S/a[1]`, is valid
+  and read like any other reference, where the default refused it. Only
+  the pattern of `ExpandedNameReferenceWithPathType` refuses it; the
+  type's annotation, the sibling `ExpandedNameReferenceNoPathType`, the
+  specification's Note on Names and the Element Description (3.3.3.2)
+  allow it, and where normative texts conflict the Element Description
+  breaks the tie (the user's decision P-3). tcs-xtce excuses the
+  pattern's refusal of exactly this case, always; every other reference
+  the pattern refuses is still refused. `path-short-name:reject` and
+  `path-short-name:any-name` are gone.
 - These open points are narrowed so, their other cases unchanged:
   - `union-size` (incomplete 41): a matched container's own `SizeInBits`
     that always holds its entries is its extent among the containers laid

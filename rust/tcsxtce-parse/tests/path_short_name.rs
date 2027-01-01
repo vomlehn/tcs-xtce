@@ -1,19 +1,24 @@
 //! Tests of the references of XTCE 1.3's
 //! `ExpandedNameReferenceWithPathType`, the type of every `parameterRef`
 //! and `outputParameterRef`, as tcs-xtce reads them (contradictory 89):
-//! an index or a member after a name of one character is refused as
-//! invalid, as the type's pattern, the schema's rule, refuses it, though
-//! the type's annotation allows it; a reference that neither allows is
-//! refused too. Each attribute of the type that tcs-xtce reads is tried,
-//! with this version's defaults and with tcs-xtce 0's, whose
-//! `path-short-name:any-name` took such a reference.
+//! an index or a member after a name of one character, as in `a[1]`, is
+//! valid and read like any other reference, as XTCE's texts but the
+//! type's pattern say, with no option; every other reference the pattern
+//! refuses is still refused. Each attribute of the type that tcs-xtce
+//! reads is tried, with this version's defaults and with tcs-xtce 0's,
+//! and references with a one-character name are followed to what they
+//! name.
 
 mod xtce;
 
+use tcsxtce_parse::model::{Item, Mission};
 use tcsxtce_parse::resolve::Resolutions;
 use tcsxtce_parse::setting::{render, Spelling};
 use tcsxtce_parse::Document;
-use xtce::space;
+use xtce::{
+    aggregate, aggregate_mission, array_mission, compile_with, criterion, dim,
+    first, fixed, space, Options,
+};
 
 /// An attribute of `ExpandedNameReferenceWithPathType`, in a piece of a
 /// document that holds it.
@@ -258,7 +263,8 @@ fn read(
 const READINGS: [&str; 2] = ["", "all:tcsxtce-0"];
 
 /// References with an index or a member after a name of one character.
-const SHORT: [&str; 4] = ["a[1]", "a.b", "S/a[1]", "/S/a.b[2]"];
+const SHORT: [&str; 6] =
+    ["a[1]", "q.w", "S/a[1]", "/S/a.b[2]", "a[1][2].b", "../a[1]"];
 
 /// References that every reading allows.
 const AGREED: [&str; 5] = ["a", "ab[1]", "ab.c", "S/ab[1]", "/S/ab.c[2]"];
@@ -288,59 +294,25 @@ fn each_site(
     }
 }
 
-/// Asserts that a reference with a one-character name before an index or
-/// a member is refused at a site, naming the attribute, the element, the
-/// issue and why.
-///
-/// # Arguments
-///
-/// * `r`       - The reference.
-/// * `resolve` - The `--resolve-open` value: none, or tcs-xtce 0's.
-fn assert_short_refused(r: &'static str, resolve: &'static str) {
-    each_site(r, resolve, |site, got| {
-        let m = got.expect_err(r);
-        let at = format!("attribute {} on <{}>", site.attr, site.element);
-        assert!(m.contains(&at), "{at}: {m}");
-        let name = r.rsplit('/').next().unwrap();
-        let name = &name[..1];
-        for want in [
-            format!("reference '{r}' has an index or a member after the"),
-            format!("one-character name '{name}'"),
-            "makes no reference valid".to_string(),
-            "(contradictory 89)".to_string(),
-        ] {
-            let m = m.replace("\n", " ");
-            assert!(m.contains(&want), "{}: {want}: {m}", site.element);
+#[test]
+fn a_short_name_before_an_index_or_a_member_is_taken() {
+    // The type's pattern refuses these, but XTCE's other texts allow
+    // them, and the Green Book breaks the tie (contradictory 89): no
+    // option, and no reading refuses them.
+    for resolve in READINGS {
+        for r in SHORT {
+            each_site(r, resolve, |site, got| {
+                assert_eq!(got, Ok(()), "{resolve}: {r} in {}", site.element)
+            });
         }
-        assert!(!m.contains("path-short-name"), "{m}");
-    });
+    }
 }
 
 #[test]
-fn a_short_name_before_an_index_is_refused() {
-    assert_short_refused("a[1]", "");
-}
-
-#[test]
-fn a_short_name_before_a_member_is_refused() {
-    assert_short_refused("a.b", "");
-}
-
-#[test]
-fn a_short_name_after_a_relative_path_is_refused() {
-    assert_short_refused("S/a[1]", "");
-}
-
-#[test]
-fn a_short_name_after_an_absolute_path_is_refused() {
-    assert_short_refused("/S/a.b[2]", "");
-}
-
-#[test]
-fn tcsxtce_0_readings_refuse_a_short_name_too() {
-    // tcs-xtce 0 took it, under path-short-name:any-name, which is gone.
-    for r in SHORT {
-        assert_short_refused(r, "all:tcsxtce-0");
+fn path_short_name_is_no_option() {
+    for old in ["path-short-name:reject", "path-short-name:any-name"] {
+        let e = Resolutions::parse([old]).unwrap_err().to_string();
+        assert!(e.contains("no issue 'path-short-name'"), "{old}: {e}");
     }
 }
 
@@ -380,7 +352,7 @@ fn a_refusal_is_placed_at_its_element() {
         .iter()
         .find(|(s, _)| s.element == "ParameterRefEntry" && !s.command)
         .unwrap();
-    let text = document(site, piece, "a[1]");
+    let text = document(site, piece, "a[x]");
     let at = text.find("<ParameterRefEntry").unwrap();
     let line = text[..at].matches('\n').count() + 1;
     let m = read_text(&text, "").unwrap_err();
@@ -451,10 +423,73 @@ fn a_member_or_another_index_after_an_index_is_taken() {
 #[test]
 fn an_alias_reference_is_refused_by_the_schema() {
     // The schema's pattern has no ':', so the check against it refuses an
-    // alias reference, whatever path-short-name says, with no option:
-    // no reference names an item by an alias (contradictory 70).
+    // alias reference, though a one-character name may have an index
+    // (contradictory 89): no reference names an item by an alias
+    // (contradictory 70).
     each_site("ns:a[1]", "", |site, got| {
         let m = got.expect_err("ns:a[1]");
         assert!(!m.contains("alias-refs"), "{}: {m}", site.element);
     });
+}
+
+/// The readings the documents of the tests that follow a reference are
+/// compiled with: readings of the other issues they meet, which this
+/// version's defaults refuse.
+const OTHERS: &str = "valid-range:accept";
+
+/// Finds the criterion of the condition on item `i` of a mission's first
+/// container.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `i` - The item's index.
+///
+/// # Returns
+///
+/// The criterion's text.
+///
+/// # Panics
+///
+/// If the item has no condition.
+fn condition_text(m: &Mission, i: usize) -> String {
+    match &first(m).items[i] {
+        Item::Cond(c) => criterion(&c.criteria[0], m).text.clone(),
+        _ => panic!("item {i} has no condition"),
+    }
+}
+
+#[test]
+fn a_short_name_finds_the_element_it_indexes() {
+    // An array parameter named with one character, A, its element 1
+    // compared.
+    let text = array_mission(
+        &dim(&fixed(0), &fixed(2)),
+        r#"<ParameterRefEntry parameterRef="Arr"/>
+           <ParameterRefEntry parameterRef="F"><IncludeCondition>
+           <Comparison parameterRef="A[1]" value="1"/>
+           </IncludeCondition></ParameterRefEntry>"#,
+        "U8",
+        "U16",
+    )
+    .replace(r#"<Parameter name="Arr""#, r#"<Parameter name="A""#)
+    .replace(r#"parameterRef="Arr""#, r#"parameterRef="A""#);
+    let m = compile_with(&[&text], &Options::current(OTHERS));
+    assert_eq!(condition_text(&m, 1), "/Sat/A[1] == 1");
+}
+
+#[test]
+fn a_short_name_finds_the_member_it_names() {
+    // An aggregate parameter named with one character, G, its member N
+    // compared.
+    let text = aggregate_mission(
+        &aggregate("A", &[("N", "U8")]),
+        r#"<ParameterRefEntry parameterRef="G"/>
+           <ParameterRefEntry parameterRef="N"><IncludeCondition>
+           <Comparison parameterRef="G.N" value="1"/>
+           </IncludeCondition></ParameterRefEntry>"#,
+    )
+    .replace(r#"<Parameter name="Agg""#, r#"<Parameter name="G""#);
+    let m = compile_with(&[&text], &Options::current(OTHERS));
+    assert_eq!(condition_text(&m, 1), "/Sat/G.N == 1");
 }

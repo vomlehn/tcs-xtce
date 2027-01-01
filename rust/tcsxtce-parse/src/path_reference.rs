@@ -4,19 +4,25 @@
 //! perhaps with indexes into an array and members of an aggregate after
 //! it, such as `Bus/Power/Cells[2].volts`.
 //!
-//! The type's pattern and its annotation contradict each other
+//! The type's pattern and the rest of XTCE contradict each other
 //! (contradictory 89): read as XML Schema reads a pattern, against the
 //! whole value, the pattern allows an index or a member only after a
 //! name of at least two characters, so that `ab[1]` is a reference and
-//! `a[1]` isn't, though the annotation says the name is a `NameType`,
-//! which may be one character. The pattern is the schema's validity
-//! rule, and the annotation is documentation, which makes no reference
-//! valid, so such a reference is refused as invalid; the annotation's
-//! reading is kept only to say why, in the message.
+//! `a[1]` isn't, as its group for indexes and members begins with a
+//! second name. Everything else says the name may be one character: the
+//! type's annotation, which says arrays and aggregates may be referred
+//! to and that the name is a `NameType` (XTCE 1.3 schema, line 5368);
+//! the sibling type `ExpandedNameReferenceNoPathType` (line 5355), which
+//! allows `a[1]`; the XTCE 1.3 specification's note on names (6.1,
+//! p. 5); and the Element Description (CCSDS 660.1-G-2, 3.3.3.2,
+//! p. 3-3). Where normative texts conflict, the Green Book breaks the
+//! tie, so such a reference is valid and is read like any other: the
+//! pattern's failure for exactly this case is excused, always, and every
+//! other value the pattern refuses is still refused.
 //!
 //! Both are written as automata made from the schema's own patterns, so
 //! that what each allows is exactly what the schema says: the pattern's
-//! is the type's pattern, and the annotation's is the type's path
+//! is the type's pattern, and the one tcs-xtce reads is the type's path
 //! followed by the pattern of `ExpandedNameReferenceNoPathType`, the
 //! schema's reference to an array element or aggregate member without a
 //! path, whose name may be one character.
@@ -50,11 +56,11 @@ const NO_PATH: &str =
 /// `ExpandedNameReferenceWithPathType`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Form<'a> {
-    /// Every reading allows it.
+    /// The pattern and the rest of XTCE both allow it.
     Valid,
-    /// Only the annotation's reading allows it, and the pattern refuses it
-    /// as invalid: an index or a member follows a name of one character
-    /// (contradictory 89).
+    /// The pattern refuses it, but the rest of XTCE allows it, and
+    /// tcs-xtce reads it as valid: an index or a member follows a name of
+    /// one character (contradictory 89).
     ShortName {
         /// The one-character name.
         name: &'a str,
@@ -75,7 +81,7 @@ pub enum Form<'a> {
 struct Automata {
     /// What the type's pattern allows: [`WITH_PATH`].
     strict: Dfa,
-    /// What the type's annotation allows: [`PATH`] then [`NO_PATH`].
+    /// What the rest of XTCE allows: [`PATH`] then [`NO_PATH`].
     any_name: Dfa,
 }
 
@@ -219,31 +225,6 @@ pub fn name_after_index_message(value: &str, at: usize) -> String {
         crate::pyfmt::repr(value),
         crate::pyfmt::repr(&name),
         crate::pyfmt::repr(&fixed)
-    )
-}
-
-/// Words why a reference with an index or a member after a name of one
-/// character is invalid, for the message that refuses it.
-///
-/// # Arguments
-///
-/// * `value` - The reference.
-/// * `name`  - Its one-character name.
-///
-/// # Returns
-///
-/// What the reference is and why the readings differ on it.
-pub fn short_name_message(value: &str, name: &str) -> String {
-    format!(
-        "reference {} has an index or a member after the one-character \
-         name {}, which the pattern of XTCE 1.3's \
-         ExpandedNameReferenceWithPathType refuses, as it allows one only \
-         after a name of two or more characters; the type's annotation, \
-         which allows any name there, makes no reference valid \
-         (contradictory 89); give the item a name of two or more \
-         characters",
-        crate::pyfmt::repr(value),
-        crate::pyfmt::repr(name)
     )
 }
 

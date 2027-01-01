@@ -353,11 +353,11 @@ fn a_schema_libxml2_cant_use_is_refused_saying_what_to_do() {
 }
 
 #[test]
-fn a_one_character_name_with_an_index_or_a_member_is_left_to_the_reader() {
+fn a_one_character_name_with_an_index_or_a_member_is_read() {
     // Contradictory 89: ExpandedNameReferenceWithPathType's pattern, read
-    // literally, refuses these, and its description allows them. libxml2
-    // accepts them, so the check does, and the reader refuses them, as
-    // the pattern is the schema's rule.
+    // literally, refuses these, and the rest of XTCE allows them. tcs-xtce
+    // takes them, always; libxml2 accepts them anyway, and the reader
+    // reads them; every other value the pattern refuses is refused.
     let text = |value: &str| {
         with(r#"parameterRef="P""#, &format!(r#"parameterRef="{value}""#))
     };
@@ -369,8 +369,12 @@ fn a_one_character_name_with_an_index_or_a_member_is_left_to_the_reader() {
     };
     for short in ["T[2]", "T.m", "T[2].m", "T[2][3]"] {
         assert!(check(short), "{short} was refused by the check");
-        let e = read_refused(&text(short));
-        assert!(e.message.contains("(contradictory 89)"), "{short}: {e}");
+        let read = Document::read_at(
+            text(short).as_bytes(),
+            None,
+            &Resolutions::default(),
+        );
+        assert!(read.is_ok(), "{short}: {:?}", read.err());
     }
     for bad in ["T[x]", "a:b"] {
         assert!(!check(bad), "{bad} was accepted by the check");
