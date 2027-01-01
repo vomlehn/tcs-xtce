@@ -705,8 +705,21 @@ impl<'a> Compiler<'a> {
                     let le = self.little_endian(width, c.direction, where_)?;
                     (lsb, Some(le))
                 } else {
-                    (self.crc_direction(reflect, c.direction, where_)?, None)
+                    let given = CrcGiven {
+                        width,
+                        reflect,
+                        remainder: c.reflect_remainder.unwrap_or(false),
+                        direction: c.direction,
+                    };
+                    (self.crc_direction(&given, where_)?, None)
                 };
+                // Under crc-direction:reflect-both a least significant bit
+                // first direction reflects the remainder too, as the usual
+                // reflected CRC does (undefined 51); crc_direction refuses
+                // it with a reflectRemainder of true.
+                let direction_reflects = !little
+                    && lsb
+                    && self.resolve.is("crc-direction", "reflect-both");
                 // Under crc-parameter-bits:full-polynomial the Polynomial
                 // may include the x^width term, bit `width`, which is
                 // dropped, as crcmod writes polynomials.
@@ -752,6 +765,7 @@ impl<'a> Compiler<'a> {
                 let init = hexnum(c.init_remainder.as_deref(), m, where_)?;
                 let (reflect_rem, swap_rem) =
                     self.remainder(width, c.reflect_remainder, where_)?;
+                let reflect_rem = reflect_rem || direction_reflects;
                 Spec::Crc(
                     width,
                     poly,
@@ -1681,12 +1695,13 @@ impl<'a> Compiler<'a> {
     /// Says whether a CRC's data is reflected, from its reflectData and
     /// direction as `--resolve-open crc-direction` combines them
     /// (undefined 51), where reflectData reflects the bits of each byte.
+    /// Under `reflect-both` a direction of leastSignificantBitFirst
+    /// reflects the data, and its caller reflects the remainder too.
     ///
     /// # Arguments
     ///
-    /// * `reflect`   - Whether reflectData is true.
-    /// * `direction` - Its direction, if the document gives one.
-    /// * `where_`    - What has the CRC, for error messages.
+    /// * `given`  - What the CRC gives.
+    /// * `where_` - What has the CRC, for error messages.
     ///
     /// # Returns
     ///
@@ -1694,31 +1709,71 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, under `crc-direction:reject`, if both are given.
-    fn crc_direction(
-        &self,
-        reflect: bool,
-        direction: Option<x::BitOrderType>,
-        where_: &str,
-    ) -> Result<bool> {
+    /// Unsupported, under `crc-direction:reject`, if both a direction and
+    /// reflectData="true" are given, or a direction of
+    /// leastSignificantBitFirst on a CRC of 2 bits or more, which
+    /// `reflect-both` reads as reflecting the remainder too; and under
+    /// `reflect-both`, if that direction comes with reflectData or
+    /// reflectRemainder true, which the reading doesn't say how to
+    /// combine with it.
+    fn crc_direction(&self, given: &CrcGiven, where_: &str) -> Result<bool> {
+        let CrcGiven {
+            width,
+            reflect,
+            remainder,
+            direction,
+        } = *given;
         let lsb = direction == Some(x::BitOrderType::LeastSignificantBitFirst);
-        // The readings differ only where both are given.
-        if reflect
-            && direction.is_some()
-            && self.resolve.is("crc-direction", "reject")
-        {
-            return crate::resolve::rejected(
-                "crc-direction",
-                where_,
-                "a CRC with both a direction and reflectData=\"true\" \
-                 reflects its data once, twice or as the direction alone \
-                 says, by the readings of undefined 51",
-            );
+        // The readings differ where both are given, and where the
+        // direction is least significant bit first, which reflect-both
+        // reads as reflecting a remainder of 2 bits or more too.
+        if self.resolve.is("crc-direction", "reject") {
+            if reflect && direction.is_some() {
+                return crate::resolve::rejected(
+                    "crc-direction",
+                    where_,
+                    "a CRC with both a direction and reflectData=\"true\" \
+                     reflects its data once, twice or as the direction \
+                     alone says, by the readings of undefined 51",
+                );
+            }
+            if lsb && width >= 2 {
+                return crate::resolve::rejected(
+                    "crc-direction",
+                    where_,
+                    &format!(
+                        "a {width}-bit CRC with \
+                         direction=\"leastSignificantBitFirst\" reflects its \
+                         data, and its remainder too if the direction is \
+                         read as the usual reflected CRC's, by the readings \
+                         of undefined 51"
+                    ),
+                );
+            }
+        }
+        let both = self.resolve.is("crc-direction", "reflect-both");
+        if both && lsb && (reflect || remainder) {
+            let what = if reflect {
+                "reflectData"
+            } else {
+                "reflectRemainder"
+            };
+            return unsupported(format!(
+                "{where_}: a CRC with direction=\"leastSignificantBitFirst\" \
+                 and {what}=\"true\", under --resolve-open \
+                 crc-direction:reflect-both, which reads the direction as \
+                 reflecting both the data and the remainder, and doesn't \
+                 say whether {what} then reflects them again or is the same \
+                 reflection said twice (undefined 51); give the direction \
+                 alone, or use --resolve-open crc-direction:cancel, \
+                 reflect-once or direction-wins"
+            ));
         }
         Ok(match self.resolve.get("crc-direction") {
             "reflect-once" => reflect || lsb,
             "direction-wins" if direction.is_some() => lsb,
             "direction-wins" => reflect,
+            "reflect-both" => reflect || lsb,
             _ => reflect != lsb,
         })
     }
@@ -3010,4 +3065,18 @@ fn bits_after(flat: &[Item], at: usize, stop: usize, recs: &Records) -> i64 {
         Some(pos.max(extent) - field_end)
     });
     measured.unwrap_or_else(|| max_bits(rest, recs))
+}
+
+/// What a CRC gives that `--resolve-open crc-direction` reads (undefined
+/// 51).
+#[derive(Debug, Clone, Copy)]
+struct CrcGiven {
+    /// Its width in bits.
+    width: i64,
+    /// Whether its reflectData is true.
+    reflect: bool,
+    /// Whether its reflectRemainder is true.
+    remainder: bool,
+    /// Its direction, if the document gives one.
+    direction: Option<x::BitOrderType>,
 }

@@ -515,11 +515,28 @@ fn crc_direction_rejects_a_crc_with_both_given() {
     for dir in ["leastSignificantBitFirst", "mostSignificantBitFirst"] {
         assert_rejects(
             &crc(&format!(r#" reflectData="true" direction="{dir}""#)),
-            &crc(&format!(r#" direction="{dir}""#)),
+            &crc(r#" direction="mostSignificantBitFirst""#),
             reject,
         );
     }
     assert_eq!(resolved(&crc(r#" reflectData="true""#), reject), Ok(()));
+    // A least significant bit first direction alone reflects the
+    // remainder too under reflect-both, and not under the others.
+    let lsb = r#" direction="leastSignificantBitFirst""#;
+    assert_rejects(
+        &crc(lsb),
+        &crc(r#" direction="mostSignificantBitFirst""#),
+        reject,
+    );
+    // reflect-both doesn't say how reflectData or reflectRemainder go
+    // with that direction, and refuses them.
+    let both = "crc-direction:reflect-both";
+    assert_eq!(resolved(&crc(lsb), both), Ok(()));
+    for also in [r#" reflectData="true""#, r#" reflectRemainder="true""#] {
+        let got = resolved(&crc(&format!("{lsb}{also}")), both).unwrap_err();
+        assert!(got.contains("crc-direction:reflect-both"), "{got}");
+        assert!(got.contains("(undefined 51)"), "{got}");
+    }
 }
 
 #[test]

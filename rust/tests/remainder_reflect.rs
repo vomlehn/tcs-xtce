@@ -284,7 +284,7 @@ fn every_crc_direction_reading_goes_with_byte_swap() {
     // crc-direction says only how the data is taken in; with no
     // direction given, each of its readings takes Crc32's reflectData
     // alone, and byte-swap still swaps the remainder.
-    for d in ["cancel", "reflect-once", "direction-wins"] {
+    for d in ["cancel", "reflect-once", "direction-wins", "reflect-both"] {
         let flags = format!("remainder-reflect:byte-swap,crc-direction:{d}");
         round_trip_at_run_time(&flags, &swapped());
     }

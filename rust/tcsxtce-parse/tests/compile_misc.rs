@@ -1756,6 +1756,17 @@ fn crc_direction_and_reflect_data_combine_as_crc_direction_says() {
             "{attrs}"
         );
     }
+    // reflect-both reflects the data for a direction alone, or for
+    // reflectData alone.
+    for (attrs, want) in [
+        (r#" direction="leastSignificantBitFirst""#, true),
+        (msb, true),
+        (data, true),
+        ("", false),
+    ] {
+        let got = reflects(attrs, "crc-direction:reflect-both");
+        assert_eq!(got, want, "{attrs}");
+    }
 }
 
 #[test]

@@ -414,6 +414,27 @@ fn direction_wins_reflects_with_reflect_data_alone() {
     assert!(bad_checksum(round_trip(&m, &[0x01, 0x00, 0x15])));
 }
 
+#[test]
+fn reflect_both_reflects_the_remainder_too() {
+    // Undefined 51: under crc-direction:reflect-both a direction of
+    // leastSignificantBitFirst is the usual reflected CRC, reflecting the
+    // data and the remainder: 01 00's CRC-8 (polynomial 07) is 0x6D so,
+    // 0xB6 with the data alone reflected, as the other readings give.
+    let text = wide_sum().replace(
+        r#"<Checksum name="sum16" parameterRef="K"/>"#,
+        r#"<CRC width="8" parameterRef="K"
+             direction="leastSignificantBitFirst">
+             <Polynomial>07</Polynomial></CRC>"#,
+    );
+    let m = run_time(&text, &[xtce::TCSXTCE_0, "crc-direction:reflect-both"]);
+    let p = [0x01, 0x00, 0x6D];
+    assert_eq!(round_trip(&m, &p).unwrap(), p);
+    assert!(bad_checksum(round_trip(&m, &[0x01, 0x00, 0xB6])));
+    let m = run_time(&text, &[xtce::TCSXTCE_0, "crc-direction:reflect-once"]);
+    let p = [0x01, 0x00, 0xB6];
+    assert_eq!(round_trip(&m, &p).unwrap(), p);
+}
+
 /// A mission whose packet P holds A, a checksum field S and B, in the
 /// order given, with a sum8 over P.
 ///
