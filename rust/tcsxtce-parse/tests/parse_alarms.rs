@@ -479,6 +479,11 @@ fn values_in_no_multi_range_are_not_normal() {
     // multi-range-outside chooses their level.
     let bands = default_bands(MULTI, "multi-range-outside:critical");
     assert!(bands[3..].iter().all(|b| b.level == 4), "{bands:?}");
+    // normal, as the schema's picture of the inside form draws the values
+    // beyond its ranges ("+normal", XTCE 1.3 schema, line 6162).
+    let bands = default_bands(MULTI, "multi-range-outside:normal");
+    assert!(bands[3..].iter().all(|b| b.level == 0), "{bands:?}");
+    assert_eq!(alarm_resolved(MULTI, "multi-range-outside:normal"), Ok(()));
 }
 
 #[test]

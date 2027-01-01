@@ -43,8 +43,14 @@ const WATCH: [&str; 9] = [
 
 /// Each reading tried, with the levels it gives [`XS`]: its outside
 /// range's inclusive bounds are in alarm.
-const READINGS: [(&str, [&str; 9]); 3] = [
+const READINGS: [(&str, [&str; 9]); 4] = [
     ("multi-range-inside:normal-inside", NORMAL),
+    // In no range, but a value in none is normal (undefined 43).
+    (
+        "multi-range-inside:unspecified-inside,\
+         multi-range-outside:normal",
+        NORMAL,
+    ),
     (
         "multi-range-inside:unspecified-inside,\
          multi-range-outside:watch",
