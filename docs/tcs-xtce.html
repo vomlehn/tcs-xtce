@@ -5337,9 +5337,12 @@ are not arrays or aggregates (<tt class="docutils literal"><span class="pre">--r
 takes <tt class="docutils literal">==</tt> and <tt class="docutils literal">!=</tt> on one, <a class="reference external" href="xtce-issues.html#undefined-77">undefined 77</a>). A <tt class="docutils literal">Condition</tt> may
 compare two values of the packet instead of a value and a constant:
 both of the same kind (integer, enumeration, float, boolean, string or
-binary data), as a comparison of different kinds is refused
-(<a class="reference external" href="xtce-issues.html#undefined-79">undefined 79</a>); a signed integer may be compared with an unsigned
-one, by value. In the demo,
+binary data) and, for integers, of the same type (<a class="reference external" href="xtce-issues.html#undefined-79">undefined 79</a>).
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">compare-kinds:same-kind</span></tt> also compares two integers
+of different types, by value, so a signed integer may be compared
+with an unsigned one; <tt class="docutils literal"><span class="pre">compare-kinds:numeric</span></tt> does so too, and
+compares an integer with a float. In the demo, read with
+<tt class="docutils literal"><span class="pre">same-kind</span></tt>,
 <tt class="docutils literal">Gate</tt>'s <tt class="docutils literal">GateSpan</tt> is included when <tt class="docutils literal">GateLo &lt; GateHi</tt> or both
 are zero, <tt class="docutils literal">Open</tt>'s <tt class="docutils literal">Data</tt> is 2 bytes when its <tt class="docutils literal">Lo &lt; Hi</tt>, and
 <tt class="docutils literal">Compared</tt>'s <tt class="docutils literal">CmpBelow</tt> is included when the signed <tt class="docutils literal">CmpNeg</tt> is
@@ -11579,6 +11582,10 @@ both sides of the comparison operator&quot; (3.4.3.4.1, pp. 3-10 to
 3-12), without limiting their types. An integer of more than 64
 bits compared with a float is refused as unsupported (see
 <a class="reference internal" href="#limitations">Limitations</a>).</p>
+<p><tt class="docutils literal"><span class="pre">compare-kinds:same-kind</span></tt> compares two integers of different
+types as <tt class="docutils literal">numeric</tt> does, and refuses an integer with a float as
+<tt class="docutils literal">reject</tt> does. It is what tcs-xtce did before 1.0, with no option,
+and what <tt class="docutils literal"><span class="pre">compare-kinds:tcsxtce-0</span></tt> gives.</p>
 <p>Other kinds, such as a string with a number, or a boolean's raw text
 with its value, have no reasonable reading, as XTCE gives no
 conversion between them: they are refused under either resolution.</p>
@@ -17063,14 +17070,21 @@ type&quot; may mean the same type, not only the same kind.</td>
 <td><tt class="docutils literal">numeric</tt></td>
 <td>An integer and a float are compared as their values are, exactly,
 not the integer rounded to a float; two integers of different types
-are compared as their values are, which tcs-xtce did before 1.0 with
-no option; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. An integer of more than 64 bits
+are compared as their values are. An integer of more than 64 bits
 with a float is refused as unsupported. Other kinds are refused as
 under <tt class="docutils literal">reject</tt>: no reading of them is reasonable, as XTCE gives no
 conversion between them. Source: tcs-xtce's own; the schema's &quot;is
 assumed to be of the same type&quot; (XTCE 1.3 schema,
 <tt class="docutils literal">ComparisonCheckType</tt>, line 4646) states an assumption, not a
 rule, and no text contradicts comparing two numbers.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">same-kind</span></tt></td>
+<td>Two integers of different parameter or argument types are compared
+as their values are, as under <tt class="docutils literal">numeric</tt>; an integer with a float,
+and every other mix of kinds, is refused as under <tt class="docutils literal">reject</tt>. It is
+what tcs-xtce did before 1.0, with no option; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes
+it. Source: tcs-xtce's own behaviour before 1.0.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">compare-range</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -18260,11 +18274,10 @@ unsupported, as the schema leaves the sign of its result open
 (<a class="reference external" href="xtce-issues.html#contradictory-30">contradictory 30</a>): of different signs, floored and truncated
 differ; both negative, Euclidean differs from them. Only a constant,
 the raw value of an <tt class="docutils literal">unsigned</tt>, <tt class="docutils literal">BCD</tt> or <tt class="docutils literal">packedBCD</tt>
-<tt class="docutils literal">IntegerDataEncoding</tt> (the
-value calibrated, or a parameter's read with
-<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> when no algorithm gives it values),
-and what operators keep of their operands' signs are known before a
-packet is read.</td>
+<tt class="docutils literal">IntegerDataEncoding</tt> (the value calibrated, or a parameter's read
+with <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> when no algorithm gives it
+values), and what operators keep of their operands' signs are known
+before a packet is read.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">floored</tt></td>

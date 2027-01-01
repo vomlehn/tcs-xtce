@@ -615,6 +615,20 @@ fn invalid(text: String) -> Error {
     Error::Invalid(format!("\x02--resolve-open: {text}").into())
 }
 
+/// Which resolution of an issue refuses a construct, for the wording of
+/// the refusal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum By<'a> {
+    /// The issue's `reject`, the default.
+    Reject,
+    /// The issue's `tcsxtce-<major>` pin, where the version it names
+    /// refused the construct; the pin is then not offered as what relaxes
+    /// it.
+    Pin,
+    /// Another reading, named, that refuses the construct.
+    Reading(&'a str),
+}
+
 /// Words the refusal of an issue's `reject` resolution.
 ///
 /// # Arguments
@@ -653,7 +667,7 @@ pub fn rejection(tag: &str, where_: &str, what: &str) -> String {
 ///
 /// If the issue is unknown.
 pub fn rejection_only(tag: &str, where_: &str, what: &str) -> String {
-    worded(tag, where_, what, false, &[])
+    worded(tag, where_, what, By::Reject, &[])
 }
 
 /// Words the refusal of an issue's `reject` resolution, or of its
@@ -680,7 +694,8 @@ pub fn rejection_only(tag: &str, where_: &str, what: &str) -> String {
 fn rejection_as(tag: &str, where_: &str, what: &str, pinned: bool) -> String {
     // A resolution not built or implemented would only be refused in its
     // turn, so it isn't offered.
-    worded(tag, where_, what, pinned, &implemented_others(tag))
+    let by = if pinned { By::Pin } else { By::Reject };
+    worded(tag, where_, what, by, &implemented_others(tag))
 }
 
 /// Words the refusal of an issue's `reject` resolution, as
@@ -692,7 +707,7 @@ fn rejection_as(tag: &str, where_: &str, what: &str, pinned: bool) -> String {
 /// * `tag`    - The issue's tag, one of [`ISSUES`].
 /// * `where_` - What has the construct, for the message.
 /// * `what`   - The construct, and why the readings differ on it.
-/// * `pinned` - Whether the issue's pin refuses it, rather than `reject`.
+/// * `by`     - The resolution that refuses it.
 /// * `others` - The resolutions other than `reject` that read the
 ///              construct, and so are offered: all of them, or some, each
 ///              then named as `tag:resolution`; with none, it is said to
@@ -709,7 +724,7 @@ fn worded(
     tag: &str,
     where_: &str,
     what: &str,
-    pinned: bool,
+    by: By<'_>,
     others: &[&str],
 ) -> String {
     let is = &ISSUES[Resolutions::index(tag)];
@@ -733,10 +748,9 @@ fn worded(
     };
     // The pin is offered only where the reading it gives reads the
     // construct.
-    let old = is
-        .versions
-        .first()
-        .filter(|v| **v != "reject" && !pinned && (all || others.contains(*v)));
+    let old = is.versions.first().filter(|v| {
+        **v != "reject" && by != By::Pin && (all || others.contains(*v))
+    });
     if let Some(old) = old {
         let v = is.since;
         instead.push_str(&format!(
@@ -749,10 +763,13 @@ fn worded(
     } else {
         ""
     };
-    let by = if pinned {
-        format!("{PIN}{} rejects it, as tcs-xtce {} did", is.since, is.since)
-    } else {
-        "reject rejects it".to_string()
+    let by = match by {
+        By::Reject => "reject rejects it".to_string(),
+        By::Pin => format!(
+            "{PIN}{} rejects it, as tcs-xtce {} did",
+            is.since, is.since
+        ),
+        By::Reading(r) => format!("{r} rejects it"),
     };
     format!(
         "{where_}: {what}. XTCE leaves how to read this open;{none} \
@@ -871,7 +888,53 @@ pub fn rejected_offering<T>(
     what: &str,
     offered: &[&str],
 ) -> Result<T, Error> {
-    crate::model::unsupported(worded(tag, where_, what, false, offered))
+    crate::model::unsupported(worded(tag, where_, what, By::Reject, offered))
+}
+
+/// Refuses a construct as unsupported under whichever resolution of an
+/// issue was chosen, where that resolution doesn't read it: `reject`, as
+/// [`rejected_offering`] does; a `tcsxtce-<major>` pin, whose version
+/// refused it, as [`rejected_as`] does; or another reading that refuses
+/// it, such as `compare-kinds:same-kind` with an integer and a float.
+/// The resolutions that read it are offered.
+///
+/// # Arguments
+///
+/// * `resolve` - The resolutions chosen.
+/// * `tag`     - The issue's tag, one of [`ISSUES`].
+/// * `where_`  - What has the construct, for the message.
+/// * `what`    - The construct, and why the readings differ on it.
+/// * `offered` - The resolutions that read it, each named as
+///               `tag:resolution`.
+///
+/// # Returns
+///
+/// Never.
+///
+/// # Errors
+///
+/// Always Unsupported, naming the issue, the resolution that refuses it
+/// and the resolutions offered.
+///
+/// # Panics
+///
+/// If the issue is unknown.
+pub fn refused_under<T>(
+    resolve: &Resolutions,
+    tag: &str,
+    where_: &str,
+    what: &str,
+    offered: &[&str],
+) -> Result<T, Error> {
+    let chosen = resolve.get(tag);
+    let by = if chosen == "reject" {
+        By::Reject
+    } else if resolve.pinned(tag).is_some() {
+        By::Pin
+    } else {
+        By::Reading(chosen)
+    };
+    crate::model::unsupported(worded(tag, where_, what, by, offered))
 }
 
 /// Refuses a construct as unsupported, as [`rejected`] does, or as the

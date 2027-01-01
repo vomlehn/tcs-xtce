@@ -1086,8 +1086,13 @@ compares an integer with a float exactly, in the run-time codec and
 generated Rust and C (Python compares so already), and two integers of
 different types as their values. <code>compare-kinds:reject</code>, the
 default, now also refuses two integers of different types, which
-tcs-xtce compared with no option; <code>compare-kinds:tcsxtce-0</code>
-and <code>all:tcsxtce-0</code> give <code>numeric</code>.</p></li>
+tcs-xtce compared with no option.</p></li>
+<li><p><code>--resolve-open compare-kinds:same-kind</code> (undefined
+79) compares two integers of different types as their values, as
+<code>numeric</code> does, and refuses an integer with a float, as
+<code>reject</code> does: what tcs-xtce did before 1.0.
+<code>compare-kinds:tcsxtce-0</code> and <code>all:tcsxtce-0</code> give
+it.</p></li>
 <li><p><code>--resolve-open sync-check:within-frames</code> (ambiguous
 10): Check goes back to Lock at one good marker within
 <code>checkToLockGoodFrames</code> frames, as the schema’s annotation

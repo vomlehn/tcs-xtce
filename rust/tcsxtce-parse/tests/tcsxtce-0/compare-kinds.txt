@@ -1,1 +1,1 @@
-compare-kinds:numeric
+compare-kinds:same-kind

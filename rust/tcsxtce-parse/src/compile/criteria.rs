@@ -6388,8 +6388,11 @@ impl Compiler<'_> {
     ///
     /// Unsupported, if either has an IncludeCondition and
     /// `--resolve-open absent-compare` is `reject`, or is a boolean's raw
-    /// text; if the two are of different kinds (undefined 79), or of a
-    /// kind that isn't compared with another.
+    /// text; if the two are of different kinds (undefined 79), but for an
+    /// integer and a float under `--resolve-open compare-kinds:numeric`;
+    /// if they are integers of different types under
+    /// `compare-kinds:reject`; or if they are of a kind that isn't
+    /// compared with another.
     fn two_values(
         &mut self,
         a: Side,
@@ -6452,7 +6455,8 @@ impl Compiler<'_> {
             return Ok(self.text_terms(&b, &a, flipped(op), &text));
         }
         // An integer and a float, which compare-kinds:numeric compares as
-        // their values do, exactly (undefined 79).
+        // their values do, exactly (undefined 79); reject and same-kind,
+        // as tcs-xtce did before 1.0, refuse them.
         let numeric = self.resolve.is("compare-kinds", "numeric");
         let mixed = !a.is_text()
             && !b.is_text()
@@ -6460,7 +6464,23 @@ impl Compiler<'_> {
                 (a.kind(), b.kind()),
                 ("int", "float") | ("float", "int")
             );
-        if mixed && numeric {
+        if mixed && !numeric {
+            return crate::resolve::refused_under(
+                &self.resolve,
+                "compare-kinds",
+                where_,
+                &format!(
+                    "comparison of {} {} and {} {}, an integer and a float, \
+                     which XTCE doesn't say how to compare (undefined 79)",
+                    a.described(),
+                    a.name,
+                    b.described(),
+                    b.name
+                ),
+                &["numeric"],
+            );
+        }
+        if mixed {
             if let Some(w) = [&a, &b].into_iter().find(|s| s.compared().wide())
             {
                 return unsupported(format!(
@@ -6474,12 +6494,12 @@ impl Compiler<'_> {
         }
         // Two integers of different ParameterTypes or ArgumentTypes, which
         // the schema's "assumed to be of the same type" may be read as
-        // leaving out (undefined 79); compare-kinds:numeric compares them
-        // as their values do.
+        // leaving out (undefined 79); compare-kinds:numeric and
+        // compare-kinds:same-kind compare them as their values do.
         let other_type = !a.is_text()
             && (a.kind(), b.kind()) == ("int", "int")
             && a.vt.key != b.vt.key;
-        if other_type && !numeric {
+        if other_type && self.resolve.is("compare-kinds", "reject") {
             return crate::resolve::rejected(
                 "compare-kinds",
                 where_,
@@ -6498,10 +6518,11 @@ impl Compiler<'_> {
                 ),
             );
         }
-        if !(mixed && numeric)
-            && (a.is_text() != b.is_text() || a.kind() != b.kind())
-        {
-            return crate::resolve::rejected(
+        // Other kinds, such as a string with a number, which no reading
+        // compares, as XTCE gives no conversion between them.
+        if !mixed && (a.is_text() != b.is_text() || a.kind() != b.kind()) {
+            return crate::resolve::refused_under(
+                &self.resolve,
                 "compare-kinds",
                 where_,
                 &format!(
@@ -6513,6 +6534,7 @@ impl Compiler<'_> {
                     b.described(),
                     b.name
                 ),
+                &[],
             );
         }
         let ka = a.kind();

@@ -22,6 +22,11 @@
     bits compared with a float is refused as unsupported (see
     `Limitations`_).
 
+    ``compare-kinds:same-kind`` compares two integers of different
+    types as ``numeric`` does, and refuses an integer with a float as
+    ``reject`` does. It is what tcs-xtce did before 1.0, with no option,
+    and what ``compare-kinds:tcsxtce-0`` gives.
+
     Other kinds, such as a string with a number, or a boolean's raw text
     with its value, have no reasonable reading, as XTCE gives no
     conversion between them: they are refused under either resolution.

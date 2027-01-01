@@ -851,10 +851,20 @@ fn values_of_different_kinds_are_not_compared() {
              <ParameterInstanceRef parameterRef="Bo"/>
              </Condition></BooleanExpression>"#,
     );
+    // Undefined 79: a string with a boolean has no reading; each reading
+    // refuses it, and none is offered.
+    for reading in ["reject", "numeric", "same-kind"] {
+        let flag: &'static str =
+            Box::leak(format!("compare-kinds:{reading}").into());
+        let got = resolved(&text, flag).unwrap_err();
+        assert!(got.contains("(undefined 79)"), "{got}");
+        assert!(got.contains("tcs-xtce has no reading of it"), "{got}");
+        assert!(got.contains(&format!("{flag} rejects it")), "{got}");
+        assert!(got.ends_with("change the document"), "{got}");
+    }
+    // The tcsxtce-0 pins refuse it, as tcs-xtce 0 did.
     let got = resolved(&text, "").unwrap_err();
-    assert!(got.contains("(undefined 79)"), "{got}");
-    assert!(got.contains("compare-kinds:reject rejects it"), "{got}");
-    assert!(got.contains("change the document"), "{got}");
+    assert!(got.contains("compare-kinds:tcsxtce-0 rejects it"), "{got}");
 }
 
 /// A document whose P holds I, a signed byte, G, a float whose raw
@@ -904,10 +914,16 @@ fn an_integer_and_a_float_compare_exactly_under_numeric() {
     let text = numbers("I", "&lt;", "G");
     let got = resolved(&text, "compare-kinds:reject").unwrap_err();
     assert!(got.contains("(undefined 79)"), "{got}");
-    assert!(got.contains("numeric"), "{got}");
-    // This version's defaults refuse it, and the tcsxtce-0 pin, numeric,
-    // takes it.
-    assert_rejected(&text, "compare-kinds:reject");
+    assert!(got.contains("an integer and a float"), "{got}");
+    assert!(got.contains("compare-kinds:reject rejects it"), "{got}");
+    // Only numeric reads it, so only numeric is offered: not same-kind,
+    // nor the tcsxtce-0 pin, which gives same-kind.
+    assert!(
+        got.contains("--resolve-open compare-kinds:numeric"),
+        "{got}"
+    );
+    assert!(!got.contains("same-kind"), "{got}");
+    assert!(!got.contains("tcsxtce-0"), "{got}");
     let flag = "compare-kinds:numeric";
     for (a, op, b, i, g, there) in [
         ("I", "&lt;", "G", 2, 5, true),
@@ -934,26 +950,99 @@ fn an_integer_and_a_float_compare_exactly_under_numeric() {
 }
 
 #[test]
-fn integers_of_different_types_compare_only_under_numeric() {
+fn same_kind_refuses_an_integer_and_a_float() {
+    // Undefined 79: compare-kinds:same-kind refuses an integer with a
+    // float, as reject does and tcs-xtce did before 1.0, whichever side
+    // the float is on, and names numeric, the reading that compares them.
+    for (a, b) in [("I", "G"), ("G", "I")] {
+        let text = numbers(a, "&lt;", b);
+        let got = resolved(&text, "compare-kinds:same-kind").unwrap_err();
+        assert!(got.contains("(undefined 79)"), "{got}");
+        assert!(got.contains("an integer and a float"), "{got}");
+        assert!(got.contains("compare-kinds:same-kind rejects it"), "{got}");
+        assert!(
+            got.contains("--resolve-open compare-kinds:numeric"),
+            "{got}"
+        );
+        // The tcsxtce-0 pins give same-kind, and so refuse it too, as
+        // tcs-xtce 0 did.
+        for pin in ["compare-kinds:tcsxtce-0", "all:tcsxtce-0"] {
+            let got = resolved(&text, pin).unwrap_err();
+            assert!(got.contains("(undefined 79)"), "{pin}: {got}");
+            assert!(
+                got.contains(
+                    "compare-kinds:tcsxtce-0 rejects it, as tcs-xtce \
+                              0 did"
+                ),
+                "{pin}: {got}"
+            );
+            assert!(
+                got.contains("--resolve-open compare-kinds:numeric"),
+                "{pin}: {got}"
+            );
+        }
+    }
+}
+
+/// Checks that two integers of different types, I, a signed byte, and
+/// U, an unsigned byte, compare by value under a reading: decodes X
+/// where I < U holds for several values, including those where the two
+/// bytes' bits would compare the other way.
+///
+/// # Arguments
+///
+/// * `text`  - The document, whose X is present when I < U.
+/// * `flags` - The `--resolve-open` readings.
+fn integers_compare_by_value(text: &str, flags: &str) {
+    let m = runtime(text, flags);
+    for (i, u, there) in [
+        // -1 < 1, though -1's byte, 0xFF, is above 1's.
+        (0xFF, 1, true),
+        // 1 < 255, though 255's byte read as signed is -1.
+        (1, 0xFF, true),
+        (2, 1, false),
+        // -128 < 0, and 127 < 128.
+        (0x80, 0, true),
+        (0x7F, 0x80, true),
+        (0x7F, 0x7F, false),
+    ] {
+        let want = if there { "Int(9)" } else { "absent" };
+        assert_eq!(
+            decoded(&m, &[i, 0, u, 9], &["X"]),
+            Ok(vec![want.into()]),
+            "{flags}: I {i:#x} < U {u:#x}"
+        );
+    }
+}
+
+#[test]
+fn integers_of_different_types_compare_under_numeric_and_same_kind() {
     // Undefined 79: the schema assumes the value compared with is "of the
     // same type"; two integers of different ParameterTypes are refused by
-    // default, and compared as numbers under compare-kinds:numeric.
+    // default, and compared as numbers under compare-kinds:numeric and
+    // compare-kinds:same-kind.
     let text = numbers("I", "&lt;", "U");
     let got = resolved(&text, "compare-kinds:reject").unwrap_err();
     assert!(got.contains("(undefined 79)"), "{got}");
     assert!(got.contains("integers of different types"), "{got}");
-    // tcs-xtce 0 compared them, as the tcsxtce-0 pin, numeric, does.
+    assert!(got.contains("numeric, same-kind"), "{got}");
+    // tcs-xtce 0 compared them, as the tcsxtce-0 pin, same-kind, does.
+    assert!(got.contains("took by default, same-kind"), "{got}");
     assert_rejected(&text, "compare-kinds:reject");
     // Two values of one type are compared as before.
     let same = numbers("I", "&lt;", "I");
     assert_eq!(resolved(&same, "compare-kinds:reject"), Ok(()));
-    let m = runtime(&text, "compare-kinds:numeric");
-    let data = [0xFF, 0, 1, 9];
-    assert_eq!(decoded(&m, &data, &["X"]), Ok(vec!["Int(9)".into()]));
-    let data = [1, 0, 0xFF, 9];
-    assert_eq!(decoded(&m, &data, &["X"]), Ok(vec!["Int(9)".into()]));
-    let data = [2, 0, 1, 9];
-    assert_eq!(decoded(&m, &data, &["X"]), Ok(vec!["absent".into()]));
+    for flags in [
+        "compare-kinds:numeric",
+        "compare-kinds:same-kind",
+        "compare-kinds:tcsxtce-0",
+    ] {
+        assert_eq!(resolved(&text, flags), Ok(()), "{flags}");
+        integers_compare_by_value(&text, flags);
+    }
+    // all:tcsxtce-0 alone, which runtime() always gives first.
+    assert_eq!(resolved(&text, "all:tcsxtce-0"), Ok(()));
+    integers_compare_by_value(&text, "");
 }
 
 /// A document whose abstract container P holds A, then K, the XOR of A;

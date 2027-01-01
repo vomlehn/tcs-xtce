@@ -5054,9 +5054,12 @@ Criteria
    takes ``==`` and ``!=`` on one, `undefined 77`_). A ``Condition`` may
    compare two values of the packet instead of a value and a constant:
    both of the same kind (integer, enumeration, float, boolean, string or
-   binary data), as a comparison of different kinds is refused
-   (`undefined 79`_); a signed integer may be compared with an unsigned
-   one, by value. In the demo,
+   binary data) and, for integers, of the same type (`undefined 79`_).
+   ``--resolve-open compare-kinds:same-kind`` also compares two integers
+   of different types, by value, so a signed integer may be compared
+   with an unsigned one; ``compare-kinds:numeric`` does so too, and
+   compares an integer with a float. In the demo, read with
+   ``same-kind``,
    ``Gate``'s ``GateSpan`` is included when ``GateLo < GateHi`` or both
    are zero, ``Open``'s ``Data`` is 2 bytes when its ``Lo < Hi``, and
    ``Compared``'s ``CmpBelow`` is included when the signed ``CmpNeg`` is

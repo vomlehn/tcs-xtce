@@ -753,8 +753,11 @@ how to get the old behaviour back where there is a way.
   Rust and C (Python compares so already), and two integers of
   different types as their values. `compare-kinds:reject`, the default,
   now also refuses two integers of different types, which tcs-xtce
-  compared with no option; `compare-kinds:tcsxtce-0` and
-  `all:tcsxtce-0` give `numeric`.
+  compared with no option.
+- `--resolve-open compare-kinds:same-kind` (undefined 79) compares two
+  integers of different types as their values, as `numeric` does, and
+  refuses an integer with a float, as `reject` does: what tcs-xtce did
+  before 1.0. `compare-kinds:tcsxtce-0` and `all:tcsxtce-0` give it.
 - `--resolve-open sync-check:within-frames` (ambiguous 10): Check goes
   back to Lock at one good marker within `checkToLockGoodFrames` frames,
   as the schema's annotation words it, in the run-time codec and

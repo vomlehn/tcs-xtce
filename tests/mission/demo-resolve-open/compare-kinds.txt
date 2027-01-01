@@ -1,3 +1,3 @@
 # The demo compares integers of different types, which tcs-xtce 0
 # compared with no option.
-compare-kinds:numeric
+compare-kinds:same-kind
