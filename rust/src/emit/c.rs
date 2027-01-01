@@ -8890,9 +8890,6 @@ impl<'m> CEmitter<'m> {
                         }
                         _ => {}
                     }
-                    if rule.percent_signed {
-                        flags.push("XTCE_PK_CHANGE_NEGATIVE_SIGNED");
-                    }
                     match rule.span_use {
                         SpanUse::PerSample => {
                             flags.push("XTCE_PK_CHANGE_PER_SAMPLE")

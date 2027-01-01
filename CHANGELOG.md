@@ -1103,10 +1103,15 @@ how to get the old behaviour back where there is a way.
   reading, no longer applies to a `ChangeAlarmRanges`, so
   `all:tcsxtce-0` compares its absolute value too; a range of one with a
   negative bound that isn't symmetric about zero is refused under every
-  reading. So `--resolve-open percent-change-baseline-negative` is never
-  reached, as its readings differ only in the change's sign, and its
-  `reject` refuses nothing; `tests/mission/percent-change-baseline.xtce`
-  gives Y the same ranges as X.
+  reading. So `--resolve-open percent-change-baseline-negative` is gone,
+  as its readings, `absolute` (tcs-xtce 0's) and `signed`, differ only in
+  the change's sign: a percentage change is divided by the earlier
+  sample's absolute value, and naming the issue is refused as naming no
+  issue (incomplete 22). In Rust, C and Python the change rule's flag
+  `CHANGE_NEGATIVE_SIGNED` (`XTCE_PK_CHANGE_NEGATIVE_SIGNED`) and the
+  field `ChangeRule::percent_signed` are gone too.
+  `tests/mission/percent-change-baseline.xtce` gives Y the same ranges as
+  X.
 - `--resolve-open algorithm-output` loses its reading `double`, tcs-xtce
   0's, under which an algorithm's output of an integer, enumerated or
   boolean type was the double the algorithm computed: the schema gives

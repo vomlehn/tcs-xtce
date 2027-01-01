@@ -6834,13 +6834,11 @@ impl<'m> RustEmitter<'m> {
                             "match s.change({}, t, pk::ChangeRule {{ span: \
                              {}, per_second: {}, percent: {}, span_use: \
                              pk::SpanUse::{span_use}, percent_zero: \
-                             pk::PercentZero::{zero}, percent_signed: {} \
-                             }}) {{",
+                             pk::PercentZero::{zero} }}) {{",
                             math_value(vt, "x", Lang::Rust),
                             rule.span,
                             tf(rule.per_second),
                             tf(rule.percent),
-                            tf(rule.percent_signed),
                         ),
                         depth,
                     );

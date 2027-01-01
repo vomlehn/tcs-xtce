@@ -91,12 +91,6 @@ pub struct ChangeRule {
     pub span_use: SpanUse,
     /// What a percentage change of an earlier sample of 0 gives.
     pub percent_zero: PercentZero,
-    /// Whether a percentage change of a negative earlier sample is
-    /// divided by the signed sample
-    /// (`percent-change-baseline-negative:signed`), so that a rise toward
-    /// 0 is a negative percentage, rather than by its absolute value
-    /// (`percent-change-baseline-negative:absolute`).
-    pub percent_signed: bool,
 }
 
 /// A change range's flag, as C and Python give a [`ChangeRule`]: the
@@ -119,11 +113,6 @@ pub const CHANGE_ZERO_NO_ALARM: u32 = 16;
 /// is infinite (`percent-change-baseline-zero:infinite`); it outweighs
 /// [`CHANGE_ZERO_NO_ALARM`].
 pub const CHANGE_ZERO_INFINITE: u32 = 32;
-/// A change range's flag: a percentage change of a negative earlier
-/// sample is divided by the signed sample
-/// (`percent-change-baseline-negative:signed`) rather than by its
-/// absolute value.
-pub const CHANGE_NEGATIVE_SIGNED: u32 = 64;
 
 impl ChangeRule {
     /// Makes a rule from the flags C and Python give it.
@@ -157,7 +146,6 @@ impl ChangeRule {
             percent: flags & CHANGE_PERCENT != 0,
             span_use,
             percent_zero,
-            percent_signed: flags & CHANGE_NEGATIVE_SIGNED != 0,
         }
     }
 }
@@ -335,12 +323,10 @@ impl AlarmState {
                     }
                 }
             } else {
-                let base = if rule.percent_signed {
-                    then
-                } else {
-                    then.abs()
-                };
-                d = d / base * 100.0;
+                // Divided by the earlier sample's size: the ranges compare
+                // the change's absolute value (contradictory 27), which the
+                // sample's sign then can't change.
+                d = d / then.abs() * 100.0;
             }
         }
         if per_sample && rule.span_use == SpanUse::PerSample {
@@ -515,23 +501,16 @@ mod tests {
     }
 
     #[test]
-    fn each_reading_of_a_negative_earlier_sample_works_out_its_change() {
-        // Incomplete 22: absolute divides by |Q|, signed by Q, so that a
-        // rise from -10 to -5 is +50% or -50%.
+    fn a_negative_earlier_sample_divides_the_change_by_its_size() {
+        // Incomplete 22: the change is divided by |Q|, so that a rise from
+        // -10 to -5 is +50%; a positive Q divides it as it is.
         let mut s = AlarmState::default();
         let (mut v, mut t) = ([0.0; 1], [0.0; 1]);
         s.push(&mut v, &mut t, -10.0, 1.0);
-        let absolute = ChangeRule::from_flags(1, CHANGE_PERCENT);
-        assert!(!absolute.percent_signed);
-        let signed =
-            ChangeRule::from_flags(1, CHANGE_PERCENT | CHANGE_NEGATIVE_SIGNED);
-        assert!(signed.percent_signed);
-        assert_eq!(s.change(&v, &t, -5.0, 2.0, absolute), Delta::Change(50.0));
-        assert_eq!(s.change(&v, &t, -5.0, 2.0, signed), Delta::Change(-50.0));
-        // A positive earlier sample is the same under both.
+        let rule = ChangeRule::from_flags(1, CHANGE_PERCENT);
+        assert_eq!(s.change(&v, &t, -5.0, 2.0, rule), Delta::Change(50.0));
         s.push(&mut v, &mut t, 10.0, 2.0);
-        assert_eq!(s.change(&v, &t, 5.0, 3.0, absolute), Delta::Change(-50.0));
-        assert_eq!(s.change(&v, &t, 5.0, 3.0, signed), Delta::Change(-50.0));
+        assert_eq!(s.change(&v, &t, 5.0, 3.0, rule), Delta::Change(-50.0));
     }
 
     #[test]

@@ -2511,14 +2511,15 @@ fn percent_change_baseline() {
     assert_default_rejects(&doc, "percent-change-baseline-zero");
     let why = refused(&doc, "percent-change-baseline-zero:reject");
     assert!(why.contains("(incomplete 22)"), "{why}");
-    // The ranges compare the percentage's absolute value (contradictory
-    // 27), which a negative sample's sign doesn't change, so
-    // percent-change-baseline-negative is never reached: its reject
-    // refuses nothing.
-    generated(
-        &doc,
-        "change-too-few:normal,percent-change-baseline-zero:error,\
-         percent-change-baseline-negative:reject",
+    // A negative sample's sign makes no difference, as the ranges compare
+    // the percentage's absolute value (contradictory 27), and the issue
+    // percent-change-baseline-negative that read it is gone.
+    let got = Resolutions::parse(["percent-change-baseline-negative:absolute"])
+        .unwrap_err()
+        .render(Spelling::CommandLine);
+    assert!(
+        got.contains("no issue 'percent-change-baseline-negative'"),
+        "{got}"
     );
     let script = r#"m = sat.AlarmMonitor()
 for t, x in enumerate((0, 5, 0, 0, -10, -5)):
@@ -2526,35 +2527,28 @@ for t, x in enumerate((0, 5, 0, 0, -10, -5)):
         m, float(t))[0][1].name))
 "#;
     // Under error, a change from 0 fails, but its sample is recorded
-    // (Q404): 0 after 5 is a fall of 100%, and -5 after -10 a rise of
-    // 50%, or a fall of 50% divided by the signed sample; the ranges
-    // compare the absolute value (contradictory 27), so both are
-    // warnings, and a change from 0 under infinite is one whatever its
-    // sign.
+    // (Q404): 0 after 5 is a fall of 100%, and -5 after -10 a change of
+    // 50%; the ranges compare the absolute value (contradictory 27), so
+    // both are warnings, and a change from 0 under infinite is one
+    // whatever its sign.
     let (n, w, e) = ("NORMAL", "WARNING", "error PercentOfZero");
     for (flags, want, rs, c_flags) in [
         (
-            "change-too-few:normal,\
-             percent-change-baseline-zero:tcsxtce-0,\
-             percent-change-baseline-negative:tcsxtce-0",
+            "change-too-few:normal,percent-change-baseline-zero:tcsxtce-0",
             [n, e, w, e, e, w],
-            "percent_zero: pk::PercentZero::Error, percent_signed: false",
+            "percent_zero: pk::PercentZero::Error }",
             "",
         ),
         (
-            "change-too-few:normal,\
-             percent-change-baseline-zero:no-alarm,\
-             percent-change-baseline-negative:signed",
+            "change-too-few:normal,percent-change-baseline-zero:no-alarm",
             [n, n, w, n, n, w],
-            "percent_zero: pk::PercentZero::NoAlarm, percent_signed: true",
-            "XTCE_PK_CHANGE_ZERO_NO_ALARM | XTCE_PK_CHANGE_NEGATIVE_SIGNED",
+            "percent_zero: pk::PercentZero::NoAlarm }",
+            "XTCE_PK_CHANGE_ZERO_NO_ALARM",
         ),
         (
-            "change-too-few:normal,\
-             percent-change-baseline-zero:infinite,\
-             percent-change-baseline-negative:absolute",
+            "change-too-few:normal,percent-change-baseline-zero:infinite",
             [n, w, w, n, w, w],
-            "percent_zero: pk::PercentZero::Infinite, percent_signed: false",
+            "percent_zero: pk::PercentZero::Infinite }",
             "XTCE_PK_CHANGE_ZERO_INFINITE",
         ),
     ] {
@@ -2570,7 +2564,6 @@ for t, x in enumerate((0, 5, 0, 0, -10, -5)):
         for f in [
             "XTCE_PK_CHANGE_ZERO_NO_ALARM",
             "XTCE_PK_CHANGE_ZERO_INFINITE",
-            "XTCE_PK_CHANGE_NEGATIVE_SIGNED",
         ] {
             assert_eq!(flat_c.contains(f), c_flags.contains(f), "{flags}: {f}");
         }

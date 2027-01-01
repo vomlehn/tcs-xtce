@@ -5,16 +5,14 @@
 
 # Change alarms on a percentage change whose earlier sample is 0 or
 # negative (incomplete 22). Its Rust and C are generated three ways: with
-# percent-change-baseline-zero and percent-change-baseline-negative pinned
-# to tcsxtce-0 (error and absolute), given in --resolve-open flags of their
-# own, with no-alarm and signed, and with infinite and absolute, for
+# percent-change-baseline-zero pinned to tcsxtce-0 (error), given in a
+# --resolve-open flag of its own, with no-alarm, and with infinite, for
 # rust/tests/percent_change_baseline.rs and
 # cpp/tests/percent_change_baseline_test.c.
 PB       := tests/mission/percent-change-baseline.xtce
 PB_TOOL  := $(TCS_XTCE) $(PB) --source-name $(PB)
 PB_RES   := change-too-few:normal
 PB_Z     := percent-change-baseline-zero
-PB_N     := percent-change-baseline-negative
 PB_GEN   := rust/tests/mission/percent_change_baseline_old.rs \
             rust/tests/mission/percent_change_baseline_no_alarm.rs \
             rust/tests/mission/percent_change_baseline_infinite.rs \
@@ -32,14 +30,12 @@ $(PB_GEN) &: $(PB) $(TCS_XTCE)
 		if [ $$lang = c ]; then ext=h; dir=cpp/tests/mission; fi; \
 		base=$$dir/percent_change_baseline; \
 		$(PB_TOOL) $${base}_old.$$ext --lang $$lang \
-			--resolve-open $(PB_RES),$(PB_Z):tcsxtce-0 \
-			--resolve-open $(PB_N):tcsxtce-0 && \
+			--resolve-open $(PB_RES) \
+			--resolve-open $(PB_Z):tcsxtce-0 && \
 		$(PB_TOOL) $${base}_no_alarm.$$ext --lang $$lang \
-			--resolve-open \
-			$(PB_RES),$(PB_Z):no-alarm,$(PB_N):signed && \
+			--resolve-open $(PB_RES),$(PB_Z):no-alarm && \
 		$(PB_TOOL) $${base}_infinite.$$ext --lang $$lang \
-			--resolve-open \
-			$(PB_RES),$(PB_Z):infinite,$(PB_N):absolute || \
+			--resolve-open $(PB_RES),$(PB_Z):infinite || \
 		exit 1; \
 	done
 	@touch $(PB_GEN)

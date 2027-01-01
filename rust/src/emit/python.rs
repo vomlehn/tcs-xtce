@@ -5082,9 +5082,6 @@ impl<'m> PythonEmitter<'m> {
                         }
                         _ => {}
                     }
-                    if rule.percent_signed {
-                        flags.push("pk.CHANGE_NEGATIVE_SIGNED");
-                    }
                     match rule.span_use {
                         SpanUse::PerSample => {
                             flags.push("pk.CHANGE_PER_SAMPLE")

@@ -4,8 +4,7 @@
     (`incomplete 22`_). By default tcs-xtce refuses, as unsupported,
     every ``ChangeAlarmRanges`` with ``changeBasis="percentageChange"``,
     naming the alarm and the setting that relaxes the refusal, as every
-    one may meet an earlier sample of 0 or below. The two points are read
-    by two settings, both needed to read such an alarm.
+    one may meet an earlier sample of 0.
 
     ``--resolve-open percent-change-baseline-zero`` says what the change
     from an earlier sample Q of 0 is (``reject``, the default, refuses
@@ -34,24 +33,22 @@
       change of 0%, as nothing changed. It is divided per sample or per
       second as any other change, and stays infinite.
 
-    ``--resolve-open percent-change-baseline-negative`` says what the
-    change from a negative earlier sample Q is. It is never reached: a
-    ``ChangeAlarmRanges`` compares the change's absolute value with its
-    ranges (`reading-contradictory-27`_), and the readings below differ
-    only in the change's sign, so they give the same level, and
-    ``reject``, the default, refuses nothing:
+    The change from a negative earlier sample Q is 100 (R - Q) / \|Q\|,
+    the change divided by Q's size, so that a rise is positive whatever
+    Q's sign: a rise from -10 to -5 is 50%. A positive Q gives
+    100 (R - Q) / Q.
 
-    * ``absolute`` (tcs-xtce 0's reading; ``tcsxtce-0`` and
-      ``all:tcsxtce-0`` give it too): 100 (R - Q) / \|Q\|, the change
-      divided by Q's size, so that a rise is positive whatever Q's sign:
-      a rise from -10 to -5 is 50%.
-    * ``signed``: 100 (R - Q) / Q, the formula as written for any Q, so
-      that a rise from a negative Q is negative: a rise from -10 to -5 is
-      -50%.
+    Why no option for a negative sample: a ``ChangeAlarmRanges`` compares
+    the absolute value of the change with its ranges
+    (`reading-contradictory-27`_), and dividing by Q or by \|Q\| changes
+    only the change's sign, so every reading gives the same level. Earlier
+    versions had a ``--resolve-open`` option for it,
+    ``percent-change-baseline-negative``, whose readings were
+    ``absolute``, tcs-xtce 0's, and ``signed``, dividing by Q itself; it
+    is gone, and naming it is refused as naming no issue.
 
-    A positive Q gives 100 (R - Q) / Q under every reading. The C and
-    Python runtimes take the readings as flags of the change rule:
-    ``XTCE_PK_CHANGE_ZERO_NO_ALARM``, ``XTCE_PK_CHANGE_ZERO_INFINITE`` and
-    ``XTCE_PK_CHANGE_NEGATIVE_SIGNED`` in C, and ``CHANGE_ZERO_NO_ALARM``,
-    ``CHANGE_ZERO_INFINITE`` and ``CHANGE_NEGATIVE_SIGNED`` in Python;
-    without them, the rule reads ``error`` and ``absolute``.
+    The C and Python runtimes take the readings of
+    ``percent-change-baseline-zero`` as flags of the change rule:
+    ``XTCE_PK_CHANGE_ZERO_NO_ALARM`` and ``XTCE_PK_CHANGE_ZERO_INFINITE``
+    in C, and ``CHANGE_ZERO_NO_ALARM`` and ``CHANGE_ZERO_INFINITE`` in
+    Python; without them, the rule reads ``error``.

@@ -718,10 +718,10 @@ impl Compiler<'_> {
                 change_sign(RangesRef::Change(cr), &self.resolve, where_)?;
             let percent =
                 cr.change_basis == Some(x::ChangeBasisType::PercentageChange);
-            let (zero_no_alarm, zero_infinite, negative_signed) = if percent {
+            let (zero_no_alarm, zero_infinite) = if percent {
                 percent_change_baseline(&self.resolve, where_)?
             } else {
-                (false, false, false)
+                (false, false)
             };
             let no_level =
                 change_too_few(&self.resolve, where_, "ChangeAlarmRanges")?;
@@ -753,7 +753,6 @@ impl Compiler<'_> {
                 unjudged_carry,
                 zero_no_alarm,
                 zero_infinite,
-                negative_signed,
             });
         }
         if let Some(cr) = a.change_per_second {
@@ -810,7 +809,6 @@ impl Compiler<'_> {
                 unjudged_carry: false,
                 zero_no_alarm: false,
                 zero_infinite: false,
-                negative_signed: false,
             });
         }
         if let Some(ranges) = a.static_ranges {
@@ -1236,14 +1234,12 @@ fn change_unjudged(
 }
 
 /// Reads how a ChangeAlarmRanges with changeBasis="percentageChange"
-/// takes the percentage of an earlier sample of 0 or below, as
-/// `--resolve-open percent-change-baseline-zero` and
-/// `percent-change-baseline-negative` say (incomplete 22): XTCE says the
-/// change is a percentage, and not what it is of a sample of 0, nor
-/// whether a negative sample's sign is kept. The last is never reached:
-/// the ranges compare the percentage's absolute value (contradictory 27),
-/// which a negative sample's sign doesn't change, so no reading of it is
-/// refused.
+/// takes the percentage of an earlier sample of 0, as `--resolve-open
+/// percent-change-baseline-zero` says (incomplete 22): XTCE says the
+/// change is a percentage, and not what it is of a sample of 0. Nor does
+/// it say whether a negative sample's sign is kept, which needs no
+/// reading: the ranges compare the percentage's absolute value
+/// (contradictory 27), which that sign doesn't change.
 ///
 /// # Arguments
 ///
@@ -1254,8 +1250,7 @@ fn change_unjudged(
 ///
 /// Whether an earlier sample of 0 lets the ranges raise nothing
 /// (`no-alarm`), whether it gives an infinite change (`infinite`),
-/// neither under `error`; and whether a negative earlier sample divides
-/// the change signed (`signed`) rather than as its absolute value.
+/// neither under `error`.
 ///
 /// # Errors
 ///
@@ -1263,7 +1258,7 @@ fn change_unjudged(
 fn percent_change_baseline(
     res: &Resolutions,
     where_: &str,
-) -> Result<(bool, bool, bool)> {
+) -> Result<(bool, bool)> {
     let zero = res.get("percent-change-baseline-zero");
     if zero == "reject" {
         return rejected(
@@ -1275,8 +1270,7 @@ fn percent_change_baseline(
              (incomplete 22)",
         );
     }
-    let negative = res.get("percent-change-baseline-negative");
-    Ok((zero == "no-alarm", zero == "infinite", negative == "signed"))
+    Ok((zero == "no-alarm", zero == "infinite"))
 }
 
 /// Reads the sign of a change alarm's change. A ChangeAlarmRanges

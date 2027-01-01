@@ -6127,11 +6127,12 @@ static void percent_run(const char *doc, const char *readings,
 }
 
 /** Checks what a change alarm's percentage of an earlier sample of 0 or
- * below is under each reading of percent-change-baseline-zero and
- * percent-change-baseline-negative (incomplete 22), that the first's
- * reject refuses the mission and the second's, never reached as the
- * ranges compare the percentage's absolute value (contradictory 27),
- * doesn't, and that an empty --resolve-open value or item is refused.
+ * below is under each reading of percent-change-baseline-zero
+ * (incomplete 22), that its reject refuses the mission, that a negative
+ * sample's sign makes no difference, as the ranges compare the
+ * percentage's absolute value (contradictory 27), that the issue
+ * percent-change-baseline-negative which read the sign is gone, and
+ * that an empty --resolve-open value or item is refused.
  *
  * @param dir  The directory of the test missions. */
 static void run_percent_change_baseline(const char *dir)
@@ -6216,52 +6217,49 @@ static void run_percent_change_baseline(const char *dir)
 		static const char named[] =
 			"what the change is when that sample is 0 (incomplete "
 			"22)";
+		static const char gone[] =
+			"no issue 'percent-change-baseline-negative'";
 		xtce_dyn_mission *m = NULL;
 		xtce_dyn_read_error *why = NULL;
 		xtce_dyn_result r = xtce_dyn_mission_read_resolved(
-			docs, 1,
-			"change-too-few:normal,"
-			"percent-change-baseline-negative:absolute",
-			&m, &why);
+			docs, 1, "change-too-few:normal", &m, &why);
 
 		check(r.status != XTCE_DYN_STATUS_OK && m == NULL
 		      && read_error_says(why, named),
 		      named);
 		xtce_dyn_mission_free(m);
+		m = NULL;
+		why = NULL;
 		r = xtce_dyn_mission_read_resolved(
 			docs, 1,
 			"change-too-few:normal,"
-			"percent-change-baseline-zero:infinite",
+			"percent-change-baseline-zero:infinite,"
+			"percent-change-baseline-negative:absolute",
 			&m, &why);
-		check(r.status == XTCE_DYN_STATUS_OK && m != NULL
-		      && why == NULL,
-		      "percent-change-baseline-negative:reject refuses "
-		      "nothing");
+		check(r.status != XTCE_DYN_STATUS_OK && m == NULL
+		      && read_error_says(why, gone),
+		      gone);
 		xtce_dyn_mission_free(m);
 	}
 	percent_run(doc,
 		    "change-too-few:normal,"
-		    "percent-change-baseline-zero:tcsxtce-0,"
-		    "percent-change-baseline-negative:tcsxtce-0",
+		    "percent-change-baseline-zero:tcsxtce-0",
 		    values, NULL, 6, fails);
 	percent_run(doc,
 		    "change-too-few:normal,"
-		    "percent-change-baseline-zero:tcsxtce-0,"
-		    "percent-change-baseline-negative:tcsxtce-0",
+		    "percent-change-baseline-zero:tcsxtce-0",
 		    x_from_0, y_from_10, 2, others_judged);
 	percent_run(doc, "change-too-few:normal,"
 			 "all:tcsxtce-0",
 		    negative, NULL, 2, absolute);
 	percent_run(doc,
 		    "change-too-few:normal,"
-		    "percent-change-baseline-zero:no-alarm,"
-		    "percent-change-baseline-negative:signed",
+		    "percent-change-baseline-zero:no-alarm",
 		    values, NULL, 6, no_alarm);
 	/* The last reading of an issue wins: reject, then infinite. */
 	percent_run(doc,
 		    "change-too-few:normal,"
 		    "percent-change-baseline-zero:reject,"
-		    "percent-change-baseline-negative:absolute,"
 		    "percent-change-baseline-zero:infinite",
 		    values, NULL, 6, infinite);
 	for (i = 0; i < sizeof empty_match / sizeof empty_match[0]; i++) {
@@ -6283,8 +6281,7 @@ static void run_percent_change_baseline(const char *dir)
 		xtce_dyn_result r = xtce_dyn_mission_read_allow(
 			docs, 1,
 			"change-too-few:normal,"
-			"percent-change-baseline-zero:infinite,"
-			"percent-change-baseline-negative:absolute",
+			"percent-change-baseline-zero:infinite",
 			NULL, good_allow[i], 0, NULL, &m, &why);
 
 		check(r.status == XTCE_DYN_STATUS_OK && m != NULL
@@ -6323,8 +6320,7 @@ static void run_percent_change_baseline(const char *dir)
 		xtce_dyn_result r = xtce_dyn_mission_read_schema(
 			docs, 1,
 			"change-too-few:normal,"
-			"percent-change-baseline-zero:infinite,"
-			"percent-change-baseline-negative:absolute",
+			"percent-change-baseline-zero:infinite",
 			NULL, "all", 0, NULL, "/nonexistent/tcs-xtce-schemas",
 			&m, &why);
 

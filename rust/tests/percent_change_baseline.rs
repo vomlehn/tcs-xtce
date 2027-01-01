@@ -1,5 +1,5 @@
-//! Tests of `--resolve-open percent-change-baseline-zero` and
-//! `percent-change-baseline-negative` (incomplete 22) in the generated
+//! Tests of `--resolve-open percent-change-baseline-zero` (incomplete
+//! 22), and of a negative earlier sample, in the generated
 //! Rust of `tests/mission/percent-change-baseline.xtce`: what a change
 //! alarm's percentage change is when the earlier sample is 0 or negative.
 //! The Makefile (mk/percent-change-baseline.mk) generates the Rust with
@@ -8,16 +8,16 @@
 //! alarm_readings.rs checks the run-time codec, resolve_open.rs the
 //! generated Python, and the C and Python bridges' own tests theirs.
 
-/// The mission's Rust, generated with both settings pinned to
-/// `tcsxtce-0`: `error` and `absolute`.
+/// The mission's Rust, generated with the setting pinned to
+/// `tcsxtce-0`: `error`.
 #[path = "mission/percent_change_baseline_old.rs"]
 mod old;
 
-/// The mission's Rust, generated with `no-alarm` and `signed`.
+/// The mission's Rust, generated with `no-alarm`.
 #[path = "mission/percent_change_baseline_no_alarm.rs"]
 mod no_alarm;
 
-/// The mission's Rust, generated with `infinite` and `absolute`.
+/// The mission's Rust, generated with `infinite`.
 #[path = "mission/percent_change_baseline_infinite.rs"]
 mod infinite;
 
@@ -26,8 +26,8 @@ use tcsxtce::packet::AlarmLevel::{self, Normal, Warning};
 /// The value of both X and Y in each packet: a rise from 0, a fall to 0,
 /// no change from 0, a fall from 0, and a rise from a negative value. The
 /// ranges compare the change's absolute value (contradictory 27), so a
-/// fall of 40% or more is a warning as a rise is, and dividing by a
-/// negative sample or by its absolute value gives the same levels.
+/// fall of 40% or more is a warning as a rise is, and a negative
+/// sample's sign makes no difference.
 const VALUES: [i8; 6] = [0, 5, 0, 0, -10, -5];
 
 /// The levels of X and Y (a warning on a change of 40% or more) in each
@@ -95,14 +95,14 @@ fn ok(pairs: &[(AlarmLevel, AlarmLevel)]) -> Levels {
 }
 
 #[test]
-fn tcsxtce_0_fails_on_a_change_from_0_and_divides_by_the_absolute_value() {
+fn tcsxtce_0_fails_on_a_change_from_0_and_judges_a_negative_sample() {
     // error: the rise from 0 fails the monitor, naming the value, and
     // neither X nor Y, both from 0, has a level.
     let (n, w) = (Normal, Warning);
     let mut want = ok(&[(n, n)]);
     want.push((None, None, Some(("PercentOfZero", "x"))));
     assert_eq!(levels!(old, both(&[0, 5])), want);
-    // absolute: -10 to -5 is a rise of 50%.
+    // -10 to -5 is a change of 50%, a warning.
     assert_eq!(levels!(old, both(&[-10, -5])), ok(&[(n, n), (w, w)]));
 }
 
@@ -128,10 +128,10 @@ fn a_sample_that_cant_be_judged_is_recorded() {
 }
 
 #[test]
-fn no_alarm_raises_nothing_from_0_and_signed_divides_by_the_sample() {
+fn no_alarm_raises_nothing_from_0() {
     // The rise from 0, no change from 0 and the fall from 0 raise
-    // nothing; 5 to 0 is a fall of 100%, and -10 to -5 is -50% under
-    // signed, each a warning as an absolute value.
+    // nothing; 5 to 0 is a fall of 100%, and -10 to -5 a change of 50%,
+    // each a warning.
     let (n, w) = (Normal, Warning);
     let want = ok(&[(n, n), (n, n), (w, w), (n, n), (n, n), (w, w)]);
     assert_eq!(levels!(no_alarm, both(&VALUES)), want);
@@ -140,8 +140,8 @@ fn no_alarm_raises_nothing_from_0_and_signed_divides_by_the_sample() {
 #[test]
 fn infinite_rises_and_falls_without_bound_from_0_and_not_from_0_to_0() {
     // 0 to 5 is an infinite rise, 5 to 0 a fall of 100%, 0 to 0 no
-    // change, 0 to -10 an infinite fall; -10 to -5 is a rise of 50% under
-    // absolute: every change but none a warning.
+    // change, 0 to -10 an infinite fall; -10 to -5 is a change of 50%:
+    // every change but none a warning.
     let (n, w) = (Normal, Warning);
     let want = ok(&[(n, n), (w, w), (w, w), (n, n), (w, w), (w, w)]);
     assert_eq!(levels!(infinite, both(&VALUES)), want);

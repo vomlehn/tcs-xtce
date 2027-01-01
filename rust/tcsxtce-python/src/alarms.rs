@@ -788,7 +788,6 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("CHANGE_DECIMATE", algorithm::CHANGE_DECIMATE)?;
     m.add("CHANGE_ZERO_NO_ALARM", algorithm::CHANGE_ZERO_NO_ALARM)?;
     m.add("CHANGE_ZERO_INFINITE", algorithm::CHANGE_ZERO_INFINITE)?;
-    m.add("CHANGE_NEGATIVE_SIGNED", algorithm::CHANGE_NEGATIVE_SIGNED)?;
     m.add("DELTA_CHANGE", algorithm::DELTA_CHANGE)?;
     m.add("DELTA_UNKNOWN", algorithm::DELTA_UNKNOWN)?;
     m.add("DELTA_WAIT", algorithm::DELTA_WAIT)?;

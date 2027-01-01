@@ -3356,11 +3356,6 @@ pub struct Change {
     /// `zero_no_alarm` is `percent-change-baseline-zero:error`: the
     /// monitor reports `PercentOfZero`.
     pub zero_infinite: bool,
-    /// For a percentage, whether the change from a negative earlier
-    /// sample is divided by the signed sample, as `--resolve-open
-    /// percent-change-baseline-negative:signed` reads it, rather than by
-    /// its absolute value (`absolute`).
-    pub negative_signed: bool,
 }
 value_record!(
     Change,
@@ -3377,8 +3372,7 @@ value_record!(
         unjudged_none,
         unjudged_carry,
         zero_no_alarm,
-        zero_infinite,
-        negative_signed
+        zero_infinite
     ]
 );
 
@@ -3411,9 +3405,6 @@ impl Change {
         }
         if self.zero_infinite {
             f |= al::CHANGE_ZERO_INFINITE;
-        }
-        if self.negative_signed {
-            f |= al::CHANGE_NEGATIVE_SIGNED;
         }
         f
     }

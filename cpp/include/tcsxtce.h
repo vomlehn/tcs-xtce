@@ -3974,10 +3974,6 @@ enum {
 	 * percent-change-baseline-zero:infinite); it outweighs
 	 * XTCE_PK_CHANGE_ZERO_NO_ALARM. */
 	XTCE_PK_CHANGE_ZERO_INFINITE = 32,
-	/* A percentage of a negative earlier sample is divided by the signed
-	 * sample (--resolve-open percent-change-baseline-negative:signed),
-	 * not by its absolute value. */
-	XTCE_PK_CHANGE_NEGATIVE_SIGNED = 64,
 };
 
 /* What xtce_pk_alarm_change gives. */

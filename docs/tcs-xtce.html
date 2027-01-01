@@ -12897,8 +12897,7 @@ have too few before them, and are <tt class="docutils literal"><span class="pre"
 (<a class="reference external" href="xtce-issues.html#incomplete-22">incomplete 22</a>). By default tcs-xtce refuses, as unsupported,
 every <tt class="docutils literal">ChangeAlarmRanges</tt> with <tt class="docutils literal"><span class="pre">changeBasis=&quot;percentageChange&quot;</span></tt>,
 naming the alarm and the setting that relaxes the refusal, as every
-one may meet an earlier sample of 0 or below. The two points are read
-by two settings, both needed to read such an alarm.</p>
+one may meet an earlier sample of 0.</p>
 <p><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">percent-change-baseline-zero</span></tt> says what the change
 from an earlier sample Q of 0 is (<tt class="docutils literal">reject</tt>, the default, refuses
 the alarm):</p>
@@ -12926,27 +12925,23 @@ on its side and beyond every bound; a sample that is still 0 is a
 change of 0%, as nothing changed. It is divided per sample or per
 second as any other change, and stays infinite.</li>
 </ul>
-<p><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">percent-change-baseline-negative</span></tt> says what the
-change from a negative earlier sample Q is. It is never reached: a
-<tt class="docutils literal">ChangeAlarmRanges</tt> compares the change's absolute value with its
-ranges (<a class="reference internal" href="#reading-contradictory-27">reading-contradictory-27</a>), and the readings below differ
-only in the change's sign, so they give the same level, and
-<tt class="docutils literal">reject</tt>, the default, refuses nothing:</p>
-<ul class="simple">
-<li><tt class="docutils literal">absolute</tt> (tcs-xtce 0's reading; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too): 100 (R - Q) / |Q|, the change
-divided by Q's size, so that a rise is positive whatever Q's sign:
-a rise from -10 to -5 is 50%.</li>
-<li><tt class="docutils literal">signed</tt>: 100 (R - Q) / Q, the formula as written for any Q, so
-that a rise from a negative Q is negative: a rise from -10 to -5 is
--50%.</li>
-</ul>
-<p>A positive Q gives 100 (R - Q) / Q under every reading. The C and
-Python runtimes take the readings as flags of the change rule:
-<tt class="docutils literal">XTCE_PK_CHANGE_ZERO_NO_ALARM</tt>, <tt class="docutils literal">XTCE_PK_CHANGE_ZERO_INFINITE</tt> and
-<tt class="docutils literal">XTCE_PK_CHANGE_NEGATIVE_SIGNED</tt> in C, and <tt class="docutils literal">CHANGE_ZERO_NO_ALARM</tt>,
-<tt class="docutils literal">CHANGE_ZERO_INFINITE</tt> and <tt class="docutils literal">CHANGE_NEGATIVE_SIGNED</tt> in Python;
-without them, the rule reads <tt class="docutils literal">error</tt> and <tt class="docutils literal">absolute</tt>.</p>
+<p>The change from a negative earlier sample Q is 100 (R - Q) / |Q|,
+the change divided by Q's size, so that a rise is positive whatever
+Q's sign: a rise from -10 to -5 is 50%. A positive Q gives
+100 (R - Q) / Q.</p>
+<p>Why no option for a negative sample: a <tt class="docutils literal">ChangeAlarmRanges</tt> compares
+the absolute value of the change with its ranges
+(<a class="reference internal" href="#reading-contradictory-27">reading-contradictory-27</a>), and dividing by Q or by |Q| changes
+only the change's sign, so every reading gives the same level. Earlier
+versions had a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for it,
+<tt class="docutils literal"><span class="pre">percent-change-baseline-negative</span></tt>, whose readings were
+<tt class="docutils literal">absolute</tt>, tcs-xtce 0's, and <tt class="docutils literal">signed</tt>, dividing by Q itself; it
+is gone, and naming it is refused as naming no issue.</p>
+<p>The C and Python runtimes take the readings of
+<tt class="docutils literal"><span class="pre">percent-change-baseline-zero</span></tt> as flags of the change rule:
+<tt class="docutils literal">XTCE_PK_CHANGE_ZERO_NO_ALARM</tt> and <tt class="docutils literal">XTCE_PK_CHANGE_ZERO_INFINITE</tt>
+in C, and <tt class="docutils literal">CHANGE_ZERO_NO_ALARM</tt> and <tt class="docutils literal">CHANGE_ZERO_INFINITE</tt> in
+Python; without them, the rule reads <tt class="docutils literal">error</tt>.</p>
 </li>
 </ol>
 <ol class="arabic" start="42">
@@ -18822,24 +18817,6 @@ refused as the document is read (<a class="reference external" href="xtce-issues
 included. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
 Source: the annotation of the schema's
 <tt class="docutils literal">ExpandedNameReferenceWithPathType</tt>, and 660.1-G-2, 3.3.3.2.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">percent-change-baseline-negative</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>Never reached: a <tt class="docutils literal">ChangeAlarmRanges</tt> compares the absolute value
-of its change (<a class="reference external" href="xtce-issues.html#contradictory-27">contradictory 27</a>), and the readings differ only
-in its sign, so nothing is refused (<a class="reference external" href="xtce-issues.html#incomplete-22">incomplete 22</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">absolute</tt></td>
-<td>The change from a negative earlier sample Q is
-100 (R - Q) / |Q|. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
-takes it. Source: tcs-xtce's own, as tcs-xtce 0 read it.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">signed</tt></td>
-<td>The change from a negative earlier sample Q is 100 (R - Q) / Q, so
-that a rise is negative. Source: the formula for a positive Q,
-applied as written.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">percent-change-baseline-zero</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

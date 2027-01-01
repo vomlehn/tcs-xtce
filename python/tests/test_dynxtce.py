@@ -1266,16 +1266,14 @@ class DynamicTest(unittest.TestCase):
         doc = (MISSION / "percent-change-baseline.xtce").read_bytes()
         base = "change-too-few:normal"
         zero = "percent-change-baseline-zero"
-        negative = "percent-change-baseline-negative"
         m = Mission([doc],
-                    resolve_open=[f"{base},{zero}:error,{negative}:signed",
-                                  f"{zero}:infinite", f"{negative}:absolute"])
+                    resolve_open=[f"{base},{zero}:error", f"{zero}:infinite"])
         self.assertEqual(self.percent_levels(m, (0, 5, -10, -5))[1],
                          ("warning", "warning"))
         with self.assertRaisesRegex(ValueError, f'{zero}:reject"\\]'):
             Mission([doc],
-                    resolve_open=[f"{base},{zero}:infinite",
-                                  f"{negative}:absolute", f"{zero}:reject"])
+                    resolve_open=[f"{base},{zero}:infinite", f"{zero}:error",
+                                  f"{zero}:reject"])
 
     def percent_levels(self, m, values):
         """Monitors a packet of each value of tests/mission/
@@ -1325,29 +1323,28 @@ class DynamicTest(unittest.TestCase):
         # X and Y are each a warning on a change of 40% or more either
         # way. The ranges compare the percentage's absolute value
         # (contradictory 27), which a negative sample's sign doesn't
-        # change, so the second's reject refuses nothing.
+        # change, and the issue that read the sign is gone.
         doc = (MISSION / "percent-change-baseline.xtce").read_bytes()
         base = "change-too-few:normal"
         zero = "percent-change-baseline-zero"
         negative = "percent-change-baseline-negative"
         with self.assertRaisesRegex(ValueError,
                                     f'{zero}:reject"\\] rejects it'):
-            Mission([doc],
-                    resolve_open=[f"{base},{negative}:tcsxtce-0,{zero}:reject"])
-        Mission([doc],
-                resolve_open=[f"{base},{zero}:tcsxtce-0,{negative}:reject"])
+            Mission([doc], resolve_open=[f"{base},{zero}:reject"])
+        with self.assertRaisesRegex(ValueError, f"no issue '{negative}'"):
+            Mission([doc], resolve_open=[base, f"{negative}:reject"])
         values = (0, 5, 0, 0, -10, -5)
         n, w = "normal", "warning"
         for readings, want in (
                 # A change from 0 fails, naming X, but its sample is
                 # recorded (Q404): 0 after 5 is judged.
-                ([f"{zero}:tcsxtce-0", f"{negative}:tcsxtce-0"],
+                ([f"{zero}:tcsxtce-0"],
                  [(n, n), ("PercentOfZero", "X", (None, None)), (w, w),
                   ("PercentOfZero", "X", (None, None)),
                   ("PercentOfZero", "X", (None, None)), (w, w)]),
-                ([f"{zero}:no-alarm", f"{negative}:signed"],
+                ([f"{zero}:no-alarm"],
                  [(n, n), (n, n), (w, w), (n, n), (n, n), (w, w)]),
-                ([f"{zero}:infinite", f"{negative}:absolute"],
+                ([f"{zero}:infinite"],
                  [(n, n), (w, w), (w, w), (n, n), (w, w), (w, w)])):
             m = Mission([doc], resolve_open=[base, *readings])
             self.assertEqual(self.percent_levels(m, values), want, readings)

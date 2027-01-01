@@ -7,12 +7,11 @@
  * builds this file, both as C and as C++, once for each header it
  * generates, defining one of:
  *
- * - PB_OLD: percent-change-baseline-zero:tcsxtce-0 (error) and
- *   percent-change-baseline-negative:tcsxtce-0 (absolute), from
+ * - PB_OLD: percent-change-baseline-zero:tcsxtce-0 (error), from
  *   mission/percent_change_baseline_old.h;
- * - PB_NO_ALARM: no-alarm and signed, from
+ * - PB_NO_ALARM: no-alarm, from
  *   mission/percent_change_baseline_no_alarm.h;
- * - PB_INFINITE: infinite and absolute, from
+ * - PB_INFINITE: infinite, from
  *   mission/percent_change_baseline_infinite.h;
  *
  * each with change-too-few:normal.

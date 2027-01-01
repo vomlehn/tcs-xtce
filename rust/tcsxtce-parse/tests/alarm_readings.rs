@@ -6,9 +6,9 @@
 //! (`change-too-few`), how it uses a span above 1
 //! (`change-sample-span`) and what level the samples between those it
 //! judges have (`change-unjudged`), what its percentage of an earlier
-//! sample of 0 or below is (`percent-change-baseline-zero` and
-//! `percent-change-baseline-negative`): each default refusal, and each
-//! other reading's effect on the run-time codec; and that a string
+//! sample of 0 is (`percent-change-baseline-zero`), and that a negative
+//! earlier sample's sign makes no difference: each default refusal, and
+//! each other reading's effect on the run-time codec; and that a string
 //! alarm's pattern matches a part of the string, which the Element
 //! Description settles.
 
@@ -641,10 +641,10 @@ fn bytes(values: &[i8]) -> Vec<u8> {
 fn a_percentage_of_an_earlier_sample_of_0_or_below_follows_its_settings() {
     // Incomplete 22: XTCE doesn't say what a percentage of 0 is, nor
     // whether a negative sample's sign is kept. The default of the first
-    // refuses any percentage change, and tcsxtce-0 takes error and
-    // absolute. The second is never reached: the ranges compare the
-    // percentage's absolute value (contradictory 27), which the sign
-    // doesn't change, so its reject refuses nothing.
+    // refuses any percentage change, and tcsxtce-0 takes error. The
+    // second needs no reading: the ranges compare the percentage's
+    // absolute value (contradictory 27), which the sign doesn't change,
+    // and percent-change-baseline-negative, which read it, is gone.
     let text = signed_percent();
     // The same change, absolute, relies on neither.
     let absolute = alarmed(
@@ -656,30 +656,31 @@ fn a_percentage_of_an_earlier_sample_of_0_or_below_follows_its_settings() {
     assert_rejects(&text, &absolute, reject);
     let got = resolved(&text, reject).unwrap_err();
     assert!(got.contains("(incomplete 22)"), "{got}");
-    let negative = "percent-change-baseline-zero:error,\
-                    percent-change-baseline-negative:reject";
-    assert_eq!(resolved(&text, negative), Ok(()));
-    let read = |zero: &str, negative: &str| {
-        format!(
-            "percent-change-baseline-zero:{zero},\
-             percent-change-baseline-negative:{negative}"
-        )
-    };
-    // error: a rise from 0 fails; absolute: -10 to -5 is a rise of 50%.
-    let m = runtime(&text, &read("error", "absolute"));
+    let got = tcsxtce_parse::resolve::Resolutions::parse([
+        "percent-change-baseline-negative:absolute",
+    ])
+    .unwrap_err()
+    .render(Spelling::CommandLine);
+    assert!(
+        got.contains("no issue 'percent-change-baseline-negative'"),
+        "{got}"
+    );
+    let read = |zero: &str| format!("percent-change-baseline-zero:{zero}");
+    // error: a rise from 0 fails; -10 to -5 is a change of 50%.
+    let m = runtime(&text, &read("error"));
     let got = levels_or_error(&m, &bytes(&[0, 5]));
     assert!(got[1].contains("the alarm of X can't be judged"), "{got:?}");
     let want = ["Some(Normal)", "Some(Warning)"];
     assert_eq!(levels_or_error(&m, &bytes(&[-10, -5])), want);
-    // no-alarm: nothing from 0; signed: -10 to -5 is -50%, a warning as
-    // an absolute value, as 5 to 0, -100%, is.
+    // no-alarm: nothing from 0; -10 to -5 is a change of 50%, a warning,
+    // as 5 to 0, -100%, is.
     let (n, w) = ("Some(Normal)", "Some(Warning)");
-    let m = runtime(&text, &read("no-alarm", "signed"));
+    let m = runtime(&text, &read("no-alarm"));
     let got = levels_or_error(&m, &bytes(&[0, 5, 0, 0, -10, -5]));
     assert_eq!(got, [n, n, w, n, n, w]);
     // infinite: 0 to 5 is an infinite rise, and 0 to -10 an infinite
     // fall, a warning as an absolute value; 0 to 0 no change.
-    let m = runtime(&text, &read("infinite", "absolute"));
+    let m = runtime(&text, &read("infinite"));
     let got = levels_or_error(&m, &bytes(&[0, 5, 0, 0, -10, -5]));
     assert_eq!(got, [n, w, w, n, w, w]);
 }
