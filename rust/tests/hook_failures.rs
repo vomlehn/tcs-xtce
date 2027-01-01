@@ -50,7 +50,7 @@ const NO_SUM: u8 = 0xFC;
 /// so context-none-active is given tcs-xtce 0's reading (incomplete 42),
 /// as mk/hook-failures.mk gives it.
 const BASE: &str = "custom-alarm-level:hook-level,algorithm-names:share,\
-                    trigger-update:every-sample,context-none-active:normal";
+                    context-none-active:normal";
 
 /// Present: whether Q is there.
 ///

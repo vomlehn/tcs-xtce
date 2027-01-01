@@ -638,11 +638,6 @@ struct Live<'s> {
     /// under `--resolve-open change-unjudged:carry-previous`, so that it
     /// keeps the level last reported.
     carry: bool,
-    /// Which of the alarm's definitions gave the sample its level: a
-    /// context's place among the alarm's, from 0, or their count for the
-    /// default; the monitor remembers it, under `--resolve-open
-    /// context-held-alarm:alarm-state`.
-    arm: u32,
 }
 
 /// Raises a level to the one an alarm definition gives a value.
@@ -763,29 +758,19 @@ fn alarm_def(
     Ok(())
 }
 
-/// Gives the level an alarm gives one value, from the definitions of its
-/// contexts whose criteria hold, as `--resolve-open context-alarms`
-/// reads them: the first's (`first-active`); the most severe level of
-/// any (`most-severe`); or the first's that raises a level, going on
-/// to the next and then to the default while each raises none
-/// (`fall-through`). The default applies when no context's criteria
-/// hold. A disabled definition reached ends the search with no alarm,
-/// as the XTCE 1.3 schema's annotation of `disabled` says: under
-/// `most-severe`, any disabled context whose criteria hold gives none,
-/// whatever the others give. A monitored value's minViolations and
-/// minConformance are those of the definition whose level is given:
-/// under `most-severe` the first of those giving the most severe level,
-/// and under `fall-through` the last one evaluated; a disabled one's are
-/// both 1. Under `fall-through` with `--resolve-open
-/// context-held-alarm:alarm-state`, a monitored context whose criteria
-/// hold and that holds the alarm raised, waiting for its own
-/// minConformance samples in limits, ends the search with its own level,
-/// as [`pk::AlarmStateIn::holds`] says, and the monitor is told which
-/// definition gave the level. An alarm with contexts and no default
-/// gives a value no level where none of its contexts' criteria hold,
-/// under `--resolve-open context-none-active:no-level` (incomplete 42),
-/// and the level normal otherwise; the monitored state's minViolations,
-/// minConformance and definition are then left as they were.
+/// Gives the level an alarm gives one value, from the definition of the
+/// first of its contexts whose criteria hold, or the default when none
+/// does, as XTCE says (contradictory 82, settled by the schema's
+/// ContextAlarmList annotations): a context in effect takes precedence
+/// over the default, and the first of several in effect over the others.
+/// A disabled definition reached gives no alarm, as the XTCE 1.3
+/// schema's annotation of `disabled` says. A monitored value's
+/// minViolations and minConformance are those of the definition whose
+/// level is given; a disabled one's are both 1. An alarm with contexts
+/// and no default gives a value no level where none of its contexts'
+/// criteria hold, under `--resolve-open context-none-active:no-level`
+/// (incomplete 42), and the level normal otherwise; the monitored
+/// state's minViolations and minConformance are then left as they were.
 ///
 /// # Arguments
 ///
@@ -816,19 +801,18 @@ fn level_of(
     // that fails doesn't hold, and the error is given once the search
     // ends.
     let mut failed = None;
-    // Each context whose criteria hold, with its place.
+    // Each context whose criteria hold.
     let mut active = a
         .contexts
         .iter()
-        .enumerate()
-        .filter(|(_, (c, _))| match c {
+        .filter(|(c, _)| match c {
             AlarmContext::Bound(t) => holds_all(t, vals).unwrap_or_else(|e| {
                 failed.get_or_insert(e);
                 false
             }),
             AlarmContext::Unbound(_) => false,
         })
-        .map(|(k, (_, d))| (k as u32, d))
+        .map(|(_, d)| d)
         .peekable();
     let none_active = active.peek().is_none();
     if none_active
@@ -861,42 +845,8 @@ fn level_of(
         }
     };
     let mut got: Option<(u8, (u32, u32))> = None;
-    // The definition that gives the level.
-    let mut arm = 0;
-    let default = a.default.as_ref().map(|d| (a.contexts.len() as u32, d));
-    if rules.most_severe_contexts && !none_active {
-        let active: Vec<(u32, &AlarmDef)> = active.collect();
-        if !active.iter().any(|(_, d)| d.disabled) {
-            for (_, d) in active {
-                let g = one(d, &mut live)?;
-                if got.is_none_or(|(lv, _)| g.0 > lv) {
-                    got = Some(g);
-                }
-            }
-        }
-    } else if rules.fall_through_contexts {
-        for (k, d) in active.chain(default) {
-            if d.disabled {
-                got = None;
-                break;
-            }
-            let g = one(d, &mut live)?;
-            got = Some(g);
-            arm = k;
-            if g.0 > 0 {
-                break;
-            }
-            // A context that holds the alarm judges the sample itself;
-            // the state is changed only once the level is reported, so it
-            // is read here as the sample found it.
-            let mc = d.min_conformance.max(1) as u32;
-            if rules.held_contexts
-                && live.as_deref().is_some_and(|l| l.s.holds(k, mc))
-            {
-                break;
-            }
-        }
-    } else if let Some((_, d)) = active.next().or(default) {
+    let default = a.default.as_ref();
+    if let Some(d) = active.next().or(default) {
         if !d.disabled {
             got = Some(one(d, &mut live)?);
         }
@@ -907,7 +857,6 @@ fn level_of(
     let (lv, persist) = got.unwrap_or((0, (1, 1)));
     if let Some(l) = live {
         (l.mv, l.mc) = persist;
-        l.arm = arm;
     }
     Ok(Some(lv))
 }
@@ -971,7 +920,6 @@ fn value_level(
         fault: false,
         wait: false,
         carry: false,
-        arm: 0,
     });
     let lv = level_of(a, x, vt, vals, live.as_mut())?;
     let Some(l) = live else {
@@ -998,9 +946,7 @@ fn value_level(
         // Recorded, not counted, keeping the level last reported.
         return Ok(Some(AlarmLevel::from_index(l.s.level())));
     }
-    Ok(Some(AlarmLevel::from_index(
-        l.s.update_from(lv, l.mv, l.mc, l.arm),
-    )))
+    Ok(Some(AlarmLevel::from_index(l.s.update(lv, l.mv, l.mc))))
 }
 
 /// Where [`visit`] is inside a field: the indices so far and the place of

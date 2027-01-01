@@ -5531,9 +5531,11 @@ fn initial_binary_size() {
 }
 
 #[test]
-fn restriction_pattern_search_in_generated_code() {
-    // Under search, a part of the string matching is enough: "xAB1y"
-    // passes and "ab1" doesn't, in generated Python, and the C compiles.
+fn restriction_pattern_matches_a_part_in_generated_code() {
+    // A part of the string matching is enough, as the Element
+    // Description's examples of restrictionPattern settle (undefined
+    // 18): "xAB1y" passes and "ab1" doesn't, in generated Python, and
+    // the C compiles.
     let text = container(
         r#"<StringParameterType name="T" restrictionPattern="[A-Z]{2}\d">
            <StringDataEncoding><Variable maxSizeInBits="64"><LeadingSize
@@ -5543,7 +5545,7 @@ fn restriction_pattern_search_in_generated_code() {
         r#"<ParameterRefEntry parameterRef="S"/>"#,
         "",
     );
-    let flags = "restriction-pattern:search";
+    let flags = "";
     let script = r#"print(sat.P(s="xAB1y").to_bytes().hex())
 print(sat.P.decode(bytes.fromhex("0578414231 79".replace(" ", ""))).s)
 print(attempt(lambda: sat.P(s="ab1").to_bytes()))
@@ -6840,9 +6842,13 @@ fn context_levels(
 
 #[test]
 fn context_alarms() {
-    // Contradictory 82: a warning when M == 1 and X is 10 to 20, a
-    // critical when M >= 1 and X is 15 to 30, and a watch by default
-    // when X is 0 to 5.
+    // Contradictory 82, settled by the Element Description of
+    // ContextAlarm: the first context whose criteria hold judges the
+    // value, else the default. A warning when M == 1 and X is 10 to 20,
+    // a critical when M >= 1 and X is 15 to 30, and a watch by default
+    // when X is 0 to 5. most-severe and fall-through, the readings the
+    // settling text rules out, gave CRITICAL for (1, 17) and (1, 25),
+    // and fall-through WATCH for (1, 3).
     let both = context_alarm("==", "", "WarningRange", 10, 20)
         + &context_alarm("&gt;=", "", "CriticalRange", 15, 30);
     let watch = r#"<DefaultAlarm><StaticAlarmRanges rangeForm="inside">
@@ -6855,299 +6861,31 @@ fn context_alarms() {
     (_, level), = sat.P.decode(bytes([m, x])).alarms()
     print(level.name)
 "#;
-    for (flags, want) in [
-        (
-            "context-alarms:first-active",
-            ["WARNING", "WARNING", "NORMAL", "NORMAL", "WATCH", "NORMAL"],
-        ),
-        (
-            "context-alarms:most-severe",
-            [
-                "WARNING", "CRITICAL", "CRITICAL", "NORMAL", "WATCH", "NORMAL",
-            ],
-        ),
-        (
-            "context-alarms:fall-through",
-            ["WARNING", "WARNING", "CRITICAL", "WATCH", "WATCH", "NORMAL"],
-        ),
-    ] {
-        if let Some(got) = in_python(&doc, flags, script) {
-            assert_eq!(got, want, "{flags}");
-        }
-        let cap = |s: &str| {
-            let (a, b) = s.split_at(1);
-            a.to_string() + &b.to_lowercase()
-        };
-        let want: Vec<String> =
-            want.iter().map(|w| format!("Some({})", cap(w))).collect();
-        let m = runtime(&doc, flags);
-        assert_eq!(context_levels(&m, &packets, false), want, "{flags}");
-        let g = generated(&doc, flags);
-        let rs = rust::emit(&g, "test.xtce", true);
-        let folds = flags.ends_with("most-severe");
-        assert_eq!(rs.contains("lv = lv.max(o);"), folds, "{flags}");
-        let falls = flags.ends_with("fall-through");
-        assert_eq!(rs.contains("if lv == 0 && ("), falls, "{flags}");
-        if have_cc() {
-            let cs = c::emit(&g, "test.xtce", None).unwrap();
-            assert_compiles(&cs, &["c", "c++"]);
-        }
+    let want = ["WARNING", "WARNING", "NORMAL", "NORMAL", "WATCH", "NORMAL"];
+    if let Some(got) = in_python(&doc, "", script) {
+        assert_eq!(got, want);
     }
-    // The readings differ on both a context and a default, and on two
-    // contexts whose criteria may hold at once.
-    let why = refused(&doc, "context-alarms:reject");
-    assert!(why.contains("(contradictory 82)"), "{why}");
-    assert_default_rejects(&doc, "context-alarms");
-    let one = context_alarm("==", "", "WarningRange", 10, 20);
-    let why = refused(&context_doc(&one, watch), "context-alarms:reject");
-    assert!(why.contains("a ContextAlarm and a DefaultAlarm"), "{why}");
-    let why = refused(&context_doc(&both, ""), "context-alarms:reject");
-    assert!(why.contains("context alarms 1 and 2 may hold"), "{why}");
-    // Contexts on M == 1 and M == 2, or M == 1 and M != 1, can't both
-    // hold, and a context alone has no default to go on to.
-    let two = context_alarm("==", "", "WarningRange", 10, 20)
-        + &context_alarm("==", "", "CriticalRange", 15, 30)
-            .replace(r#"value="1""#, r#"value="2""#);
-    let not = context_alarm("==", "", "WarningRange", 10, 20)
-        + &context_alarm("!=", "", "CriticalRange", 15, 30);
-    for ok in [two, not, one] {
-        generated(&context_doc(&ok, ""), "context-alarms:reject");
-    }
-}
-
-#[test]
-fn context_alarms_keep_the_persistence_of_the_level_given() {
-    // Contradictory 82, monitored: under most-severe, the first context's
-    // warning needs two samples in a row, though the second context's,
-    // which raises nothing, would need one; under fall-through the
-    // first context raises nothing and the default's warning needs one,
-    // though the first's would need two.
-    let most =
-        context_alarm("==", r#"minViolations="2""#, "WarningRange", 10, 20)
-            + &context_alarm("&gt;=", "", "CriticalRange", 30, 40);
-    let doc = context_doc(&most, "");
-    let m = runtime(&doc, "context-alarms:most-severe");
-    let want = ["Some(Normal)", "Some(Warning)"];
-    assert_eq!(context_levels(&m, &[[1, 12], [1, 12]], true), want);
-    let fall =
-        context_alarm("==", r#"minViolations="2""#, "WarningRange", 10, 20);
-    let warn = r#"<DefaultAlarm><StaticAlarmRanges rangeForm="inside">
-        <WarningRange minInclusive="0" maxInclusive="5"/>
-        </StaticAlarmRanges></DefaultAlarm>"#;
-    let doc = context_doc(&fall, warn);
-    let m = runtime(&doc, "context-alarms:fall-through");
-    let want = ["Some(Warning)", "Some(Warning)"];
-    assert_eq!(context_levels(&m, &[[1, 3], [1, 3]], true), want);
-    let script = r#"m = sat.AlarmMonitor()
-for t in range(2):
-    (_, level), = sat.P.decode(bytes([1, 3])).monitor(m, float(t))
-    print(level.name)
-"#;
-    if let Some(got) = in_python(&doc, "context-alarms:fall-through", script) {
-        assert_eq!(got, ["WARNING", "WARNING"]);
-    }
-    let doc = context_doc(&most, "");
-    let script = r#"m = sat.AlarmMonitor()
-for t in range(2):
-    (_, level), = sat.P.decode(bytes([1, 12])).monitor(m, float(t))
-    print(level.name)
-"#;
-    if let Some(got) = in_python(&doc, "context-alarms:most-severe", script) {
-        assert_eq!(got, ["NORMAL", "WARNING"]);
-    }
+    let cap = |s: &str| {
+        let (a, b) = s.split_at(1);
+        a.to_string() + &b.to_lowercase()
+    };
+    let want: Vec<String> =
+        want.iter().map(|w| format!("Some({})", cap(w))).collect();
+    let m = runtime(&doc, "");
+    assert_eq!(context_levels(&m, &packets, false), want);
+    let g = generated(&doc, "");
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(!rs.contains("lv = lv.max(o);"), "{rs}");
+    assert!(!rs.contains("if lv == 0 && ("), "{rs}");
     if have_cc() {
-        for flags in
-            ["context-alarms:most-severe", "context-alarms:fall-through"]
-        {
-            let g = generated(&doc, flags);
-            let cs = c::emit(&g, "test.xtce", None).unwrap();
-            assert_compiles(&cs, &["c", "c++"]);
-        }
-    }
-}
-
-/// A mission whose alarm on X has a context, M == 1, warning for X from
-/// 10 to 20 with a minConformance of 3, and a default watching X from 0
-/// to 5: incomplete 34's case, where the context has raised the alarm and
-/// a sample in its limits comes.
-///
-/// # Returns
-///
-/// The document.
-fn held_doc() -> String {
-    let warn =
-        context_alarm("==", r#"minConformance="3""#, "WarningRange", 10, 20);
-    let watch = r#"<DefaultAlarm><StaticAlarmRanges rangeForm="inside">
-        <WatchRange minInclusive="0" maxInclusive="5"/>
-        </StaticAlarmRanges></DefaultAlarm>"#;
-    context_doc(&warn, watch)
-}
-
-/// The packets [`held_doc`]'s tests send, each M and X: a warning in the
-/// context, then three samples in its limits that the default watches.
-const HELD_PACKETS: [[u8; 2]; 4] = [[1, 12], [1, 3], [1, 3], [1, 3]];
-
-/// The `--resolve-open` values that reach incomplete 34, with a reading of
-/// it.
-///
-/// # Arguments
-///
-/// * `reading` - The reading of context-held-alarm.
-///
-/// # Returns
-///
-/// The value.
-fn held_flags(reading: &str) -> &'static str {
-    Box::leak(
-        format!(
-            "context-alarms:fall-through,alarm-context-count:one-count,\
-             context-held-alarm:{reading}"
-        )
-        .into(),
-    )
-}
-
-#[test]
-fn context_held_alarm_reject_refuses_where_the_readings_differ() {
-    // Incomplete 34: refused by default, and by tcsxtce-0, which tcs-xtce
-    // 0 had no fall-through to differ on.
-    let doc = held_doc();
-    for flags in [
-        "context-alarms:fall-through,alarm-context-count:one-count",
-        held_flags("reject"),
-        held_flags("tcsxtce-0"),
-    ] {
-        let why = refused(&doc, flags);
-        assert!(why.contains("(incomplete 34)"), "{flags}: {why}");
-        assert!(why.contains("context alarm 1"), "{flags}: {why}");
-        assert!(why.contains(r#"minConformance="3""#), "{flags}: {why}");
-        assert!(why.contains("context-held-alarm:reject"), "{flags}: {why}");
-    }
-    let why = refused(&doc, held_flags("reject"));
-    let msg = "one of its other resolutions, sample, alarm-state";
-    assert!(why.contains(msg), "{why}");
-    // The readings agree where a context can't hold the alarm past one
-    // sample in limits, where nothing follows it, and where contexts
-    // don't fall through.
-    let once =
-        context_alarm("==", r#"minConformance="1""#, "WarningRange", 10, 20);
-    let last =
-        context_alarm("==", r#"minConformance="3""#, "WarningRange", 10, 20);
-    let off = context_alarm(
-        "==",
-        r#"minConformance="3" disabled="true""#,
-        "WarningRange",
-        10,
-        20,
-    );
-    for doc in [context_doc(&once, WARN_0_5), context_doc(&last, "")] {
-        generated(&doc, held_flags("reject"));
-    }
-    generated(
-        &context_doc(&off, WARN_0_5),
-        "context-alarms:fall-through,alarm-context-count:one-count,\
-         alarm-disabled:chosen,context-held-alarm:reject",
-    );
-    let first = "context-alarms:first-active,alarm-context-count:one-count";
-    generated(&doc, first);
-    // A later context counts as following it, as a default does.
-    let two = last.clone() + &context_alarm("!=", "", "WatchRange", 0, 5);
-    let why = refused(&context_doc(&two, ""), held_flags("reject"));
-    assert!(why.contains("(incomplete 34)"), "{why}");
-}
-
-#[test]
-fn context_held_alarm_readings_in_the_run_time_codec() {
-    // Under sample, each in-limits sample falls through to the default's
-    // watch; under alarm-state the context's warning stands until its
-    // third sample in limits, which then falls through. Unmonitored, a
-    // sample's own level is the same under both.
-    let doc = held_doc();
-    for (reading, want) in [
-        ("sample", ["Warning", "Watch", "Watch", "Watch"]),
-        ("alarm-state", ["Warning", "Warning", "Warning", "Watch"]),
-    ] {
-        let flags = held_flags(reading);
-        let m = runtime(&doc, flags);
-        let want: Vec<String> =
-            want.iter().map(|w| format!("Some({w})")).collect();
-        assert_eq!(context_levels(&m, &HELD_PACKETS, true), want, "{flags}");
-        let own =
-            ["Some(Warning)", "Some(Watch)", "Some(Watch)", "Some(Watch)"];
-        assert_eq!(context_levels(&m, &HELD_PACKETS, false), own, "{flags}");
-    }
-    // A sample out of the context's limits while it holds the alarm
-    // falls through under neither reading, and the context's level is
-    // the sample's own: a sample out of every range clears it at once
-    // under sample, and only after three under alarm-state.
-    let packets = [[1, 12], [1, 8], [1, 8], [1, 8]];
-    for (reading, want) in [
-        ("sample", ["Warning", "Normal", "Normal", "Normal"]),
-        ("alarm-state", ["Warning", "Warning", "Warning", "Normal"]),
-    ] {
-        let flags = held_flags(reading);
-        let m = runtime(&doc, flags);
-        let want: Vec<String> =
-            want.iter().map(|w| format!("Some({w})")).collect();
-        assert_eq!(context_levels(&m, &packets, true), want, "{flags}");
-    }
-    // Held only while the context's criteria hold: with M != 1 the
-    // default judges the sample whatever the context raised.
-    let packets = [[1, 12], [0, 3]];
-    let m = runtime(&doc, held_flags("alarm-state"));
-    let want = ["Some(Warning)", "Some(Watch)"];
-    assert_eq!(context_levels(&m, &packets, true), want);
-}
-
-#[test]
-fn context_held_alarm_readings_in_generated_code() {
-    let doc = held_doc();
-    let script = r#"m = sat.AlarmMonitor()
-for t, (mm, x) in enumerate(((1, 12), (1, 3), (1, 3), (1, 3))):
-    (_, level), = sat.P.decode(bytes([mm, x])).monitor(m, float(t))
-    print(level.name)
-"#;
-    let main = r#"#include <stdio.h>
-
-static const char* const names[] = {
-	"NORMAL", "WATCH", "WARNING", "DISTRESS", "CRITICAL", "SEVERE"
-};
-
-int main(void) {
-	static const sat_P ps[] = {{1, 12}, {1, 3}, {1, 3}, {1, 3}};
-	sat_AlarmMonitor m;
-	sat_AlarmMonitor_init(&m);
-	for (size_t i = 0; i < sizeof ps / sizeof ps[0]; i++) {
-		xtce_pk_alarm out[sat_P_ALARMS];
-		xtce_pk_error err;
-		size_t n = 0;
-		if (sat_P_monitor(&ps[i], &m, (double)i, out, &n, &err) != 0)
-			return 1;
-		printf("%s\n", names[out[0].level]);
-	}
-	return 0;
-}
-"#;
-    for (reading, want) in [
-        ("sample", ["WARNING", "WATCH", "WATCH", "WATCH"]),
-        ("alarm-state", ["WARNING", "WARNING", "WARNING", "WATCH"]),
-    ] {
-        let flags = held_flags(reading);
-        if let Some(got) = in_python(&doc, flags, script) {
-            assert_eq!(got, want, "{flags}");
-        }
-        let g = generated(&doc, flags);
-        let held = reading == "alarm-state";
-        let rs = rust::emit(&g, "test.xtce", true);
-        assert_eq!(rs.contains("stop = s.holds(0, 3);"), held, "{flags}");
-        assert_eq!(rs.contains("s.update_from(lv, mv, mc, arm)"), held);
         let cs = c::emit(&g, "test.xtce", None).unwrap();
-        let hold = "stop = xtce_pk_alarm_holds(s, 0, 3);";
-        assert_eq!(cs.contains(hold), held, "{flags}");
-        if let Some(out) = run_c(&cs, main) {
-            let got: Vec<&str> = out.lines().collect();
-            assert_eq!(got, want, "{flags}");
-        }
+        assert_compiles(&cs, &["c", "c++"]);
+    }
+    // A context and a default, and two contexts that may hold at once,
+    // are read with no option, as is a context alone.
+    let one = context_alarm("==", "", "WarningRange", 10, 20);
+    for ok in [context_doc(&one, watch), context_doc(&both, ""), doc] {
+        generated(&ok, "");
     }
 }
 
@@ -7297,70 +7035,32 @@ fn a_disabled_context_whose_match_holds_gives_no_alarm() {
     // tried, and the parameter has no alarm. M == 1 (SAFE) is disabled,
     // and the default warns for X from 0 to 5: X = 3 in SAFE gives no
     // alarm under every reading of contradictory 82, and a warning
-    // otherwise. fall-through went on to the default.
+    // otherwise.
     let off = context_alarm("==", r#"disabled="true""#, "WarningRange", 9, 9);
     let doc = context_doc(&off, WARN_0_5);
     let packets = [[1, 3], [0, 3], [1, 12]];
     let want = ["NORMAL", "WARNING", "NORMAL"];
-    for flags in [
-        "context-alarms:first-active,alarm-disabled:chosen",
-        "context-alarms:most-severe,alarm-disabled:chosen",
-        "context-alarms:fall-through,alarm-disabled:chosen",
-    ] {
-        assert_context_levels(&doc, flags, &packets, &want);
-    }
+    assert_context_levels(&doc, "alarm-disabled:chosen", &packets, &want);
     // Under reached, the search reaches the disabled context first, so
     // no alarm is active even outside SAFE.
     let want = ["NORMAL", "NORMAL", "NORMAL"];
-    for flags in [
-        "context-alarms:first-active,alarm-disabled:reached",
-        "context-alarms:most-severe,alarm-disabled:reached",
-        "context-alarms:fall-through,alarm-disabled:reached",
-    ] {
-        assert_context_levels(&doc, flags, &packets, &want);
-    }
-    // So the readings of contradictory 82 agree, and reject takes it.
-    generated(&doc, "context-alarms:reject,alarm-disabled:chosen");
-    // A disabled context before another that may hold at once is read
-    // alike too, but not after it.
-    let crit = context_alarm("&gt;=", "", "CriticalRange", 0, 30);
-    generated(
-        &context_doc(&(off.clone() + &crit), ""),
-        "context-alarms:reject,alarm-disabled:chosen",
-    );
-    let why = refused(
-        &context_doc(&(crit + &off), ""),
-        "context-alarms:reject,alarm-disabled:chosen",
-    );
-    assert!(why.contains("(contradictory 82)"), "{why}");
+    assert_context_levels(&doc, "alarm-disabled:reached", &packets, &want);
 }
 
-/// The ways of reading an alarm's contexts (contradictory 82) that
-/// [`context_none_active`]'s tests read each case with, with a reading of
-/// incomplete 42 added by [`none_flags`].
-const CONTEXT_MODES: [&str; 4] = [
-    "context-alarms:first-active",
-    "context-alarms:most-severe",
-    "context-alarms:fall-through",
-    "context-alarms:fall-through,context-held-alarm:alarm-state",
-];
-
-/// The `--resolve-open` values of a way of reading an alarm's contexts,
-/// with a reading of context-none-active and alarm-disabled:chosen, so
-/// that a disabled context applies only where its criteria hold.
+/// The `--resolve-open` values of a reading of context-none-active, with
+/// alarm-disabled:chosen, so that a disabled context applies only where
+/// its criteria hold.
 ///
 /// # Arguments
 ///
-/// * `mode`    - One of [`CONTEXT_MODES`].
 /// * `reading` - The reading of context-none-active.
 ///
 /// # Returns
 ///
 /// The value.
-fn none_flags(mode: &str, reading: &str) -> &'static str {
+fn none_flags(reading: &str) -> &'static str {
     Box::leak(
-        format!("{mode},alarm-disabled:chosen,context-none-active:{reading}")
-            .into(),
+        format!("alarm-disabled:chosen,context-none-active:{reading}").into(),
     )
 }
 
@@ -7496,33 +7196,31 @@ fn context_none_active_reject_refuses_where_the_readings_differ() {
 
 #[test]
 fn context_none_active_readings() {
-    // Incomplete 42, under every reading of contradictory 82, in the
-    // run-time codec and the generated Python and C: a warning in the
-    // context, M == 1, whose minConformance is 2; a sample no context
-    // judges, M == 0; and two samples in the context's limits. Under
-    // normal the sample no context judges is normal, and clears the
-    // warning at once; under no-level it has no level and isn't
-    // counted, so the context's two samples in its limits clear it.
+    // Incomplete 42, in the run-time codec and the generated Python and
+    // C: a warning in the context, M == 1, whose minConformance is 2; a
+    // sample no context judges, M == 0; and two samples in the context's
+    // limits. Under normal the sample no context judges is normal, and
+    // clears the warning at once; under no-level it has no level and
+    // isn't counted, so the context's two samples in its limits clear
+    // it.
     let one =
         context_alarm("==", r#"minConformance="2""#, "WarningRange", 10, 20);
     let doc = context_doc(&one, "");
     let packets = [[1, 12], [0, 3], [1, 3], [1, 3]];
-    for mode in CONTEXT_MODES {
-        assert_none_levels(
-            &doc,
-            none_flags(mode, "normal"),
-            &packets,
-            &["WARNING", "NORMAL", "NORMAL", "NORMAL"],
-            &["WARNING", "NORMAL", "NORMAL", "NORMAL"],
-        );
-        assert_none_levels(
-            &doc,
-            none_flags(mode, "no-level"),
-            &packets,
-            &["WARNING", "NONE", "NORMAL", "NORMAL"],
-            &["WARNING", "NONE", "WARNING", "NORMAL"],
-        );
-    }
+    assert_none_levels(
+        &doc,
+        none_flags("normal"),
+        &packets,
+        &["WARNING", "NORMAL", "NORMAL", "NORMAL"],
+        &["WARNING", "NORMAL", "NORMAL", "NORMAL"],
+    );
+    assert_none_levels(
+        &doc,
+        none_flags("no-level"),
+        &packets,
+        &["WARNING", "NONE", "NORMAL", "NORMAL"],
+        &["WARNING", "NONE", "WARNING", "NORMAL"],
+    );
     // A context whose criteria hold is in effect whatever it gives:
     // under no-level, a disabled one, M == 1, gives no alarm, the level
     // normal, and one that raises nothing, M == 2, normal too; only
@@ -7533,38 +7231,8 @@ fn context_none_active_readings() {
     let doc = context_doc(&off, "");
     let packets = [[1, 12], [2, 12], [2, 3], [0, 12]];
     let want = ["NORMAL", "WARNING", "NORMAL", "NONE"];
-    for mode in CONTEXT_MODES {
-        let flags = none_flags(mode, "no-level");
-        assert_none_levels(&doc, flags, &packets, &want, &want);
-    }
-}
-
-#[test]
-fn under_most_severe_a_disabled_context_whose_match_holds_wins() {
-    // A critical when M >= 1 and X is 0 to 30, and M == 1 disabled: in
-    // SAFE (M = 1) both match and there is no alarm, though the other
-    // raises a critical; with M = 2 only the critical one matches.
-    // most-severe took the critical.
-    let crit = context_alarm("&gt;=", "", "CriticalRange", 0, 30);
-    let off = context_alarm("==", r#"disabled="true""#, "WarningRange", 9, 9);
-    let packets = [[1, 3], [2, 3], [0, 3]];
-    for list in [crit.clone() + &off, off.clone() + &crit] {
-        let doc = context_doc(&list, "");
-        let flags = "context-alarms:most-severe,alarm-disabled:chosen";
-        let want = ["NORMAL", "CRITICAL", "NORMAL"];
-        assert_context_levels(&doc, flags, &packets, &want);
-        // Under reached, the search reaches every context, so the
-        // disabled one disables the alarm whether or not it holds.
-        let flags = "context-alarms:most-severe,alarm-disabled:reached";
-        let want = ["NORMAL", "NORMAL", "NORMAL"];
-        assert_context_levels(&doc, flags, &packets, &want);
-        // reject refuses it, as the two differ.
-        let why =
-            refused(&doc, "context-alarms:most-severe,alarm-disabled:reject");
-        assert!(why.contains("(ambiguous 14)"), "{why}");
-        let offer = "give alarm-disabled one of its other resolutions";
-        assert!(why.contains(offer), "{why}");
-    }
+    let flags = none_flags("no-level");
+    assert_none_levels(&doc, flags, &packets, &want, &want);
 }
 
 #[test]
@@ -7580,8 +7248,7 @@ fn a_disabled_context_clears_a_monitored_alarm_at_once() {
         9,
     );
     let doc = context_doc(&off, WARN_0_5);
-    let flags = "context-alarms:first-active,alarm-disabled:chosen,\
-                 alarm-context-count:one-count";
+    let flags = "alarm-disabled:chosen,alarm-context-count:one-count";
     let m = runtime(&doc, flags);
     let got = context_levels(&m, &[[0, 3], [1, 3], [1, 3]], true);
     assert_eq!(got, ["Some(Warning)", "Some(Normal)", "Some(Normal)"]);
@@ -7601,8 +7268,8 @@ fn alarm_context_counts() {
     // minViolations or minConformance carries across a change of
     // context. The readings differ only where an alarm has more than one
     // definition and one of them counts more than one sample.
-    let flags = "context-alarms:first-active,alarm-context-count:reject";
-    let kept = "context-alarms:first-active,alarm-context-count:one-count";
+    let flags = "alarm-context-count:reject";
+    let kept = "alarm-context-count:one-count";
     let counted =
         context_alarm("==", r#"minViolations="2""#, "WarningRange", 10, 20);
     let conform =
@@ -7754,60 +7421,32 @@ fn no_default_doc(more: &str) -> String {
 
 #[test]
 fn context_no_match() {
-    // With Mode 1 the context gives 2 x 3 = 6; with Mode 0 none matches,
-    // and V is its raw value, 3, or refused. Encoding 3 with Mode 0 is
-    // likewise sent as 3 or refused.
+    // Undefined 94, settled by the Element Description of
+    // ContextCalibratorList: with no context matching and no default
+    // calibrator, the value is not calibrated. With Mode 1 the context
+    // gives 2 x 3 = 6; with Mode 0 none matches, and V is its raw value,
+    // 3, with no option. Encoding 3 with Mode 0 is likewise sent as 3.
     let doc = no_default_doc("");
-    let why = refused(&doc, "context-no-match:reject");
-    assert!(why.contains("context-no-match:reject rejects it"), "{why}");
-    assert!(why.contains("(undefined 94)"), "{why}");
-    assert_default_rejects(&doc, "context-no-match");
-    // Contexts for Mode == 1 and Mode != 1 always match, so the readings
-    // agree.
-    let ne = r#"<ContextCalibrator><ContextMatch><Comparison
-        parameterRef="Mode" value="1" comparisonOperator="!="/>
-        </ContextMatch><Calibrator><PolynomialCalibrator><Term
-        coefficient="1" exponent="1"/></PolynomialCalibrator></Calibrator>
-        </ContextCalibrator>"#;
-    generated(&no_default_doc(ne), "context-no-match:reject");
     let script = r#"for h in ("0103", "0003"):
     print(attempt(lambda: vals(sat.P.decode(bytes.fromhex(h)))[1]))
 print(attempt(lambda: sat.P(mode=0, v=3.0).to_bytes().hex()))
 "#;
-    for (flags, unmatched, encoded) in [
-        ("context-no-match:raw", "3.0", "0003"),
-        ("context-no-match:runtime-error", "error Calibration", ""),
-    ] {
-        let encoded = if encoded.is_empty() {
-            unmatched
-        } else {
-            encoded
-        };
-        if let Some(got) = in_python(&doc, flags, script) {
-            assert_eq!(got, ["6.0", unmatched, encoded], "{flags}");
-        }
-        let m = runtime(&doc, flags);
-        let ps = ["/Sat/V".to_string()];
-        let show = |h: &str| unpacked(&m, "/Sat/P", &unhex(h), &ps, debug);
-        assert_eq!(show("0103").unwrap(), ["Float(6.0)"], "{flags}");
-        match show("0003") {
-            Ok(v) => assert_eq!(v, ["Float(3.0)"], "{flags}"),
-            Err(e) => {
-                assert!(unmatched.starts_with("error"), "{flags}: {e}");
-                assert!(e.contains("calibration range"), "{flags}: {e}");
-            }
-        }
-        // The generated Rust and C refuse it under runtime-error alone,
-        // and the C compiles.
-        let g = generated(&doc, flags);
-        let rs = rust::emit(&g, "test.xtce", true);
-        let cs = c::emit(&g, "test.xtce", None).unwrap();
-        let refuse = flags.ends_with("runtime-error");
-        assert_eq!(rs.contains("PacketError::Calibration"), refuse, "{flags}");
-        assert_eq!(cs.contains("XTCE_PK_CALIBRATION"), refuse, "{flags}");
-        if support::have_cc() {
-            support::assert_compiles(&cs, &["c", "c++"]);
-        }
+    if let Some(got) = in_python(&doc, "", script) {
+        assert_eq!(got, ["6.0", "3.0", "0003"]);
+    }
+    let m = runtime(&doc, "");
+    let ps = ["/Sat/V".to_string()];
+    let show = |h: &str| unpacked(&m, "/Sat/P", &unhex(h), &ps, debug);
+    assert_eq!(show("0103").unwrap(), ["Float(6.0)"]);
+    assert_eq!(show("0003").unwrap(), ["Float(3.0)"]);
+    // The generated Rust and C never refuse it, and the C compiles.
+    let g = generated(&doc, "");
+    let rs = rust::emit(&g, "test.xtce", true);
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    assert!(!rs.contains("PacketError::Calibration"), "{rs}");
+    assert!(!cs.contains("XTCE_PK_CALIBRATION"), "{cs}");
+    if support::have_cc() {
+        support::assert_compiles(&cs, &["c", "c++"]);
     }
 }
 
@@ -9636,8 +9275,7 @@ fn restriction_encode() {
     assert_eq!(r.get("restriction-encode"), "fill-missing");
 }
 
-/// A C program for CHECK_ENCODE: P with A "12", B "34" and, under
-/// check-encode:caller-value, K 0xbeef encoded.
+/// A C program for CHECK_ENCODE: P with A "12" and B "34" encoded.
 const CHECK_ENCODE_MAIN: &str = r#"int main(void)
 {
 	uint8_t out[sat_P_MAX_BYTES];
@@ -9647,7 +9285,6 @@ const CHECK_ENCODE_MAIN: &str = r#"int main(void)
 	sat_P_init(&p);
 	p.a = 0x3132;
 	p.b = 0x3334;
-	SET_K
 	if (sat_P_encode(&p, out, sizeof out, &len, &err) != 0)
 		return 1;
 	for (i = 0; i < len; i++)
@@ -9659,101 +9296,59 @@ const CHECK_ENCODE_MAIN: &str = r#"int main(void)
 
 #[test]
 fn check_encode() {
-    // Who fills in an error check's field when encoding (undefined 93):
-    // computed under reject and compute, as the program gives it under
-    // caller-value, in the generated Python run, the C run, the Rust
-    // emitted and the run-time codec; decoding verifies the check under
-    // every reading.
+    // Undefined 93, settled by the schema's ErrorDetectCorrectType: the
+    // field holds the check computed over the container, so encoding
+    // computes it, with no option, in the generated Python run, the C
+    // run, the Rust emitted and the run-time codec; decoding verifies it.
     let doc = CRC_INIT.replace("FFFF", "0000");
     let sum = crc16_direct(0, b"1234");
     let packet = format!("31323334{sum:04x}");
     let given = "31323334beef";
-    for (flags, caller) in [
-        ("", false),
-        ("check-encode:reject", false),
-        ("check-encode:compute", false),
-        ("check-encode:tcsxtce-0", false),
-        ("check-encode:caller-value", true),
-    ] {
-        let flags: &'static str = flags;
-        let make = if caller {
-            "sat.P(a=0x3132, b=0x3334, k=0xbeef)"
-        } else {
-            "sat.P(a=0x3132, b=0x3334)"
-        };
-        let want = if caller { given } else { packet.as_str() };
-        let script = format!(
-            r#"print({make}.to_bytes().hex())
+    let script = format!(
+        r#"print(sat.P(a=0x3132, b=0x3334).to_bytes().hex())
 print(attempt(lambda: len(vals(sat.P.decode(bytes.fromhex("{packet}"))))))
 print(attempt(lambda: vals(sat.P.decode(bytes.fromhex("{given}")))))
 "#
-        );
-        if let Some(got) = in_python(&doc, flags, &script) {
-            let n = if caller { "3" } else { "2" };
-            assert_eq!(got, [want, n, "error BadChecksum"], "{flags}");
-        }
-        let g = generated(&doc, flags);
-        let rs = rust::emit(&g, "test.xtce", true);
-        assert_eq!(rs.contains("pub k: u16,"), caller, "{flags}");
-        let cs = c::emit(&g, "test.xtce", None).unwrap();
-        let set = if caller { "p.k = 0xbeef;" } else { "" };
-        if let Some(got) = run_c(&cs, &CHECK_ENCODE_MAIN.replace("SET_K", set))
-        {
-            assert_eq!(got, format!("{want}\n"), "{flags}");
-        }
-        // The run-time codec: K unset is computed, except under
-        // caller-value, which needs it; K set is refused under reject,
-        // taken where it agrees under compute, and written under
-        // caller-value.
-        let m = runtime(&doc, flags);
-        let p = m.container(m.top(), "/Sat/P").unwrap();
-        let pack = |k: Option<i64>| {
-            let mut store = m.store();
-            for (name, v) in [("/Sat/A", 0x3132), ("/Sat/B", 0x3334)] {
-                let s = m.parameter(m.top(), name).unwrap();
-                store.set(s, Datum::Int(v)).unwrap();
-            }
-            if let Some(k) = k {
-                let s = m.parameter(m.top(), "/Sat/K").unwrap();
-                store.set(s, Datum::Int(k.into())).unwrap();
-            }
-            let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(8);
-            m.pack(p, &store, &mut out)
-                .map(hex)
-                .map_err(|e| m.describe(&e))
-        };
-        // runtime() starts from tcs-xtce 0's readings, compute's.
-        let reject = flags.ends_with(":reject");
-        if caller {
-            let e = pack(None).unwrap_err();
-            assert!(e.starts_with("K has no value"), "{flags}: {e}");
-            assert_eq!(pack(Some(0xbeef)), Ok(given.to_string()), "{flags}");
-        } else {
-            assert_eq!(pack(None), Ok(packet.clone()), "{flags}");
-            let right = pack(Some(i64::from(sum)));
-            let wrong =
-                pack(Some(0xbeef)).expect_err(&format!("{flags}: K 0xbeef"));
-            if reject {
-                let e = right.unwrap_err();
-                assert!(e.starts_with("/Sat/K is set"), "{flags}: {e}");
-                assert!(e.contains("(undefined 93)"), "{flags}: {e}");
-                assert!(e.contains("check-encode:caller-value"), "{e}");
-                assert!(wrong.starts_with("/Sat/K is set"), "{wrong}");
-            } else {
-                assert_eq!(right, Ok(packet.clone()), "{flags}");
-                assert!(wrong.contains("/Sat/K"), "{flags}: {wrong}");
-            }
-        }
-        let a = ["/Sat/A".to_string()];
-        let got = unpacked(&m, "/Sat/P", &unhex(&packet), &a, debug);
-        assert_eq!(got, Ok(vec![format!("{:?}", Datum::Int(0x3132))]));
-        let got = unpacked(&m, "/Sat/P", &unhex(given), &a, debug);
-        assert!(got.is_err(), "{flags}: {got:?}");
+    );
+    if let Some(got) = in_python(&doc, "", &script) {
+        assert_eq!(got, [packet.as_str(), "2", "error BadChecksum"]);
     }
-    // This version's default is reject, and tcs-xtce 0's compute.
-    assert_eq!(Resolutions::default().get("check-encode"), "reject");
-    let r = Resolutions::parse(["all:tcsxtce-0"]).unwrap();
-    assert_eq!(r.get("check-encode"), "compute");
+    let g = generated(&doc, "");
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(!rs.contains("pub k: u16,"), "{rs}");
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    if let Some(got) = run_c(&cs, CHECK_ENCODE_MAIN) {
+        assert_eq!(got, format!("{packet}\n"));
+    }
+    // The run-time codec: K unset is computed, K set to the check
+    // computed is taken, and K set to another value is refused.
+    let m = runtime(&doc, "");
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let pack = |k: Option<i64>| {
+        let mut store = m.store();
+        for (name, v) in [("/Sat/A", 0x3132), ("/Sat/B", 0x3334)] {
+            let s = m.parameter(m.top(), name).unwrap();
+            store.set(s, Datum::Int(v)).unwrap();
+        }
+        if let Some(k) = k {
+            let s = m.parameter(m.top(), "/Sat/K").unwrap();
+            store.set(s, Datum::Int(k.into())).unwrap();
+        }
+        let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(8);
+        m.pack(p, &store, &mut out)
+            .map(hex)
+            .map_err(|e| m.describe(&e))
+    };
+    assert_eq!(pack(None), Ok(packet.clone()));
+    assert_eq!(pack(Some(i64::from(sum))), Ok(packet.clone()));
+    let wrong = pack(Some(0xbeef)).expect_err("K 0xbeef");
+    assert!(wrong.starts_with("/Sat/K is set"), "{wrong}");
+    assert!(!wrong.contains("undefined 93"), "{wrong}");
+    let a = ["/Sat/A".to_string()];
+    let got = unpacked(&m, "/Sat/P", &unhex(&packet), &a, debug);
+    assert_eq!(got, Ok(vec![format!("{:?}", Datum::Int(0x3132))]));
+    let got = unpacked(&m, "/Sat/P", &unhex(given), &a, debug);
+    assert!(got.is_err(), "{got:?}");
 }
 
 /// A document whose container P holds A, an 8-bit twosComplement integer

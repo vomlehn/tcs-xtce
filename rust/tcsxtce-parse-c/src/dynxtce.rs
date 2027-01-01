@@ -513,8 +513,9 @@ pub const XTCE_DYN_ERROR_RUN_FOREIGN: i32 = 29;
 /// that they can't be packed: `packet` is an `XTCE_DYN_COPIES_` code,
 /// `at` the slot it is about and `n` the other slot it names.
 pub const XTCE_DYN_ERROR_COPIES: i32 = 30;
-/// The program set a value the packet works out from another's size or
-/// count, slot `at`, to something else.
+/// The program set a value packing works out from the packet, such as a
+/// string's size field or an error check's field, slot `at`, to something
+/// else.
 pub const XTCE_DYN_ERROR_COMPUTED: i32 = 31;
 /// A value doesn't meet criterion `n` that its container requires: the
 /// value in slot `at`, or for one with no slot, `at` being `SIZE_MAX`,
@@ -617,9 +618,6 @@ pub const XTCE_DYN_ERROR_BLOCK_STEP_VALUE: i32 = 58;
 /// restriction-encode:must-give` and `restriction-encode:reject` refuse
 /// (incomplete 7).
 pub const XTCE_DYN_ERROR_NOT_GIVEN: i32 = 59;
-/// The program set the field of an error check in slot `at`, which
-/// `--resolve-open check-encode:reject` refuses (undefined 93).
-pub const XTCE_DYN_ERROR_CHECK_GIVEN: i32 = 60;
 /// An `--allow-behaviour` value given to `xtce_dyn_mission_read_allow`
 /// isn't a kind of behaviour, or has an empty item or white space other
 /// than one space after a comma.
@@ -1257,11 +1255,6 @@ fn run_error(
             at: Mission::slot_raw(*slot).1,
             ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_COMPUTED)
         },
-        RunError::CheckGiven { slot } => xtce_dyn_result {
-            mission: number(m),
-            at: Mission::slot_raw(*slot).1,
-            ..fail(XTCE_DYN_STATUS_PACKET, XTCE_DYN_ERROR_CHECK_GIVEN)
-        },
         RunError::NotGiven { slot, criterion } => xtce_dyn_result {
             mission: number(m),
             at: Mission::slot_raw(*slot).1,
@@ -1697,27 +1690,9 @@ fn describe(
                 ),
                 None => write!(
                     f,
-                    "a value is set, but not to what the packet works out \
-                     (slot number {} of the mission; give the mission for \
-                     its name)",
-                    r.at
-                ),
-            }
-        }
-        XTCE_DYN_ERROR_CHECK_GIVEN => {
-            match m.and_then(|m| Some((m, m.slot_from_raw(r.mission, r.at)?))) {
-                Some((m, slot)) => m.write_error_in_as(
-                    &RunError::CheckGiven { slot },
-                    None,
-                    Spelling::C,
-                    f,
-                ),
-                None => write!(
-                    f,
-                    "the field of an error check is set, which the \
-                     mission's reading of check-encode, given in the \
-                     resolve argument, refuses (slot number {} of the \
-                     mission; give the mission for its name)",
+                    "a value is set, but not to what packing works out for \
+                     it from the packet (slot number {} of the mission; \
+                     give the mission for its name)",
                     r.at
                 ),
             }

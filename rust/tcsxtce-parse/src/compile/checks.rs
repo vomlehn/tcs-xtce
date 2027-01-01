@@ -877,12 +877,9 @@ impl<'a> Compiler<'a> {
                 );
             }
         }
-        // Who fills in the field when encoding (undefined 93): computed,
-        // unless check-encode:caller-value has the program give it.
-        let caller = self.resolve.is("check-encode", "caller-value");
-        let l = local.get_mut(&mut self.recs);
-        l.checksum = true;
-        l.caller_value = caller;
+        // Encoding computes the field (undefined 93, settled by the
+        // schema: the parameter holds the check computed).
+        local.get_mut(&mut self.recs).checksum = true;
         self.claims.insert(id, me);
         Ok(Shared::new(
             &mut self.recs,
@@ -2673,14 +2670,9 @@ impl<'a> Compiler<'a> {
                     }
                 }
                 c.get_mut(&mut self.recs).late = Some(outer);
-                // Encoding keeps the bytes to compute the check from, but
-                // writes the value the program gives under
-                // check-encode:caller-value (undefined 93).
-                let computed =
-                    c.get(&self.recs).local.get(&self.recs).computed();
-                if computed {
-                    outer.get_mut(&mut self.recs).keeps = true;
-                }
+                // Encoding keeps the bytes to compute the check from
+                // (undefined 93).
+                outer.get_mut(&mut self.recs).keeps = true;
                 return Ok(());
             }
         }

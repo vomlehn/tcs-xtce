@@ -31,8 +31,7 @@ use tcsxtce_parse::names::snake;
 use tcsxtce_parse::packet::{PercentZero, SpanUse};
 
 use super::alarm_plan::{
-    context_steps, raises, site_plan, tracks_arm, unmatched_no_level,
-    ContextMode, Raise, Step, Walk,
+    context_steps, raises, site_plan, unmatched_no_level, Raise, Step, Walk,
 };
 use super::codec_plan::{
     element_is, guarded, kept_raws, walk_read, walk_write, Alternative, At,
@@ -2779,10 +2778,7 @@ impl<'m> CEmitter<'m> {
     ///             into a double first.
     /// * `depth` - The indentation level.
     /// * `place` - Gives the Acc of a Local that a case's criteria use.
-    /// * `fail`  - The field's name, as a C string literal, and the C
-    ///             expression for the xtce_pk_error to fail with: a value
-    ///             no case holds for fails, naming the field, under
-    ///             `--resolve-open context-no-match:runtime-error`.
+    /// * `err`   - The C expression for the xtce_pk_error to fail with.
     /// * `body`  - Writes, as `body(self, c, v, depth)`, the statements for
     ///             calibrator `c` of the first case that holds (or the
     ///             default) on the copy `v`.
@@ -2792,10 +2788,9 @@ impl<'m> CEmitter<'m> {
         x: &str,
         depth: usize,
         place: Place<'_>,
-        fail: (&str, &str),
+        err: &str,
         body: &CaseBody<'m, '_>,
     ) {
-        let (f, err) = fail;
         let recs = self.cx.recs;
         let v = format!("c{depth}");
         self.line("{", depth);
@@ -2834,18 +2829,7 @@ impl<'m> CEmitter<'m> {
         }
         self.line("} else {", depth + 1);
         self.criteria_try(&checked, err, depth + 2);
-        if cal.refuse_unmatched {
-            // context-no-match:runtime-error (undefined 94).
-            self.line(
-                &format!(
-                    "return xtce_pk_fail({err}, XTCE_PK_CALIBRATION, {f}, \
-                     NULL);"
-                ),
-                depth + 2,
-            );
-        } else {
-            body(self, cal.default.as_deref(), &v, depth + 2);
-        }
+        body(self, cal.default.as_deref(), &v, depth + 2);
         self.line("}", depth + 1);
         self.line("}", depth);
     }
@@ -2947,16 +2931,11 @@ impl<'m> CEmitter<'m> {
                     self.line(&format!("{dst} = {e};"), depth);
                 }
             }
-            Some(Calibrator::Context(c)) => self.cases(
-                c,
-                x,
-                depth,
-                place,
-                (f, err),
-                &|s: &mut Self, c, v, d| {
+            Some(Calibrator::Context(c)) => {
+                self.cases(c, x, depth, place, err, &|s: &mut Self, c, v, d| {
                     s.apply_cal(c, v, dst, f, d, place, err)
-                },
-            ),
+                })
+            }
             // Its curve gives the raw value, so the engineering value is
             // the curve's inverse.
             Some(Calibrator::Direct(d)) => {
@@ -3031,17 +3010,12 @@ impl<'m> CEmitter<'m> {
                     depth,
                 );
             }
-            Calibrator::Context(c) => self.cases(
-                c,
-                y,
-                depth,
-                place,
-                (f, err),
-                &|s: &mut Self, k, v, d| {
+            Calibrator::Context(c) => {
+                self.cases(c, y, depth, place, err, &|s: &mut Self, k, v, d| {
                     let refuse = refuse && c.given(k);
                     s.invert_cal(k, v, dst, f, d, place, err, refuse)
-                },
-            ),
+                })
+            }
             // Its curve gives the raw value of the engineering value.
             Calibrator::Direct(d) => {
                 self.apply_cal(Some(&d.curve), y, dst, f, depth, place, err)
@@ -7185,9 +7159,7 @@ impl<'m> CEmitter<'m> {
     ) {
         let cx = self.cx;
         let lc = cx.local(&c.local);
-        // Under check-encode:caller-value the field holds what the
-        // program gives (undefined 93).
-        if !patched_at(c, early) || !lc.computed() {
+        if !patched_at(c, early) {
             return;
         }
         let e = lc.vt().enc.bits();
@@ -7272,10 +7244,6 @@ impl<'m> CEmitter<'m> {
     fn late_patch(&mut self, c: &Check, depth: usize) {
         let cx = self.cx;
         let lc = cx.local(&c.local);
-        if !lc.computed() {
-            // check-encode:caller-value: the program gives it.
-            return;
-        }
         let late = c.late.expect("a late check").get(cx.recs);
         let t = late.start;
         // Only if the field is there, when it may be absent: `l<id>` is
@@ -8749,10 +8717,8 @@ impl<'m> CEmitter<'m> {
         self.bind_raws(raws.0, raws.1, 1);
         let history = live.then(|| al.history());
         let mut depth = 1;
-        let mode = ContextMode::of(cx.m);
-        for step in context_steps(al, mode, live, unmatched) {
+        for step in context_steps(al, unmatched) {
             match step {
-                Step::DeclareHit => self.line("bool hit = false;", depth),
                 Step::If(t) => {
                     self.line(
                         &format!("if ({}) {{", cx.terms(t, place)),
@@ -8765,79 +8731,9 @@ impl<'m> CEmitter<'m> {
                     depth - 1,
                 ),
                 Step::Else => self.line("} else {", depth - 1),
-                Step::IfNoLevel(t) => {
-                    let c = match t {
-                        Some(t) => {
-                            format!("lv == 0 && ({})", cx.terms(t, place))
-                        }
-                        None => "lv == 0".into(),
-                    };
-                    self.line(&format!("if ({c}) {{"), depth);
-                    depth += 1;
-                }
-                Step::DeclareArm { stop } => {
-                    self.line("uint32_t arm = 0;", depth);
-                    if stop {
-                        self.line("bool stop = false;", depth);
-                    }
-                }
-                Step::IfOpen(t) => {
-                    let c = match t {
-                        Some(t) => format!(
-                            "lv == 0 && !stop && ({})",
-                            cx.terms(t, place)
-                        ),
-                        None => "lv == 0 && !stop".into(),
-                    };
-                    self.line(&format!("if ({c}) {{"), depth);
-                    depth += 1;
-                }
-                Step::Arm { index, hold } => {
-                    self.line(&format!("arm = {index};"), depth);
-                    if let Some(mc) = hold {
-                        self.line(
-                            &format!(
-                                "stop = xtce_pk_alarm_holds(s, {index}, {mc});"
-                            ),
-                            depth,
-                        );
-                    }
-                }
-                Step::IfNoHit => {
-                    self.line("if (!hit) {", depth);
-                    depth += 1;
-                }
                 Step::End => {
                     depth -= 1;
                     self.line("}", depth);
-                }
-                Step::Save { reset } => {
-                    self.line("int o = lv;", depth);
-                    if live {
-                        self.line("uint32_t omv = mv, omc = mc;", depth);
-                    }
-                    self.line("lv = 0;", depth);
-                    if reset {
-                        self.line("mv = 1;", depth);
-                        self.line("mc = 1;", depth);
-                    }
-                }
-                Step::KeepMoreSevere => {
-                    if live {
-                        self.line("if (hit && o >= lv) {", depth);
-                        self.line("lv = o;", depth + 1);
-                        self.line("mv = omv;", depth + 1);
-                        self.line("mc = omc;", depth + 1);
-                        self.line("}", depth);
-                    } else {
-                        self.line("if (o > lv)", depth);
-                        self.line("lv = o;", depth + 1);
-                    }
-                }
-                Step::Hit => self.line("hit = true;", depth),
-                Step::ResetPersist => {
-                    self.line("mv = 1;", depth);
-                    self.line("mc = 1;", depth);
                 }
                 Step::Def(ad) => {
                     let pat = cs(&a.pattern);
@@ -8898,14 +8794,7 @@ impl<'m> CEmitter<'m> {
                 self.line("if (carry)", 1);
                 self.line("return s->level;", 2);
             }
-            if tracks_arm(al, mode, live) {
-                self.line(
-                    "return xtce_pk_alarm_update_from(s, lv, mv, mc, arm);",
-                    1,
-                );
-            } else {
-                self.line("return xtce_pk_alarm_update(s, lv, mv, mc);", 1);
-            }
+            self.line("return xtce_pk_alarm_update(s, lv, mv, mc);", 1);
         } else {
             if unmatched {
                 self.line("if (wait)", 1);

@@ -233,8 +233,8 @@ class AssignedTest(unittest.TestCase):
             b = s.encode()
             return len(b).to_bytes(4, "big") + b
 
-        # restriction-pattern:whole: two capital letters and a digit, the
-        # whole string.
+        # ^[A-Z]{2}\d$: two capital letters and a digit, the whole string,
+        # as the pattern anchors it at both ends.
         p = asg.SetTag(tag="AB1")
         self.assertEqual(p.to_bytes(), packet("AB1"))
         self.assertEqual(asg.SetTag.decode(packet("AB1")), p)

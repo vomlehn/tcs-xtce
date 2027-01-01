@@ -515,8 +515,7 @@ enum {
 	 * decoding doesn't hold where the condition is, one whose entry
 	 * comes after it in the command (--resolve-open
 	 * forward-condition:given-value) or one no entry places
-	 * (--resolve-open condition-unplaced-argument:argument-value): such
-	 * a command can be built but not decoded. */
+	 * (undefined 171): such a command can be built but not decoded. */
 	XTCE_PK_UNDECODABLE = 23,
 	/* A value can't be shown as text as its type's NumberFormat asks:
 	 * under a reject reading of one of the --resolve-open settings of
@@ -3952,11 +3951,6 @@ typedef struct xtce_pk_alarm_state {
 	/* How many samples have been recorded, for --resolve-open
 	 * change-sample-span:decimate, which judges every `k`th. */
 	uint64_t seen;
-	/* Which of the alarm's definitions the last sample that set the
-	 * level reported came from, as xtce_pk_alarm_update_from was told: a
-	 * ContextAlarm's place among the alarm's, from 0, or their count for
-	 * the DefaultAlarm. */
-	uint32_t arm;
 } xtce_pk_alarm_state;
 
 /** Finds the level to report for a sample: an alarm is raised after
@@ -3972,40 +3966,6 @@ typedef struct xtce_pk_alarm_state {
  * @return                 The level to report. */
 int xtce_pk_alarm_update(xtce_pk_alarm_state* s, int level,
 			 uint32_t min_violations, uint32_t min_conformance);
-
-/** Finds the level to report for a sample, as xtce_pk_alarm_update does,
- * and remembers which of the alarm's definitions gave the sample its
- * level when it is in alarm and the level reported is raised, for
- * --resolve-open context-held-alarm:alarm-state.
- *
- * @param s                The parameter's monitor state, updated.
- * @param level            The sample's own level.
- * @param min_violations   How many samples in a row must be in alarm to
- *                         raise it.
- * @param min_conformance  How many in a row must not be to clear it.
- * @param arm              The definition that gave the sample its level:
- *                         a ContextAlarm's place among the alarm's, from
- *                         0, or their count for the DefaultAlarm.
- * @return                 The level to report. */
-int xtce_pk_alarm_update_from(xtce_pk_alarm_state* s, int level,
-			      uint32_t min_violations,
-			      uint32_t min_conformance, uint32_t arm);
-
-/** Says whether a definition of an alarm holds the alarm raised and still
- * waits for in-limits samples: the level reported is raised, the last
- * sample that set it came from that definition, and a sample in limits now
- * would leave the run of samples out of alarm short of the definition's
- * minConformance. Under --resolve-open context-held-alarm:alarm-state such
- * a context judges the sample itself.
- *
- * @param s                The parameter's monitor state.
- * @param arm              The definition: a ContextAlarm's place among the
- *                         alarm's, from 0, or their count for the
- *                         DefaultAlarm.
- * @param min_conformance  Its minConformance.
- * @return                 Whether it holds the alarm. */
-bool xtce_pk_alarm_holds(const xtce_pk_alarm_state* s, uint32_t arm,
-			 uint32_t min_conformance);
 
 /* A change range's flags, or'ed, for xtce_pk_alarm_change. */
 enum {
@@ -13850,8 +13810,9 @@ typedef struct xtce_dyn_result {
  * that they can't be packed: `packet` is an XTCE_DYN_COPIES_ code, `at`
  * the slot it is about and `n` the other slot it names. */
 #define XTCE_DYN_ERROR_COPIES 30
-/* The program set a value the packet works out from another's size or
- * count, slot `at`, to something else. */
+/* The program set a value packing works out from the packet, such as a
+ * string's size field or an error check's field, slot `at`, to something
+ * else. */
 #define XTCE_DYN_ERROR_COMPUTED 31
 /* A value doesn't meet criterion `n` that its container requires: the
  * value in slot `at`, or for one with no slot, `at` being SIZE_MAX, the
@@ -13955,10 +13916,6 @@ typedef struct xtce_dyn_result {
  * restriction-encode:must-give and restriction-encode:reject refuse
  * (incomplete 7). */
 #define XTCE_DYN_ERROR_NOT_GIVEN 59
-
-/* The program set the field of an error check in slot `at`, which
- * --resolve-open check-encode:reject refuses (undefined 93). */
-#define XTCE_DYN_ERROR_CHECK_GIVEN 60
 
 /* An --allow-behaviour value given to xtce_dyn_mission_read_allow isn't a
  * kind of behaviour, or has an empty item or white space other than one

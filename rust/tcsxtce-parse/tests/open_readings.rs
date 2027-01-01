@@ -66,48 +66,44 @@ fn tagged(s: &str) -> Vec<u8> {
 }
 
 #[test]
-fn a_restriction_pattern_is_rejected_by_default() {
+fn a_restriction_pattern_in_the_syntax_read_is_taken_by_default() {
     let text = restricted("^PSU-B:");
-    assert_rejected(&text, "restriction-pattern:reject");
-    let got = resolved(&text, "").unwrap_err();
-    assert!(got.contains("undefined 18"), "{got}");
-    assert!(got.contains("whole, search"), "{got}");
+    assert_eq!(resolved(&text, ""), Ok(()));
 }
 
 #[test]
-fn a_restriction_pattern_matches_the_whole_string_or_a_part() {
-    // whole: the whole string must match; search: a part may, as the
-    // Element Description's anchored examples suggest.
-    for (pattern, s, whole, search) in [
-        ("[A-Z]{2}\\d", "AB1", true, true),
-        ("[A-Z]{2}\\d", "xAB1y", false, true),
-        ("[A-Z]{2}\\d", "ab1", false, false),
-        ("^PSU-B:", "PSU-B:on", false, true),
-        ("^PSU-B:", "x PSU-B:", false, false),
-        ("on$", "is on", false, true),
-        ("on$", "is on\n", false, true),
-        ("on$", "on off", false, false),
-        ("", "anything", false, true),
+fn a_restriction_pattern_matches_a_part_of_the_string() {
+    // A part may match, as the Element Description's anchored examples
+    // settle (undefined 18), with no option: the whole string must match
+    // only where the pattern anchors both ends. whole, the reading the
+    // examples rule out, refused "xAB1y", "PSU-B:on" and "is on", and
+    // "anything" for the empty pattern.
+    for (pattern, s, ok) in [
+        ("[A-Z]{2}\\d", "AB1", true),
+        ("[A-Z]{2}\\d", "xAB1y", true),
+        ("[A-Z]{2}\\d", "ab1", false),
+        ("^[A-Z]{2}\\d$", "xAB1y", false),
+        ("^PSU-B:", "PSU-B:on", true),
+        ("^PSU-B:", "x PSU-B:", false),
+        ("on$", "is on", true),
+        ("on$", "is on\n", true),
+        ("on$", "on off", false),
+        ("", "anything", true),
     ] {
         let text = restricted(pattern);
-        for (resolve, ok) in [
-            ("restriction-pattern:whole", whole),
-            ("restriction-pattern:search", search),
-        ] {
-            let m = runtime(&text, resolve);
-            let what = format!("{resolve}: {pattern:?} on {s:?}");
-            let got = decoded(&m, &tagged(s));
-            if ok {
-                assert_eq!(got, Ok(format!("{:?}", Datum::Str(s))), "{what}");
-                assert_eq!(encoded(&m, Datum::Str(s)), Ok(tagged(s)), "{what}");
-            } else {
-                assert_eq!(got, Err("OutOfRange"), "{what}");
-                assert_eq!(
-                    encoded(&m, Datum::Str(s)),
-                    Err(format!("set: {:?}", SetError::OutOfRange)),
-                    "{what}"
-                );
-            }
+        let m = runtime(&text, "");
+        let what = format!("{pattern:?} on {s:?}");
+        let got = decoded(&m, &tagged(s));
+        if ok {
+            assert_eq!(got, Ok(format!("{:?}", Datum::Str(s))), "{what}");
+            assert_eq!(encoded(&m, Datum::Str(s)), Ok(tagged(s)), "{what}");
+        } else {
+            assert_eq!(got, Err("OutOfRange"), "{what}");
+            assert_eq!(
+                encoded(&m, Datum::Str(s)),
+                Err(format!("set: {:?}", SetError::OutOfRange)),
+                "{what}"
+            );
         }
     }
 }
@@ -118,10 +114,10 @@ fn a_restriction_pattern_refuses_an_initial_value_that_does_not_match() {
         r#"restrictionPattern="#,
         r#"initialValue="ab1" restrictionPattern="#,
     );
-    let got = resolved(&text, "restriction-pattern:whole").unwrap_err();
+    let got = resolved(&text, "").unwrap_err();
     assert!(got.contains("doesn't match type /Sat/S's restrictionPattern"));
     let fine = text.replace("ab1", "AB1");
-    assert_eq!(resolved(&fine, "restriction-pattern:whole"), Ok(()));
+    assert_eq!(resolved(&fine, ""), Ok(()));
 }
 
 #[test]
@@ -132,15 +128,16 @@ fn a_restriction_pattern_takes_only_what_string_alarms_take() {
         ("[[:alpha:]]", "a POSIX class"),
         ("(?m)a", "flags other than (?i)"),
     ] {
-        for search in [false, true] {
-            let got = compile_restriction(pattern, search).unwrap_err();
-            let got = got.to_string();
-            assert!(got.contains(what), "{pattern}: {got}");
-            assert!(got.contains("restrictionPattern"), "{got}");
-        }
+        let got = compile_restriction(pattern)
+            .unwrap_err()
+            .render(Spelling::CommandLine);
+        assert!(got.contains(what), "{pattern}: {got}");
+        assert!(got.contains("restrictionPattern"), "{got}");
+        assert!(got.contains("restriction-pattern:reject"), "{got}");
+        assert!(got.contains("undefined 18"), "{got}");
     }
     // A pattern that isn't a regular expression is an issue.
-    let got = compile_restriction("a(", false)
+    let got = compile_restriction("a(")
         .unwrap_err()
         .render(Spelling::CommandLine);
     assert!(got.contains("not a regular expression"), "{got}");

@@ -19,8 +19,7 @@ use tcsxtce_parse::model::{
 use tcsxtce_parse::packet::{PercentZero, SpanUse};
 
 use super::alarm_plan::{
-    context_steps, raises, site_plan, tracks_arm, unmatched_no_level,
-    ContextMode, Raise, Step, Walk,
+    context_steps, raises, site_plan, unmatched_no_level, Raise, Step, Walk,
 };
 use super::codec_plan::{
     all_transforms, element_is, guarded, kept_raws, may_be_missing, walk_read,
@@ -3656,10 +3655,6 @@ impl ValueExprs for Cx<'_> {
         format!("({x}).clamp({lo}, {hi})")
     }
 
-    fn uncalibrated(&self, f: &str) -> String {
-        format!("return Err(PacketError::Calibration {{ field: {f} }})")
-    }
-
     fn not_invertible(&self, f: &str) -> String {
         format!("return Err(PacketError::NotInvertible {{ field: {f} }})")
     }
@@ -5161,9 +5156,7 @@ impl<'m> RustEmitter<'m> {
         place: Place<'_>,
     ) {
         let lc = self.cx.local(&c.local);
-        // Under check-encode:caller-value the field holds what the
-        // program gives (undefined 93).
-        if !patched_at(c, early) || !lc.computed() {
+        if !patched_at(c, early) {
             return;
         }
         let e = lc.vt().enc.bits();
@@ -5236,10 +5229,6 @@ impl<'m> RustEmitter<'m> {
     fn late_patch(&mut self, c: &Check, depth: usize) {
         let recs = self.cx.recs;
         let lc = self.cx.local(&c.local);
-        if !lc.computed() {
-            // check-encode:caller-value: the program gives it.
-            return;
-        }
         let (start, end) = self.region(c, "w");
         let late = c.late.expect("a late check").get(recs);
         let t = late.start;
@@ -6399,15 +6388,13 @@ impl<'m> RustEmitter<'m> {
             self.line("let mut carry = false;", 2);
         }
         let mut depth = 2;
-        let mode = ContextMode::of(cx.m);
-        for step in context_steps(al, mode, live, unmatched) {
+        for step in context_steps(al, unmatched) {
             let cond = |t: &[Term]| {
                 let t: Vec<String> =
                     t.iter().map(|c| cx.term(c, place)).collect();
                 conjunction(&t)
             };
             match step {
-                Step::DeclareHit => self.line("let mut hit = false;", depth),
                 Step::If(t) => {
                     self.line(&format!("if {} {{", cond(t)), depth);
                     depth += 1;
@@ -6416,67 +6403,10 @@ impl<'m> RustEmitter<'m> {
                     self.line(&format!("}} else if {} {{", cond(t)), depth - 1)
                 }
                 Step::Else => self.line("} else {", depth - 1),
-                Step::IfNoLevel(t) => {
-                    let c = match t {
-                        Some(t) => format!("lv == 0 && ({})", cond(t)),
-                        None => "lv == 0".into(),
-                    };
-                    self.line(&format!("if {c} {{"), depth);
-                    depth += 1;
-                }
-                Step::DeclareArm { stop } => {
-                    self.line("let mut arm = 0u32;", depth);
-                    if stop {
-                        self.line("let mut stop = false;", depth);
-                    }
-                }
-                Step::IfOpen(t) => {
-                    let c = match t {
-                        Some(t) => format!("lv == 0 && !stop && ({})", cond(t)),
-                        None => "lv == 0 && !stop".into(),
-                    };
-                    self.line(&format!("if {c} {{"), depth);
-                    depth += 1;
-                }
-                Step::Arm { index, hold } => {
-                    self.line(&format!("arm = {index};"), depth);
-                    if let Some(mc) = hold {
-                        self.line(
-                            &format!("stop = s.holds({index}, {mc});"),
-                            depth,
-                        );
-                    }
-                }
-                Step::IfNoHit => {
-                    self.line("if !hit {", depth);
-                    depth += 1;
-                }
                 Step::End => {
                     depth -= 1;
                     self.line("}", depth);
                 }
-                Step::Save { reset } => {
-                    if live {
-                        self.line("let o = (lv, mv, mc);", depth);
-                    } else {
-                        self.line("let o = lv;", depth);
-                    }
-                    self.line("lv = 0;", depth);
-                    if reset {
-                        self.line("(mv, mc) = (1, 1);", depth);
-                    }
-                }
-                Step::KeepMoreSevere => {
-                    if live {
-                        self.line("if hit && o.0 >= lv {", depth);
-                        self.line("(lv, mv, mc) = o;", depth + 1);
-                        self.line("}", depth);
-                    } else {
-                        self.line("lv = lv.max(o);", depth);
-                    }
-                }
-                Step::Hit => self.line("hit = true;", depth),
-                Step::ResetPersist => self.line("(mv, mc) = (1, 1);", depth),
                 Step::Def(ad) => {
                     self.alarm_def(ad, vt, place, depth, live, &a.pattern)
                 }
@@ -6525,11 +6455,7 @@ impl<'m> RustEmitter<'m> {
                 self.line("return Ok(Some(s.level()));", 3);
                 self.line("}", 2);
             }
-            if tracks_arm(al, mode, live) {
-                self.line("Ok(Some(s.update_from(lv, mv, mc, arm)))", 2);
-            } else {
-                self.line("Ok(Some(s.update(lv, mv, mc)))", 2);
-            }
+            self.line("Ok(Some(s.update(lv, mv, mc)))", 2);
         } else {
             if unmatched {
                 self.line("if wait {", 2);

@@ -750,19 +750,6 @@ pub trait ValueExprs: Exprs<Acc = String> + Sized + Sync {
     /// The expression: `lo` below the range, `hi` above it, else `x`.
     fn clamp(&self, x: &str, lo: &str, hi: &str) -> String;
 
-    /// Gives the expression failing with Calibration, for a value no
-    /// context calibrator's criteria hold for, under `--resolve-open
-    /// context-no-match:runtime-error` (undefined 94).
-    ///
-    /// # Arguments
-    ///
-    /// * `f` - The field's name, as a string literal.
-    ///
-    /// # Returns
-    ///
-    /// The expression.
-    fn uncalibrated(&self, f: &str) -> String;
-
     /// Gives the expression failing with NotInvertible.
     ///
     /// # Arguments
@@ -904,7 +891,6 @@ pub trait ValueExprs: Exprs<Acc = String> + Sized + Sync {
                 let body = self.choose(
                     c,
                     &|c| self.apply_cal(c, "x", f, place),
-                    f,
                     place,
                 );
                 self.bind("x", x, &body)
@@ -975,7 +961,6 @@ pub trait ValueExprs: Exprs<Acc = String> + Sized + Sync {
                         let refuse = refuse && c.given(k);
                         self.invert_cal(k, "y", f, place, refuse)
                     },
-                    f,
                     place,
                 );
                 self.bind("y", y, &body)
@@ -994,19 +979,17 @@ pub trait ValueExprs: Exprs<Acc = String> + Sized + Sync {
     ///
     /// * `cal`   - The context calibrator.
     /// * `body`  - Gives the expression for one of its calibrators.
-    /// * `f`     - The field's name, as a string literal, for errors.
     /// * `place` - Gives the expression for a Local that the criteria use.
     ///
     /// # Returns
     ///
     /// The expression: `body` of the calibrator of the first case whose
-    /// criteria hold, else of the default; else failing with Calibration
-    /// under `context-no-match:runtime-error`.
+    /// criteria hold, else of the default, or of none where there is no
+    /// default, giving the raw value (undefined 94).
     fn choose(
         &self,
         cal: &ContextCal,
         body: &dyn Fn(Option<&Calibrator>) -> String,
-        f: &str,
         place: PlaceOf<'_, String>,
     ) -> String {
         // Under validity-effect:withhold-calibration the cases read a
@@ -1025,12 +1008,7 @@ pub trait ValueExprs: Exprs<Acc = String> + Sized + Sync {
                 (self.all(&t), body(Some(c)))
             })
             .collect();
-        let otherwise = if cal.refuse_unmatched {
-            self.uncalibrated(f)
-        } else {
-            body(cal.default.as_deref())
-        };
-        self.chain(&cases, &otherwise)
+        self.chain(&cases, &body(cal.default.as_deref()))
     }
 
     /// Gives the expression for the value a bound DynSize adjusts.

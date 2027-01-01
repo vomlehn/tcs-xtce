@@ -1,11 +1,11 @@
 //! Tests of a command entry's IncludeCondition that compares, by
 //! ArgumentInstanceRef, an argument no entry of the command places
-//! (undefined 171, `--resolve-open condition-unplaced-argument`), on
-//! `tests/mission/unplaced-argument.xtce` and documents made here:
-//! refused by default; under `argument-value`, a comparison of the value
-//! the program gives the argument when the command is built, decoding
-//! such a command failing with Undecodable, in the run-time codec and in
-//! the generated Rust, C and Python; and under `--match-implementation
+//! (undefined 171), on `tests/mission/unplaced-argument.xtce` and
+//! documents made here: a comparison of the value the program gives the
+//! argument when the command is built, as XTCE resolves an
+//! ArgumentInstanceRef within its meta-command, decoding such a command
+//! failing with Undecodable, in the run-time codec and in the generated
+//! Rust, C and Python; and under `--match-implementation
 //! condition-unplaced-argument:yamcs`, the condition of an
 //! ArgumentRefEntry or a FixedValueEntry left out, as Yamcs never reads
 //! it. The Makefile generates the Rust; the C and the Python are
@@ -16,7 +16,7 @@ mod xtce;
 
 mod support;
 
-/// The mission's Rust, generated with `argument-value`.
+/// The mission's Rust.
 #[path = "mission/unplaced_argument.rs"]
 mod unpl;
 
@@ -32,15 +32,8 @@ use xtce::{command, compile_with, mission, try_compile_with, Options};
 /// The point's tag.
 const TAG: &str = "condition-unplaced-argument";
 
-/// The readings the mission is read with: argument-value, and
-/// [`OTHERS`].
-const GIVEN: &str = "condition-unplaced-argument:argument-value,\
-                     argument-no-value:zero,fixed-value-check:ignore,\
-                     forward-condition:given-value,\
-                     base-assignments:optional";
-
-/// The other readings the mission needs, for the default of the point
-/// and for Yamcs's reading: an argument the program gives no value sent
+/// The readings the mission needs, with and without Yamcs's reading of
+/// the point: an argument the program gives no value sent
 /// as zero (undefined 37), a fixed value's bits not checked when
 /// decoding (undefined 10), a condition on an argument whose entry comes
 /// later compared with the value the program gives it (contradictory
@@ -55,13 +48,6 @@ const OTHERS: &str = "argument-no-value:zero,fixed-value-check:ignore,\
 const OTHERS_NO_FORWARD: &str = "argument-no-value:zero,\
                                  fixed-value-check:ignore,\
                                  base-assignments:optional";
-
-/// [`GIVEN`], but with contradictory 79's default, as
-/// [`OTHERS_NO_FORWARD`].
-const GIVEN_NO_FORWARD: &str = "condition-unplaced-argument:argument-value,\
-                                argument-no-value:zero,\
-                                fixed-value-check:ignore,\
-                                base-assignments:optional";
 
 /// The value of `--match-implementation` that reads the point as Yamcs
 /// does.
@@ -230,35 +216,21 @@ const K_IS_ONE: &str = r#"<IncludeCondition><Comparison value="1">
     <ArgumentInstanceRef argumentRef="k"/></Comparison></IncludeCondition>"#;
 
 #[test]
-fn the_default_refuses_it_naming_the_point() {
-    let got = refused(&doc(), &Options::current(OTHERS));
-    for part in [
-        "meta-command /Un/Set: entry 1, an ArgumentRefEntry: its \
-         IncludeCondition compares argument 'Mode', which no entry of the \
-         command places",
-        "(undefined 171)",
-        "--resolve-open condition-unplaced-argument:reject rejects it",
-        "its other resolution, argument-value",
-        "--match-implementation condition-unplaced-argument:yamcs",
-    ] {
-        assert!(got.contains(part), "{part}: {got}");
-    }
-    assert!(!got.contains("not decoded before it"), "{got}");
-    // tcs-xtce 0 refused it as unsupported, which the pin still does.
-    let pinned = refused(
-        &doc(),
-        &Options::current(
-            "condition-unplaced-argument:tcsxtce-0,\
-             argument-no-value:zero,fixed-value-check:ignore",
-        ),
-    );
-    assert!(pinned.contains("(undefined 171)"), "{pinned}");
+fn the_default_compares_the_value_given() {
+    // XTCE settles it (undefined 171): nothing is refused, and no
+    // --resolve-open point names it.
+    let read = try_compile_with(&[&doc()], &Options::current(OTHERS));
+    assert!(read.is_ok(), "{:?}", read.err().map(|e| e.to_string()));
+    let e = Resolutions::parse([format!("{TAG}:reject").as_str()])
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("is a departure from XTCE"), "{e}");
 }
 
 #[test]
 fn a_condition_on_a_placed_argument_is_read_as_before() {
     // Plain's condition compares Count, which its first entry places.
-    for (flags, matching) in [(GIVEN, ""), (OTHERS, YAMCS)] {
+    for (flags, matching) in [(OTHERS, ""), (OTHERS, YAMCS)] {
         let m = runtime(flags, matching);
         assert_eq!(
             pack(&m, "/Un/Plain", &[("Count", 3), ("Value", 9)]),
@@ -271,7 +243,7 @@ fn a_condition_on_a_placed_argument_is_read_as_before() {
 
 #[test]
 fn the_run_time_codec_builds_with_the_value_given_but_does_not_decode() {
-    let m = runtime(GIVEN, "");
+    let m = runtime(OTHERS, "");
     let set = "/Un/Set";
     assert_eq!(pack(&m, set, &[("Mode", 2), ("Payload", 7)]), "07");
     assert_eq!(pack(&m, set, &[("Mode", 1)]), "");
@@ -282,7 +254,6 @@ fn the_run_time_codec_builds_with_the_value_given_but_does_not_decode() {
     let got = unpack(&m, set, "07");
     assert!(got.starts_with("error Undecodable: /Un/Set"), "{got}");
     assert!(got.contains("Mode == 2"), "{got}");
-    assert!(got.contains("condition-unplaced-argument:argument-value"));
     let mark = "/Un/Mark";
     assert_eq!(pack(&m, mark, &[("Mode", 1), ("Level", 5)]), "aa05");
     assert_eq!(pack(&m, mark, &[("Mode", 2)]), "");
@@ -350,7 +321,7 @@ print(attempt(lambda: sat.Tail(hk=1, hv=9).to_bytes().hex()))
 print(attempt(lambda: sat.Tail(hk=0).to_bytes().hex()))
 print(attempt(lambda: sat.Tail.decode(bytes.fromhex("0901"))))
 "#;
-    let m = compile_with(&[&doc()], &Options::current(GIVEN));
+    let m = compile_with(&[&doc()], &Options::current(OTHERS));
     let code = python::emit(&m, "unplaced-argument.xtce").unwrap();
     let Some(out) = run_python(&code, script) else {
         return;
@@ -373,7 +344,7 @@ print(attempt(lambda: sat.Tail.decode(bytes.fromhex("0901"))))
 
 #[test]
 fn the_generated_c_builds_with_the_value_given_but_does_not_decode() {
-    let m = compile_with(&[&doc()], &Options::current(GIVEN));
+    let m = compile_with(&[&doc()], &Options::current(OTHERS));
     let code = c::emit(&m, "unplaced-argument.xtce", Some("sat_")).unwrap();
     let main = r#"
 static void set(int mode, int payload)
@@ -482,30 +453,23 @@ print(sat.Mark.decode(bytes.fromhex("aa05")).level)
 }
 
 #[test]
-fn yamcs_refuses_the_condition_of_other_entries() {
+fn yamcs_compares_the_value_given_for_other_entries() {
     // Yamcs reads the IncludeCondition of a ParameterRefEntry in a
-    // command, which it doesn't leave out.
+    // command, which it doesn't leave out: there the condition compares
+    // the value the program gives, as XTCE says, with no warning.
     let entries = format!(
         r#"<ParameterRefEntry parameterRef="Q">{K_IS_ONE}</ParameterRefEntry>"#
     );
-    let got = refused(&command_doc(&entries, ""), &yamcs());
-    for part in [
-        "entry 1, a ParameterRefEntry: its IncludeCondition compares \
-         argument 'k', which no entry of the command places",
-        "leaves out only the condition of an ArgumentRefEntry or a \
-         FixedValueEntry",
-        "--resolve-open condition-unplaced-argument:argument-value",
-    ] {
-        assert!(got.contains(part), "{part}: {got}");
-    }
+    let m = compile_with(&[&command_doc(&entries, "")], &yamcs());
+    assert_eq!(m.warnings, Vec::<String>::new());
 }
 
 #[test]
-fn the_point_and_yamcs_cannot_both_be_given() {
-    let mut r =
-        Resolutions::parse(["condition-unplaced-argument:reject"]).unwrap();
-    let e = r.match_implementations([YAMCS]).unwrap_err();
-    assert!(e.to_string().contains("too: give it to one of them"), "{e}");
+fn yamcs_is_a_departure_from_what_xtce_settles() {
+    let e = Resolutions::parse(["condition-unplaced-argument:argument-value"])
+        .unwrap_err()
+        .to_string();
+    assert!(e.contains("is a departure from XTCE"), "{e}");
     let mut r = Resolutions::default();
     r.match_implementations([YAMCS]).unwrap();
     assert_eq!(r.departs(TAG), Some("include-entry"));
@@ -522,11 +486,7 @@ fn an_argument_placed_after_the_condition_is_no_part_of_it() {
     let text = command_doc(&entries, "");
     let mut yamcs = yamcs();
     yamcs.resolve = vec![OTHERS_NO_FORWARD];
-    for opts in [
-        Options::current(OTHERS_NO_FORWARD),
-        Options::current(GIVEN_NO_FORWARD),
-        yamcs,
-    ] {
+    for opts in [Options::current(OTHERS_NO_FORWARD), yamcs] {
         let got = refused(&text, &opts);
         assert!(got.contains("(contradictory 79)"), "{got}");
         assert!(!got.contains("undefined 171"), "{got}");
@@ -562,7 +522,7 @@ fn argument_value_compares_the_value_an_assignment_gives() {
     let entries = format!(
         r#"<ArgumentRefEntry argumentRef="v">{K_IS_ONE}</ArgumentRefEntry>"#
     );
-    let r = Resolutions::parse(GIVEN.split(',')).unwrap();
+    let r = Resolutions::parse(OTHERS.split(',')).unwrap();
     let read = |k: u8| {
         let text = command_doc(&entries, &assigning(k));
         dynxtce::Mission::read_from_with([("d.xtce", text.as_bytes())], &r)
@@ -588,7 +548,7 @@ fn siblings_assigning_such_an_argument_are_undefined_36() {
         r#"<ArgumentRefEntry argumentRef="v">{K_IS_ONE}</ArgumentRefEntry>"#
     );
     let more = format!("{}{}", assigning(1), assigning(0));
-    let got = refused(&command_doc(&entries, &more), &Options::current(GIVEN));
+    let got = refused(&command_doc(&entries, &more), &Options::current(OTHERS));
     assert!(got.contains("(undefined 36)"), "{got}");
 }
 
@@ -596,7 +556,7 @@ fn siblings_assigning_such_an_argument_are_undefined_36() {
 fn an_assigned_argument_no_entry_places_is_fixed_in_the_mission() {
     // GateOn assigns Sel, which Gate's condition compares and no entry
     // places.
-    let m = runtime(GIVEN, "");
+    let m = runtime(OTHERS, "");
     assert_eq!(pack(&m, "/Un/GateOn", &[("Pay", 7)]), "07");
     assert_eq!(pack(&m, "/Un/GateOn", &[]), "00");
     // The error names Gate, whose condition compares Sel.
@@ -640,7 +600,7 @@ fn a_derived_command_placing_such_an_argument_is_contradictory_79() {
         &entries,
         &placing(r#"<ArgumentRefEntry argumentRef="k"/>"#),
     );
-    let got = refused(&text, &Options::current(GIVEN_NO_FORWARD));
+    let got = refused(&text, &Options::current(OTHERS_NO_FORWARD));
     for part in [
         "meta-command /Sat/D: it places argument 'k', which an \
          IncludeCondition of a base meta-command compares, after the \
@@ -651,7 +611,7 @@ fn a_derived_command_placing_such_an_argument_is_contradictory_79() {
     ] {
         assert!(got.contains(part), "{part}: {got}");
     }
-    let r = Resolutions::parse(GIVEN.split(',')).unwrap();
+    let r = Resolutions::parse(OTHERS.split(',')).unwrap();
     let m = dynxtce::Mission::read_from_with([("d.xtce", text.as_bytes())], &r)
         .unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(pack(&m, "/Sat/C", &[("k", 1), ("v", 9)]), "09");
@@ -674,7 +634,7 @@ fn given_value_refuses_a_derived_entry_that_is_repeated() {
         </ArgumentRefEntry>"#;
     let text = command_doc(&entries, &placing(repeated));
     let opts = Options {
-        resolve: vec![GIVEN, "repeat-count:count-all,repeat-encode:each-copy"],
+        resolve: vec![OTHERS, "repeat-count:count-all,repeat-encode:each-copy"],
         current: true,
         ..Options::default()
     };
@@ -692,7 +652,7 @@ fn given_value_refuses_a_derived_entry_that_is_repeated() {
 
 #[test]
 fn the_mission_judges_tail_by_its_own_packet() {
-    let m = runtime(GIVEN, "");
+    let m = runtime(OTHERS, "");
     assert_eq!(pack(&m, "/Un/Head", &[("Hk", 1), ("Hv", 9)]), "09");
     assert_eq!(pack(&m, "/Un/Tail", &[("Hk", 1), ("Hv", 9)]), "0901");
     assert_eq!(pack(&m, "/Un/Tail", &[("Hk", 0)]), "00");
@@ -717,7 +677,7 @@ fn a_derived_command_inherits_the_value_given() {
         r#"<ArgumentRefEntry argumentRef="v">{K_IS_ONE}</ArgumentRefEntry>"#
     );
     let text = command_doc(&entries, more);
-    let mut r = Resolutions::parse(GIVEN.split(',')).unwrap();
+    let mut r = Resolutions::parse(OTHERS.split(',')).unwrap();
     r.set("base-assignments", "optional").unwrap();
     let m = dynxtce::Mission::read_from_with([("d.xtce", text.as_bytes())], &r)
         .unwrap_or_else(|e| panic!("{e}"));
@@ -761,7 +721,7 @@ fn a_discrete_lookup_on_such_an_argument_is_no_part_of_it() {
         )
     );
     let text = mission("", &tc);
-    for opts in [Options::current(OTHERS), Options::current(GIVEN), yamcs()] {
+    for opts in [Options::current(OTHERS), Options::current(OTHERS), yamcs()] {
         let got = refused(&text, &opts);
         assert!(
             got.contains("criterion on /Sat/C#k, which is not decoded"),

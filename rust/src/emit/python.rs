@@ -18,8 +18,7 @@ use tcsxtce_parse::packet::{PercentZero, SpanUse};
 use tcsxtce_parse::pyfmt;
 
 use super::alarm_plan::{
-    context_steps, raises, site_plan, tracks_arm, unmatched_no_level,
-    ContextMode, Raise, Step, Walk,
+    context_steps, raises, site_plan, unmatched_no_level, Raise, Step, Walk,
 };
 use super::codec_plan::{
     element_is, guarded, may_be_missing, walk_read, walk_write, Alternative,
@@ -2402,10 +2401,6 @@ impl ValueExprs for Cx<'_> {
         format!("min(max({x}, {lo}), {hi})")
     }
 
-    fn uncalibrated(&self, f: &str) -> String {
-        format!("pk.uncalibrated({f})")
-    }
-
     fn not_invertible(&self, f: &str) -> String {
         format!("pk.not_invertible({f})")
     }
@@ -3637,9 +3632,7 @@ impl<'m> PythonEmitter<'m> {
         place: Place<'_>,
     ) {
         let lc = self.cx.local(&c.local);
-        // Under check-encode:caller-value the field holds what the
-        // program gives (undefined 93).
-        if !patched_at(c, early) || !lc.computed() {
+        if !patched_at(c, early) {
             return;
         }
         let (start, end) = self.cx.region(c, "w");
@@ -3695,10 +3688,6 @@ impl<'m> PythonEmitter<'m> {
     fn late_patch(&mut self, c: &Check, depth: usize) {
         let recs = self.cx.recs;
         let lc = self.cx.local(&c.local);
-        if !lc.computed() {
-            // check-encode:caller-value: the program gives it.
-            return;
-        }
         let (start, end) = self.cx.region(c, "w");
         let t = c.late.expect("a late check").get(recs);
         let s = t.start;
@@ -4771,15 +4760,13 @@ impl<'m> PythonEmitter<'m> {
             self.line("carry = False", 2);
         }
         let mut depth = 2;
-        let mode = ContextMode::of(cx.m);
-        for step in context_steps(al, mode, live, unmatched) {
+        for step in context_steps(al, unmatched) {
             let cond = |t: &[Term]| {
                 let t: Vec<String> =
                     t.iter().map(|c| cx.term(c, place)).collect();
                 and(&t)
             };
             match step {
-                Step::DeclareHit => self.line("hit = False", depth),
                 Step::If(t) => {
                     self.line(&format!("if {}:", cond(t)), depth);
                     depth += 1;
@@ -4788,65 +4775,7 @@ impl<'m> PythonEmitter<'m> {
                     self.line(&format!("elif {}:", cond(t)), depth - 1)
                 }
                 Step::Else => self.line("else:", depth - 1),
-                Step::IfNoLevel(t) => {
-                    let c = match t {
-                        Some(t) => format!("lv == 0 and ({})", cond(t)),
-                        None => "lv == 0".into(),
-                    };
-                    self.line(&format!("if {c}:"), depth);
-                    depth += 1;
-                }
-                Step::DeclareArm { stop } => {
-                    self.line("arm = 0", depth);
-                    if stop {
-                        self.line("stop = False", depth);
-                    }
-                }
-                Step::IfOpen(t) => {
-                    let c = match t {
-                        Some(t) => {
-                            format!("lv == 0 and not stop and ({})", cond(t))
-                        }
-                        None => "lv == 0 and not stop".into(),
-                    };
-                    self.line(&format!("if {c}:"), depth);
-                    depth += 1;
-                }
-                Step::Arm { index, hold } => {
-                    self.line(&format!("arm = {index}"), depth);
-                    if let Some(mc) = hold {
-                        self.line(
-                            &format!("stop = s.holds({index}, {mc})"),
-                            depth,
-                        );
-                    }
-                }
-                Step::IfNoHit => {
-                    self.line("if not hit:", depth);
-                    depth += 1;
-                }
                 Step::End => depth -= 1,
-                Step::Save { reset } => {
-                    if live {
-                        self.line("o = (lv, mv, mc)", depth);
-                    } else {
-                        self.line("o = lv", depth);
-                    }
-                    self.line("lv = 0", depth);
-                    if reset {
-                        self.line("mv, mc = 1, 1", depth);
-                    }
-                }
-                Step::KeepMoreSevere => {
-                    if live {
-                        self.line("if hit and o[0] >= lv:", depth);
-                        self.line("lv, mv, mc = o", depth + 1);
-                    } else {
-                        self.line("lv = max(lv, o)", depth);
-                    }
-                }
-                Step::Hit => self.line("hit = True", depth),
-                Step::ResetPersist => self.line("mv, mc = 1, 1", depth),
                 Step::Def(ad) => {
                     self.alarm_def(ad, kind, place, depth, live, &a.pattern)
                 }
@@ -4895,14 +4824,7 @@ impl<'m> PythonEmitter<'m> {
                 self.line("if carry:", 2);
                 self.line("return pk.AlarmLevel(s.level)", 3);
             }
-            if tracks_arm(al, mode, live) {
-                self.line(
-                    "return pk.AlarmLevel(s.update_from(lv, mv, mc, arm))",
-                    2,
-                );
-            } else {
-                self.line("return pk.AlarmLevel(s.update(lv, mv, mc))", 2);
-            }
+            self.line("return pk.AlarmLevel(s.update(lv, mv, mc))", 2);
         } else {
             if unmatched {
                 self.line("if wait:", 2);

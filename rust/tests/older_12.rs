@@ -480,41 +480,19 @@ fn default_alarm() -> String {
     )
 }
 
-#[test]
-fn a_1_2_empty_context_alarm_is_refused_by_default() {
-    let text = doc(NS12, &alarmed(&default_alarm(), "", ""));
-    refused(
-        &text,
-        &["--dump-model"],
-        "empty-context-alarm",
-        &["no-alarm", "default-alarm"],
-    );
-}
-
-/// The readings of the open points the alarm tests meet besides
-/// empty-context-alarm.
-const ALARM_READINGS: &str =
-    "alarm-context-count:one-count,context-alarms:first-active";
+/// The readings of the open points the alarm tests meet.
+const ALARM_READINGS: &str = "alarm-context-count:one-count";
 
 #[test]
-fn a_1_2_empty_context_alarm_is_no_alarm_under_no_alarm() {
-    let r = format!("empty-context-alarm:no-alarm,{ALARM_READINGS}");
+fn a_1_2_empty_context_alarm_is_no_alarm() {
+    // A 1.2 ContextAlarm that defines no alarm is kept as it is, with no
+    // option: the 1.3 document is the same (the user, Q-eca-1,
+    // 2026-12-31; contradictory 82 settled first-active).
     let text = alarmed(&default_alarm(), "", "");
     same(
         &doc(NS12, &text),
         &doc(NS13, &text),
-        &["--dump-model", "--resolve-open", &r],
-    );
-}
-
-#[test]
-fn a_1_2_empty_context_alarm_is_the_default_under_default_alarm() {
-    let r = format!("empty-context-alarm:default-alarm,{ALARM_READINGS}");
-    let both = r#" minViolations="2" minConformance="2""#;
-    same(
-        &doc(NS12, &alarmed(&default_alarm(), "", "")),
-        &doc(NS13, &alarmed(&default_alarm(), both, RANGES)),
-        &["--dump-model", "--resolve-open", &r],
+        &["--dump-model", "--resolve-open", ALARM_READINGS],
     );
 }
 
@@ -574,43 +552,22 @@ fn levels(ns: &str, readings: &str, packets: &[[u8; 2]]) -> Vec<String> {
 }
 
 #[test]
-fn a_1_2_empty_context_alarm_levels_follow_its_context_alarms_reading() {
-    // Q-eca-1 (the user, 2026-12-31): under no-alarm, a 1.2 ContextAlarm
-    // that defines no alarm gives what an empty 1.3 one gives. Its
-    // context holds where m is 1: under fall-through it raises nothing,
-    // so the next context, which gives a critical above 20, and then the
-    // DefaultAlarm, a warning above 10, are tried; under first-active it
-    // ends the search with no alarm; under most-severe it holds, so the
-    // default isn't used, and the critical, where the second context
-    // raises it, is the most severe. Where m isn't 1 the default judges.
-    // Under default-alarm the context has the default's warning, and
-    // its minConformance, which meets context-held-alarm (incomplete 34)
-    // under fall-through; a level given without a monitor doesn't
-    // depend on that point's reading.
+fn a_1_2_empty_context_alarm_gives_no_alarm_where_it_holds() {
+    // Q-eca-1 (the user, 2026-12-31): a 1.2 ContextAlarm that defines no
+    // alarm gives what an empty 1.3 one gives. Its context holds where
+    // m is 1, and, as the first context whose criteria hold judges the
+    // value (contradictory 82), it gives no alarm: neither the next
+    // context, which gives a critical above 20, nor the DefaultAlarm, a
+    // warning above 10, is tried. Where m isn't 1 the default judges.
     let packets = [[1, 12], [1, 25], [0, 12]];
-    let (n, w, c) = ("Some(Normal)", "Some(Warning)", "Some(Critical)");
-    for (eca, mode, want) in [
-        ("no-alarm", "fall-through", [w, c, w]),
-        ("no-alarm", "first-active", [n, n, w]),
-        ("no-alarm", "most-severe", [n, c, w]),
-        ("default-alarm", "fall-through", [w, w, w]),
-        ("default-alarm", "first-active", [w, w, w]),
-        ("default-alarm", "most-severe", [w, c, w]),
-    ] {
-        let r = format!(
-            "empty-context-alarm:{eca},context-alarms:{mode},\
-             alarm-context-count:one-count,context-held-alarm:sample"
-        );
-        assert_eq!(levels(NS12, &r, &packets), want, "{r}");
-        if eca == "no-alarm" {
-            assert_eq!(levels(NS13, &r, &packets), want, "1.3 {r}");
-        }
-    }
+    let want = ["Some(Normal)", "Some(Normal)", "Some(Warning)"];
+    assert_eq!(levels(NS12, ALARM_READINGS, &packets), want);
+    assert_eq!(levels(NS13, ALARM_READINGS, &packets), want);
 }
 
 #[test]
 fn a_1_2_empty_context_alarm_without_a_default_reads_by_default() {
-    // empty-context-alarm doesn't arise without a default; the alarm's
+    // A 1.2 ContextAlarm that defines no alarm, with no default: its
     // one context and no default meet context-none-active (incomplete
     // 42), which is given a reading so that the document is read.
     let text = alarmed("", "", "");
@@ -1078,28 +1035,17 @@ fn set_derivation(ns: &str, operand: &str) -> String {
 }
 
 #[test]
-fn a_1_2_set_derivation_is_refused_by_default() {
-    // The document is valid XTCE 1.2, which gives a Derivation only as
-    // a TriggeredMathOperationType through xsi:type (undefined 183): the
-    // refusal is the point's, not the schema's.
-    let text = set_derivation(NS12, "<ValueOperand>2</ValueOperand>");
-    refused(
-        &text,
-        &["--dump-model"],
-        "set-derivation-12",
-        &["ignore-trigger"],
-    );
-}
-
-#[test]
 fn a_1_2_set_derivation_reads_as_1_3_without_its_trigger() {
+    // The document is valid XTCE 1.2, which gives a Derivation only as
+    // a TriggeredMathOperationType through xsi:type (undefined 183): a
+    // ParameterToSet's Derivation is evaluated once the command is
+    // verified, so its TriggerSet is left out, with no option.
     let op = "<ValueOperand>2</ValueOperand>";
-    let opts = [
-        "--dump-model",
-        "--resolve-open",
-        "set-derivation-12:ignore-trigger",
-    ];
-    same(&set_derivation(NS12, op), &set_derivation(NS13, op), &opts);
+    same(
+        &set_derivation(NS12, op),
+        &set_derivation(NS13, op),
+        &["--dump-model"],
+    );
 }
 
 #[test]
@@ -1108,25 +1054,12 @@ fn a_1_2_set_derivations_own_operand_takes_calibrator_this() {
     // (1213-105, decision 44): calibrator-this's reading applies.
     let this = "<ThisParameterOperand/>";
     let text = set_derivation(NS12, this);
-    refused(
-        &text,
-        &[
-            "--dump-model",
-            "--resolve-open",
-            "set-derivation-12:ignore-trigger",
-        ],
-        "calibrator-this",
-        &["raw"],
-    );
+    refused(&text, &["--dump-model"], "calibrator-this", &["raw"]);
     let raw = concat!(
         r#"<ParameterInstanceRefOperand parameterRef="Mode""#,
         r#" useCalibratedValue="false"/>"#
     );
-    let opts = [
-        "--dump-model",
-        "--resolve-open",
-        "set-derivation-12:ignore-trigger,calibrator-this:raw",
-    ];
+    let opts = ["--dump-model", "--resolve-open", "calibrator-this:raw"];
     same(&text, &set_derivation(NS13, raw), &opts);
 }
 
@@ -1138,7 +1071,7 @@ fn a_1_2_set_derivations_own_operand_is_calibrated_under_calibrated() {
     let opts = [
         "--dump-model",
         "--resolve-open",
-        "set-derivation-12:ignore-trigger,calibrator-this:calibrated",
+        "calibrator-this:calibrated",
     ];
     same(
         &set_derivation(NS12, this),

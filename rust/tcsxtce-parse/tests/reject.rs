@@ -616,9 +616,11 @@ fn enum_number_rejects_a_number_the_readings_read_apart() {
 }
 
 #[test]
-fn argument_calibrated_rejects_a_comparison_on_a_calibrated_argument() {
-    // Raw or calibrated by default (contradictory 38): alike for an
-    // argument whose raw value is its value.
+fn a_comparison_on_a_calibrated_argument_is_read_by_default() {
+    // Contradictory 38, settled by the ArgumentInstanceRefType: a
+    // comparison on an argument reads useCalibratedValue as a comparison
+    // on a parameter does, with no option, so neither a calibrated
+    // argument nor one whose raw value is its value is refused for it.
     let go = |cal: &str| {
         mission(
             "",
@@ -644,13 +646,12 @@ fn argument_calibrated_rejects_a_comparison_on_a_calibrated_argument() {
             ),
         )
     };
-    assert_rejects(
-        &go(r#"<DefaultCalibrator><PolynomialCalibrator>
+    let cal = go(r#"<DefaultCalibrator><PolynomialCalibrator>
             <Term coefficient="10" exponent="1"/></PolynomialCalibrator>
-            </DefaultCalibrator>"#),
-        &go(""),
-        "argument-calibrated:reject",
-    );
+            </DefaultCalibrator>"#);
+    for text in [cal, go("")] {
+        assert_eq!(resolved(&text, ""), Ok(()));
+    }
 }
 
 #[test]

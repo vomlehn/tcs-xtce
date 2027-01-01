@@ -1252,9 +1252,7 @@ pub fn invertible(vt: &VType) -> bool {
 /// Whether it does.
 fn always_given(cal: &Calibrator) -> bool {
     match cal {
-        Calibrator::Context(c) => {
-            !c.refuse_unmatched && c.given(c.default.as_deref())
-        }
+        Calibrator::Context(c) => c.given(c.default.as_deref()),
         _ => true,
     }
 }
@@ -3418,8 +3416,7 @@ pub enum Refusal {
     /// A string with fewer or more characters (Unicode code points) than
     /// its SizeRangeInCharacters allows under `--resolve-open
     /// size-range:characters`, or that doesn't match its
-    /// restrictionPattern under `--resolve-open restriction-pattern`:
-    /// OutOfRange.
+    /// restrictionPattern: OutOfRange.
     Text {
         /// The least and most characters, `i64::MAX` for no most, if the
         /// type limits them.

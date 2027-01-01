@@ -13,8 +13,7 @@ use tcsxtce_parse::dynxtce::{
 };
 
 /// The readings the missions here are read with, on tcs-xtce 0's.
-const FLAGS: &str = "custom-alarm-level:hook-level,\
-                     trigger-update:every-sample";
+const FLAGS: &str = "custom-alarm-level:hook-level";
 
 /// Gives a mission whose packet P holds A, whose alarm is the custom
 /// alarm Level of A, and B, valid when the custom criterion Ok of A

@@ -1294,15 +1294,8 @@ pub(crate) fn affine(
                     }
                 })
                 .collect(),
-            // Under context-no-match:runtime-error no default is made: a
-            // value no case holds for fails.
-            default: if c.refuse_unmatched {
-                None
-            } else {
-                affine(c.default.map(|d| *d), a, b).map(Box::new)
-            },
+            default: affine(c.default.map(|d| *d), a, b).map(Box::new),
             bound: c.bound,
-            refuse_unmatched: c.refuse_unmatched,
             no_default: c.no_default,
             held: c.held,
         }),
@@ -1384,7 +1377,6 @@ fn direct_curve(cal: Calibrator) -> Calibrator {
                 .collect(),
             default: c.default.map(|d| Box::new(direct_curve(*d))),
             bound: c.bound,
-            refuse_unmatched: c.refuse_unmatched,
             no_default: c.no_default,
             held: c.held,
         }),
@@ -2470,9 +2462,7 @@ impl Compiler<'_> {
         super::alarms::check_bounds(&t, &where_)?;
         let (pattern, size_range) = t.string_constraints();
         let pattern = match pattern {
-            Some(p) => {
-                Some(Arc::new(restriction_pattern(p, &self.resolve, &where_)?))
-            }
+            Some(p) => Some(Arc::new(restriction_pattern(p, &where_)?)),
             None => None,
         };
         let chars = match size_range {
@@ -5331,18 +5321,13 @@ impl Compiler<'_> {
                 self.one_calibrator(&cc.calibrator, path, where_)?,
             ));
         }
-        // With no default, a value no context matches is the raw value
-        // under context-no-match:raw and refused under runtime-error
-        // (undefined 94); reject refuses the encoding once its criteria
-        // are bound, unless they always match.
+        // With no default, a value no context matches is the raw value,
+        // as the default calibrator is then nothing (undefined 94).
         let no_default = default.is_none();
-        let refuse_unmatched =
-            no_default && self.resolve.is("context-no-match", "runtime-error");
         Ok(Some(Calibrator::Context(ContextCal {
             cases,
             default: default.map(Box::new),
             bound: false,
-            refuse_unmatched,
             no_default,
             held: Vec::new(),
         })))
@@ -7033,46 +7018,28 @@ fn size_range_in_characters(
     Ok((lo, hi))
 }
 
-/// Compiles a string type's restrictionPattern, as `--resolve-open
-/// restriction-pattern` says: XTCE gives neither its syntax nor whether
-/// it matches the whole string (undefined 18).
+/// Compiles a string type's restrictionPattern in the syntax of string
+/// alarms' matchPattern, matching anywhere in the string unless the
+/// pattern anchors it, as the Element Description's examples read it
+/// (undefined 18).
 ///
 /// # Arguments
 ///
-/// * `p`       - The restrictionPattern.
-/// * `resolve` - The resolutions.
-/// * `where_`  - What the type is, for messages.
+/// * `p`      - The restrictionPattern.
+/// * `where_` - What the type is, for messages.
 ///
 /// # Returns
 ///
-/// The automaton a value must match, as a whole.
+/// The automaton a part of a value must match (undefined 18).
 ///
 /// # Errors
 ///
-/// Invalid, under `restriction-pattern:reject`, the default, and for a
-/// pattern whose syntax is wrong; Unsupported, for one that uses what a
-/// string alarm's matchPattern may not, or is too large to compile.
-fn restriction_pattern(
-    p: &str,
-    resolve: &Resolutions,
-    where_: &str,
-) -> Result<crate::model::Dfa> {
-    if resolve.is("restriction-pattern", "reject") {
-        // Unsupported, as the restrictionPattern was before it had
-        // readings, so that --skip-unsupported still skips its uses.
-        return crate::resolve::rejected(
-            "restriction-pattern",
-            where_,
-            &format!(
-                "a restrictionPattern, {}, which XTCE gives no syntax for, \
-                 nor says whether it matches the whole string or a part of \
-                 it (undefined 18)",
-                repr(p)
-            ),
-        );
-    }
-    let search = resolve.is("restriction-pattern", "search");
-    crate::regex::compile_restriction(p, search).map_err(|e| e.prefixed(where_))
+/// Invalid, for a pattern whose syntax is wrong; Unsupported, naming
+/// `--resolve-open restriction-pattern`, for one that uses what a string
+/// alarm's matchPattern may not; Unsupported, for one too large to
+/// compile.
+fn restriction_pattern(p: &str, where_: &str) -> Result<crate::model::Dfa> {
+    crate::regex::compile_restriction(p).map_err(|e| e.prefixed(where_))
 }
 
 /// Gives a binary encoding's transform algorithms the names their

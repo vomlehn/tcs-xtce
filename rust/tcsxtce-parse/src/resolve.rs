@@ -402,9 +402,10 @@ pub const DEPARTURES: &[Departure] = &[
     Departure {
         tag: "condition-unplaced-argument",
         implementations: &[("yamcs", "include-entry")],
-        statement: "XTCE doesn't say what a command entry's \
-                    IncludeCondition on an argument no entry places \
-                    compares (undefined 171)",
+        statement: "a command entry's IncludeCondition on an argument no \
+                    entry places compares the value the program gives the \
+                    argument, as an ArgumentInstanceRef names an argument \
+                    of the meta-command (undefined 171)",
     },
     // Yamcs keeps a constant parameter's initial value as its current
     // value whatever a packet holds (undefined 176): its LastValueCache
@@ -1619,8 +1620,8 @@ mod tests {
             Resolutions::parse([format!("{tag}:reject").as_str()]).unwrap();
             Resolutions::parse([format!("{tag}:tcsxtce-0").as_str()]).unwrap();
         }
-        let m = refused("trigger-update:changed-value");
-        assert!(m.contains("give trigger-update reject or every-sample"));
+        let m = refused("alarm-reevaluation:any-named");
+        assert!(m.contains("give alarm-reevaluation reject or own-update"));
         let m = refused("no-value-yet-input:wait");
         assert!(m.contains("give no-value-yet-input reject, the default"));
         assert_eq!(
@@ -2113,6 +2114,55 @@ mod tests {
         r.match_implementations(["alarm-bounds:yamcs"]).unwrap();
         assert_eq!(r.departs("alarm-bounds"), Some("bound-normal"));
         assert_eq!(r.matched(), ["alarm-bounds:yamcs"]);
+    }
+
+    #[test]
+    fn points_the_documents_settle_have_no_option() {
+        // XTCE's text settles each of these (see each issue's reading in
+        // the manual), so tcs-xtce always takes the settled reading and
+        // --resolve-open names none of them.
+        for tag in [
+            "alias-refs",
+            "argument-calibrated",
+            "assignment-initial",
+            "block-step-abstract",
+            "check-encode",
+            "context-alarms",
+            "context-held-alarm",
+            "context-no-match",
+            "empty-context-alarm",
+            "self-name",
+            "set-derivation-12",
+            "system-alias-path",
+            "trigger-update",
+        ] {
+            assert!(ISSUES.iter().all(|is| is.tag != tag), "{tag}");
+            let m = refused(&format!("{tag}:reject"));
+            assert!(m.contains(&format!("no issue '{tag}'")), "{m}");
+        }
+        // restriction-pattern keeps only the syntax, which nothing
+        // settles: whether a pattern matches the whole string the
+        // Element Description does (undefined 18).
+        assert_eq!(
+            ISSUES[Resolutions::index("restriction-pattern")].resolutions,
+            ["reject"]
+        );
+        // Yamcs's reading of undefined 171, which XTCE settles, is a
+        // departure that --match-implementation copies.
+        for old in [
+            "condition-unplaced-argument:reject",
+            "condition-unplaced-argument:argument-value",
+        ] {
+            let m = refused(old);
+            assert!(m.contains("give it to --match-implementation"), "{m}");
+        }
+        let mut r = Resolutions::default();
+        r.match_implementations(["condition-unplaced-argument:yamcs"])
+            .unwrap();
+        assert_eq!(
+            r.departs("condition-unplaced-argument"),
+            Some("include-entry")
+        );
     }
 
     #[test]

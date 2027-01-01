@@ -149,10 +149,8 @@ pub enum PacketError {
     /// compares an argument that decoding doesn't hold where the
     /// condition is: one whose entry comes after it in the command, under
     /// `--resolve-open forward-condition:given-value` (contradictory 79),
-    /// or one no entry places, under `--resolve-open
-    /// condition-unplaced-argument:argument-value` (undefined 171). Such
-    /// a command can be built, from the values a program gives, but not
-    /// decoded.
+    /// or one no entry places (undefined 171). Such a command can be
+    /// built, from the values a program gives, but not decoded.
     Undecodable {
         container: &'static str,
         condition: &'static str,
@@ -789,8 +787,7 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
              an argument that decoding doesn't hold where the condition is, \
              one whose entry comes after the condition in the command, \
              under \u{2}--resolve-open forward-condition:given-value, or \
-             one no entry places, under \u{2}--resolve-open \
-             condition-unplaced-argument:argument-value; each tests the \
+             one no entry places; each tests the \
              value a program gives when it builds such a command, and \
              can't decode one"
         ),
@@ -9089,56 +9086,6 @@ impl<S: AsRef<[f64]> + AsMut<[f64]>> AlarmStateIn<S> {
     ) -> u8 {
         let l = i32::from(level);
         self.core.update(l, min_violations, min_conformance) as u8
-    }
-
-    /// Takes a sample's own level and decides the level to report, as
-    /// [`AlarmStateIn::update`] does, remembering which of the alarm's
-    /// definitions gave the sample its level when it is in alarm and the
-    /// level reported is raised, for `--resolve-open
-    /// context-held-alarm:alarm-state`.
-    ///
-    /// # Arguments
-    ///
-    /// * `level`           - The sample's own level, 0 for none.
-    /// * `min_violations`  - The samples in alarm in a row that raise it.
-    /// * `min_conformance` - The samples out of alarm in a row that clear
-    ///                       it.
-    /// * `arm`             - The definition that gave the sample its
-    ///                       level: a ContextAlarm's place among the
-    ///                       alarm's, from 0, or their count for the
-    ///                       DefaultAlarm.
-    ///
-    /// # Returns
-    ///
-    /// The level to report, 0 for none.
-    pub fn update_from(
-        &mut self,
-        level: u8,
-        min_violations: u32,
-        min_conformance: u32,
-        arm: u32,
-    ) -> u8 {
-        let l = i32::from(level);
-        self.core
-            .update_from(l, min_violations, min_conformance, arm) as u8
-    }
-
-    /// Says whether a definition of the alarm holds the alarm raised and
-    /// still waits for in-limits samples, as
-    /// [`crate::flat::algorithm::AlarmState::holds`] says.
-    ///
-    /// # Arguments
-    ///
-    /// * `arm`             - The definition: a ContextAlarm's place among
-    ///                       the alarm's, from 0, or their count for the
-    ///                       DefaultAlarm.
-    /// * `min_conformance` - Its minConformance.
-    ///
-    /// # Returns
-    ///
-    /// Whether it holds the alarm.
-    pub fn holds(&self, arm: u32, min_conformance: u32) -> bool {
-        self.core.holds(arm, min_conformance)
     }
 
     /// Works out how much a value changed since an earlier sample, as a

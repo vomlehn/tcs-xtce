@@ -1,6 +1,6 @@
 //! Tests of the readings of what XTCE leaves open about when a packet
 //! runs an algorithm and what a MathOperation gives: `trigger-none`
-//! (undefined 127), `trigger-update` (ambiguous 104),
+//! (undefined 127), what a parameter update is (ambiguous 104, settled),
 //! `trigger-abstract-container` (ambiguous 105), `trigger-container`
 //! (ambiguous 106), `algorithm-loop` (undefined 130) and `stack-result`
 //! (undefined 131), in the model every generated language is made from
@@ -183,21 +183,18 @@ fn decoded(text: &str, flags: &str) -> Vec<String> {
 fn a_custom_algorithm_without_triggers() {
     // Undefined 127: no TriggerSet. Both packets hold its input A.
     let text = doc(&custom("", ""));
-    let why = refused(&text, "trigger-update:every-sample");
+    let why = refused(&text, "");
     assert!(why.contains("trigger-none:reject rejects it"), "{why}");
     assert!(why.contains("(undefined 127)"), "{why}");
     assert!(why.contains("never, any-input"), "{why}");
     assert_default_rejects(&text, "trigger-none");
     assert_eq!(outputs(&text, "trigger-none:never"), []);
-    let any = "trigger-none:any-input,trigger-update:every-sample";
+    let any = "trigger-none:any-input";
     let all = vec!["/Sat/O".to_string()];
     assert_eq!(
         outputs(&text, any),
         [("Kid".to_string(), all.clone()), ("Plain".into(), all)]
     );
-    // Under any-input an input is an update: trigger-update applies.
-    let why = refused(&text, "trigger-none:any-input");
-    assert!(why.contains("trigger-update:reject rejects it"), "{why}");
     // A packet without its inputs runs it under no reading, reject too.
     let none = doc(&custom("", "").replace(
         r#"<InputParameterInstanceRef parameterRef="A"/>"#,
@@ -208,32 +205,30 @@ fn a_custom_algorithm_without_triggers() {
 
 #[test]
 fn what_counts_as_a_parameter_update() {
-    // Ambiguous 104: a packet triggers M only by holding A.
+    // Ambiguous 104, settled by the schema's annotation of
+    // OnParameterUpdateTriggerType: every sample of A a packet holds is
+    // an update, changed or not, so a packet triggers M by holding A,
+    // with no option.
     let text = doc(&math(r#"<OnParameterUpdateTrigger parameterRef="A"/>"#));
-    let why = refused(&text, "");
-    assert!(why.contains("trigger-update:reject rejects it"), "{why}");
-    assert!(why.contains("(ambiguous 104)"), "{why}");
-    // Only the reading implemented is offered.
-    assert!(why.contains("trigger-update:every-sample"), "{why}");
-    assert!(!why.contains("changed-value"), "{why}");
-    assert_default_rejects(&text, "trigger-update");
     let o = vec!["/Sat/O".to_string()];
     assert_eq!(
-        outputs(&text, "trigger-update:every-sample"),
+        outputs(&text, ""),
         [("Kid".to_string(), o.clone()), ("Plain".into(), o)]
     );
-    let e = Resolutions::parse(["trigger-update:changed-value"]).unwrap_err();
+    let e = Resolutions::parse(["trigger-update:reject"]).unwrap_err();
     let m = e.render(Spelling::CommandLine);
-    assert!(m.contains("is not implemented"), "{m}");
-    // Also triggered by Plain itself: every reading runs it there.
+    assert!(m.contains("no issue 'trigger-update'"), "{m}");
+    // Also triggered by Plain itself: both packets still run it.
     let both = doc(&math(
         r#"<OnParameterUpdateTrigger parameterRef="A"/>
         <OnContainerUpdateTrigger containerRef="Plain"/>"#,
     ));
-    let why = refused(&both, "");
-    assert!(why.contains("Kid"), "{why}");
-    assert!(!why.contains("Plain"), "{why}");
-    // The run-time codec under tcs-xtce 0's every-sample: 2 * A.
+    let o = vec!["/Sat/O".to_string()];
+    assert_eq!(
+        outputs(&both, ""),
+        [("Kid".to_string(), o.clone()), ("Plain".into(), o)]
+    );
+    // The run-time codec: 2 * A, each packet holding A.
     assert_eq!(decoded(&text, ""), ["O=10.0", "O=10.0"]);
 }
 
@@ -341,7 +336,7 @@ fn a_loop_through_an_algorithm_without_triggers() {
         <InputParameterInstanceRef parameterRef="A"/></InputSet>"#,
     );
     let text = doc(&c);
-    let any = "trigger-none:any-input,trigger-update:every-sample";
+    let any = "trigger-none:any-input";
     let why = refused(&text, any);
     assert!(
         why.contains("/Sat/C's output /Sat/O triggers /Sat/C"),
@@ -349,8 +344,7 @@ fn a_loop_through_an_algorithm_without_triggers() {
     );
     // Under once-per-update the loop is taken; the packet still can't
     // run C, whose input O it computes.
-    let flags = "trigger-none:any-input,trigger-update:every-sample,\
-                 algorithm-loop:once-per-update";
+    let flags = "trigger-none:any-input,algorithm-loop:once-per-update";
     let why = refused(&text, flags);
     assert!(!why.contains("algorithm-loop"), "{why}");
     assert!(why.contains("computed by the packet"), "{why}");

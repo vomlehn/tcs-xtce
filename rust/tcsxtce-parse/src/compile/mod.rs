@@ -1115,9 +1115,6 @@ pub struct Compiler<'a> {
     pub(crate) streams: Table<(Key, &'a x::StreamSetChoice)>,
     /// The services.
     pub(crate) services: Table<(Key, &'a x::ServiceType)>,
-    /// Each SpaceSystem's aliases: (its key, a nameSpace, an alias) -> the
-    /// keys of what has that alias there.
-    pub(crate) aliases: HashMap<(Key, String, String), Vec<Key>>,
     /// The hooks for the custom algorithms used, by (kind, name).
     pub(crate) hooks: HashMap<(String, String), Shared<Hook>>,
     /// The order the hooks were made in.
@@ -1380,8 +1377,7 @@ pub struct Compiler<'a> {
     /// IncludeConditions compare that no entry before the condition, or
     /// after it in its entry list, places (undefined 171), in the order
     /// first met. Once the command is compiled, those that no entry places
-    /// at all are refused, or, under `--resolve-open
-    /// condition-unplaced-argument:argument-value`, given by the program.
+    /// at all are given by the program.
     pub(crate) unplaced: Vec<commands::Unplaced>,
     /// While a meta-command is compiled, the keys of the arguments its
     /// entries, and those of the containers it includes, place.
@@ -1507,7 +1503,6 @@ impl<'a> Compiler<'a> {
             algorithms: Table::default(),
             streams: Table::default(),
             services: Table::default(),
-            aliases: HashMap::new(),
             hooks: HashMap::new(),
             hook_order: Vec::new(),
             shaped: HashSet::new(),
@@ -1980,7 +1975,6 @@ impl<'a> Compiler<'a> {
             for sv in &sset.service {
                 let key =
                     names.unique(self, &path, "services", &sv.name, sv.at)?;
-                self.alias(&key, sv.alias_set.as_ref());
                 self.services.insert(key, (path.clone(), sv));
             }
         }
@@ -2028,17 +2022,6 @@ impl<'a> Compiler<'a> {
                     let at = mission::algorithm_at(ch);
                     let key =
                         names.unique(self, &path, "algorithms", name, at)?;
-                    self.alias(
-                        &key,
-                        match ch {
-                            x::AlgorithmSetChoice::CustomAlgorithm(a) => {
-                                a.alias_set.as_ref()
-                            }
-                            x::AlgorithmSetChoice::MathAlgorithm(a) => {
-                                a.alias_set.as_ref()
-                            }
-                        },
-                    );
                     self.algorithms.insert(key, (path.clone(), ch));
                 }
             }
@@ -2052,7 +2035,6 @@ impl<'a> Compiler<'a> {
                         t.name(),
                         t.at(),
                     )?;
-                    self.alias(&key, t.aliases());
                     if !is_tm {
                         self.command_ptypes.insert(key.clone());
                     }
@@ -2070,7 +2052,6 @@ impl<'a> Compiler<'a> {
                                 &p.name,
                                 p.at,
                             )?;
-                            self.alias(&key, p.alias_set.as_ref());
                             self.params.insert(key, (path.clone(), p));
                         }
                         // Read once the resolutions are known, by
@@ -2090,20 +2071,6 @@ impl<'a> Compiler<'a> {
                     };
                     let at = mission::stream_at(ch);
                     let key = names.unique(self, &path, "streams", name, at)?;
-                    self.alias(
-                        &key,
-                        match ch {
-                            x::StreamSetChoice::FixedFrameStream(s) => {
-                                s.alias_set.as_ref()
-                            }
-                            x::StreamSetChoice::VariableFrameStream(s) => {
-                                s.alias_set.as_ref()
-                            }
-                            x::StreamSetChoice::CustomStream(s) => {
-                                s.alias_set.as_ref()
-                            }
-                        },
-                    );
                     if is_tm {
                         self.streams.insert(key, (path.clone(), ch));
                     }
@@ -2115,7 +2082,6 @@ impl<'a> Compiler<'a> {
                 for m in &ms.message {
                     let key =
                         names.unique(self, &path, "messages", &m.name, m.at)?;
-                    self.alias(&key, m.alias_set.as_ref());
                     self.messages.insert(key, (path.clone(), m));
                 }
             }
@@ -2128,7 +2094,6 @@ impl<'a> Compiler<'a> {
                         &sc.name,
                         sc.at,
                     )?;
-                    self.alias(&key, sc.alias_set.as_ref());
                     self.containers.insert(key, (path.clone(), sc));
                 }
             }
@@ -2144,7 +2109,6 @@ impl<'a> Compiler<'a> {
                         t.name(),
                         t.at(),
                     )?;
-                    self.alias(&key, t.aliases());
                     self.atypes.insert(key, (path.clone(), t));
                 }
             }
@@ -2157,7 +2121,6 @@ impl<'a> Compiler<'a> {
                         &c.name,
                         c.at,
                     )?;
-                    self.alias(&key, c.alias_set.as_ref());
                     self.tc_containers.insert(key, (path.clone(), c));
                 }
             }
@@ -2173,7 +2136,6 @@ impl<'a> Compiler<'a> {
                                 &b.name,
                                 b.at,
                             )?;
-                            self.alias(&key, b.alias_set.as_ref());
                             self.blocks.insert(key, (path.clone(), b));
                             continue;
                         }
@@ -2231,7 +2193,6 @@ impl<'a> Compiler<'a> {
                         }
                         seen.insert(&a.name, a.at);
                     }
-                    self.alias(&key, mc.alias_set.as_ref());
                     self.mcs.insert(key.clone(), (path.clone(), mc));
                     // The Element Description (3.3.2) puts it in the
                     // namespace of the ContainerSet and the
@@ -2244,7 +2205,6 @@ impl<'a> Compiler<'a> {
                             &cc.name,
                             cc.at,
                         )?;
-                        self.alias(&ckey, cc.alias_set.as_ref());
                         self.mc_containers.insert(ckey, key);
                     }
                 }
@@ -2567,22 +2527,6 @@ impl<'a> Compiler<'a> {
         Ok(())
     }
 
-    /// Records the aliases an item has, under the SpaceSystem it is in.
-    ///
-    /// # Arguments
-    ///
-    /// * `key` - The item's key.
-    /// * `set` - Its AliasSet, if it has one.
-    fn alias(&mut self, key: &Key, set: Option<&x::AliasSetType>) {
-        let parent = key[..key.len() - 1].to_vec();
-        for a in set.iter().flat_map(|s| s.alias.iter()) {
-            self.aliases
-                .entry((parent.clone(), a.name_space.clone(), a.alias.clone()))
-                .or_default()
-                .push(key.clone());
-        }
-    }
-
     /// Says whether a relative path that doesn't start with `.` or `..`
     /// is looked for from each SpaceSystem enclosing the one it is in, as
     /// `--resolve-open path-scope:upward` says, and as `path-scope:reject`
@@ -2629,97 +2573,17 @@ impl<'a> Compiler<'a> {
     ) -> Result<Key> {
         let r = ref_.trim();
         let upward_names = self.resolve.is("name-scope", "upward");
-        // XTCE 1.3 reserves ':' for separating names from aliases by
-        // their namespaces; the Element Description says no reference
-        // names an alias (contradictory 70).
-        let aliased = self.resolve.is("alias-refs", "namespace");
         let reject = self.resolve.is("name-scope", "reject");
-        let unqualified = !r.contains('/');
-        // What a key names: itself, if it names one, or else the one an
-        // alias it ends in names.  An alias found only in an enclosing
-        // SpaceSystem is refused as a name is (contradictory 29, undefined
-        // 91), which scoped does for either.
+        // What a key names: itself, if it names one. No reference names
+        // an alias: the schema's reference patterns allow no ':' (S1.3,
+        // lines 5363 and 5371), and an alias isn't reference-able
+        // (contradictory 70).
         let found = |key: &Key| -> Option<Result<Key>> {
-            if has(key) {
-                return Some(Ok(key.clone()));
-            }
-            let (last, parent) = key.split_last()?;
-            let (ns, alias) = last.rsplit_once(':').filter(|_| aliased)?;
-            let found: Vec<&Key> = self
-                .aliases
-                .get(&(parent.to_vec(), ns.to_string(), alias.to_string()))
-                .into_iter()
-                .flatten()
-                .filter(|k| has(k))
-                .collect();
-            match found[..] {
-                [] => None,
-                [k] => Some(Ok(k.clone())),
-                _ => Some(invalid(format!(
-                    "{what} reference {} in {} names {} through alias {} of \
-                     namespace {}: name one of them",
-                    repr(r),
-                    qname(cur),
-                    found
-                        .iter()
-                        .map(|k| qname(k))
-                        .collect::<Vec<_>>()
-                        .join(" and "),
-                    repr(alias),
-                    repr(ns)
-                ))),
-            }
+            has(key).then(|| Ok(key.clone()))
         };
         let name_scope = self.resolve.get("name-scope");
         let path_scope = self.resolve.get("path-scope");
         let absolute = self.resolve.get("absolute-path");
-        if let Some(own) = self.own_first_step(r, cur) {
-            // A relative path whose first step names no SpaceSystem in
-            // the one it is written in, but is that SpaceSystem's own
-            // name (undefined 86): under includes-self that SpaceSystem
-            // counts itself, after its own items, so the path is taken
-            // from it without its first step. From a SpaceSystem that
-            // encloses it, the same path names the same key, so only the
-            // one it is written in needs counting.
-            let first = &candidates_with(r, cur, false, false, absolute)[0];
-            if found(first).is_none() {
-                if let Some(key) = found(&own) {
-                    let key = key?;
-                    if self.resolve.is("self-name", "includes-self") {
-                        return Ok(key);
-                    }
-                    // reject: refused unless the search without it finds
-                    // the same, as path-scope:upward does from the
-                    // SpaceSystem above.
-                    if let Scoped::Found(Ok(k)) =
-                        scoped(r, cur, name_scope, path_scope, absolute, &found)
-                    {
-                        if k == key {
-                            return Ok(k);
-                        }
-                    }
-                    return crate::resolve::rejected(
-                        "self-name",
-                        &format!(
-                            "{what} reference {} in {}",
-                            repr(r),
-                            qname(cur)
-                        ),
-                        &format!(
-                            "its first step {} names no SpaceSystem in {}, \
-                             but {} is named so itself, and XTCE doesn't \
-                             say whether a SpaceSystem is a node of the \
-                             tree its references search (undefined 86): \
-                             name it by its path, {}",
-                            repr(cur.last().expect("a SpaceSystem's key")),
-                            qname(cur),
-                            qname(cur),
-                            qname(&key)
-                        ),
-                    );
-                }
-            }
-        }
         match scoped(r, cur, name_scope, path_scope, absolute, found) {
             Scoped::Found(k) => return k,
             Scoped::Refused { tag, tried, value } => {
@@ -2729,64 +2593,17 @@ impl<'a> Compiler<'a> {
             }
             Scoped::Missing(_) => {}
         }
-        if what == "SpaceSystem" && unqualified {
-            // A SpaceSystem the search looks in may have the name itself;
-            // XTCE doesn't say whether it is in the tree searched
-            // (undefined 86). Only a root, or under name-scope:local the
-            // SpaceSystem the reference is in, isn't found as a child of
-            // the one above it, so only they are left to here.
-            let top = if upward_names || reject {
-                1
-            } else {
-                cur.len().max(1)
-            };
-            let own = (top..=cur.len()).rev().find(|&i| cur[i - 1] == r);
-            // tcs-xtce 0 left the reference unresolved, an issue in the
-            // document, and its pin does so still.
-            let pinned = self.resolve.pinned("self-name") == Some(0);
-            if let Some(i) = own.filter(|_| !pinned) {
-                let key = cur[..i].to_vec();
-                if self.resolve.is("self-name", "reject") {
-                    return crate::resolve::rejected(
-                        "self-name",
-                        &format!(
-                            "{what} reference {} in {}",
-                            repr(r),
-                            qname(cur)
-                        ),
-                        &format!(
-                            "no SpaceSystem the search looks in has a \
-                             SpaceSystem {} in it, but {} is named so \
-                             itself, and XTCE doesn't say whether a \
-                             SpaceSystem is a node of the tree its \
-                             references search (undefined 86): name it \
-                             by its path, {}",
-                            repr(r),
-                            qname(&key),
-                            qname(&key)
-                        ),
-                    );
-                }
-                if reject && i < cur.len() {
-                    return crate::model::unsupported(scope_refusal(
-                        "name-scope",
-                        what,
-                        r,
-                        cur,
-                        &[],
-                        &key,
-                    ));
-                }
-                return Ok(key);
-            }
-        }
-        self.refuse_system_alias_step(r, cur, upward_names || reject, what)?;
-        let hint = if r.contains(':') && !aliased {
-            "; XTCE names have no ':', which XTCE 1.3 reserves for naming \
-             through an alias's namespace: give \x01--resolve-open \
-             alias-refs:namespace to read it as namespace:alias"
+        // A SpaceSystem is found by its name only as an item of the one
+        // above it, never from inside itself (undefined 86), and a path's
+        // step names a SpaceSystem by its name, never by an alias
+        // (undefined 70): such a reference names nothing.
+        let hint = if r.contains(':') {
+            "; XTCE names have no ':', and no reference names an item by \
+             an alias: name it by its name"
+                .to_string()
         } else {
-            ""
+            self.system_alias_step(r, cur, upward_names || reject, what)
+                .unwrap_or_default()
         };
         invalid(format!(
             "unresolved {what} reference {} in {}{hint}",
@@ -2795,40 +2612,10 @@ impl<'a> Compiler<'a> {
         ))
     }
 
-    /// Gives the key a relative path names with its first step taken as
-    /// the SpaceSystem it is written in, where that step is that
-    /// SpaceSystem's own name (undefined 86), unless `--resolve-open
-    /// self-name` is pinned to tcs-xtce 0, which didn't read it so.
-    ///
-    /// # Arguments
-    ///
-    /// * `r`   - The reference, trimmed.
-    /// * `cur` - The key of the SpaceSystem it is written in.
-    ///
-    /// # Returns
-    ///
-    /// The key of the rest of the path from `cur`, or `None` if `r` isn't
-    /// a relative path of more than one step whose first is `cur`'s name.
-    fn own_first_step(&self, r: &str, cur: &[String]) -> Option<Key> {
-        let (first, rest) = r.split_once('/')?;
-        let own = cur.last()?;
-        if first != own
-            || rest.is_empty()
-            || self.resolve.pinned("self-name") == Some(0)
-        {
-            return None;
-        }
-        let absolute = self.resolve.get("absolute-path");
-        candidates_with(rest, cur, false, false, absolute)
-            .into_iter()
-            .next()
-    }
-
-    /// Refuses a reference that names nothing, if a step of its path
-    /// that should be a SpaceSystem names none but is the alias of one:
-    /// XTCE gives SpaceSystems aliases without saying whether a path may
-    /// use one as a step (undefined 70), so such a reference is refused as
-    /// that issue rather than as naming nothing.
+    /// Says why a reference names nothing where a step of its path that
+    /// should be a SpaceSystem names none but is the alias of one: a path
+    /// names each SpaceSystem by its name, as the Element Description says
+    /// aliases aren't visible to references (undefined 70).
     ///
     /// # Arguments
     ///
@@ -2838,25 +2625,19 @@ impl<'a> Compiler<'a> {
     ///                    enclosing SpaceSystem too, as in `resolve`.
     /// * `what`         - What it names, for error messages.
     ///
-    /// # Errors
+    /// # Returns
     ///
-    /// Rejected, under `--resolve-open system-alias-path:reject`, for a
-    /// step that is a SpaceSystem's alias; under `not-visible` the step
-    /// is left to be unresolved.
-    fn refuse_system_alias_step(
+    /// The hint, to follow the message that the reference is unresolved,
+    /// or `None` where no step is such an alias.
+    fn system_alias_step(
         &self,
         r: &str,
         cur: &[String],
         upward_names: bool,
         what: &str,
-    ) -> Result<()> {
-        // Under system-alias-path:not-visible an alias names nothing, as
-        // the Green Book's note at 3.4.2.5 says, so the step is left to
-        // be unresolved, an issue in the document.
-        if self.system_aliases.is_empty()
-            || self.resolve.is("system-alias-path", "not-visible")
-        {
-            return Ok(());
+    ) -> Option<String> {
+        if self.system_aliases.is_empty() {
+            return None;
         }
         let upward_paths = self.upward_paths();
         let absolute = self.resolve.get("absolute-path");
@@ -2875,33 +2656,26 @@ impl<'a> Compiler<'a> {
                 }
                 let step = key[j].as_str();
                 let Some((ss, ns, alias)) =
-                    self.system_aliases.iter().find(|(ss, ns, alias)| {
-                        ss[..ss.len() - 1] == key[..j]
-                            && (alias == step
-                                || format!("{ns}:{alias}") == step)
+                    self.system_aliases.iter().find(|(ss, _, alias)| {
+                        ss[..ss.len() - 1] == key[..j] && alias == step
                     })
                 else {
                     break;
                 };
-                return crate::resolve::rejected(
-                    "system-alias-path",
-                    &format!("{what} reference {} in {}", repr(r), qname(cur)),
-                    &format!(
-                        "its step {} names no SpaceSystem, but is the alias \
-                         {} (nameSpace {}) of SpaceSystem {}, and XTCE \
-                         doesn't say whether a reference path may use a \
-                         SpaceSystem's alias as a step (undefined 70): name \
-                         the SpaceSystem by its name, {}",
-                        repr(step),
-                        repr(alias),
-                        repr(ns),
-                        qname(ss),
-                        repr(ss.last().expect("a SpaceSystem's name"))
-                    ),
-                );
+                return Some(format!(
+                    "; its step {} is the alias {} (nameSpace {}) of \
+                     SpaceSystem {}, and a path names a SpaceSystem by its \
+                     name, as aliases aren't visible to references \
+                     (undefined 70): name it {}",
+                    repr(step),
+                    repr(alias),
+                    repr(ns),
+                    qname(ss),
+                    repr(ss.last().expect("a SpaceSystem's name"))
+                ));
             }
         }
-        Ok(())
+        None
     }
 
     /// Resolves a reference to a type.

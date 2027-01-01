@@ -48,7 +48,7 @@ NO_SUM = 0xFC
 # The readings both layers share; the alarm context has no DefaultAlarm,
 # so context-none-active takes tcs-xtce 0's reading (incomplete 42).
 BASE = ["custom-alarm-level:hook-level", "algorithm-names:share",
-        "trigger-update:every-sample", "context-none-active:normal"]
+        "context-none-active:normal"]
 
 
 def present(c: int):

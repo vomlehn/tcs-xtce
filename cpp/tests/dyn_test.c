@@ -2821,11 +2821,11 @@ static void run_restriction_encode(void)
 	}
 }
 
-/** Packs a container whose CRC's field is K under each reading of
- * --resolve-open check-encode (undefined 93), with K unset and set:
- * reject, the default, computes K unset and refuses K set with
- * XTCE_DYN_ERROR_CHECK_GIVEN; compute computes it and takes K set to the
- * value computed; caller-value writes K as set. */
+/** Packs a container whose XOR check's field is K, with K unset and
+ * set (undefined 93): encoding always computes K, as XTCE says the field
+ * holds the check computed, so K unset is computed, K set to the value
+ * computed is taken, and K set to another is refused with
+ * XTCE_DYN_ERROR_COMPUTED. */
 static void run_check_encode(void)
 {
 	static const char doc[] =
@@ -2844,87 +2844,46 @@ static void run_check_encode(void)
 		"<ParameterRefEntry parameterRef=\"K\"/></EntryList>"
 		"</SequenceContainer></ContainerSet>"
 		"</TelemetryMetaData></SpaceSystem>";
-	/* Each reading: what K unset and K set to 0x5a give. */
-	static const struct {
-		/* The --resolve-open value. */
-		const char *resolve;
-		/* The second byte packed with K unset, or -1 for a refusal. */
-		int unset;
-		/* The second byte packed with K 0x5a, or -1 for a refusal. */
-		int set;
-		/* The error a refusal of K set gives. */
-		int set_error;
-	} cases[] = {
-		{"", 0x5a, -1, XTCE_DYN_ERROR_CHECK_GIVEN},
-		{"check-encode:caller-value", -1, 0x5a, 0},
-		{"check-encode:compute", 0x5a, 0x5a, 0},
-		{"check-encode:reject", 0x5a, -1, XTCE_DYN_ERROR_CHECK_GIVEN},
-	};
 	xtce_dyn_document docs[1];
-	size_t i;
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_slot a, k;
+	xtce_dyn_node p;
+	xtce_dyn_datum d;
+	xtce_dyn_result r;
+	xtce_bytes_ref out;
 
 	docs[0] = XTCE_DYN_DOC(NULL, doc, sizeof doc - 1);
-	for (i = 0; i < sizeof cases / sizeof cases[0]; i++) {
-		xtce_dyn_mission *m = NULL;
-		xtce_dyn_store *store = NULL;
-		xtce_dyn_slot a, k;
-		xtce_dyn_node p;
-		xtce_dyn_datum d;
-		xtce_dyn_result r;
-		xtce_bytes_ref out;
-		char msg[1024];
-
-		if (!ok(xtce_dyn_mission_read_resolved(docs, 1,
-						       cases[i].resolve[0]
-						       ? cases[i].resolve
-						       : NULL, &m, NULL),
-			NULL, cases[i].resolve))
-			continue;
-		ok(xtce_dyn_store_new(m, &store), m, "a store");
-		ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/A", &a, NULL,
-				      0, NULL),
-		   m, "/Sat/A");
-		ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/K", &k, NULL,
-				      0, NULL),
-		   m, "/Sat/K");
-		ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL,
-				      0, NULL),
-		   m, "/Sat/P");
-		d = xtce_dyn_int_datum(0x5a);
-		ok(xtce_dyn_store_set(m, store, a, &d), m, "A");
-		r = xtce_dyn_pack(m, p, store, &out);
-		if (cases[i].unset >= 0)
-			check(ok(r, m, cases[i].resolve) && out.len == 2
-			      && out.ptr[1] == cases[i].unset,
-			      "K unset is computed");
-		else
-			check(r.status != XTCE_DYN_STATUS_OK,
-			      "caller-value refuses K unset");
-		ok(xtce_dyn_store_set(m, store, k, &d), m, "K");
-		r = xtce_dyn_pack(m, p, store, &out);
-		if (cases[i].set >= 0) {
-			check(ok(r, m, cases[i].resolve) && out.len == 2
-			      && out.ptr[1] == cases[i].set,
-			      "K set is packed");
-		} else {
-			xtce_dyn_describe(&r, m, msg, sizeof msg);
-			check(r.status == XTCE_DYN_STATUS_PACKET
-			      && r.error == cases[i].set_error
-			      && strstr(msg, "/Sat/K is set") == msg
-			      && strstr(msg, "(undefined 93)") != NULL
-			      /* Settings as a C program writes them. */
-			      && strstr(msg, "the resolve argument "
-					"\"check-encode:compute\"") != NULL
-			      && strstr(msg, "the resolve argument "
-					"\"check-encode:caller-value\"")
-				 != NULL
-			      && strstr(msg, "--resolve-open") == NULL
-			      && strstr(msg, "Resolutions::parse") == NULL,
-			      msg);
-		}
-		xtce_dyn_store_free(store);
-		xtce_dyn_mission_free(m);
-	}
+	if (!ok(xtce_dyn_mission_read_resolved(docs, 1, NULL, &m, NULL), NULL,
+		"the check's mission"))
+		return;
+	ok(xtce_dyn_store_new(m, &store), m, "a store");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/A", &a, NULL, 0,
+			      NULL),
+	   m, "/Sat/A");
+	ok(xtce_dyn_parameter(m, xtce_dyn_top(m), "/Sat/K", &k, NULL, 0,
+			      NULL),
+	   m, "/Sat/K");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL, 0,
+			      NULL),
+	   m, "/Sat/P");
+	d = xtce_dyn_int_datum(0x5a);
+	ok(xtce_dyn_store_set(m, store, a, &d), m, "A");
+	r = xtce_dyn_pack(m, p, store, &out);
+	check(ok(r, m, "K unset") && out.len == 2 && out.ptr[1] == 0x5a,
+	      "K unset is computed");
+	ok(xtce_dyn_store_set(m, store, k, &d), m, "K");
+	r = xtce_dyn_pack(m, p, store, &out);
+	check(ok(r, m, "K set") && out.len == 2 && out.ptr[1] == 0x5a,
+	      "K set to the value computed is taken");
+	d = xtce_dyn_int_datum(0x11);
+	ok(xtce_dyn_store_set(m, store, k, &d), m, "K");
+	r = xtce_dyn_pack(m, p, store, &out);
+	check(r.status == XTCE_DYN_STATUS_PACKET
+	      && r.error == XTCE_DYN_ERROR_COMPUTED,
+	      "K set to another value is refused");
+	xtce_dyn_store_free(store);
+	xtce_dyn_mission_free(m);
 }
 
 /** Unpacks a packet of two times held as integers, one scaled and
@@ -4211,9 +4170,7 @@ static bool seen(void *ctx, const xtce_dyn_inputs *in, double *out, size_t m)
 static void run_validity_withhold(const char *dir)
 {
 	static const unsigned char packet[] = {0, 1, 9, 7, 3};
-	static const char base[] =
-		"calibrated-rounding:half-up,"
-		"context-alarms:first-active,trigger-update:every-sample";
+	static const char base[] = "calibrated-rounding:half-up";
 	/* Each reading, and the validity, level of Y, W and outputs it
 	 * gives. */
 	static const struct {

@@ -540,12 +540,11 @@ class DynamicTest(unittest.TestCase):
                          {"kind": "compare", "left": param("N"), "op": "==",
                           "right": {"kind": "value", "value": "6"}})
 
-    def test_check_encode_readings(self):
-        """Packs P, whose XOR's field is K, under each reading of
-        --resolve-open check-encode (undefined 93), with K unset and set
-        to the XOR: reject, the default, computes K unset and refuses K
-        set; compute takes both; caller-value refuses K unset and writes
-        K set."""
+    def test_check_encode_computes_the_check(self):
+        """Packs P, whose XOR's field is K, with K unset and set
+        (undefined 93): encoding always computes K, as XTCE says the field
+        holds the check computed, so K unset is computed, K set to the
+        XOR is taken, and K set to another value is refused."""
         doc = (b'<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"'
                b' name="Sat"><TelemetryMetaData><ParameterTypeSet>'
                b'<IntegerParameterType name="U8" signed="false">'
@@ -561,35 +560,16 @@ class DynamicTest(unittest.TestCase):
                b"</SequenceContainer></ContainerSet>"
                b"</TelemetryMetaData></SpaceSystem>")
         both = bytes([0x5a, 0x5a])
-        for readings, unset, given in (
-                ([], both, None), (["check-encode:reject"], both, None),
-                (["check-encode:compute"], both, both),
-                (["check-encode:caller-value"], None, both)):
-            with self.subTest(readings=readings):
-                m = Mission([doc], resolve_open=readings)
-                p = m.container(m.top, "/Sat/P")
-                store = m.store()
-                store.set(m.parameter(m.top, "/Sat/A"), 0x5a)
-                if unset is None:
-                    with self.assertRaises(PacketError):
-                        m.pack(p, store)
-                else:
-                    self.assertEqual(m.pack(p, store), unset)
-                store.set(m.parameter(m.top, "/Sat/K"), 0x5a)
-                if given is None:
-                    with self.assertRaisesRegex(PacketError,
-                                                "^/Sat/K is set.*undefined "
-                                                "93") as caught:
-                        m.pack(p, store)
-                    # Settings as a Python program writes them.
-                    text = str(caught.exception)
-                    self.assertIn('resolve_open=["check-encode:compute"]', text)
-                    self.assertIn('resolve_open=["check-encode:caller-value"]',
-                                  text)
-                    self.assertNotIn("Resolutions::parse", text)
-                    self.assertNotIn("--resolve-open", text)
-                else:
-                    self.assertEqual(m.pack(p, store), given)
+        m = Mission([doc])
+        p = m.container(m.top, "/Sat/P")
+        store = m.store()
+        store.set(m.parameter(m.top, "/Sat/A"), 0x5a)
+        self.assertEqual(m.pack(p, store), both)
+        store.set(m.parameter(m.top, "/Sat/K"), 0x5a)
+        self.assertEqual(m.pack(p, store), both)
+        store.set(m.parameter(m.top, "/Sat/K"), 0x11)
+        with self.assertRaisesRegex(PacketError, "^/Sat/K is set"):
+            m.pack(p, store)
 
     def test_restriction_encode_readings(self):
         """Packs Hk, whose base's RestrictionCriteria fixes Apid at 5,
@@ -2786,8 +2766,7 @@ class ValidityWithholdTest(unittest.TestCase):
     rust/tests/validity_withhold.rs tries it in the Rust and generated
     code."""
 
-    BASE = ["calibrated-rounding:half-up", "context-alarms:first-active",
-            "trigger-update:every-sample"]
+    BASE = ["calibrated-rounding:half-up"]
     # The packets: M, X, Y, Z and W. X is invalid in the first, M being
     # 0, and valid in the second.
     PACKETS = [bytes([0, 1, 9, 7, 3]), bytes([1, 1, 9, 7, 3])]

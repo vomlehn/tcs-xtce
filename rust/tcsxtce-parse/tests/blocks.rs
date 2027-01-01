@@ -8,7 +8,7 @@ use tcsxtce_parse::dynxtce::{Form, Mission, Options, RunError};
 use tcsxtce_parse::resolve::Resolutions;
 use tcsxtce_parse::setting::Spelling;
 use tcsxtce_parse::Buffer;
-use xtce::{assert_reject_only, assert_rejects, resolved, TCSXTCE_0};
+use xtce::{assert_rejects, resolved, TCSXTCE_0};
 
 /// Makes a document: SpaceSystem `Sat`, with meta-commands `Valve` (an
 /// argument `State` with no value), `Noop` (no arguments), an abstract
@@ -483,13 +483,16 @@ fn under_last_wins_a_steps_later_value_holds() {
 
 #[test]
 fn a_step_names_a_concrete_meta_command() {
-    // Undefined 60: an abstract meta-command "is not instantiated".
+    // Undefined 60, settled by the Element Description of MetaCommand:
+    // an abstract meta-command is never sent, so a step can't name one,
+    // with no option.
     let e = refused(&doc(&block("B", &step("Base", &[("Op", "1")])), ""));
     assert!(
         e.contains("names the abstract meta-command /Sat/Base"),
         "{e}"
     );
-    assert_reject_only(&e, "block-step-abstract");
+    assert!(e.contains("(undefined 60)"), "{e}");
+    assert!(!e.contains("--resolve-open"), "{e}");
 }
 
 #[test]

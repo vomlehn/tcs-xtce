@@ -539,23 +539,20 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if the meta-command isn't supported, or, under
-    /// `--resolve-open block-step-abstract:reject`, the one resolution, if
-    /// it is abstract.
+    /// Unsupported, if the meta-command isn't supported; Invalid, if it is
+    /// abstract, which XTCE allows only as a base to inherit from
+    /// (undefined 60).
     fn step_command(&self, key: Key, here: &str) -> Result<Key> {
         let (_, mc) = self.mcs.get(&key).unwrap();
         if mc.abstract_ == Some(true) {
-            return rejected(
-                "block-step-abstract",
-                here,
-                &format!(
-                    "it names the abstract meta-command {}, which the \
-                     schema says is \"not instantiated\", while a step is \
-                     one to send (undefined 60); name a concrete one \
-                     derived from it",
-                    qname(&key)
-                ),
-            );
+            return invalid(format!(
+                "{here} names the abstract meta-command {}, which XTCE \
+                 makes only a base for other meta-commands to inherit \
+                 from, never a command that is sent, while a step is a \
+                 command to send (undefined 60): name a concrete one \
+                 derived from it",
+                qname(&key)
+            ));
         }
         if let Some(n) = self.nodes.get(&key) {
             if let Some(e) = &n.get(&self.recs).error {

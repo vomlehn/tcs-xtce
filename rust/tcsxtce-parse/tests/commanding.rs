@@ -849,45 +849,34 @@ fn an_overridden_base_default_puts_nothing_at_risk() {
 }
 
 #[test]
-fn self_name_reads_a_space_system_naming_itself() {
-    // Cmd, in /Sat/Sub, names /Sat by its name alone: no SpaceSystem the
-    // search looks in has a SpaceSystem Sat in it, but /Sat is named so
-    // itself (undefined 86).
+fn a_space_system_naming_itself_by_its_name_alone_is_unresolved() {
+    // Undefined 86, settled by the Element Description: a SpaceSystem's
+    // name is an item of the SpaceSystem above it, not of itself, so
+    // Cmd, in /Sat/Sub, naming /Sat by its name alone names nothing, with
+    // no option: no SpaceSystem the search looks in has a SpaceSystem Sat
+    // in it. includes-self, the reading the settling text rules out,
+    // found /Sat.
     let cmd = r#"<DefaultSignificance spaceSystemAtRisk="Sat"/>"#;
     let text = doc("", cmd);
     let upward = "name-scope:upward";
-    let e = read(&text, &[upward]).unwrap_err();
-    assert!(
-        e.contains("self-name:reject rejects it")
-            && e.contains("(undefined 86)")
-            && e.contains("its other resolution, includes-self"),
-        "{e}"
-    );
-    // tcs-xtce 0 left it unresolved, an issue in the document.
-    for pin in ["self-name:tcsxtce-0", "all:tcsxtce-0"] {
-        let e = read(&text, &[pin, upward]).unwrap_err();
+    for flags in [&[upward][..], &["all:tcsxtce-0", upward]] {
+        let e = read(&text, flags).unwrap_err();
         assert!(e.contains("unresolved SpaceSystem reference 'Sat'"), "{e}");
+        assert!(!e.contains("self-name"), "{e}");
     }
-    let (m, c) = read(&text, &["self-name:includes-self", upward]).unwrap();
-    assert_eq!(m.significance(c)[0].at_risk, "/Sat");
-    // An enclosing SpaceSystem is still one under name-scope:reject.
-    let e = read(&text, &["self-name:includes-self"]).unwrap_err();
-    assert!(e.contains("name-scope:reject rejects it"), "{e}");
     // The root naming itself, under any name-scope reading.
     let root = doc(r#"<DefaultSignificance spaceSystemAtRisk="Sat"/>"#, "");
-    let e = read(&root, &[]).unwrap_err();
-    assert!(e.contains("self-name:reject rejects it"), "{e}");
     for scope in ["name-scope:reject", upward, "name-scope:local"] {
-        let (m, c) = read(&root, &["self-name:includes-self", scope]).unwrap();
-        assert_eq!(m.significance(c)[0].at_risk, "/Sat", "{scope}");
+        let e = read(&root, &[scope]).unwrap_err();
+        assert!(
+            e.contains("unresolved SpaceSystem reference 'Sat'"),
+            "{scope}: {e}"
+        );
     }
-    // A child naming itself is found in the SpaceSystem above it under
-    // every reading, as before.
+    // A child named from the SpaceSystem above it is found, as before.
     let own = doc("", r#"<DefaultSignificance spaceSystemAtRisk="Sub"/>"#);
-    for r in ["self-name:reject", "self-name:includes-self"] {
-        let (m, c) = read(&own, &[r, upward]).unwrap();
-        assert_eq!(m.significance(c)[0].at_risk, "/Sat/Sub");
-    }
+    let (m, c) = read(&own, &[upward]).unwrap();
+    assert_eq!(m.significance(c)[0].at_risk, "/Sat/Sub");
 }
 
 #[test]

@@ -276,8 +276,9 @@ static void size_range(void) {
 }
 
 /** Checks a tag against its restrictionPattern, two capital letters and
- * a digit, which encoding and decoding both refuse otherwise: under
- * restriction-pattern:whole, the whole string must match.
+ * a digit, which encoding and decoding both refuse otherwise: the
+ * pattern, ^[A-Z]{2}\d$, anchors it at both ends, so the whole string
+ * must match.
  *
  * @param s   The tag.
  * @param ok  Whether it is allowed. */

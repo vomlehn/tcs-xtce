@@ -898,11 +898,10 @@ pub struct WriteSegment<'m> {
 #[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct WriteCond<'m> {
-    /// The checksum fields it holds that encoding computes (not those of
-    /// `check-encode:caller-value`), through the conditions and
-    /// transforms inside it, whose positions are declared before it,
-    /// absent until it holds (see [`guarded`]); none for a condition
-    /// inside another, whose outermost declares them.
+    /// The checksum fields it holds, which encoding computes, through the
+    /// conditions and transforms inside it, whose positions are declared
+    /// before it, absent until it holds (see [`guarded`]); none for a
+    /// condition inside another, whose outermost declares them.
     pub positions: Vec<&'m Local>,
     /// The criteria, all of which must hold.
     pub criteria: &'m [Term],
@@ -2039,8 +2038,7 @@ pub trait Dispatch<'m>: sealed::Sealed {
 }
 
 /// Lists the arguments of a meta-command that no entry places but an
-/// entry's IncludeCondition compares, which the program gives, under
-/// `--resolve-open condition-unplaced-argument:argument-value` (undefined
+/// entry's IncludeCondition compares, which the program gives (undefined
 /// 171): its own and its bases', as the node's `never_held` lists them. A
 /// decoder never holds their values, so it fails with Undecodable before
 /// it would give one, even where it never reaches the condition.

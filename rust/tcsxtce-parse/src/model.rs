@@ -2324,11 +2324,6 @@ pub struct ContextCal {
     pub default: Option<Box<Calibrator>>,
     /// Whether the cases are bound to a packet's values.
     pub bound: bool,
-    /// Whether a value no case holds for fails with `Calibration`, as
-    /// `--resolve-open context-no-match:runtime-error` asks where the
-    /// document gives no default (undefined 94); `default` is then
-    /// `None`.
-    pub refuse_unmatched: bool,
     /// Whether the document gives no DefaultCalibrator, though `default`
     /// may hold one made for a time's scale and offset.
     pub no_default: bool,
@@ -2343,7 +2338,7 @@ pub struct ContextCal {
 value_record!(
     ContextCal,
     "ContextCal",
-    [cases, default, bound, refuse_unmatched, no_default]
+    [cases, default, bound, no_default]
 );
 
 impl ContextCal {
@@ -3064,8 +3059,7 @@ pub struct VType {
     /// size-range:characters`; `i64::MAX` where it gives no most.
     pub chars: Option<(i64, i64)>,
     /// The automaton a string's value must match, from its
-    /// restrictionPattern under `--resolve-open restriction-pattern:whole`
-    /// or `restriction-pattern:search`.
+    /// restrictionPattern (undefined 18).
     pub pattern: Option<Arc<Dfa>>,
     /// Whether it is an absolute time, whose value is seconds since its
     /// reference time. Not in the dump: `doc` already says so.
@@ -3902,13 +3896,6 @@ pub struct Local {
     pub optional: bool,
     /// Whether it holds a checksum.
     pub checksum: bool,
-    /// Whether, though it holds a checksum, encoding writes the value the
-    /// program gives rather than computing it, under `--resolve-open
-    /// check-encode:caller-value` (undefined 93): the generated struct
-    /// then has a field for it. Decoding verifies the checksum either way.
-    /// Not part of the model the parsers compare: `checksum` and the
-    /// readings in force give it.
-    pub caller_value: bool,
     /// The value it starts with (the parameter's or argument's
     /// initialValue, else its type's).
     pub initial: Option<Lit>,
@@ -5979,8 +5966,7 @@ pub struct Node {
     /// A concrete node's fields: (field name, value).
     pub fields: Vec<(String, Shared<Local>)>,
     /// A meta-command's arguments that no entry places but an entry's
-    /// IncludeCondition compares, under `--resolve-open
-    /// condition-unplaced-argument:argument-value` (undefined 171): the
+    /// IncludeCondition compares (undefined 171): the
     /// program gives each a value, as it does a field, which the
     /// condition compares when the command is built; nothing of it is in
     /// the packet. Those of its bases hold for it too.
@@ -6642,10 +6628,10 @@ impl Local {
     ///
     /// # Returns
     ///
-    /// True for a checksum field, unless encoding writes the value the
-    /// program gives (`check-encode:caller-value`).
+    /// True for a checksum field, which encoding always computes
+    /// (undefined 93).
     pub fn computed(&self) -> bool {
-        self.checksum && !self.caller_value
+        self.checksum
     }
 
     /// Gives the value's type.
@@ -6838,8 +6824,7 @@ impl Shared<Node> {
     }
 
     /// Lists the arguments the program gives a meta-command that no entry
-    /// of its packet places but an IncludeCondition compares, under
-    /// `--resolve-open condition-unplaced-argument:argument-value`
+    /// of its packet places but an IncludeCondition compares
     /// (undefined 171): its own and its bases' [`Node::given`], each
     /// once. One that a derived meta-command places, which
     /// `--resolve-open forward-condition:given-value` reads as an

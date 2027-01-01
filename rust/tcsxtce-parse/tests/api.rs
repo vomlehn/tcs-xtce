@@ -953,8 +953,8 @@ fn a_size_the_program_sets_must_agree_with_the_packet() {
         assert_eq!(
             m.describe(&e),
             format!(
-                "/Demo/{name} is set, but not to what the packet works out \
-                 from the size or count it gives"
+                "/Demo/{name} is set, but not to what packing works out \
+                 for it from the packet (a size, a count or an error check)"
             )
         );
         // Cleared, it is worked out again.

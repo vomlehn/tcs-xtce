@@ -15,7 +15,6 @@
 HF       := tests/mission/hook-failures.xtce
 HF_BASE  := --resolve-open custom-alarm-level:hook-level \
             --resolve-open algorithm-names:share \
-            --resolve-open trigger-update:every-sample \
             --resolve-open context-none-active:normal
 HF_GEN   := rust/tests/mission/hook_failures.rs \
             rust/tests/mission/hook_failures_withhold.rs \

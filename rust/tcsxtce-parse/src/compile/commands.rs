@@ -592,9 +592,9 @@ fn later_args(
     out
 }
 
-/// The tag of the point an IncludeCondition on an argument no entry of
-/// the command places is (undefined 171), for `--resolve-open` and
-/// `--match-implementation`.
+/// The tag of the departure Yamcs makes from what XTCE says an
+/// IncludeCondition on an argument no entry of the command places
+/// compares (undefined 171), for `--match-implementation`.
 pub const UNPLACED_ISSUE: &str = "condition-unplaced-argument";
 
 /// An argument that a command entry's IncludeCondition compares by
@@ -608,9 +608,8 @@ pub struct Unplaced {
     pub key: String,
     /// The argument's name, as the condition names it.
     pub name: String,
-    /// The value the condition compares: under `--resolve-open
-    /// condition-unplaced-argument:argument-value`, the one the program
-    /// gives the argument.
+    /// The value the condition compares: the one the program gives the
+    /// argument.
     pub local: Shared<Local>,
     /// The command, as messages name it.
     pub where_: String,
@@ -2969,8 +2968,7 @@ impl<'a> Compiler<'a> {
     /// its entries are compiled: on the value its bases encode, for
     /// choosing it, and on the last value it encodes, for checking it. An
     /// assignment to an argument it doesn't encode has none, but for one
-    /// that no entry places and an IncludeCondition compares, under
-    /// `--resolve-open condition-unplaced-argument:argument-value`
+    /// that no entry places and an IncludeCondition compares
     /// (undefined 171), whose criterion fixes the value the condition
     /// compares.
     ///
@@ -3321,14 +3319,12 @@ impl<'a> Compiler<'a> {
     /// entries' IncludeConditions compare that no entry before the
     /// condition placed (undefined 171). One that another entry of the
     /// command places is refused as before, as not decoded before the
-    /// condition. One that no entry places is refused under
-    /// `--resolve-open condition-unplaced-argument:reject`; is given by
-    /// the program, a field of the command though not in its packet,
-    /// under `argument-value`, or fixed, where an ArgumentAssignment
-    /// assigns it, the condition comparing the value assigned; and needs
-    /// nothing more under `--match-implementation
-    /// condition-unplaced-argument:yamcs`, which left the condition out,
-    /// but a warning. One a base meta-command's condition compares that
+    /// condition. One that no entry places is given by the program, a
+    /// field of the command though not in its packet, or fixed, where an
+    /// ArgumentAssignment assigns it, the condition comparing the value
+    /// assigned; one whose condition `--match-implementation
+    /// condition-unplaced-argument:yamcs` left out needs nothing more but
+    /// a warning. One a base meta-command's condition compares that
     /// this one places after it is contradictory 79's, judged by this
     /// one's packet (see [`Compiler::derived_places`]).
     ///
@@ -3386,49 +3382,19 @@ impl<'a> Compiler<'a> {
                  which no entry of the command places",
                 u.where_, u.entry
             );
-            if self.resolve.departs(UNPLACED_ISSUE).is_some() {
-                if u.skips {
-                    self.warn(format!(
-                        "{what} (undefined 171); under \
+            if self.resolve.departs(UNPLACED_ISSUE).is_some() && u.skips {
+                self.warn(format!(
+                    "{what} (undefined 171); under \
                          \u{2}--match-implementation {UNPLACED_ISSUE}:yamcs \
                          the condition is left out and the entry is always \
                          there, as Yamcs never reads the IncludeCondition of \
                          an ArgumentRefEntry or a FixedValueEntry"
-                    ));
-                    continue;
-                }
-                return unsupported(format!(
-                    "{what} (undefined 171). \u{2}--match-implementation \
-                     {UNPLACED_ISSUE}:yamcs leaves out only the condition \
-                     of an ArgumentRefEntry or a FixedValueEntry, the only \
-                     entries whose conditions Yamcs never reads, and \
-                     XTCE leaves what such a comparison gives open: change \
-                     the document, or give \u{1}--resolve-open \
-                     {UNPLACED_ISSUE}:argument-value in its place"
                 ));
+                continue;
             }
-            if self.resolve.is(UNPLACED_ISSUE, "reject") {
-                return crate::resolve::rejected(
-                    UNPLACED_ISSUE,
-                    &u.where_,
-                    &format!(
-                        "{}: its IncludeCondition compares argument {name}, \
-                         which no entry of the command places, so the \
-                         command never holds its value. The XTCE schema \
-                         lets an ArgumentMatchCriteria compare any argument \
-                         by ArgumentInstanceRef, and no XTCE document says \
-                         what the comparison gives where no entry places \
-                         the argument (undefined 171). argument-value \
-                         compares the value the program gives it when the \
-                         command is built, and refuses to decode the \
-                         command; \u{1}--match-implementation \
-                         {UNPLACED_ISSUE}:yamcs leaves the condition of an \
-                         ArgumentRefEntry or a FixedValueEntry out, as \
-                         Yamcs does",
-                        u.entry
-                    ),
-                );
-            }
+            // The condition compares the value the program gives the
+            // argument when it builds the command, as XTCE resolves an
+            // ArgumentInstanceRef within the meta-command (undefined 171).
             // One assigned is fixed, as any assigned argument is, and the
             // condition compares the value assigned; it is still given,
             // for decoding to fail on.

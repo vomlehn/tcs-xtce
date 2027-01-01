@@ -15,60 +15,12 @@ use tcsxtce_parse::model::{
 
 use super::common::resolved;
 
-/// How an alarm's contexts are evaluated, as `--resolve-open
-/// context-alarms` reads them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ContextMode {
-    /// The first context whose criteria hold gives the level.
-    FirstActive,
-    /// The most severe level of all contexts whose criteria hold.
-    MostSevere,
-    /// The first context whose criteria hold and that raises a level,
-    /// going on to the next and then to the default while each raises
-    /// none.
-    FallThrough,
-    /// As `FallThrough`, but a context whose criteria hold and that holds
-    /// the alarm raised, waiting for its own minConformance samples in
-    /// limits, judges the sample itself, as `--resolve-open
-    /// context-held-alarm:alarm-state` reads it.
-    FallThroughHeld,
-}
-
-impl ContextMode {
-    /// Gives how a mission's alarms evaluate their contexts.
-    ///
-    /// # Arguments
-    ///
-    /// * `m` - The compiled mission.
-    ///
-    /// # Returns
-    ///
-    /// The mode.
-    pub fn of(m: &Mission) -> Self {
-        if resolved(m, "context-alarms:most-severe") {
-            ContextMode::MostSevere
-        } else if resolved(m, "context-alarms:fall-through") {
-            if resolved(m, "context-held-alarm:alarm-state") {
-                ContextMode::FallThroughHeld
-            } else {
-                ContextMode::FallThrough
-            }
-        } else {
-            ContextMode::FirstActive
-        }
-    }
-}
-
 /// One step of the code that gives the level an alarm gives a value,
 /// which each language writes in its syntax. The code has `lv`, the
 /// level so far, and when monitoring `mv` and `mc`, the minViolations and
-/// minConformance of the definition whose level is given; `hit` says
-/// whether a context's criteria held, and `o` keeps the level (and `mv`
-/// and `mc`) before a context's definition is evaluated.
+/// minConformance of the definition whose level is given.
 #[derive(Debug, Clone, Copy)]
 pub enum Step<'m> {
-    /// Declares `hit`, false.
-    DeclareHit,
     /// Opens a block run when the criteria hold.
     If(&'m [Term]),
     /// Closes the block before and opens one run when the criteria hold
@@ -77,51 +29,8 @@ pub enum Step<'m> {
     /// Closes the block before and opens one run when none of those
     /// before ran.
     Else,
-    /// Opens a block run when `lv` is 0 and the criteria, if any, hold.
-    IfNoLevel(Option<&'m [Term]>),
-    /// Declares `arm`, 0, the definition that gives the level, under
-    /// `FallThroughHeld`.
-    DeclareArm {
-        /// Whether to declare `stop` too, false: whether a context that
-        /// holds the alarm has judged the sample.
-        stop: bool,
-    },
-    /// Opens a block run when `lv` is 0, `stop` is false and the
-    /// criteria, if any, hold, under `FallThroughHeld`.
-    IfOpen(Option<&'m [Term]>),
-    /// Sets `arm` to a definition's place, a ContextAlarm's among the
-    /// alarm's, from 0, or their count for the DefaultAlarm, under
-    /// `FallThroughHeld`; and, with a minConformance, sets `stop` when the
-    /// state says the definition holds the alarm and still waits for that
-    /// many samples in limits.
-    Arm {
-        /// The definition's place.
-        index: u32,
-        /// Its minConformance, where a definition follows it that `stop`
-        /// keeps from judging the sample, and it is above 1, so that it
-        /// can hold the alarm.
-        hold: Option<i64>,
-    },
-    /// Opens a block run when `hit` is false.
-    IfNoHit,
     /// Closes a block.
     End,
-    /// Keeps `lv` (and `mv` and `mc`) in `o`, and sets `lv` to 0 (and
-    /// `mv` and `mc` to 1, unless the definition that follows sets
-    /// them).
-    Save {
-        /// Whether `mv` and `mc` are reset.
-        reset: bool,
-    },
-    /// Puts back what `o` keeps when `lv` is no more severe than it and,
-    /// when monitoring, `hit` is set: the first context whose criteria
-    /// hold gives its own level (and `mv` and `mc`), and a later one only
-    /// a more severe level.
-    KeepMoreSevere,
-    /// Sets `hit`.
-    Hit,
-    /// Sets `mv` and `mc` to 1.
-    ResetPersist,
     /// Raises `lv` (and sets `mv` and `mc`) as a definition says.
     Def(&'m AlarmDef),
     /// Gives no alarm, for a disabled definition: sets `mv` and `mc` to
@@ -154,19 +63,6 @@ pub fn unmatched_no_level(m: &Mission, al: &Alarm) -> bool {
         && resolved(m, "context-none-active:no-level")
 }
 
-/// Says whether a definition sets `mv` and `mc` when monitoring.
-///
-/// # Arguments
-///
-/// * `ad` - The definition.
-///
-/// # Returns
-///
-/// Whether it does.
-fn persists(ad: &AlarmDef) -> bool {
-    (ad.min_violations, ad.min_conformance) != (1, 1)
-}
-
 /// Gives the step a definition makes where it applies.
 ///
 /// # Arguments
@@ -184,47 +80,17 @@ fn def(ad: &AlarmDef) -> Step<'_> {
     }
 }
 
-/// Says whether the code that gives the level an alarm gives a value
-/// tells the monitor which definition gave it, as [`Step::DeclareArm`]
-/// and [`Step::Arm`] work it out: under `FallThroughHeld`, for a
-/// monitored alarm with contexts.
-///
-/// # Arguments
-///
-/// * `al`   - The alarm.
-/// * `mode` - How its contexts are evaluated.
-/// * `live` - Whether it is monitored.
-///
-/// # Returns
-///
-/// Whether the code ends by giving the monitor `arm`.
-pub fn tracks_arm(al: &Alarm, mode: ContextMode, live: bool) -> bool {
-    live && mode == ContextMode::FallThroughHeld && !al.contexts.is_empty()
-}
-
 /// Plans the code that gives the level an alarm bound to a packet gives
-/// a value, evaluating its contexts as `mode` says. The default applies
-/// when no context's criteria hold; under `MostSevere`, the first of
-/// the definitions giving the most severe level gives `mv` and `mc`, and
-/// under `FallThrough`, the last evaluated. A disabled definition the
-/// search reaches ends it with no alarm, as the XTCE 1.3 schema's
-/// annotation of `disabled` says: under `MostSevere`, a disabled
-/// context whose criteria hold gives none whatever the others give, and
-/// under `FallThrough` the contexts after one whose criteria hold, and
-/// the default, are not evaluated. Under `FallThroughHeld`, when
-/// monitored, a context whose criteria hold and that holds the alarm,
-/// waiting for its minConformance samples in limits, ends the search with
-/// its own level and persistence, and `arm` says which definition gave
-/// the level. Under `unmatched`, an alarm with no default whose contexts'
-/// criteria all fail ends with [`Step::Unmatched`]: under `MostSevere` and
-/// the fall-through modes, `hit` says whether any held, a disabled
-/// context's included.
+/// a value: the definition of the first context whose criteria hold, or
+/// the default when none does, as XTCE says (contradictory 82, settled by
+/// the schema's ContextAlarmList annotations). A disabled definition the
+/// search reaches gives no alarm, as the XTCE 1.3 schema's annotation of
+/// `disabled` says. Under `unmatched`, an alarm with no default whose
+/// contexts' criteria all fail ends with [`Step::Unmatched`].
 ///
 /// # Arguments
 ///
 /// * `al`        - The alarm.
-/// * `mode`      - How its contexts are evaluated.
-/// * `live`      - Whether it is monitored, so that `mv` and `mc` matter.
 /// * `unmatched` - Whether no context holding gives no level, as
 ///                 [`unmatched_no_level`] says.
 ///
@@ -235,169 +101,30 @@ pub fn tracks_arm(al: &Alarm, mode: ContextMode, live: bool) -> bool {
 /// # Panics
 ///
 /// If a context isn't bound to the packet, which a site's always is.
-pub fn context_steps(
-    al: &Alarm,
-    mode: ContextMode,
-    live: bool,
-    unmatched: bool,
-) -> Vec<Step<'_>> {
-    let ctxs: Vec<(&[Term], &AlarmDef)> = al
-        .contexts
-        .iter()
-        .map(|(ctx, ad)| {
-            let AlarmContext::Bound(terms) = ctx else {
-                panic!("an alarm bound to the packet")
-            };
-            (terms.as_slice(), ad)
-        })
-        .collect();
-    let mut out = Vec::new();
-    let reset = |ad: &AlarmDef| live && !persists(ad);
-    match mode {
-        _ if ctxs.is_empty() => out.extend(al.default.iter().map(def)),
-        ContextMode::FirstActive => {
-            for (k, (terms, ad)) in ctxs.iter().enumerate() {
-                out.push(if k == 0 {
-                    Step::If(terms)
-                } else {
-                    Step::ElseIf(terms)
-                });
-                out.push(def(ad));
-            }
-            if let Some(d) = &al.default {
-                out.push(Step::Else);
-                out.push(def(d));
-            } else if unmatched {
-                out.push(Step::Else);
-                out.push(Step::Unmatched);
-            }
-            out.push(Step::End);
-        }
-        ContextMode::MostSevere => {
-            // Any disabled context whose criteria hold gives no alarm;
-            // only when none holds are the others evaluated.
-            let (off, on): (Vec<_>, Vec<_>) =
-                ctxs.iter().partition(|(_, ad)| ad.disabled);
-            for (k, (terms, _)) in off.iter().enumerate() {
-                out.push(if k == 0 {
-                    Step::If(terms)
-                } else {
-                    Step::ElseIf(terms)
-                });
-                out.push(Step::Off);
-            }
-            if !off.is_empty() {
-                if on.is_empty() && al.default.is_none() {
-                    if unmatched {
-                        out.push(Step::Else);
-                        out.push(Step::Unmatched);
-                    }
-                    out.push(Step::End);
-                    return out;
-                }
-                out.push(Step::Else);
-            }
-            // hit is read by a monitored alarm's KeepMoreSevere, by the
-            // default, and by Unmatched, the disabled contexts having
-            // failed to reach here; an alarm with none of them has none,
-            // for C not to warn of a variable set and never read.
-            let hit = live || al.default.is_some() || unmatched;
-            if hit {
-                out.push(Step::DeclareHit);
-            }
-            for (terms, ad) in on {
-                out.push(Step::If(terms));
-                out.push(Step::Save { reset: reset(ad) });
-                out.push(Step::Def(ad));
-                out.push(Step::KeepMoreSevere);
-                if hit {
-                    out.push(Step::Hit);
-                }
-                out.push(Step::End);
-            }
-            if let Some(d) = &al.default {
-                out.push(Step::IfNoHit);
-                out.push(def(d));
-                out.push(Step::End);
-            } else if unmatched {
-                out.push(Step::IfNoHit);
-                out.push(Step::Unmatched);
-                out.push(Step::End);
-            }
-            if !off.is_empty() {
-                out.push(Step::End);
-            }
-        }
-        ContextMode::FallThrough | ContextMode::FallThroughHeld => {
-            let held = live && mode == ContextMode::FallThroughHeld;
-            let arms: Vec<(Option<&[Term]>, &AlarmDef)> = ctxs
-                .iter()
-                .map(|(t, ad)| (Some(*t), *ad))
-                .chain(al.default.iter().map(|d| (None, d)))
-                .collect();
-            // A definition may hold the alarm where it can be raised by it
-            // and wait for more than one sample in limits, and something
-            // follows it for it to keep from judging the sample.
-            let hold = |k: usize| {
-                let ad = arms[k].1;
-                (held
-                    && !ad.disabled
-                    && ad.min_conformance > 1
-                    && k + 1 < arms.len())
-                .then_some(ad.min_conformance)
-            };
-            let stops = (0..arms.len()).any(|k| hold(k).is_some());
-            if held {
-                out.push(Step::DeclareArm { stop: stops });
-            }
-            // An alarm with no default reaches only contexts here, each
-            // setting hit where its criteria hold.
-            let unmatched = unmatched && al.default.is_none();
-            if unmatched {
-                out.push(Step::DeclareHit);
-            }
-            let mut arms = arms.iter().copied().enumerate().peekable();
-            // The blocks a disabled definition opens, each closed at the
-            // end: what follows it runs, in its else, only when it didn't
-            // apply.
-            let mut open = 0;
-            while let Some((k, (terms, ad))) = arms.next() {
-                out.push(if stops && k > 0 {
-                    Step::IfOpen(terms)
-                } else {
-                    Step::IfNoLevel(terms)
-                });
-                if unmatched {
-                    out.push(Step::Hit);
-                }
-                if ad.disabled {
-                    out.push(Step::Off);
-                    if arms.peek().is_some() {
-                        out.push(Step::Else);
-                    }
-                    open += 1;
-                    continue;
-                }
-                if reset(ad) {
-                    out.push(Step::ResetPersist);
-                }
-                out.push(Step::Def(ad));
-                if held {
-                    out.push(Step::Arm {
-                        index: k as u32,
-                        hold: hold(k),
-                    });
-                }
-                out.push(Step::End);
-            }
-            out.extend(std::iter::repeat_n(Step::End, open));
-            if unmatched {
-                out.push(Step::IfNoHit);
-                out.push(Step::Unmatched);
-                out.push(Step::End);
-            }
-        }
+pub fn context_steps(al: &Alarm, unmatched: bool) -> Vec<Step<'_>> {
+    if al.contexts.is_empty() {
+        return al.default.iter().map(def).collect();
     }
+    let mut out = Vec::new();
+    for (k, (ctx, ad)) in al.contexts.iter().enumerate() {
+        let AlarmContext::Bound(terms) = ctx else {
+            panic!("an alarm bound to the packet")
+        };
+        out.push(if k == 0 {
+            Step::If(terms)
+        } else {
+            Step::ElseIf(terms)
+        });
+        out.push(def(ad));
+    }
+    if let Some(d) = &al.default {
+        out.push(Step::Else);
+        out.push(def(d));
+    } else if unmatched {
+        out.push(Step::Else);
+        out.push(Step::Unmatched);
+    }
+    out.push(Step::End);
     out
 }
 

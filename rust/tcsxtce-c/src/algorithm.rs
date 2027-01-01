@@ -112,11 +112,6 @@ pub struct xtce_pk_alarm_state {
     /// How many samples have been recorded, for `--resolve-open
     /// change-sample-span:decimate`, which judges every `span`th.
     pub seen: u64,
-    /// Which of the alarm's definitions the last sample that set the level
-    /// reported came from, as `xtce_pk_alarm_update_from` was told: a
-    /// ContextAlarm's place among the alarm's, from 0, or their count for
-    /// the DefaultAlarm.
-    pub arm: u32,
 }
 
 impl xtce_pk_alarm_state {
@@ -140,7 +135,6 @@ impl xtce_pk_alarm_state {
             len: s.len,
             next: s.next,
             seen: s.seen,
-            arm: s.arm,
         };
         got
     }
@@ -158,7 +152,6 @@ impl xtce_pk_alarm_state {
             len: self.len,
             next: self.next,
             seen: self.seen,
-            arm: self.arm,
         }
     }
 }
@@ -187,64 +180,6 @@ pub fn xtce_pk_alarm_update(
     min_conformance: u32,
 ) -> c_int {
     s.with(|x| x.update(level, min_violations, min_conformance))
-}
-
-/// Finds the level to report for a sample, as `xtce_pk_alarm_update`
-/// does, and remembers which of the alarm's definitions gave the sample
-/// its level when it is in alarm and the level reported is raised, for
-/// `--resolve-open context-held-alarm:alarm-state`.
-///
-/// # Arguments
-///
-/// * `s`               - The parameter's monitor state, updated.
-/// * `level`           - The sample's own level.
-/// * `min_violations`  - How many samples in a row must be in alarm to
-///                       raise it.
-/// * `min_conformance` - How many in a row must not be to clear it.
-/// * `arm`             - The definition that gave the sample its level: a
-///                       ContextAlarm's place among the alarm's, from 0,
-///                       or their count for the DefaultAlarm.
-///
-/// # Returns
-///
-/// The level to report.
-#[ffi_export]
-pub fn xtce_pk_alarm_update_from(
-    s: &mut xtce_pk_alarm_state,
-    level: c_int,
-    min_violations: u32,
-    min_conformance: u32,
-    arm: u32,
-) -> c_int {
-    s.with(|x| x.update_from(level, min_violations, min_conformance, arm))
-}
-
-/// Says whether a definition of an alarm holds the alarm raised and still
-/// waits for in-limits samples: the level reported is raised, the last
-/// sample that set it came from that definition, and a sample in limits
-/// now would leave the run of samples out of alarm short of the
-/// definition's minConformance. Under `--resolve-open
-/// context-held-alarm:alarm-state` such a context judges the sample
-/// itself.
-///
-/// # Arguments
-///
-/// * `s`               - The parameter's monitor state.
-/// * `arm`             - The definition: a ContextAlarm's place among the
-///                       alarm's, from 0, or their count for the
-///                       DefaultAlarm.
-/// * `min_conformance` - Its minConformance.
-///
-/// # Returns
-///
-/// Whether it holds the alarm.
-#[ffi_export]
-pub fn xtce_pk_alarm_holds(
-    s: &xtce_pk_alarm_state,
-    arm: u32,
-    min_conformance: u32,
-) -> bool {
-    s.rust().holds(arm, min_conformance)
 }
 
 /// A change range's flag: the change is per second, not per sample.

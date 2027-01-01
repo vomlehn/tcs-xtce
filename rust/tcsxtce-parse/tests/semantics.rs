@@ -530,12 +530,12 @@ fn an_alarm_on_an_unknown_label_is_refused() {
 }
 
 #[test]
-fn string_constraints_are_refused_by_default() {
+fn a_string_pattern_outside_the_syntax_read_is_refused() {
     let msg = refusal(
         r#"<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214"
              name="Sat"><TelemetryMetaData>
            <ParameterTypeSet>
-             <StringParameterType name="S" restrictionPattern="^A">
+             <StringParameterType name="S" restrictionPattern="a(?=b)">
                <StringDataEncoding><SizeInBits><Fixed>
                  <FixedValue>32</FixedValue></Fixed>
                  <TerminationChar>00</TerminationChar></SizeInBits>
@@ -551,8 +551,7 @@ fn string_constraints_are_refused_by_default() {
     );
     assert!(
         msg.contains(
-            "type /Sat/S: a restrictionPattern, '^A', which XTCE gives no \
-             syntax for"
+            "type /Sat/S: restrictionPattern 'a(?=b)': it has a lookaround"
         ),
         "{msg}"
     );
@@ -1058,11 +1057,11 @@ fn a_value_too_large_is_cut_on_request() {
 }
 
 #[test]
-fn an_argument_compares_raw_by_default_on_request() {
-    // The schema reads useCalibratedValue alike for parameters and
-    // arguments; the Element Description reverses it for command
-    // arguments (contradictory 38). X is engineering 10 * raw; Y is
-    // sent when X equals 50.
+fn an_argument_compares_its_calibrated_value_by_default() {
+    // Contradictory 38, settled by the ArgumentInstanceRefType: the
+    // schema reads useCalibratedValue alike for parameters and
+    // arguments, calibrated by default, with no option. X is engineering
+    // 10 * raw; Y is sent when X equals 50.
     let text = mission(
         "",
         r#"<ArgumentTypeSet>
@@ -1091,11 +1090,10 @@ fn an_argument_compares_raw_by_default_on_request() {
              </EntryList></CommandContainer>
            </MetaCommand></MetaCommandSet>"#,
     );
-    let sent = |rule: &str, x: i128| {
+    let sent = |x: i128| {
         // Y, given, is dropped where it is left out (undefined 97).
         let resolve = tcsxtce_parse::dynxtce::Resolutions::parse([
             TCSXTCE_0,
-            rule,
             "excluded-value:ignore",
         ])
         .unwrap();
@@ -1113,21 +1111,19 @@ fn an_argument_compares_raw_by_default_on_request() {
         let mut out = Buffer::with_capacity(4);
         m.pack(go, &store, &mut out).unwrap().to_vec()
     };
-    // Calibrated by default: engineering 50 is raw 5.
-    assert_eq!(sent("argument-calibrated:as-telemetry", 50), [5, 7]);
-    assert_eq!(sent("argument-calibrated:as-telemetry", 500), [50]);
-    // Raw by default: raw 50 is engineering 500.
-    let reversed = "argument-calibrated:reversed-for-commands";
-    assert_eq!(sent(reversed, 500), [50, 7]);
-    assert_eq!(sent(reversed, 50), [5]);
+    // Calibrated by default: engineering 50 is raw 5. The reading the
+    // settling text rules out, raw by default, sent Y for engineering
+    // 500, raw 50.
+    assert_eq!(sent(50), [5, 7]);
+    assert_eq!(sent(500), [50]);
 }
 
 #[test]
-fn a_label_compared_raw_under_reversed_for_commands_is_refused() {
-    // Under argument-calibrated:reversed-for-commands a comparison on an
-    // argument without useCalibratedValue="false" reads the raw value,
-    // which for an enumeration is an integer, so a label such as ON is
-    // refused when the document is read; the raw 1 is taken.
+fn a_label_compared_on_an_argument_is_its_calibrated_value() {
+    // A comparison on an argument without useCalibratedValue="false"
+    // reads the calibrated value (contradictory 38), which for an
+    // enumeration is its label, so ON is taken. The reading the schema
+    // rules out, raw by default, refused ON as not fitting the raw value.
     let doc = |value: &str| {
         mission(
             "",
@@ -1160,20 +1156,14 @@ fn a_label_compared_raw_under_reversed_for_commands_is_refused() {
             ),
         )
     };
-    let read_as = |rule: &str, value: &str| {
+    let read_as = |value: &str| {
         let resolve =
-            tcsxtce_parse::dynxtce::Resolutions::parse([TCSXTCE_0, rule])
-                .unwrap();
+            tcsxtce_parse::dynxtce::Resolutions::parse([TCSXTCE_0]).unwrap();
         Mission::read_from_with(numbered([doc(value).as_bytes()]), &resolve)
             .map(|m| m.unsupported())
             .map_err(|e| e.to_string())
     };
-    let reversed = "argument-calibrated:reversed-for-commands";
-    let e = read_as(reversed, "ON").unwrap_err();
-    assert!(e.contains("value 'ON' does not fit the raw value"), "{e}");
-    assert_eq!(read_as(reversed, "1"), Ok(Vec::new()));
-    let as_telemetry = "argument-calibrated:as-telemetry";
-    assert_eq!(read_as(as_telemetry, "ON"), Ok(Vec::new()));
+    assert_eq!(read_as("ON"), Ok(Vec::new()));
 }
 
 #[test]

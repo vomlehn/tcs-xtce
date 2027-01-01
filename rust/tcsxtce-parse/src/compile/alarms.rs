@@ -471,53 +471,6 @@ fn check_nesting(
     Ok(())
 }
 
-/// Refuses, under `--resolve-open context-alarms:fall-through` and
-/// `context-held-alarm:reject` (incomplete 34), an alarm with a
-/// ContextAlarm whose minConformance is above 1 and that another
-/// definition, a later ContextAlarm or the DefaultAlarm, follows: once
-/// the context has raised the alarm, an in-limits sample while its
-/// criteria hold either falls through to the definitions after it, as
-/// each sample does, or is judged by the context, whose alarm is still
-/// raised, until its minConformance is met.
-///
-/// # Arguments
-///
-/// * `contexts`    - The alarm's contexts, in order.
-/// * `has_default` - Whether it has a DefaultAlarm.
-/// * `where_`      - Names the alarm, for messages.
-///
-/// # Errors
-///
-/// Unsupported, naming the flag, for such an alarm.
-fn held_context(
-    contexts: &[(AlarmContext, AlarmDef)],
-    has_default: bool,
-    where_: &str,
-) -> Result<()> {
-    let followed = |i: usize| i + 1 < contexts.len() || has_default;
-    let held = contexts.iter().enumerate().find(|(i, (_, d))| {
-        !d.disabled && d.min_conformance > 1 && followed(*i)
-    });
-    if let Some((i, (_, d))) = held {
-        return rejected(
-            "context-held-alarm",
-            where_,
-            &format!(
-                "its context alarm {} has minConformance=\"{}\" and another \
-                 definition follows it, and XTCE doesn't say whether, once \
-                 that context has raised the alarm, a sample in limits while \
-                 its criteria hold goes on to the definitions after it \
-                 under context-alarms:fall-through, or is judged by the \
-                 context, whose alarm is still raised, until its \
-                 minConformance is met (incomplete 34)",
-                i + 1,
-                d.min_conformance
-            ),
-        );
-    }
-    Ok(())
-}
-
 impl Compiler<'_> {
     /// Compiles the DefaultAlarm and ContextAlarmList of a parameter type.
     /// One that can't be evaluated is kept with a note saying why, so that
@@ -562,36 +515,24 @@ impl Compiler<'_> {
             // whose match doesn't hold disables the alarm too, when the
             // search reaches it, is read both ways (ambiguous 14); under
             // `reached`, no context after it, nor the default, applies,
-            // as if the default were it. Under most-severe the search
-            // reaches every context, so one disabled context disables
-            // the whole alarm.
+            // as if the default were it.
             let reached = self.resolve.is("alarm-disabled", "reached");
-            let most_severe = self.resolve.is("context-alarms", "most-severe");
             let all: Vec<_> = cl.iter().flatten().collect();
             let off = |ca: &&AlarmView<'_>| ca.disabled == Some(true);
             let followed = |i: usize| i + 1 < all.len() || da.is_some();
-            // Under most-severe, the readings differ wherever another
-            // definition gives a level the disabled one may take away;
-            // otherwise, only where one follows it.
-            let disables = if most_severe {
-                all.iter().any(off) && all.len() + usize::from(da.is_some()) > 1
-            } else {
-                all.iter().enumerate().any(|(i, ca)| off(ca) && followed(i))
-            };
+            // The readings differ only where a definition follows the
+            // disabled one.
+            let disables =
+                all.iter().enumerate().any(|(i, ca)| off(ca) && followed(i));
             if disables && self.resolve.is("alarm-disabled", "reject") {
-                let why = if most_severe {
-                    "a disabled ContextAlarm is in a list whose levels are \
-                     compared (context-alarms:most-severe) with another \
-                     context alarm or a DefaultAlarm, and whether it \
-                     disables them when its own match doesn't hold is read \
-                     both ways (ambiguous 14)"
-                } else {
+                return rejected(
+                    "alarm-disabled",
+                    where_,
                     "a disabled ContextAlarm is followed by another context \
                      alarm or a DefaultAlarm, and whether it disables them \
                      when its own match doesn't hold is read both ways \
-                     (ambiguous 14)"
-                };
-                return rejected("alarm-disabled", where_, why);
+                     (ambiguous 14)",
+                );
             }
             // A run of samples counted towards minViolations or
             // minConformance may carry across a change of context or not
@@ -621,10 +562,6 @@ impl Compiler<'_> {
             for ca in cl.iter().flatten() {
                 if reached && ca.disabled == Some(true) {
                     default = Some(self.alarm_def(key, ca, vt, where_)?);
-                    if most_severe {
-                        // Reached whatever the contexts before it give.
-                        contexts.clear();
-                    }
                     break;
                 }
                 let m = ca.context_match.expect("a context alarm's match");
@@ -635,11 +572,6 @@ impl Compiler<'_> {
                     })),
                     self.alarm_def(key, ca, vt, where_)?,
                 ));
-            }
-            if self.resolve.is("context-alarms", "fall-through")
-                && self.resolve.is("context-held-alarm", "reject")
-            {
-                held_context(&contexts, default.is_some(), where_)?;
             }
             Ok(Alarm {
                 path: path.clone(),

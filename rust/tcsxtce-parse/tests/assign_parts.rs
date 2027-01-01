@@ -103,7 +103,7 @@ fn an_entry_placing_part_of_an_array_sends_the_elements_it_places() {
 #[test]
 fn a_value_the_program_sets_is_checked_against_the_parts() {
     let doc = derived("AG", &assigns(&[("x.m", "20"), ("x.n", "3")]), WHOLE);
-    let m = runtime(&doc, "assignment-initial:assignment-wins");
+    let m = runtime(&doc, "");
     let c = m.meta_command(m.top(), "/Sat/D").unwrap();
     for (n, want) in [(3, true), (4, false)] {
         let mut store = m.store();
@@ -126,7 +126,7 @@ fn the_one_member_of_an_aggregate_assigned_fixes_it() {
     // aggregate's.
     let doc = derived("A1", &assign("x.m", "20"), WHOLE);
     assert_eq!(packed(&doc), Ok(vec![10, 0x5a, 20]));
-    let m = runtime(&doc, "assignment-initial:assignment-wins");
+    let m = runtime(&doc, "");
     let c = m.meta_command(m.top(), "/Sat/D").unwrap();
     for (v, want) in [(20, true), (21, false)] {
         let mut store = m.store();

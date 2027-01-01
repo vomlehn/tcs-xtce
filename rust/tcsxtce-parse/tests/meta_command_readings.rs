@@ -1,21 +1,22 @@
 //! Checks the readings of points XTCE leaves open about meta-commands
 //! that `--resolve-open` chooses: an argument with no value
 //! (`argument-no-value`), a base meta-command's argument assignments
-//! (`base-assignments`), a base's initialValue against a derived
-//! meta-command's assignment (`assignment-initial`), criteria on a
-//! command's fields (`command-criteria`), an Interlock's progress
-//! percentage at other stages (`progress-stage`) and the order of
-//! inherited transmission constraints (`sending-inheritance`): each
+//! (`base-assignments`), criteria on a command's fields
+//! (`command-criteria`), an Interlock's progress percentage at other
+//! stages (`progress-stage`) and the order of inherited transmission
+//! constraints (`sending-inheritance`): each
 //! default refusal, and each other reading's effect on the run-time
-//! codec; and an inherited Interlock and alarm suspensions, which need no
-//! reading.
+//! codec; and a base's initialValue against a derived meta-command's
+//! assignment, an inherited Interlock and alarm suspensions, which need
+//! no reading.
 
 mod xtce;
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{Datum, Mission};
 use xtce::{
-    assert_rejected, assert_rejects, mission, resolved, runtime, U8_ARG,
+    assert_rejects, mission, resolved, runtime, try_compile_with, Options,
+    U8_ARG,
 };
 
 /// Makes a document of commands, with the 8-bit argument type U8.
@@ -506,39 +507,23 @@ fn assigned_initial(own: &str, type_: &str) -> String {
 }
 
 #[test]
-fn an_initial_value_against_an_assignment_follows_assignment_initial() {
-    // Undefined 37: nothing says whether D, which assigns K = 7, sends
-    // Base's initialValue 0 or the assignment.
+fn an_assignment_fixes_a_value_the_initial_value_only_starts() {
+    // Undefined 37, settled: an ArgumentAssignment restricts a general
+    // argument to a value, and an initialValue is only where it starts,
+    // so D, which assigns K = 7, sends 7 whatever Base's or U8's
+    // initialValue says, with no option and nothing refused.
     let own = assigned_initial(r#"initialValue="0""#, "");
-    let agrees = assigned_initial(r#"initialValue="7""#, "");
-    assert_rejects(&own, &agrees, "assignment-initial:reject");
-    let got = resolved(&own, "assignment-initial:reject").unwrap_err();
-    assert!(
-        got.contains("argument /Sat/Base#K starts with its initialValue, 0"),
-        "{got}"
-    );
-    assert!(got.contains("(K = 7)"), "{got}");
-    assert!(got.contains("(undefined 37)"), "{got}");
-    // The type's initialValue, and one with none at all, which
-    // argument-no-value covers.
     let typed = assigned_initial("", r#"initialValue="3""#);
-    assert_rejected(&typed, "assignment-initial:reject");
-    let none = assigned_initial("", "");
-    assert_eq!(resolved(&none, "assignment-initial:reject"), Ok(()));
-    // assignment-wins: the assignment fixes the value, the initialValue
-    // being only where K starts; a value the program sets is still
-    // checked against it.
     for text in [&own, &typed] {
-        let m = runtime(text, "assignment-initial:assignment-wins");
-        assert_eq!(packed(&m, "/Sat/D", &[]), Ok(vec![7]));
-        assert_eq!(packed(&m, "/Sat/D", &[("K", 7)]), Ok(vec![7]));
-        assert!(packed(&m, "/Sat/D", &[("K", 3)]).is_err());
+        let read = try_compile_with(&[text], &Options::current(""));
+        assert!(read.is_ok(), "{:?}", read.err());
+        // A value the program sets is still checked against it, and the
+        // pins of tcs-xtce 0 read it alike.
+        for flags in ["", "all:tcsxtce-0"] {
+            let m = runtime(text, flags);
+            assert_eq!(packed(&m, "/Sat/D", &[]), Ok(vec![7]));
+            assert_eq!(packed(&m, "/Sat/D", &[("K", 7)]), Ok(vec![7]));
+            assert!(packed(&m, "/Sat/D", &[("K", 3)]).is_err());
+        }
     }
-    // The pin tcsxtce-0 reads it as assignment-wins, but its run-time
-    // codec refused to pack the initialValue against the assignment, as
-    // the pin does, until the program set the assigned value.
-    let m = runtime(&own, "assignment-initial:tcsxtce-0");
-    let got = packed(&m, "/Sat/D", &[]).unwrap_err();
-    assert!(got.contains("criterion"), "{got}");
-    assert_eq!(packed(&m, "/Sat/D", &[("K", 7)]), Ok(vec![7]));
 }

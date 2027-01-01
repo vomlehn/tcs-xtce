@@ -132,8 +132,9 @@ pub enum RunError {
         /// The slot it is about it with: see [`CopyFault`].
         other: SlotId,
     },
-    /// The program set a value the packet works out from another's size
-    /// or count, such as a string's size field, to something else.
+    /// The program set a value packing works out from the packet, such as
+    /// a string's size field or an error check's field, to something
+    /// else.
     Computed {
         /// The value's slot.
         slot: SlotId,
@@ -149,13 +150,6 @@ pub enum RunError {
         /// The number of the criterion's name, `container: criterion`,
         /// as [`Mission::field_name`] numbers names.
         criterion: u32,
-    },
-    /// The program set the field of an error check, which `--resolve-open
-    /// check-encode:reject` refuses, as XTCE doesn't say who fills it in
-    /// (undefined 93).
-    CheckGiven {
-        /// The field's slot.
-        slot: SlotId,
     },
     /// A value a telemetry container's RestrictionCriteria of the node
     /// fixes isn't set, which `--resolve-open
@@ -357,9 +351,9 @@ impl fmt::Display for RunError {
             }
             RunError::Computed { slot } => write!(
                 f,
-                "a value is set, but not to what the packet works out from \
-                 the size or count it gives (slot number {} of the \
-                 mission; {NAME})",
+                "a value is set, but not to what packing works out for it \
+                 from the packet (a size, a count or an error check) \
+                 (slot number {} of the mission; {NAME})",
                 slot.index
             ),
             RunError::Requires {
@@ -380,13 +374,6 @@ impl fmt::Display for RunError {
                      {criterion} of the mission; {NAME})"
                 )
             }
-            RunError::CheckGiven { slot } => write!(
-                f,
-                "the field of an error check is set, which the mission's \
-                 reading of --resolve-open check-encode refuses (slot \
-                 number {} of the mission; {NAME})",
-                slot.index
-            ),
             RunError::NotGiven { slot, criterion } => write!(
                 f,
                 "a value a criterion of its container fixes isn't set, \
@@ -748,13 +735,9 @@ impl Mission {
                          valid-range-domain:raw, give valid-range:accept \
                          to take it",
                     ),
-                    "Calibration" => (
-                        "no calibrator of the type gives one for it",
-                        "; or, if no context calibrator's context holds \
-                         and there is no default calibrator, give \
-                         \x01--resolve-open context-no-match:raw to take the \
-                         raw value as it is",
-                    ),
+                    "Calibration" => {
+                        ("no calibrator of the type gives one for it", "")
+                    }
                     _ => ("its calibrator can't turn it into one", ""),
                 };
                 write!(
@@ -766,22 +749,6 @@ impl Mission {
                      (useCalibratedValue=\"false\"){}",
                     self.plan.name(*input),
                     crate::setting::render(hint, spelling)
-                )
-            }
-            RunError::CheckGiven { slot } if slot.mission == self.id => {
-                self.write_place(&Place::Slot(*slot), f)?;
-                let why = "XTCE doesn't say whether encoding computes an \
-                     error check's field or writes the value the program \
-                     gives (undefined 93), and so \x02--resolve-open \
-                     check-encode:reject refuses a value set for it: leave \
-                     it unset to have it computed, or give \x01--resolve-open \
-                     check-encode:compute to have one that agrees taken, or \
-                     \x01--resolve-open check-encode:caller-value to have \
-                     it written as set";
-                write!(
-                    f,
-                    " is set, but it is an error check's field; {}",
-                    crate::setting::render(why, spelling)
                 )
             }
             RunError::NotGiven { slot, criterion }
@@ -838,8 +805,8 @@ impl Mission {
             }
             RunError::Computed { slot } if slot.mission == self.id => write!(
                 f,
-                "{} is set, but not to what the packet works out from the \
-                 size or count it gives",
+                "{} is set, but not to what packing works out for it from \
+                 the packet (a size, a count or an error check)",
                 self.path_of_slot(*slot)
             ),
             e => write!(f, "{e}"),
@@ -4531,8 +4498,9 @@ impl Mission {
                     let mut v = self.slot_templates[slot].clone();
                     interp::lit_assign(&mut v, &self.slot_types[slot], lit);
                     checks.push((slot, v, id));
-                    by_assignment
-                        .push(self.assignment_criteria.contains(&cs.index()));
+                    by_assignment.push(
+                        self.all_assignment_criteria.contains(&cs.index()),
+                    );
                     // A RestrictionCriteria in CommandMetaData is an assertion
                     // whose values the system finds, as the Element
                     // Description says, so it is filled in under every
@@ -5633,9 +5601,9 @@ impl Mission {
 
     /// Checks, after packing, that each packet length or checksum the
     /// program set for a node agrees with what packing wrote: only when
-    /// it set one, the bytes are decoded again to read them. Under
-    /// `--resolve-open check-encode:reject` a checksum the program set is
-    /// refused whatever its value (undefined 93).
+    /// it set one, the bytes are decoded again to read them. Encoding
+    /// computes a checksum, and one the program set is taken only where
+    /// it agrees (undefined 93).
     ///
     /// # Arguments
     ///
@@ -5647,8 +5615,7 @@ impl Mission {
     ///
     /// # Errors
     ///
-    /// Computed, naming the slot, for one that doesn't agree; CheckGiven,
-    /// naming the slot, for a checksum set under `check-encode:reject`.
+    /// Computed, naming the slot, for one that doesn't agree.
     fn check_computed(
         &self,
         node: usize,
@@ -5658,18 +5625,8 @@ impl Mission {
         bytes: &[u8],
     ) -> Result<(), RunError> {
         let set = &self.computed_slots[node];
-        let Some(&(given, _)) =
-            set.iter().find(|&&(slot, _)| store.program_set[slot])
-        else {
+        if !set.iter().any(|&(slot, _)| store.program_set[slot]) {
             return Ok(());
-        };
-        if self.resolve.is("check-encode", "reject") {
-            return Err(RunError::CheckGiven {
-                slot: SlotId {
-                    mission: self.id,
-                    index: given,
-                },
-            });
         }
         interp::decode(n, bytes, &self.plan, ws).map_err(RunError::Packet)?;
         for &(slot, id) in set {
@@ -5749,9 +5706,9 @@ impl Mission {
                 }
                 continue;
             }
-            // Under assignment-initial:assignment-wins, an assignment
-            // fixes the value, and an initialValue is only where the slot
-            // starts.
+            // An ArgumentAssignment fixes the value, and an initialValue
+            // is only where the slot starts, as XTCE says an assignment
+            // restricts a general argument to a value (undefined 37).
             if store.from_initial[*slot] && self.fixed_by_assignment[node][k] {
                 continue;
             }

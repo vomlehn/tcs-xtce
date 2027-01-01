@@ -444,92 +444,6 @@ fn unvalued(vt: &VType, initial: Option<&Lit>) -> bool {
     }
 }
 
-/// Gives the value a part of a parameter or argument starts with: its
-/// initialValue, else its type's, followed down a path of members and
-/// elements.
-///
-/// # Arguments
-///
-/// * `vt`      - The value's type.
-/// * `initial` - The value it starts with, if any.
-/// * `path`    - The members and elements to follow.
-///
-/// # Returns
-///
-/// The value there, or `None` where it starts with none, or where an
-/// element's place another value gives.
-fn start_at(
-    vt: &VType,
-    initial: Option<&Lit>,
-    path: &[PathStep],
-) -> Option<Lit> {
-    let here = initial.cloned().or_else(|| super::fit::starting(vt))?;
-    let Some((step, rest)) = path.split_first() else {
-        return Some(here);
-    };
-    match (step, &vt.enc, &here) {
-        (PathStep::Field(f), Encoding::Aggregate(e), Lit::Aggregate(v)) => {
-            let i = e
-                .members
-                .iter()
-                .position(|m| m.ident == *f || m.name == *f)?;
-            let m = &e.members[i];
-            let mi = v.get(i).cloned().flatten().or_else(|| m.initial.clone());
-            start_at(&m.vtype, mi.as_ref(), rest)
-        }
-        (PathStep::Index(x), Encoding::Array(e), Lit::Array(v))
-            if x.stride == 0 =>
-        {
-            let at = usize::try_from(x.i).ok()?;
-            start_at(&e.elem, v.get(at), rest)
-        }
-        _ => None,
-    }
-}
-
-/// Says whether two literals are the same value, an integer and a float
-/// being compared as numbers.
-///
-/// # Arguments
-///
-/// * `a` - One.
-/// * `b` - The other.
-///
-/// # Returns
-///
-/// Whether they are.
-fn same_lit(a: &Lit, b: &Lit) -> bool {
-    use num_traits::ToPrimitive;
-    match (a, b) {
-        (Lit::Int(i), Lit::Float(f)) | (Lit::Float(f), Lit::Int(i)) => {
-            i.to_f64() == Some(*f)
-        }
-        _ => a == b,
-    }
-}
-
-/// Writes a literal briefly, for an error message.
-///
-/// # Arguments
-///
-/// * `v` - The literal.
-///
-/// # Returns
-///
-/// A number, boolean or string as XTCE writes it, or a word saying what
-/// it is for a value of several parts.
-fn brief_lit(v: &Lit) -> String {
-    match v {
-        Lit::Int(i) => i.to_string(),
-        Lit::Float(f) => f.to_string(),
-        Lit::Bool(b) => b.to_string(),
-        Lit::Str(s) => format!("\"{s}\""),
-        Lit::Bytes(b) => b.iter().map(|x| format!("{x:02x}")).collect(),
-        Lit::Array(_) => "an array".into(),
-        Lit::Aggregate(_) => "an aggregate".into(),
-    }
-}
-
 /// Finds the values of a packet that encoding computes: each one, with
 /// the value whose size or count it gives and that DynSize.
 ///
@@ -1286,11 +1200,6 @@ impl<'a> Compiler<'a> {
                 self.zero_fill_arguments(&n);
             }
         }
-        if self.resolve.is("assignment-initial", "reject") {
-            for n in self.order.clone() {
-                self.reject_assignment_initial(&n);
-            }
-        }
         if self.resolve.is("absent-initial", "reject") {
             for n in self.order.clone() {
                 self.reject_absent_initial(&n);
@@ -1794,61 +1703,6 @@ impl<'a> Compiler<'a> {
                 v.local.get_mut(&mut self.recs).zero_fill = true;
             }
         }
-    }
-
-    /// Rejects, as `--resolve-open assignment-initial:reject` asks, a
-    /// meta-command whose BaseMetaCommand's ArgumentAssignment gives an
-    /// argument a value other than the one the argument starts with, its
-    /// own initialValue or its type's (undefined 37): the readings differ
-    /// there, the codec refusing to send the initialValue against the
-    /// assignment, or the assignment fixing the value. The meta-command
-    /// fails, and so does each one derived from it; one whose
-    /// assignment agrees with the initialValue is left alone.
-    ///
-    /// # Arguments
-    ///
-    /// * `n` - The node; one that isn't a meta-command, has no
-    ///         assignments or is already refused is left alone.
-    fn reject_assignment_initial(&mut self, n: &Shared<Node>) {
-        let nb = n.get(&self.recs);
-        if nb.kind != "tc" || nb.error.is_some() {
-            return;
-        }
-        let Some(a) = self.node_assign.get(&n.index()) else {
-            return;
-        };
-        // Each assignment once, by the criterion it makes.
-        // An assignment to parts of an argument makes a comparison for
-        // each element and member, each with its path.
-        let found = a.assigned.iter().find_map(|asg| {
-            let t = a.gate.get(&asg.akey).or_else(|| a.own.get(&asg.akey))?;
-            t.all_criteria(&self.recs).into_iter().find_map(|c| {
-                let c = c.get(&self.recs);
-                let want = c.value.as_ref()?;
-                let l = c.local.get(&self.recs);
-                let start = start_at(l.vt(), l.initial.as_ref(), &c.path)?;
-                (!same_lit(&start, want))
-                    .then(|| (l.key.clone(), brief_lit(&start), c.text.clone()))
-            })
-        });
-        let Some((akey, start, text)) = found else {
-            return;
-        };
-        let key = nb.key.clone();
-        let Err(e) = crate::resolve::rejected::<()>(
-            "assignment-initial",
-            &format!("meta-command {key}"),
-            &format!(
-                "argument {akey} starts with its initialValue, {start}, \
-                 but meta-command {key}'s ArgumentAssignment gives it \
-                 another value ({text}), and XTCE doesn't say whether the \
-                 assignment fixes the value, the initialValue being only \
-                 where it starts, or the two disagree (undefined 37)"
-            ),
-        ) else {
-            return;
-        };
-        self.refuse_node(n, &e, &format!("base meta-command {key}"));
     }
 
     /// Rejects, as `--resolve-open absent-initial:reject` asks, a
@@ -2652,9 +2506,6 @@ impl<'a> Compiler<'a> {
             let d = self.bound_def(d, a, own, scope, known, where_)?;
             contexts.push((AlarmContext::Bound(terms), d));
         }
-        if self.resolve.is("context-alarms", "reject") {
-            self.reject_context_alarms(&contexts, default.is_some(), where_)?;
-        }
         if default.is_none() && self.resolve.is("context-none-active", "reject")
         {
             self.reject_unmatched(&contexts, where_)?;
@@ -2708,78 +2559,6 @@ impl<'a> Compiler<'a> {
              (incomplete 42); give a DefaultAlarm, or contexts that compare \
              one value with a constant by == and by !=",
         )
-    }
-
-    /// Refuses, under `--resolve-open context-alarms:reject`, an alarm
-    /// whose level the readings of contradictory 82 may give differently:
-    /// one with two contexts whose criteria may hold at once, which
-    /// `first-active` and `most-severe` read differently, or one with a
-    /// context and a DefaultAlarm, which `fall-through` reads differently
-    /// from both when the context's criteria hold and it raises nothing.
-    /// Two contexts can't both hold where each compares the same value
-    /// with a constant by `==`, the constants differing, or one by `==`
-    /// and the other by `!=` with the same constant; any others may. A
-    /// disabled context whose criteria hold ends the search with no alarm
-    /// under every reading, so it differs neither from a DefaultAlarm
-    /// nor from a context after it.
-    ///
-    /// # Arguments
-    ///
-    /// * `contexts`    - The alarm's contexts, bound.
-    /// * `has_default` - Whether it has a DefaultAlarm.
-    /// * `where_`      - Names the alarm, for messages.
-    ///
-    /// # Errors
-    ///
-    /// Unsupported, naming the flag, for an alarm the readings differ on.
-    fn reject_context_alarms(
-        &self,
-        contexts: &[(AlarmContext, AlarmDef)],
-        has_default: bool,
-        where_: &str,
-    ) -> Result<()> {
-        let terms: Vec<(&[Term], bool)> = contexts
-            .iter()
-            .filter_map(|(c, d)| match c {
-                AlarmContext::Bound(t) => Some((t.as_slice(), d.disabled)),
-                AlarmContext::Unbound(_) => None,
-            })
-            .collect();
-        if terms.iter().any(|(_, off)| !off) && has_default {
-            return crate::resolve::rejected(
-                "context-alarms",
-                where_,
-                "it has a ContextAlarm and a DefaultAlarm, and when the \
-                 context's criteria hold and its own alarm finds nothing \
-                 wrong, one reading uses the context alone and another goes \
-                 on to the default (contradictory 82)",
-            );
-        }
-        for (i, (a, a_off)) in terms.iter().enumerate() {
-            for (j, (b, _)) in terms.iter().enumerate().skip(i + 1) {
-                if !a_off && !self.exclusive(a, b) {
-                    return crate::resolve::rejected(
-                        "context-alarms",
-                        where_,
-                        &format!(
-                            "the criteria of its context alarms {} and {} \
-                             may hold at once, and one reading uses the \
-                             first, another the most severe level of both, \
-                             and another goes on to the next when the first \
-                             finds nothing wrong (contradictory 82); \
-                             tcs-xtce takes criteria as never holding at \
-                             once only where they compare one parameter \
-                             with constants that no value can meet \
-                             together, such as X == 1 and X == 2, or X > 10 \
-                             and X <= 10",
-                            i + 1,
-                            j + 1
-                        ),
-                    );
-                }
-            }
-        }
-        Ok(())
     }
 
     /// Refuses, under `--resolve-open alarm-reevaluation:reject`
@@ -4002,8 +3781,7 @@ impl<'a> Compiler<'a> {
 
     /// Decides whether a packet triggers an algorithm, by the readings
     /// of what XTCE leaves open about triggers: trigger-abstract-container
-    /// (ambiguous 105), trigger-none (undefined 127) and trigger-update
-    /// (ambiguous 104).
+    /// (ambiguous 105) and trigger-none (undefined 127).
     ///
     /// # Arguments
     ///
@@ -4061,16 +3839,8 @@ impl<'a> Compiler<'a> {
         if !parameter {
             return Ok(false);
         }
-        if self.resolve.is("trigger-update", "reject") {
-            return crate::resolve::rejected_offering(
-                "trigger-update",
-                where_,
-                "this packet triggers it only by updating a parameter, and \
-                 XTCE doesn't say whether a value equal to the last one is \
-                 an update (ambiguous 104)",
-                &crate::resolve::implemented_others("trigger-update"),
-            );
-        }
+        // Every sample of the parameter the packet holds is an update,
+        // changed or not (ambiguous 104, settled by the schema).
         Ok(true)
     }
 

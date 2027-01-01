@@ -3,9 +3,9 @@
 //! UTF-8 bytes ([`Dfa`]) that the runtimes walk byte by byte, as the
 //! Python parser's `regex.py` did. A string matches when the whole of it
 //! matches the automaton; a pattern that may match a part of the string
-//! (`--resolve-open restriction-pattern:search` or `alarm-match:search`)
-//! is compiled with what may come before and after it, so that its
-//! automaton matches the whole.
+//! (a `restrictionPattern`, or a `matchPattern` under `--resolve-open
+//! alarm-match:search`) is compiled with what may come before and after
+//! it, so that its automaton matches the whole.
 //!
 //! Patterns are parsed by `regex-syntax`: literals, `.`, classes (`[a-z]`,
 //! `[^...]`, `\d`, `\w`, `\s` and their negations, which are ASCII),
@@ -52,9 +52,9 @@ enum Attr {
     /// A string alarm's `matchPattern` (undefined 40): refused under the
     /// issue `alarm-pattern`.
     Match,
-    /// A string type's `restrictionPattern` (undefined 18), read under
-    /// `--resolve-open restriction-pattern:<reading>`.
-    Restriction(&'static str),
+    /// A string type's `restrictionPattern` (undefined 18): refused under
+    /// the issue `restriction-pattern`.
+    Restriction,
 }
 
 impl Attr {
@@ -66,7 +66,7 @@ impl Attr {
     fn name(self) -> &'static str {
         match self {
             Attr::Match => "matchPattern",
-            Attr::Restriction(_) => "restrictionPattern",
+            Attr::Restriction => "restrictionPattern",
         }
     }
 
@@ -83,9 +83,8 @@ impl Attr {
     ///
     /// # Errors
     ///
-    /// Unsupported, always: for a `matchPattern`, naming the issue
-    /// `alarm-pattern`; for a `restrictionPattern`, naming the reading
-    /// that reads it.
+    /// Unsupported, always, naming the issue: `alarm-pattern` for a
+    /// `matchPattern`, `restriction-pattern` for a `restrictionPattern`.
     fn refuse<T>(self, pattern: &str, what: &str) -> Result<T> {
         let where_ = format!("{} {}", self.name(), repr(pattern));
         match self {
@@ -98,12 +97,16 @@ impl Attr {
                      tcs-xtce reads only {SUBSET}"
                 ),
             ),
-            Attr::Restriction(reading) => unsupported(format!(
-                "{where_}: it has {what}, but \x02--resolve-open \
-                 restriction-pattern:{reading} reads only the regular \
-                 expressions of string alarms' matchPattern: {SUBSET}; \
-                 write the pattern with those"
-            )),
+            Attr::Restriction => rejected(
+                "restriction-pattern",
+                &where_,
+                &format!(
+                    "it has {what}, but XTCE doesn't say which regular \
+                     expressions a string type's are (undefined 18), and \
+                     tcs-xtce reads only those of string alarms' \
+                     matchPattern: {SUBSET}"
+                ),
+            ),
         }
     }
 
@@ -832,8 +835,8 @@ pub fn compile_pattern(pattern: &str) -> Result<Dfa> {
 /// * `pattern` - The pattern.
 /// * `search`  - Whether it may match a part of the string
 ///               (`alarm-match:search`), rather than the whole
-///               (`alarm-match:whole`), as [`compile_restriction`]'s
-///               `search` says.
+///               (`alarm-match:whole`); a searched pattern is compiled
+///               as [`compile_restriction`] compiles one.
 ///
 /// # Returns
 ///
@@ -911,17 +914,14 @@ pub fn same_strings(a: &Dfa, b: &Dfa) -> bool {
 }
 
 /// Compiles a string type's `restrictionPattern` into a minimal DFA over
-/// UTF-8 bytes, in the syntax of a `matchPattern`, as `--resolve-open
-/// restriction-pattern` reads it.
+/// UTF-8 bytes, in the syntax of a `matchPattern`. The pattern may match
+/// a part of the string, as the Element Description's examples say
+/// (undefined 18): its `^` ties it to the string's start, and its `$` to
+/// the end, or before a newline that ends it, as Python's do.
 ///
 /// # Arguments
 ///
 /// * `pattern` - The pattern.
-/// * `search`  - Whether it may match a part of the string
-///               (`restriction-pattern:search`), rather than the whole
-///               (`restriction-pattern:whole`). A searched pattern's `^`
-///               ties it to the string's start, and its `$` to the end, or
-///               before a newline that ends it, as Python's do.
 ///
 /// # Returns
 ///
@@ -930,11 +930,11 @@ pub fn same_strings(a: &Dfa, b: &Dfa) -> bool {
 ///
 /// # Errors
 ///
-/// Invalid, if the pattern's syntax is wrong; Unsupported, if it uses
-/// something a `matchPattern` may not, or is too large to compile.
-pub fn compile_restriction(pattern: &str, search: bool) -> Result<Dfa> {
-    let reading = if search { "search" } else { "whole" };
-    compile(pattern, Attr::Restriction(reading), search)
+/// Invalid, if the pattern's syntax is wrong; Unsupported, naming
+/// `--resolve-open restriction-pattern`, if it uses something a
+/// `matchPattern` may not; Unsupported, if it is too large to compile.
+pub fn compile_restriction(pattern: &str) -> Result<Dfa> {
+    compile(pattern, Attr::Restriction, true)
 }
 
 /// Compiles a pattern into a minimal DFA over UTF-8 bytes.

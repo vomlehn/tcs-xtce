@@ -65,10 +65,6 @@ pub enum Form<'a> {
         /// Where in the reference the name begins, a byte offset.
         at: usize,
     },
-    /// It holds a `:`, which only `--resolve-open alias-refs:namespace`
-    /// reads, as an alias's namespace and the alias (contradictory 70);
-    /// it is judged where that reading is.
-    Alias,
     /// No reading allows it.
     Invalid,
 }
@@ -153,9 +149,6 @@ fn name_after_index(value: &str) -> Option<usize> {
 ///
 /// What the readings make of it.
 pub fn form(value: &str) -> Form<'_> {
-    if value.contains(':') {
-        return Form::Alias;
-    }
     let a = automata();
     match (accepts(&a.strict, value), accepts(&a.any_name, value)) {
         (true, true) => Form::Valid,
@@ -315,13 +308,32 @@ mod tests {
         ] {
             assert_eq!(form(v), Form::NameAfterIndex { at }, "{v}");
         }
-        for v in ["ns:a", "S/ns:a[1]"] {
-            assert_eq!(form(v), Form::Alias, "{v}");
-        }
         for v in [
-            "", "a[1]x", "a[]", "a[x]", "a.", "a..b", "ab..c", "ab.", "ab[]",
-            "ab[-1]", "ab[1", "ab]", "[1]", ".b", "a/", "/", "a/..", "a b",
-            "a\tb", "a/b[1]/c", "a.b/c", "a.../b", "ab[1]/c",
+            "ns:a",
+            "S/ns:a[1]",
+            "",
+            "a[1]x",
+            "a[]",
+            "a[x]",
+            "a.",
+            "a..b",
+            "ab..c",
+            "ab.",
+            "ab[]",
+            "ab[-1]",
+            "ab[1",
+            "ab]",
+            "[1]",
+            ".b",
+            "a/",
+            "/",
+            "a/..",
+            "a b",
+            "a\tb",
+            "a/b[1]/c",
+            "a.b/c",
+            "a.../b",
+            "ab[1]/c",
         ] {
             assert_eq!(form(v), Form::Invalid, "{v:?}");
         }

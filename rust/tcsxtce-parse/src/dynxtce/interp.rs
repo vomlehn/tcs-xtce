@@ -1123,9 +1123,7 @@ pub(crate) fn math(e: &Expr, x: f64, vals: &dyn Look) -> pk::Result<f64> {
 ///
 /// # Errors
 ///
-/// BadSize, if a criterion reads an element that isn't there;
-/// Calibration, if no case holds and there is no default, under
-/// `--resolve-open context-no-match:runtime-error` (undefined 94).
+/// BadSize, if a criterion reads an element that isn't there.
 fn choose<'c>(
     c: &'c crate::model::ContextCal,
     vals: &dyn Look,
@@ -1148,9 +1146,6 @@ fn choose<'c>(
         if ok {
             return Ok(Some(cal));
         }
-    }
-    if c.refuse_unmatched {
-        return Err(PacketError::Calibration { field: F });
     }
     Ok(c.default.as_deref())
 }
@@ -1905,19 +1900,6 @@ pub struct Rules {
     /// rather than an absent value being below any value and equal to
     /// another absent one.
     pub absent_false: bool,
-    /// Whether an alarm's level is the most severe of all its contexts
-    /// whose criteria hold, as `context-alarms:most-severe` asks, rather
-    /// than the first's.
-    pub most_severe_contexts: bool,
-    /// Whether an alarm whose context raises nothing goes on to the next
-    /// context whose criteria hold, and then to its default, as
-    /// `context-alarms:fall-through` asks.
-    pub fall_through_contexts: bool,
-    /// Whether, under `fall_through_contexts`, a context whose criteria
-    /// hold and that holds the alarm raised, waiting for its own
-    /// minConformance samples in limits, judges the sample itself, as
-    /// `context-held-alarm:alarm-state` asks (incomplete 34).
-    pub held_contexts: bool,
     /// Whether an alarm with contexts and no DefaultAlarm gives a sample
     /// no level where none of its contexts' criteria hold, as
     /// `context-none-active:no-level` asks (incomplete 42), the sample
@@ -1960,9 +1942,6 @@ impl Rules {
             correctly_rounded: r
                 .is("calibration-precision", "correctly-rounded"),
             absent_false: r.is("absent-compare", "false"),
-            most_severe_contexts: r.is("context-alarms", "most-severe"),
-            fall_through_contexts: r.is("context-alarms", "fall-through"),
-            held_contexts: r.is("context-held-alarm", "alarm-state"),
             unmatched_no_level: r.is("context-none-active", "no-level"),
             ieee_overflow: r.is("float-overflow", "ieee-overflow"),
             float_result: r.is("undefined-arithmetic", "float-result"),
@@ -4568,8 +4547,7 @@ struct NodeInfo {
     /// which `unused-bits:must-be-zero` checks (see `layout::tail_fill`).
     tail_fill: bool,
     /// The first argument the program gives that no entry of its packet
-    /// places but an IncludeCondition compares, under `--resolve-open
-    /// condition-unplaced-argument:argument-value` (undefined 171), as
+    /// places but an IncludeCondition compares (undefined 171), as
     /// the node's `never_held` lists them, found once here so that decoding
     /// allocates nothing to find it; `None` where there is none.
     never_held: Option<Shared<Local>>,
@@ -6379,8 +6357,7 @@ impl Dec<'_, '_, '_> {
 
     /// Fails with Undecodable for a meta-command that has an argument the
     /// program gives that no entry places, which an include condition
-    /// compares, under `--resolve-open
-    /// condition-unplaced-argument:argument-value` (undefined 171):
+    /// compares (undefined 171):
     /// decoding never holds its value, even where it never reached the
     /// condition, as the generated codecs fail too.
     ///
@@ -8884,9 +8861,7 @@ impl Enc<'_, '_> {
     /// The runtime's, if the bits it covers aren't all written.
     fn patch(&mut self, c: &Check, early: bool) -> CodecResult<()> {
         let l = c.local.get(self.plan.recs());
-        // Under check-encode:caller-value the field holds what the
-        // program gives (undefined 93).
-        if c.late.is_some() || c.stop.is_some() != early || !l.computed() {
+        if c.late.is_some() || c.stop.is_some() != early {
             return Ok(());
         }
         let Encoding::Int(e) = &l.vt().enc else {

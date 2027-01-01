@@ -8,7 +8,6 @@
 # with overlap:runtime-error too, so that a seek may only go ahead; and
 # negative-size:rest-of-packet, for binary data of size -1;
 # size-range:characters, for a string of 2 to 4 characters;
-# restriction-pattern:whole, for a string its restrictionPattern must match;
 # signed-one-bit:arithmetic, for 1-bit signed integers; bcd-size:nibbles, for
 # BCD of 12 bits; wide-calibration:double, for a calibrated integer of 128 bits;
 # float-size:any-listed-size, for 128-bit IBM and 16-bit TI floats;

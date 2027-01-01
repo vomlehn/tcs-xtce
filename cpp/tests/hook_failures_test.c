@@ -52,7 +52,7 @@
  * context-none-active takes tcs-xtce 0's reading (incomplete 42). */
 #define BASE                                                                \
 	"custom-alarm-level:hook-level,algorithm-names:share,"              \
-	"trigger-update:every-sample,context-none-active:normal"
+	"context-none-active:normal"
 
 static int failures = 0;
 

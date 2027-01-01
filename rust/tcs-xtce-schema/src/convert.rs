@@ -1567,73 +1567,6 @@ impl Types {
     }
 }
 
-/// The attributes of an alarm that say when it is raised or cleared,
-/// which a ContextAlarm given its type's DefaultAlarm's conditions takes
-/// with them.
-const ALARM_ATTRS: [&str; 3] =
-    ["defaultAlarmLevel", "minConformance", "minViolations"];
-
-/// Whether an alarm, a DefaultAlarm or a ContextAlarm, defines any alarm
-/// condition: any content but its ContextMatch and its ancillary data,
-/// or a default level other than normal.
-///
-/// # Arguments
-///
-/// * `e` - The alarm.
-///
-/// # Returns
-///
-/// True if it defines one.
-fn defines_alarm(e: &Element) -> bool {
-    e.elements()
-        .any(|c| !matches!(c.local(), "ContextMatch" | "AncillaryDataSet"))
-        || e.get("defaultAlarmLevel")
-            .is_some_and(|l| l.trim() != "normal")
-}
-
-/// A copy of an element and everything in it, each element of it given
-/// id 0, for the step to number as new.
-///
-/// # Arguments
-///
-/// * `e` - The element.
-///
-/// # Returns
-///
-/// The copy.
-fn fresh_copy(e: &Element) -> Element {
-    let mut c = e.clone();
-    let mut f = |k: &mut Element, _: &[String]| k.id = 0;
-    visit(&mut c, &mut Vec::new(), &mut f);
-    c
-}
-
-/// Gives a ContextAlarm that defines no alarm its type's DefaultAlarm's
-/// conditions, in place of any it had, so that it gives what the
-/// DefaultAlarm gives and later contexts are not consulted.
-///
-/// # Arguments
-///
-/// * `ca`      - The ContextAlarm.
-/// * `default` - The type's DefaultAlarm.
-fn give_default_alarm(ca: &mut Element, default: &Element) {
-    for a in ALARM_ATTRS {
-        take_attr(ca, a);
-        if let Some(v) = default.get(a) {
-            put_attr(ca, a, &v);
-        }
-    }
-    // The DefaultAlarm's content comes in the order a ContextAlarm has
-    // it, before the ContextMatch, which ends a ContextAlarm in 1.2.
-    let mut at = child_index(ca, "ContextMatch").unwrap_or(0);
-    for c in default.elements() {
-        if c.local() != "AncillaryDataSet" {
-            put_child(ca, at, Node::Element(fresh_copy(c)));
-            at += 1;
-        }
-    }
-}
-
 /// The rules of the step from XTCE 1.2 to 1.3, applied to one element.
 ///
 /// # Arguments
@@ -2023,37 +1956,10 @@ fn rules_up_12_13(
             Ok(_) => {}
         }
     }
-    // empty-context-alarm: 1.3 says a matching ContextAlarm that
-    // defines no alarm means no alarm; 1.2 says nothing of one, and may
-    // mean the DefaultAlarm.  Where the type has no DefaultAlarm that
-    // defines one, the two agree.
-    let default = e
-        .elements()
-        .find(|c| c.local() == "DefaultAlarm")
-        .filter(|d| defines_alarm(d))
-        .cloned();
-    if let (Some(default), Some(list)) =
-        (default, child_mut(e, "ContextAlarmList"))
-    {
-        for c in &mut list.children {
-            let Node::Element(ca) = c else { continue };
-            if ca.local() != "ContextAlarm" || defines_alarm(ca) {
-                continue;
-            }
-            let at = format!("{here}/ContextAlarmList/{}", label(ca));
-            let what = "the ContextAlarm defines no alarm, and XTCE 1.2 \
-                        doesn't say whether, when its context matches, \
-                        that means no alarm or the DefaultAlarm's";
-            let r = cx.point("empty-context-alarm", ca.id, &at, what, out);
-            if r.as_deref() == Some("default-alarm") {
-                give_default_alarm(ca, &default);
-                out.push(Record::Changed(format!(
-                    "{at}: given the DefaultAlarm's conditions, by \
-                     empty-context-alarm:default-alarm"
-                )));
-            }
-        }
-    }
+    // A ContextAlarm that defines no alarm means no alarm where its
+    // context matches, in 1.2 as in 1.3, as a matching context takes
+    // precedence over the DefaultAlarm (contradictory 82): it is kept as
+    // it is.
     // v12-argument-path: 1.2 lets an argument reference be a path, and
     // arguments are no SpaceSystem's members, so it never says what one
     // names; 1.3 allows the argument's name alone.
@@ -2103,10 +2009,11 @@ fn rules_up_12_13(
                     argument";
         cx.point("member-initial-argument-12", e.id, &here, what, out);
     }
-    // set-derivation-12: 1.2 types a ParameterToSet's Derivation as the
-    // abstract MathOperationType, so a document gives it as the one type
-    // derived from that, TriggeredMathOperationType, with a TriggerSet
-    // and an outputParameterRef, which a ParameterToSet has no use for.
+    // 1.2 types a ParameterToSet's Derivation as the abstract
+    // MathOperationType, so a document gives it as the one type derived
+    // from that, TriggeredMathOperationType, with a TriggerSet and an
+    // outputParameterRef, which a ParameterToSet has no use for
+    // (undefined 183).
     if e.local() == "ParameterToSet" {
         set_derivation_12(e, &here, cx, out);
     }
@@ -2121,10 +2028,11 @@ fn rules_up_12_13(
     }
 }
 
-/// Applies set-derivation-12 to an XTCE 1.2 ParameterToSet: under
-/// `ignore-trigger`, its Derivation loses its `xsi:type`, its TriggerSet
-/// and its outputParameterRef, leaving the expression XTCE 1.3's
-/// ArgumentMathOperationType holds; and a ThisParameterOperand in it,
+/// Converts an XTCE 1.2 ParameterToSet's Derivation: it loses its
+/// `xsi:type`, its TriggerSet and its outputParameterRef, leaving the
+/// expression XTCE 1.3's ArgumentMathOperationType holds, as XTCE 1.2
+/// says the Derivation sets the ParameterToSet's own parameter once the
+/// command is verified (undefined 183); and a ThisParameterOperand in it,
 /// which 1.2 calls the calibrator's value, takes calibrator-this's
 /// reading (decision 44 of docs/xtce-version-differences.rst, 1213-105):
 /// under `raw` it becomes a ParameterInstanceRefOperand of the target's
@@ -2148,17 +2056,6 @@ fn set_derivation_12(
         return;
     };
     let at = format!("{here}/Derivation");
-    let what = "the ParameterToSet has a Derivation, which XTCE 1.2 can \
-                give only as a TriggeredMathOperationType, with a \
-                TriggerSet and an outputParameterRef that a ParameterToSet \
-                has no use for: it is set when the command reaches its \
-                setOnVerification stage, into its own parameterRef";
-    if cx
-        .point("set-derivation-12", d.id, &at, what, out)
-        .is_none()
-    {
-        return;
-    }
     // The schema check allows no other attribute named type with a
     // prefix: only XML Schema's xsi:type.
     let typed: Vec<String> = d
@@ -2173,14 +2070,15 @@ fn set_derivation_12(
     {
         if let Some(v) = take_attr(d, a) {
             out.push(Record::Changed(format!(
-                "{at}: @{a}=\"{v}\" left out, by \
-                 set-derivation-12:ignore-trigger"
+                "{at}: @{a}=\"{v}\" left out, as a ParameterToSet's \
+                 Derivation sets its own parameter (undefined 183)"
             )));
         }
     }
     if !take_children(d, "TriggerSet").is_empty() {
         out.push(Record::Changed(format!(
-            "{at}: TriggerSet left out, by set-derivation-12:ignore-trigger"
+            "{at}: TriggerSet left out, as a ParameterToSet's Derivation \
+             is evaluated once the command is verified (undefined 183)"
         )));
     }
     for c in &mut d.children {
@@ -2866,26 +2764,9 @@ mod tests {
     }
 
     #[test]
-    fn refuses_a_12_set_derivation_by_default() {
-        let mut a = Answers::new();
-        a.insert(reading_key("set-derivation-12"), "reject".to_string());
-        let o = set_derivation("<ValueOperand>2</ValueOperand>", &a);
-        assert!(
-            matches!(&o.refused[..], [m]
-                if m.contains("set-derivation-12:reject")
-                    && m.contains("ignore-trigger")),
-            "{:?}",
-            o.refused
-        );
-    }
-
-    #[test]
     fn reads_a_12_set_derivation_without_its_trigger() {
-        let mut a = Answers::new();
-        a.insert(
-            reading_key("set-derivation-12"),
-            "ignore-trigger".to_string(),
-        );
+        // With no reading given: XTCE 1.2 settles it (undefined 183).
+        let a = Answers::new();
         let o = set_derivation("<ValueOperand>2</ValueOperand>", &a);
         assert!(o.done(), "{:?} {:?}", o.refused, o.needs);
         let text = o.doc.unwrap().write();
@@ -2907,10 +2788,6 @@ mod tests {
         // XTCE 1.2 calls ThisParameterOperand the calibrator's value
         // (1213-105, decision 44): calibrator-this decides.
         let mut a = Answers::new();
-        a.insert(
-            reading_key("set-derivation-12"),
-            "ignore-trigger".to_string(),
-        );
         a.insert(reading_key("calibrator-this"), "reject".to_string());
         let o = set_derivation("<ThisParameterOperand/>", &a);
         assert!(
@@ -2937,10 +2814,6 @@ mod tests {
         // calibrator-this:calibrated: XTCE 1.3 reads the operand as the
         // target's calibrated value, so it is kept (the user, 2026-12-28).
         let mut a = Answers::new();
-        a.insert(
-            reading_key("set-derivation-12"),
-            "ignore-trigger".to_string(),
-        );
         a.insert(reading_key("calibrator-this"), "calibrated".to_string());
         let o = set_derivation("<ThisParameterOperand/>", &a);
         assert!(o.done(), "{:?} {:?}", o.refused, o.needs);

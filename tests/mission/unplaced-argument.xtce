@@ -1,16 +1,15 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Commands whose entries' include conditions compare an argument that
-     no entry of the command places, for the readings of undefined 171
-     (resolve-open point condition-unplaced-argument). The Makefile
-     generates its Rust with condition-unplaced-argument:argument-value,
-     argument-no-value:zero, fixed-value-check:ignore,
+     no entry of the command places (undefined 171), each comparing the
+     value the program gives the argument. The Makefile generates its Rust
+     with argument-no-value:zero, fixed-value-check:ignore,
      forward-condition:given-value and base-assignments:optional
      (mk/unplaced-argument.mk); rust/tests/condition_unplaced_argument.rs
      tests that Rust, generates the C and the Python itself, and reads the
      mission into the run-time codec.
 
-     Set sends Payload only when Mode, which no entry places, is 2: under
-     argument-value building it tests the Mode the program gives, so Set
+     Set sends Payload only when Mode, which no entry places, is 2:
+     building it tests the Mode the program gives, so Set
      with Mode 2 and Payload 7 is 07, and Set with Mode 1 is empty;
      decoding any Set fails with Undecodable, as the packet never holds
      Mode.
@@ -19,7 +18,7 @@
      with Mode 1 and Level 5 it is AA 05, and with Mode 2 it is empty.
 
      Plain compares Count, an argument its first entry places, and is
-     read and decoded as before under every reading: 03 09 for Count 3
+     read and decoded as any condition is, also as Yamcs: 03 09 for Count 3
      and Value 9.
 
      Gate sends Pay only when Sel, which no entry places, is 1. GateOn,

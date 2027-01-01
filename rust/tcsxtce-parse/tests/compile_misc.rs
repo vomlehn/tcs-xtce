@@ -1811,9 +1811,12 @@ fn a_check_smaller_than_its_field_is_refused_on_request() {
 }
 
 #[test]
-fn a_reference_names_an_alias_on_request() {
-    // XTCE 1.3 reserves ':' for alias namespaces; the Element Description
-    // says no reference names an alias (contradictory 70).
+fn a_reference_never_names_an_alias() {
+    // Contradictory 70, settled by the schema: its name patterns allow
+    // no ':', and the Element Description says no reference names an
+    // item by an alias. ops:v2:T1 names Temp's alias, and ops:T1, from
+    // a SpaceSystem inside, an alias in the one enclosing it: both are
+    // invalid, with no option.
     let text = mission(
         r#"
         <ParameterTypeSet><IntegerParameterType name="U8" signed="false">
@@ -1823,39 +1826,13 @@ fn a_reference_names_an_alias_on_request() {
           <Parameter name="Temp" parameterTypeRef="U8">
             <AliasSet><Alias nameSpace="ops:v2" alias="T1"/></AliasSet>
           </Parameter>
-          <Parameter name="Other" parameterTypeRef="U8"/>
         </ParameterSet>
         <ContainerSet><SequenceContainer name="P"><EntryList>
           <ParameterRefEntry parameterRef="ops:v2:T1"/>
         </EntryList></SequenceContainer></ContainerSet>"#,
         "",
     );
-    let got = invalid(&text);
-    assert!(got.contains("alias-refs:namespace"), "{got}");
-    let opts = Options::resolving("alias-refs:namespace");
-    let m = compile_with(&[&text], &opts);
-    let n = m.nodes[0].get(&m.recs);
-    assert_eq!(n.fields.len(), 1);
-    assert_eq!(n.fields[0].1.get(&m.recs).name, "Temp");
-    // Two parameters with one alias are ambiguous.
-    let twice = text.replace(
-        r#"<Parameter name="Other" parameterTypeRef="U8"/>"#,
-        r#"<Parameter name="Other" parameterTypeRef="U8"><AliasSet>
-           <Alias nameSpace="ops:v2" alias="T1"/></AliasSet></Parameter>"#,
-    );
-    let got = try_compile_with(&[&twice], &opts)
-        .unwrap_err()
-        .render(Spelling::CommandLine);
-    assert!(got.contains("name one of them"), "{got}");
-}
-
-#[test]
-fn an_alias_in_an_enclosing_space_system_follows_name_scope() {
-    // An unqualified namespace:alias reference is a name, so where it is
-    // looked for is contradictory 29 too: refused under reject, which
-    // refuses one found only in an enclosing SpaceSystem, found under
-    // upward and not found under local.
-    let text = format!(
+    let nested = format!(
         r#"<SpaceSystem xmlns="{NS}" name="Sat">
           <TelemetryMetaData><ParameterTypeSet>
             <IntegerParameterType name="U8" signed="false">
@@ -1872,35 +1849,12 @@ fn an_alias_in_an_enclosing_space_system_follows_name_scope() {
           </ContainerSet></TelemetryMetaData></SpaceSystem>
         </SpaceSystem>"#
     );
-    let read = |scope: &'static str| {
-        let opts = Options {
-            resolve: vec!["alias-refs:namespace", scope],
-            ..Options::default()
-        };
-        try_compile_with(&[&text], &opts)
-    };
-    let got = read("name-scope:reject")
-        .unwrap_err()
-        .render(Spelling::CommandLine);
-    assert!(
-        got.contains(
-            "parameter reference 'ops:T1' in /Sat/Sub: it names /Sat/Temp \
-             in an enclosing SpaceSystem"
-        ),
-        "{got}"
-    );
-    assert!(got.contains("contradictory 29"), "{got}");
-    assert!(got.contains("name-scope:reject rejects it"), "{got}");
-    let m = read("name-scope:upward").unwrap();
-    let n = node(&m, "P");
-    assert_eq!(n.fields[0].1.get(&m.recs).key, "/Sat/Temp");
-    let got = read("name-scope:local")
-        .unwrap_err()
-        .render(Spelling::CommandLine);
-    assert!(
-        got.contains("unresolved parameter reference 'ops:T1' in /Sat/Sub"),
-        "{got}"
-    );
+    for (doc, r) in [(text, "ops:v2:T1"), (nested, "ops:T1")] {
+        let got = invalid(&doc);
+        assert!(got.contains(r), "{got}");
+        assert!(!got.contains("alias-refs"), "{got}");
+        assert!(!got.contains("--resolve-open"), "{got}");
+    }
 }
 
 /// Compiles a packet of an 8-bit or 16-bit field `A` and a checksum field

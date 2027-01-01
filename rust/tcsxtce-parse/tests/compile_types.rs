@@ -628,12 +628,14 @@ fn an_alarm_on_an_unknown_label_is_refused() {
 }
 
 #[test]
-fn a_restriction_pattern_is_refused() {
-    // By default (restriction-pattern:reject), as XTCE gives it no
-    // syntax; --skip-unsupported skips what uses it.
-    let text = one_param(&sized_string(r#" restrictionPattern="^A""#, ""), "S");
-    let why = "type /Sat/S: a restrictionPattern, '^A', which XTCE gives \
-               no syntax for";
+fn a_restriction_pattern_outside_the_syntax_read_is_refused() {
+    // By restriction-pattern:reject, the only reading, as XTCE gives it
+    // no syntax (undefined 18) and a lookaround is outside string
+    // alarms' matchPattern; --skip-unsupported skips what uses it.
+    let text =
+        one_param(&sized_string(r#" restrictionPattern="a(?=b)""#, ""), "S");
+    let why = "type /Sat/S: restrictionPattern 'a(?=b)': it has a \
+               lookaround";
     refused(&text, why, "restrictionPattern");
     let m = compile_skipping(&text);
     assert!(m.nodes.is_empty());

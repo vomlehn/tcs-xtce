@@ -2059,8 +2059,8 @@ impl<'a> Reader<'a> {
     /// takes it (contradictory 89), and one with a name directly after an
     /// index, as in `ab[1]c`, which the type's pattern allows and nothing
     /// gives a meaning, under every reading (undefined 143). One holding a
-    /// `:` is left to `--resolve-open alias-refs`; see
-    /// [`crate::path_reference`].
+    /// `:` no reading allows, as no reference names an alias
+    /// (contradictory 70); see [`crate::path_reference`].
     ///
     /// # Arguments
     ///
@@ -2090,7 +2090,7 @@ impl<'a> Reader<'a> {
         let v = self.attr_reference(tag, name, raw)?;
         let where_ = || format!("attribute {name} on <{}>", tag.name);
         match pr::form(&v) {
-            Form::Valid | Form::Alias => Ok(v),
+            Form::Valid => Ok(v),
             Form::NameAfterIndex { at } => Err(self.error_at(
                 tag.offset,
                 format!(

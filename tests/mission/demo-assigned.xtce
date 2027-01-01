@@ -17,9 +17,9 @@
      characters, which the resolution size-range:characters (also in the
      Makefile) reads its SizeRangeInCharacters as: up to 16 bytes of
      UTF-8, as a character may be up to 4. SetTag sends a tag of two
-     capital letters and a digit, which the resolution
-     restriction-pattern:whole (also in the Makefile) reads its
-     restrictionPattern as, matching the whole string. SetBits sends three
+     capital letters and a digit, which its restrictionPattern, anchored
+     at both ends as it may match a part of the string, allows alone.
+     SetBits sends three
      1-bit signed integers, two's complement, sign-magnitude and ones'
      complement, which the resolution signed-one-bit:arithmetic (also in
      the Makefile) reads by each encoding's arithmetic: 0 or -1, and 0 for
@@ -976,7 +976,7 @@
           </DefaultCalibrator>
         </IntegerDataEncoding>
       </IntegerArgumentType>
-      <StringArgumentType name="TagType" restrictionPattern="[A-Z]{2}\d">
+      <StringArgumentType name="TagType" restrictionPattern="^[A-Z]{2}\d$">
         <StringDataEncoding encoding="UTF-8">
           <Variable maxSizeInBits="96">
             <LeadingSize sizeInBitsOfSizeTag="32"/>

@@ -245,8 +245,8 @@ fn a_string_has_the_characters_its_size_range_allows() {
 
 #[test]
 fn a_string_matches_its_restriction_pattern() {
-    // restriction-pattern:whole: two capital letters and a digit, the
-    // whole string.
+    // ^[A-Z]{2}\d$: two capital letters and a digit, the whole string,
+    // as the pattern anchors it at both ends.
     let p = SetTag { tag: "AB1".into() };
     let bytes = p.to_bytes().unwrap();
     assert_eq!(bytes, call_sign_packet("AB1"));

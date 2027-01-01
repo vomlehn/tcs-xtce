@@ -263,7 +263,6 @@ impl Compiler<'_> {
                 vtype: Some(vt),
                 optional: false,
                 checksum: false,
-                caller_value: false,
                 initial: None,
                 fill: InitialFill::Element,
                 copy: Vec::new(),
@@ -1712,29 +1711,6 @@ impl Compiler<'_> {
                     )),
                     None => None,
                 };
-                let bound: Vec<&[Term]> = cases
-                    .iter()
-                    .filter_map(|c| match c {
-                        CalCase::Bound(t, _) => Some(t.as_slice()),
-                        CalCase::Unbound(..) => None,
-                    })
-                    .collect();
-                if c.no_default
-                    && self.resolve.is("context-no-match", "reject")
-                    && !self.always_matches(&bound)
-                {
-                    return crate::resolve::rejected(
-                        "context-no-match",
-                        where_,
-                        "its encoding has context calibrators and no \
-                         DefaultCalibrator, and none of the contexts' \
-                         criteria may hold: XTCE doesn't say whether the \
-                         value is then its raw value or in error \
-                         (undefined 94); give a DefaultCalibrator, or \
-                         contexts that compare one value with a constant \
-                         by == and by !=",
-                    );
-                }
                 // Under validity-effect:withhold-calibration (undefined
                 // 119) the cases see a value withheld by its
                 // ValidityCondition as absent.
@@ -1750,7 +1726,6 @@ impl Compiler<'_> {
                     cases,
                     default,
                     bound: true,
-                    refuse_unmatched: c.refuse_unmatched,
                     no_default: c.no_default,
                     held,
                 }))

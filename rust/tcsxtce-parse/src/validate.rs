@@ -356,13 +356,9 @@ pub fn check(
     let unreadable = problems.iter().all(|p| p.domain == DOMAIN_PARSER);
     let lines = Lines::new(text);
     let prefix = xtce_prefix(doc);
-    let excused = excused_by_readings(&problems, resolve);
     let mut found: Vec<Found> = Vec::new();
     let mut seen: Vec<Option<String>> = Vec::new();
     for p in &problems {
-        if excused.contains(&(p.node_path.clone(), attribute_named(p))) {
-            continue;
-        }
         // An identity constraint's complaint at a node already refused,
         // such as a key whose field is the value refused, says nothing
         // more.
@@ -371,14 +367,7 @@ pub fn check(
         }
         seen.push(p.node_path.clone());
         let at = p.node_path.as_deref().and_then(|n| place(doc, n));
-        let mut message = words(p, at.as_ref(), &prefix, version);
-        if alias_reading_takes(p) {
-            message.push_str(
-                "; or, if it names an item through an alias's namespace, \
-                 as namespace:alias, which XTCE 1.3 reserves ':' for, give \
-                 \x01--resolve-open alias-refs:namespace to read it so",
-            );
-        }
+        let message = words(p, at.as_ref(), &prefix, version);
         // At the element or attribute the node path names; else where
         // libxml2 says, which for a problem found in checking against a
         // schema is a line alone (column 0): that is given as it is,
@@ -428,115 +417,6 @@ pub fn check(
     } else {
         Refusal::Invalid(invalid)
     })
-}
-
-/// Names the attribute a problem is about, as libxml2 writes it.
-///
-/// # Arguments
-///
-/// * `p` - The problem.
-///
-/// # Returns
-///
-/// The attribute's name, such as `parameterRef` or
-/// `{http://www.w3.org/XML/1998/namespace}lang`; `None` for an element's
-/// text or content.
-fn attribute_named(p: &Problem) -> Option<String> {
-    quoted(&p.message, ", attribute '").map(str::to_string)
-}
-
-/// Finds the values a chosen `--resolve-open` reading accepts though the
-/// schema refuses them, so that the reading, not the schema, decides.
-///
-/// Under `alias-refs:namespace` (contradictory 70), a reference may name
-/// an item by an alias, as `namespace:alias`, which no pattern of the
-/// schema's references allows, since none allows a `:`. A reference the
-/// schema's pattern refuses is excused when it holds a `:` and is one
-/// the pattern allows once each step's `namespace:` is read as one
-/// character of a name, so that the alias stands as the rest of the
-/// name: `ops:v2:T1` as `NT1`, and `/S/ops:A[2]` as `/S/NA[2]`. The
-/// reader then judges the alias, as it did before documents were
-/// checked.
-///
-/// # Arguments
-///
-/// * `problems` - What libxml2 reported.
-/// * `resolve`  - The readings chosen.
-///
-/// # Returns
-///
-/// Each excused value's node path and attribute, as [`attribute_named`]
-/// gives it; every problem there, the pattern's and the type's that
-/// follows it, is left out.
-fn excused_by_readings(
-    problems: &[Problem],
-    resolve: &Resolutions,
-) -> Vec<(Option<String>, Option<String>)> {
-    if !resolve.is("alias-refs", "namespace") {
-        return Vec::new();
-    }
-    problems
-        .iter()
-        .filter(|p| alias_reading_takes(p))
-        .map(|p| (p.node_path.clone(), attribute_named(p)))
-        .collect()
-}
-
-/// Says whether a value the schema's pattern refuses is one that
-/// `--resolve-open alias-refs:namespace` reads: it holds a `:`, and the
-/// pattern allows it once each step's `namespace:` is read as one
-/// character of a name (see
-/// [`excused_by_readings`]).
-///
-/// # Arguments
-///
-/// * `p` - What libxml2 reported.
-///
-/// # Returns
-///
-/// Whether it is such a pattern refusal.
-fn alias_reading_takes(p: &Problem) -> bool {
-    if p.code != PATTERN || p.domain == DOMAIN_PARSER {
-        return false;
-    }
-    let (Some(value), Some(pattern)) = (&p.str1, &p.str2) else {
-        return false;
-    };
-    if !value.contains(':') {
-        return false;
-    }
-    // Each step's namespace stands as one character of a name, so that
-    // the alias is judged as the rest of the name, and whether a name of
-    // one character may have an index or a member is left to
-    // path-short-name, as the reader leaves it (contradictory 89).
-    let names: Vec<String> = value
-        .split('/')
-        .map(|step| match step.rsplit_once(':') {
-            Some((_, alias)) => format!("N{alias}"),
-            None => step.to_string(),
-        })
-        .collect();
-    crate::regex::compile_pattern(pattern)
-        .is_ok_and(|dfa| dfa_accepts(&dfa, &names.join("/")))
-}
-
-/// Says whether an automaton accepts the whole of a string.
-///
-/// # Arguments
-///
-/// * `dfa` - The automaton.
-/// * `s`   - The string.
-///
-/// # Returns
-///
-/// Whether it does.
-fn dfa_accepts(dfa: &crate::model::Dfa, s: &str) -> bool {
-    crate::packet::dfa_accepts(
-        &dfa.starts,
-        &dfa.trans,
-        &dfa.accept,
-        s.as_bytes(),
-    )
 }
 
 /// Reads a document checked against its schema first, as reading a whole
@@ -591,10 +471,6 @@ pub fn checked<T>(
 /// libxml2's `XML_SCHEMAV_CVC_IDC`: an identity constraint (a key, a
 /// unique constraint or a key reference) broken.
 const IDC: i32 = 1877;
-
-/// libxml2's code for a value its type's pattern doesn't match,
-/// XML_SCHEMAV_CVC_PATTERN_VALID.
-const PATTERN: i32 = 1839;
 
 /// Makes one error of each place refused.
 ///

@@ -1,7 +1,6 @@
 //! Whether two sets of criteria can't hold for one packet: the test
-//! `--resolve-open derived-match:reject` (undefined 24 and 36) and
-//! `context-alarms:reject` (contradictory 82) refuse with, accepting only
-//! criteria that are known to exclude each other.
+//! `--resolve-open derived-match:reject` (undefined 24 and 36) refuses
+//! with, accepting only criteria that are known to exclude each other.
 //!
 //! Criteria exclude each other where no value of what they compare can
 //! meet the comparisons with constants of both: those of one value are
@@ -280,28 +279,13 @@ fn may_hold<'r>(
 type Within<'n> = Option<&'n Shared<Node>>;
 
 impl Compiler<'_> {
-    /// Says whether two sets of criteria, each holding when all its terms
-    /// do, can't hold at once: where the comparisons with constants of
-    /// both leave some one value nothing it can be, as the module says.
-    ///
-    /// # Arguments
-    ///
-    /// * `a` - The first's terms.
-    /// * `b` - The second's.
-    ///
-    /// # Returns
-    ///
-    /// Whether they are known to exclude each other.
-    pub(super) fn exclusive(&self, a: &[Term], b: &[Term]) -> bool {
-        self.exclusive_in(a, None, b, None)
-    }
-
     /// Says whether the criteria of two containers or meta-commands
-    /// derived from one can't hold at once, as [`Compiler::exclusive`]
-    /// does, taking an entry of each that lies the same number of bits
-    /// from where the two start, before which each has only entries of a
-    /// fixed size, and that has the same type, as one value: the two read
-    /// the same bits of a packet the same way.
+    /// derived from one can't hold at once, where the comparisons with
+    /// constants of both leave some one value nothing it can be, as the
+    /// module says, taking an entry of each that lies the same number of
+    /// bits from where the two start, before which each has only entries
+    /// of a fixed size, and that has the same type, as one value: the two
+    /// read the same bits of a packet the same way.
     ///
     /// # Arguments
     ///

@@ -324,10 +324,7 @@ fn a_context_calibrator_reads_the_tables_value() {
         </SequenceContainer>"#;
     let text = doc(PLAIN_A, ct, containers, "");
     // Where no context holds, the raw value is the value (undefined 94).
-    let m = read(
-        &text,
-        &["calibrated-rounding:half-even", "context-no-match:raw"],
-    );
+    let m = read(&text, &["calibrated-rounding:half-even"]);
     let cvt = table(&m);
     // No context holds: the raw value, uncalibrated.
     assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[7], "C"), Some(7));

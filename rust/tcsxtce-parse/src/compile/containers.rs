@@ -5159,7 +5159,6 @@ impl<'a> Compiler<'a> {
                 vtype: None,
                 optional: false,
                 checksum: false,
-                caller_value: false,
                 initial: None,
                 fill: InitialFill::Element,
                 copy: Vec::new(),

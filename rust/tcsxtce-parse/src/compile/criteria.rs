@@ -6232,39 +6232,16 @@ impl Compiler<'_> {
             }
             (found, rest)
         };
-        // The schema reads useCalibratedValue alike for parameters and
-        // arguments; the Element Description reverses it for command
-        // arguments, raw unless it is false (contradictory 38).
-        let reversed = r.arg
-            && self
-                .resolve
-                .is("argument-calibrated", "reversed-for-commands");
-        // The readings differ for a value whose raw value isn't the value
-        // itself, written alike.
-        if r.arg && self.resolve.is("argument-calibrated", "reject") {
-            let same = (raw_is_value(&vt, &self.resolve)
-                || matches!(raw_form(&vt, &name, where_), Ok(RawForm::Held)))
-                && vt.kind != "enum"
-                && !is_time(&vt);
-            if !same {
-                return crate::resolve::rejected(
-                    "argument-calibrated",
-                    where_,
-                    &format!(
-                        "a comparison on argument {name}, whose raw value \
-                     differs from its calibrated one, reads one of them \
-                     by one reading of useCalibratedValue and the other \
-                     by another (contradictory 38)"
-                    ),
-                );
-            }
-        }
+        // useCalibratedValue reads alike for parameters and arguments: an
+        // argument's comparison is the same as a parameter's, the
+        // calibrated value by default (contradictory 38, settled by the
+        // schema's ArgumentInstanceRefType).
         let raw = if self.received && local.get(&self.recs).computed() {
             // A checksum field holds no field of the record: an alarm
             // reads the value received, kept beside them. It is a plain
             // unsigned integer, whose raw value is the value.
             Some(RawForm::Kept(vt.clone()))
-        } else if (r.calibrated == Some(false)) != reversed
+        } else if r.calibrated == Some(false)
             && !raw_is_value(&vt, &self.resolve)
         {
             Some(raw_form(&vt, &name, where_)?)
