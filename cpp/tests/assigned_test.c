@@ -204,27 +204,32 @@ static size_t count(const uint8_t* in, size_t n, uint8_t* out, size_t cap) {
 }
 
 /** Checks binary data of size -1 with --match-implementation
- * negative-size:yamcs: the rest of the packet, or what a decoding algorithm
- * takes of it. */
-static void rest_of_packet(void) {
-	static const uint8_t rest[] = {9, 1, 2, 3};
+ * negative-size:yamcs, as Yamcs 5.14.2 reads it: all of it written, none
+ * read (DataEncodingEncoder.encodeRawBinary,
+ * DataEncodingDecoder.extractRawBinary), or what a decoding algorithm
+ * takes. */
+static void negative_size(void) {
+	static const uint8_t whole[] = {9, 1, 2, 3, 7};
+	static const uint8_t none[] = {9, 7};
 	static const uint8_t counted[] = {2, 0xaa, 0xbb, 7};
 	static uint8_t buf[asg_SetCounted_MAX_BYTES];
-	static asg_SetRest r, rback;
+	static asg_SetNegative r, rback;
 	static asg_SetCounted c, cback;
 	size_t len = 0;
 	xtce_pk_error err;
 	r.head = 9;
-	r.rest.len = 3;
-	memcpy(r.rest.data, rest + 1, 3);
-	CHECK(asg_SetRest_encode(&r, buf, sizeof buf, &len, &err)
+	r.blob.len = 3;
+	memcpy(r.blob.data, whole + 1, 3);
+	r.tail = 7;
+	CHECK(asg_SetNegative_encode(&r, buf, sizeof buf, &len, &err)
 	      == XTCE_PK_OK);
-	CHECK(len == sizeof rest && memcmp(buf, rest, len) == 0);
-	CHECK(asg_SetRest_decode(&rback, buf, len, &err) == XTCE_PK_OK);
-	CHECK(rback.head == 9 && rback.rest.len == 3
-	      && memcmp(rback.rest.data, rest + 1, 3) == 0);
-	CHECK(asg_SetRest_decode(&rback, buf, 1, &err) == XTCE_PK_OK);
-	CHECK(rback.rest.len == 0);
+	CHECK(len == sizeof whole && memcmp(buf, whole, len) == 0);
+	CHECK(asg_SetNegative_decode(&rback, none, sizeof none, &err)
+	      == XTCE_PK_OK);
+	CHECK(rback.head == 9 && rback.blob.len == 0 && rback.tail == 7);
+	/* Blob's bytes aren't read back: the packet is too long. */
+	CHECK(asg_SetNegative_decode(&rback, whole, sizeof whole, &err)
+	      != XTCE_PK_OK);
 	asg_hook_uncount = uncount;
 	asg_hook_count = count;
 	c.counted.len = 2;
@@ -1543,7 +1548,7 @@ int main(void) {
 	fixed_size();
 	nested_condition();
 	gap();
-	rest_of_packet();
+	negative_size();
 	size_range();
 	restriction_pattern();
 	one_bit();

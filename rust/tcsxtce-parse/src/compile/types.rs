@@ -2250,9 +2250,10 @@ impl Compiler<'_> {
                 // Its size is the embedded packet's own length field, not
                 // the rest of the packet.
                 return unsupported(format!(
-                    "{where_}: binary data of size -1 with AncillaryData \
-                     Yamcs:EmbeddedTc, an embedded command whose own \
-                     packet length gives its size, {YAMCS_EXTENSION}"
+                    "{where_}: binary data of a negative size with \
+                     AncillaryData Yamcs:EmbeddedTc, an embedded command \
+                     whose own packet length gives its size, \
+                     {YAMCS_EXTENSION}"
                 ));
             }
             if b.transform.is_some() {
@@ -2433,8 +2434,9 @@ impl Compiler<'_> {
                     }
                     Encoding::Binary(b) if b.rest => {
                         return unsupported(format!(
-                            "{where_}: a string held as binary data of size \
-                             -1, the rest of the packet, is not implemented"
+                            "{where_}: a string held as binary data of a \
+                             negative size, which \x01--match-implementation \
+                             negative-size:yamcs reads, is not implemented"
                         ))
                     }
                     Encoding::String(_) | Encoding::Binary(_) => {}
@@ -2894,11 +2896,11 @@ impl Compiler<'_> {
         // An element may itself be an array, and its size may come from
         // another value: each packet entry binds it.
         let elem = self.part_vtype(&ekey, table, value_only)?;
-        if elem.enc.takes_rest() {
+        if elem.enc.yamcs_negative() {
             return unsupported(format!(
-                "{where_}: elements of type {}, binary data of size -1 that \
-                 takes the rest of the packet, which an array element \
-                 can't: only a packet's last entry can",
+                "{where_}: elements of type {}, binary data of a negative \
+                 size, which \x01--match-implementation negative-size:yamcs \
+                 doesn't yet read as an array element: give it a size",
                 qname(&ekey)
             ));
         }
@@ -3394,11 +3396,12 @@ impl Compiler<'_> {
             let mkey =
                 self.resolve_type(&m.type_ref, path, table, "member type")?;
             let mt = self.part_vtype(&mkey, table, value_only)?;
-            if mt.enc.takes_rest() {
+            if mt.enc.yamcs_negative() {
                 return unsupported(format!(
-                    "{where_}: member {} of type {}, binary data of size -1 \
-                     that takes the rest of the packet, which a member \
-                     can't: only a packet's last entry can",
+                    "{where_}: member {} of type {}, binary data of a \
+                     negative size, which \x01--match-implementation \
+                     negative-size:yamcs doesn't yet read as a member: give \
+                     it a size",
                     m.name,
                     qname(&mkey)
                 ));
@@ -4724,8 +4727,9 @@ impl Compiler<'_> {
     /// # Errors
     ///
     /// Invalid, if its size is negative, which a number of bits can't be
-    /// (undefined 52), but for -1 under `--match-implementation
-    /// negative-size:yamcs`, which reads it as Yamcs does; Unsupported,
+    /// (undefined 52), but under `--match-implementation
+    /// negative-size:yamcs`, which reads one that fits 32 bits as Yamcs
+    /// 5.14.2 does; Unsupported,
     /// if it isn't whole bytes, unless `binary-partial:right-aligned`
     /// reads it (undefined 5).
     fn binary_encoding(
@@ -4757,21 +4761,41 @@ impl Compiler<'_> {
                 b.dyn_ = Some(*d);
                 Ok(b)
             }
-            IntValue::Int(-1)
-                if self.resolve.departs(NEGATIVE_SIZE).is_some() =>
+            IntValue::Int(n)
+                if n < 0
+                    && n >= i64::from(i32::MIN)
+                    && self.resolve.departs(NEGATIVE_SIZE).is_some() =>
             {
-                // The rest of the packet, or what a decoding algorithm
-                // takes of it, as Yamcs reads it (undefined 52).
+                // As Yamcs 5.14.2 reads it (undefined 52): encoding
+                // writes all the value's bytes
+                // (DataEncodingEncoder.encodeRawBinary); decoding reads
+                // the size divided by 8, rounded toward zero, bytes,
+                // none or a failure (DataEncodingDecoder.extractRawBinary),
+                // or what a decoding algorithm takes
+                // (DataEncodingDecoder.extractRaw). Entries may follow it.
                 let mut b = BinaryEnc::new(MAX_FIELD_BITS);
                 b.rest = true;
+                b.negative = n;
                 Ok(b)
             }
-            IntValue::Int(-1) => invalid(format!(
-                "{where_}: binary size -1 is negative, and SizeInBits is \
+            IntValue::Int(n) if n < 0 => invalid(format!(
+                "{where_}: binary size {n} is negative, and SizeInBits is \
                  the number of bits the value occupies (undefined 52): give \
-                 it a size, or give \x01--match-implementation \
-                 {NEGATIVE_SIZE}:yamcs to read it as Yamcs does, as the rest \
-                 of the packet, or what a decoding algorithm takes of it"
+                 it a size{}",
+                if n >= i64::from(i32::MIN) {
+                    format!(
+                        ", or give \x01--match-implementation \
+                         {NEGATIVE_SIZE}:yamcs to read it as Yamcs does: \
+                         encoding writes all the value's bytes, and \
+                         decoding reads none (a size of -1 to -7) or fails \
+                         (-8 or less), unless a decoding algorithm says how \
+                         many it takes"
+                    )
+                } else {
+                    // Yamcs's XtceStaxReader casts the size to a 32-bit
+                    // int, which this one doesn't fit.
+                    String::new()
+                }
             )),
             IntValue::Int(n) => {
                 let bits = size(n, "binary", where_)?;

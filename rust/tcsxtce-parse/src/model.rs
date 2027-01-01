@@ -1317,9 +1317,16 @@ pub struct BinaryEnc {
     pub bits: i64,
     /// The bits another value gives it, at most `bits`.
     pub dyn_: Option<DynSize>,
-    /// Whether it takes the rest of the packet, at most `bits` (the
-    /// Yamcs reading of a SizeInBits of -1, `negative-size:yamcs`).
+    /// Whether its fixed SizeInBits is negative, read as Yamcs 5.14.2
+    /// reads it under `--match-implementation negative-size:yamcs`
+    /// (undefined 52): encoding writes all the value's bytes, at most
+    /// `bits` (`DataEncodingEncoder.encodeRawBinary`), and decoding reads
+    /// the bytes `negative` gives, none or a failure
+    /// (`DataEncodingDecoder.extractRawBinary`), entries following it as
+    /// usual.
     pub rest: bool,
+    /// Where `rest` holds, the negative SizeInBits; 0 otherwise.
+    pub negative: i64,
     /// Whether each byte's least significant bit is first.
     pub lsb: bool,
     /// The names of its from-binary and to-binary transform algorithms.
@@ -1345,6 +1352,7 @@ value_record!(
         bits,
         dyn_ as "dyn",
         rest,
+        negative,
         lsb,
         transform,
         pad,
@@ -1367,6 +1375,7 @@ impl BinaryEnc {
             bits,
             dyn_: None,
             rest: false,
+            negative: 0,
             lsb: false,
             transform: None,
             pad: 0,
@@ -2050,13 +2059,13 @@ impl Encoding {
         }
     }
 
-    /// Says whether it is binary data that takes the rest of the packet
-    /// (`negative-size:yamcs`), not what a decoding algorithm takes.
+    /// Says whether it is binary data of a negative size, read as Yamcs
+    /// reads it (`negative-size:yamcs`) without a decoding algorithm.
     ///
     /// # Returns
     ///
-    /// Whether it does.
-    pub fn takes_rest(&self) -> bool {
+    /// Whether it is.
+    pub fn yamcs_negative(&self) -> bool {
         matches!(self, Encoding::Binary(e) if e.rest)
     }
 

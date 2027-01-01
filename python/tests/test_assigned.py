@@ -292,12 +292,17 @@ class AssignedTest(unittest.TestCase):
             asg.SetScaled.decode(bytes([0x80] + [0] * 11))
         self.assertEqual(e.exception.kind, "OutOfRange")
 
-    def test_binary_data_of_size_minus_one_is_the_rest_of_the_packet(self):
-        p = asg.SetRest(head=9, rest=bytes([1, 2, 3]))
-        data = p.to_bytes()
-        self.assertEqual(data, bytes([9, 1, 2, 3]))
-        self.assertEqual(asg.SetRest.decode(data), p)
-        self.assertEqual(asg.SetRest.decode(bytes([9])).rest, b"")
+    def test_size_minus_one_is_written_whole_and_read_as_none(self):
+        # As Yamcs 5.14.2: DataEncodingEncoder.encodeRawBinary writes all
+        # of it, DataEncodingDecoder.extractRawBinary reads -1 / 8, 0,
+        # bytes.
+        p = asg.SetNegative(head=9, blob=bytes([1, 2, 3]), tail=7)
+        self.assertEqual(p.to_bytes(), bytes([9, 1, 2, 3, 7]))
+        got = asg.SetNegative.decode(bytes([9, 7]))
+        self.assertEqual((got.head, got.blob, got.tail), (9, b"", 7))
+        # Blob's bytes aren't read back: the packet is too long.
+        with self.assertRaises(PacketError):
+            asg.SetNegative.decode(bytes([9, 1, 2, 3, 7]))
 
     def test_a_decoding_algorithm_says_how_much_of_the_rest_it_takes(self):
         def uncount(b):

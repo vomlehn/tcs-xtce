@@ -2047,12 +2047,12 @@ impl<'m> Cx<'m> {
                     Some(d) if e.dyn_bits => self.size(&d.in_bits(), r, f),
                     Some(d) => self.size(d, r, f),
                     None if e.rest => {
-                        // The rest of the packet
-                        // (negative-size:yamcs).
+                        // A negative size, read as Yamcs reads it: no
+                        // bytes, or a failure (negative-size:yamcs).
                         return format!(
-                            "{{ let n = r.rest_bytes({}, {f})?; \
+                            "{{ let n = r.negative_bytes({}, {f})?; \
                              r.{read}(n, {f})? }}",
-                            e.bits / 8
+                            e.negative
                         );
                     }
                     None if e.partial() => e.bits.to_string(),

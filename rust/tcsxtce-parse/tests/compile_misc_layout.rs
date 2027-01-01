@@ -1036,8 +1036,8 @@ fn indirect_rejected() {
 
 /// Builds telemetry with a parameter named by a string. Container P has a
 /// string N, of at most 8 bytes, that names the parameter after it, and
-/// then Z. LongName12 is too long for N to name, and R, which takes the
-/// rest of the packet, can't be read there.
+/// then Z. LongName12 is too long for N to name, and R, whose size Z
+/// gives, can't be read there, before Z.
 ///
 /// # Returns
 ///
@@ -1054,7 +1054,8 @@ fn named_mission() -> String {
           <Variable maxSizeInBits="72"><LeadingSize sizeInBitsOfSizeTag="8"/>
           </Variable></StringDataEncoding></StringParameterType>
           <BinaryParameterType name="RT"><BinaryDataEncoding><SizeInBits>
-          <FixedValue>-1</FixedValue></SizeInBits></BinaryDataEncoding>
+          <DynamicValue><ParameterInstanceRef parameterRef="Z"/>
+          </DynamicValue></SizeInBits></BinaryDataEncoding>
           </BinaryParameterType>
         </ParameterTypeSet>
         <ParameterSet>

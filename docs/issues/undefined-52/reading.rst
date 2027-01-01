@@ -12,13 +12,15 @@
     values that may well be negative, and says nothing of sizes; no XTCE
     document gives ``-1`` or any negative size a special meaning.
 
-    ``--match-implementation negative-size:yamcs`` reads ``-1`` much as
-    Yamcs does (see the manual's table of departures): encoding writes
-    all the bytes of the value; data that a
-    ``FromBinaryTransformAlgorithm`` decodes is offered the rest of the
-    packet, and the algorithm says how much it takes, and entries may
-    follow it; other data, decoding, takes the rest of the packet,
-    whole bytes of it, and must be the packet's last entry. Its
-    ``Yamcs:EmbeddedTc`` form is still refused, as is ``-1`` on a
-    string, an array element, an aggregate member or a container's
-    ``BinaryEncoding``, and any other negative size.
+    ``--match-implementation negative-size:yamcs`` reads a negative
+    size as Yamcs 5.14.2 does (see the manual's table of departures,
+    and the user's decision Q-dp-7, 2027-01-01): encoding writes all
+    the bytes of the value; data that a ``FromBinaryTransformAlgorithm``
+    decodes is offered the rest of the packet, and the algorithm says
+    how much it takes; other data, decoding, takes the size divided by
+    8, rounded toward zero, bytes: none for ``-1`` to ``-7``, and a
+    failure for ``-8`` or less. Entries may follow it. Its
+    ``Yamcs:EmbeddedTc`` form is still refused, as is a negative size
+    on a string, an array element, an aggregate member, in a repeated
+    container or on a container's ``BinaryEncoding``, and one that
+    doesn't fit 32 bits.

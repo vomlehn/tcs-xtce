@@ -1017,11 +1017,18 @@ fn string_as_binary() {
             </ContainerSet>"#,
         "",
     );
-    let m = try_compile_with(&[&text], &Options::skipping()).unwrap();
+    // R's SizeInBits of -1, read as Yamcs reads it, holds no string that
+    // tcs-xtce reads yet.
+    let opts = Options {
+        skip: true,
+        matching: vec!["negative-size:yamcs"],
+        ..Options::default()
+    };
+    let m = try_compile_with(&[&text], &opts).unwrap();
     let vt = field_vt(&m, 0);
     assert_eq!((vt.kind.as_str(), vt.enc.bits()), ("string", 24));
     assert!(
-        m.skipped[0].contains("a binary SizeInBits of -1"),
+        m.skipped[0].contains("binary data of a negative size"),
         "{:?}",
         m.skipped
     );

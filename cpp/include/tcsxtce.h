@@ -1283,18 +1283,19 @@ void xtce_pk_read_set_lsb(xtce_pk_reader* r, bool lsb);
 int xtce_pk_read_tag(xtce_pk_reader* r, unsigned bits, const char* f,
 		     uint64_t* out);
 
-/** Counts the bytes from the current position to the end of the packet,
- * for binary data that takes the rest of it (the Yamcs reading of a
- * SizeInBits of -1, --match-implementation negative-size:yamcs).
+/** Gives the bytes decoding reads of binary data whose fixed SizeInBits
+ * is negative, as Yamcs 5.14.2 reads it (--match-implementation
+ * negative-size:yamcs): the size in bits divided by 8, rounded toward
+ * zero, as its DataEncodingDecoder.extractRawBinary takes it.
  *
- * @param r    The reader.
- * @param max  The most bytes the field holds.
- * @param f    The field, for the error.
- * @param out  Filled in with the field's size in bytes.
- * @return     0, or XTCE_PK_BAD_SIZE unless the bits left are whole
- *             bytes, at most `max` of them. */
-int xtce_pk_read_rest(xtce_pk_reader* r, size_t max, const char* f,
-		      size_t* out);
+ * @param r             The reader.
+ * @param size_in_bits  The SizeInBits, negative.
+ * @param f             The field, for the error.
+ * @param out           Filled in with the bytes to read: none.
+ * @return              0, or XTCE_PK_BAD_SIZE for a size of -8 or
+ *                      less. */
+int xtce_pk_read_negative(xtce_pk_reader* r, int64_t size_in_bits,
+			  const char* f, size_t* out);
 
 /** Reads bytes of a string or binary data in the reader's bit order (see
  * xtce_pk_read_set_lsb); called as (r, n, f, out).

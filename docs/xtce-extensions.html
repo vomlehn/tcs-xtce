@@ -526,9 +526,9 @@ takes <tt class="docutils literal">SizeInBits / 8</tt> bytes, 0 for <tt class="d
 schema allows it, as a <tt class="docutils literal">FixedValue</tt> is any <tt class="docutils literal">xs:long</tt>, but XTCE
 gives it no meaning (<a class="reference external" href="xtce-issues.html#undefined-52">undefined 52</a>), and a number of bits can't be
 negative. tcs-xtce refuses it as invalid; <tt class="docutils literal"><span class="pre">--match-implementation</span>
-<span class="pre">negative-size:yamcs</span></tt> reads it much as Yamcs does (the manual's table
-of departures says where it differs), but for <tt class="docutils literal">Yamcs:EmbeddedTc</tt>,
-which it still refuses.</dd>
+<span class="pre">negative-size:yamcs</span></tt> reads it as Yamcs does (the manual's table of
+departures says how, and what it doesn't read yet), but for
+<tt class="docutils literal">Yamcs:EmbeddedTc</tt>, which it still refuses.</dd>
 <dt><tt class="docutils literal">_yamcs_ignore</tt></dt>
 <dd>A string's <tt class="docutils literal">Variable</tt> size from a <tt class="docutils literal">ParameterInstanceRef</tt> to
 <tt class="docutils literal">_yamcs_ignore</tt>, a name for no parameter, so that the

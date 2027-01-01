@@ -3445,14 +3445,14 @@ impl<'m> CEmitter<'m> {
                     }
                     Some(dy) => self.size_dyn(dy, "r->err", f, r, d, "n"),
                     None => {
-                        // The rest of the packet
-                        // (negative-size:yamcs).
+                        // A negative size, read as Yamcs reads it: no
+                        // bytes, or a failure (negative-size:yamcs).
                         self.line("size_t n;", d);
                         self.line(
                             &format!(
-                                "XTCE_PK_TRY(xtce_pk_read_rest(r, {}, {f}, \
-                                 &n));",
-                                e.bits / 8
+                                "XTCE_PK_TRY(xtce_pk_read_negative(r, {}, \
+                                 {f}, &n));",
+                                e.negative
                             ),
                             d,
                         );
@@ -4846,8 +4846,8 @@ impl<'m> CEmitter<'m> {
                 }
             }
             Encoding::Binary(e) if e.rest => {
-                // All of it, which ends the packet
-                // (negative-size:yamcs).
+                // All of it, as Yamcs writes binary data of a negative
+                // size (negative-size:yamcs).
                 let (data, n) = bin();
                 self.line(&too_long(&n, e.bits / 8), depth);
                 self.line(

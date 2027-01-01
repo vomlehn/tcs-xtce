@@ -2192,7 +2192,7 @@ fn read_plain(
                 // In bits, where it need not be whole bytes.
                 Some(d) if e.dyn_bits => bits_of(d, vals, inner)?,
                 Some(d) => size_of(d, vals, inner)?,
-                None if e.rest => r.rest_bytes((e.bits / 8) as usize, F)?,
+                None if e.rest => r.negative_bytes(e.negative, F)?,
                 None => (e.bits / 8) as usize,
             };
             if vt.kind == "string" {

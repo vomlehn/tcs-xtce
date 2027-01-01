@@ -6422,7 +6422,7 @@ Transform algorithms
    size. On an absolute or relative time type's, it is the time the
    transform makes of them, in seconds, as a double like any other
    time. Its ``SizeInBits`` is its size on the wire, and the decoding
-   transform must take all of those bytes; a ``SizeInBits`` of ``-1`` is
+   transform must take all of those bytes; a negative ``SizeInBits`` is
    refused, as for other binary data, unless ``--match-implementation
    negative-size:yamcs`` offers the transform the rest of the packet,
    of which it takes what it says it takes. The size may come from another
@@ -8159,22 +8159,27 @@ departure given two implementations that depart differently.
        (`reading-undefined-168`_).
    * - ``negative-size``
      - ``yamcs``
-     - Reads binary data whose ``SizeInBits`` is ``-1``
-       (``rest-of-packet``): encoding writes all the bytes of the value,
-       as Yamcs does (``DataEncodingEncoder.encodeRawBinary``, which
-       takes "all the data" for a negative size); data that a
+     - Reads binary data whose ``SizeInBits`` is negative as Yamcs
+       5.14.2 does (commit be5f7d1; the user's decision Q-dp-7,
+       2027-01-01). Its ``XtceStaxReader.readBinaryDataEncoding`` keeps
+       the size as a 32-bit ``int``; one that doesn't fit is refused.
+       Encoding writes all the bytes of the value, whatever the negative
+       size (``DataEncodingEncoder.encodeRawBinary``, which takes "all
+       the data" for a negative size). Data that a
        ``FromBinaryTransformAlgorithm`` decodes is offered the rest of the
        packet, and the algorithm says how much it takes, as Yamcs hands
-       its algorithm the packet's buffer (``DataEncodingDecoder.extractRaw``);
-       and other data, decoding, is the rest of the packet, whole bytes of
-       it, and must be the packet's last entry. Yamcs differs there: its
-       ``DataEncodingDecoder.extractRawBinary`` reads a fixed size's
-       ``SizeInBits / 8`` bytes, none for ``-1``, and its encoding lets
-       entries follow the data. Checked at Yamcs 5.14.2 (commit be5f7d1).
-       Its ``Yamcs:EmbeddedTc`` form is still refused, as is ``-1`` on a
-       string, an array element, an aggregate member or a container's
-       ``BinaryEncoding``, and any other negative size. Without it, a
-       negative size is invalid (`reading-undefined-52`_).
+       its algorithm the packet's buffer
+       (``DataEncodingDecoder.extractRaw``). Other data, decoding, takes
+       the size divided by 8, rounded toward zero, bytes, as
+       ``DataEncodingDecoder.extractRawBinary`` does: none for ``-1`` to
+       ``-7``, and for ``-8`` or less decoding fails with ``BadSize``,
+       where Yamcs's array of a negative length throws. Entries may
+       follow the data, in Yamcs as here. Its ``Yamcs:EmbeddedTc`` form
+       is still refused, as is a negative size on a string, an array
+       element, an aggregate member, in a repeated container or on a
+       container's ``BinaryEncoding``, none of which is built yet.
+       Without it, a negative size is invalid
+       (`reading-undefined-52`_).
    * - ``packet-data-source``
      - ``yamcs``
      - Reads a container entry that places a parameter whose

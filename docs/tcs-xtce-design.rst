@@ -359,11 +359,12 @@ with the Rust binding, into the model in ``model.rs``:
 
    A calibrated integer keeps the ``int`` kind; ``eng`` holds the type's
    ``sizeInBits`` and ``signed``, which size the generated field instead
-   of the encoding. A binary value with an XTCE size of -1 has a
-   ``BinaryEnc`` with ``rest`` set and a bound of the mission's
-   ``max_field_bits``.
-   The parser checks that nothing follows it in any packet, so the end
-   of the packet gives its size.
+   of the encoding. A binary value with a negative XTCE size, under
+   ``--match-implementation negative-size:yamcs``, has a ``BinaryEnc``
+   with ``rest`` set, the size in ``negative`` and a bound of the
+   mission's ``max_field_bits``: encoding writes all the value's bytes,
+   and decoding reads the bytes Yamcs reads, none or a failure, as the
+   runtimes' ``negative_bytes`` gives them; entries may follow it.
 
    Schema defaults are filled in here: 8-bit unsigned integers, 32-bit
    IEEE floats, ``previousEntry`` locations, a ``00`` terminator (a zero
@@ -660,8 +661,9 @@ rest of a packet's own transformed container) without reading them,
 and then move past as many as it says it took. A transformed value's
 ``SizeInBits`` of -1, which Yamcs reads as the size the transform
 finds, is refused, as is ``_yamcs_ignore`` that
-names no parameter, a reference such as ``P/m``, and binary data of
-size -1, with or without ``Yamcs:EmbeddedTc``. A repeated container's
+names no parameter, a reference such as ``P/m``, and binary data of a
+negative size, with or without ``Yamcs:EmbeddedTc``, unless
+``--match-implementation negative-size:yamcs`` reads it. A repeated container's
 copy is an aggregate, so a size from an earlier entry of the copy binds
 to that member, as one inside an aggregate type does
 (``member_bound``).

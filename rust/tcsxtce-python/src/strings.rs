@@ -371,8 +371,8 @@ fn write_binary(
         .or_raise(field)
 }
 
-/// Writes binary data that takes the rest of the packet (the Yamcs
-/// reading of a SizeInBits of -1): all of it, which ends the packet.
+/// Writes binary data whose fixed SizeInBits is negative, as Yamcs
+/// 5.14.2 writes it (`negative-size:yamcs`): all of it.
 ///
 /// # Arguments
 ///

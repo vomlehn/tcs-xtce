@@ -5294,13 +5294,12 @@ impl<'a> Compiler<'a> {
                 }
                 Item::Value(Value { local, .. }) => {
                     let mut vt = local.get(&self.recs).vt().clone();
-                    if vt.enc.takes_rest() {
-                        // The first copy would take every later one.
+                    if vt.enc.yamcs_negative() {
                         return unsupported(format!(
-                            "{what}: {} is binary data of size -1 that \
-                             takes the rest of the packet, which a repeated \
-                             container can't hold: only a packet's last \
-                             entry can",
+                            "{what}: {} is binary data of a negative size, \
+                             which \x01--match-implementation \
+                             negative-size:yamcs doesn't yet read in a \
+                             repeated container: give it a size",
                             local.get(&self.recs).name
                         ));
                     }

@@ -1,7 +1,13 @@
-//! Tests of a binary SizeInBits of -1, which XTCE gives no meaning
+//! Tests of a negative binary SizeInBits, which XTCE gives no meaning
 //! (undefined 52): refused as invalid, as a number of bits can't be
 //! negative (the user's decision Q-dp-2, 2026-12-31), and read as Yamcs
-//! reads it with `--match-implementation negative-size:yamcs`.
+//! 5.14.2 reads it with `--match-implementation negative-size:yamcs`
+//! (Q-dp-7, 2027-01-01): encoding writes all the value's bytes
+//! (`DataEncodingEncoder.encodeRawBinary`), decoding reads the size
+//! divided by 8, rounded toward zero, bytes, none for -1 to -7 and a
+//! failure for less (`DataEncodingDecoder.extractRawBinary`), or what a
+//! decoding algorithm takes (`DataEncodingDecoder.extractRaw`), and
+//! entries may follow it.
 
 mod xtce;
 
@@ -123,34 +129,92 @@ fn a_size_of_minus_one_is_invalid() {
     assert!(Resolutions::parse(["negative-size:rest-of-packet"]).is_err());
 }
 
+/// Builds [`rest_mission`] with B's size `size` rather than -1.
+///
+/// # Arguments
+///
+/// * `size`    - B's SizeInBits.
+/// * `entries` - P's entries, naming A and B.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn sized_mission(size: i64, entries: &[&str]) -> String {
+    rest_mission("", entries).replace(
+        "<FixedValue>-1</FixedValue>",
+        &format!("<FixedValue>{size}</FixedValue>"),
+    )
+}
+
+/// Encodes a packet of P with A and B set.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `a` - A's value.
+/// * `b` - B's value.
+///
+/// # Returns
+///
+/// The packet.
+fn packed(m: &Mission, a: i128, b: &[u8]) -> Vec<u8> {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let slot = |n: &str| m.parameter(m.top(), n).unwrap();
+    let mut store = m.store();
+    store.set(slot("/Sat/A"), Datum::Int(a)).unwrap();
+    store.set(slot("/Sat/B"), Datum::Binary(b)).unwrap();
+    let mut out = Buffer::with_capacity(64);
+    m.pack(p, &store, &mut out).unwrap().to_vec()
+}
+
 #[test]
-fn any_other_negative_size_is_invalid_even_as_yamcs() {
-    let text = rest_mission("", &["A", "B"])
-        .replace("<FixedValue>-1</FixedValue>", "<FixedValue>-8</FixedValue>");
-    let resolve = as_yamcs();
-    let e = Mission::read_from_with(numbered([text.as_bytes()]), &resolve)
+fn a_size_below_32_bits_is_invalid_even_as_yamcs() {
+    // Yamcs's XtceStaxReader casts the size to a 32-bit int, which this
+    // one doesn't fit: no reading copies what that makes of it.
+    let text = sized_mission(-4_294_967_297, &["A", "B"]);
+    let e = Mission::read_from_with(numbered([text.as_bytes()]), &as_yamcs())
         .unwrap_err();
     assert!(matches!(e, Error::Invalid(_)), "{e}");
-    assert!(e.to_string().contains("binary size -8 is negative"), "{e}");
+    let e = e.to_string();
+    assert!(e.contains("binary size -4294967297 is negative"), "{e}");
+    assert!(!e.contains("negative-size:yamcs"), "{e}");
 }
 
 #[test]
-fn yamcs_reads_binary_data_of_size_minus_one_as_the_rest_of_the_packet() {
-    let m = yamcs(&rest_mission("", &["A", "B"]));
-    assert_eq!(
-        round_trip(&m, &[7, 1, 2, 3]),
-        (7, vec![1, 2, 3], vec![7, 1, 2, 3])
-    );
-    assert_eq!(round_trip(&m, &[7]), (7, vec![], vec![7]));
+fn yamcs_decodes_no_bytes_for_a_size_of_minus_one_to_minus_seven() {
+    // extractRawBinary: -1 / 8 to -7 / 8 are 0 bytes in Java; encoding
+    // writes all of the value (encodeRawBinary).
+    for size in [-1, -7] {
+        let m = yamcs(&sized_mission(size, &["A", "B"]));
+        assert_eq!(round_trip(&m, &[7]), (7, vec![], vec![7]), "{size}");
+        assert_eq!(packed(&m, 7, &[1, 2, 3]), [7, 1, 2, 3], "{size}");
+        // What follows A is no part of B: the packet is too long.
+        let p = m.container(m.top(), "/Sat/P").unwrap();
+        let mut scratch = m.scratch();
+        assert!(m.unpack(p, &[7, 1, 2, 3], &mut scratch).is_err());
+    }
 }
 
 #[test]
-fn yamcs_refuses_an_entry_after_the_rest_of_the_packet() {
-    let text = rest_mission("", &["B", "A"]);
-    let got = Mission::read_from_with(numbered([text.as_bytes()]), &as_yamcs())
-        .unwrap_err()
-        .render(Spelling::CommandLine);
-    assert!(got.contains("make it the packet's last entry"), "{got}");
+fn yamcs_fails_to_decode_a_size_of_minus_eight_or_less() {
+    // extractRawBinary: -8 / 8 is -1 bytes, an array Java can't make;
+    // encoding still writes all of the value.
+    for size in [-8, -64] {
+        let m = yamcs(&sized_mission(size, &["A", "B"]));
+        let p = m.container(m.top(), "/Sat/P").unwrap();
+        let mut scratch = m.scratch();
+        let e = m.unpack(p, &[7], &mut scratch).unwrap_err();
+        assert!(e.to_string().contains("size"), "{size}: {e}");
+        assert_eq!(packed(&m, 7, &[1, 2]), [7, 1, 2], "{size}");
+    }
+}
+
+#[test]
+fn yamcs_lets_entries_follow_data_of_a_negative_size() {
+    // No bytes decoded for B, then A; B's bytes, then A, encoded.
+    let m = yamcs(&sized_mission(-1, &["B", "A"]));
+    assert_eq!(round_trip(&m, &[9]), (9, vec![], vec![9]));
+    assert_eq!(packed(&m, 9, &[1, 2]), [1, 2, 9]);
 }
 
 #[test]
@@ -199,8 +263,8 @@ fn yamcs_still_refuses_an_embedded_command() {
 }
 
 #[test]
-fn yamcs_refuses_the_rest_of_the_packet_in_a_repeated_container() {
-    // The first copy would take every later one.
+fn yamcs_refuses_a_negative_size_in_a_repeated_container() {
+    // Not built yet for a repeated container.
     let text = rest_mission("", &["A", "B"]).replace(
         "</SequenceContainer></ContainerSet>",
         r#"</SequenceContainer><SequenceContainer name="R"><EntryList>
@@ -213,5 +277,8 @@ fn yamcs_refuses_the_rest_of_the_packet_in_a_repeated_container() {
     let e = Mission::read_from_with(numbered([text.as_bytes()]), &resolve)
         .unwrap_err()
         .render(Spelling::CommandLine);
-    assert!(e.contains("a repeated container can't hold"), "{e}");
+    assert!(
+        e.contains("doesn't yet read in a repeated container"),
+        "{e}"
+    );
 }

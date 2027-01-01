@@ -1148,29 +1148,29 @@ pub fn xtce_pk_read_tag<'a>(
     r.get(f, out, |b| b.tag(bits, FIELD))
 }
 
-/// Counts the bytes from the current position to the end of the packet,
-/// for binary data that takes the rest of it (the Yamcs reading of a
-/// SizeInBits of -1, `--match-implementation negative-size:yamcs`).
+/// Gives the bytes decoding reads of binary data whose fixed SizeInBits
+/// is negative, as Yamcs 5.14.2 reads it (`--match-implementation
+/// negative-size:yamcs`; see the Rust runtime's
+/// `BitReader::negative_bytes`).
 ///
 /// # Arguments
 ///
-/// * `r`   - The reader.
-/// * `max` - The most bytes the field holds.
-/// * `f`   - The field, for the error.
-/// * `out` - Filled in with the field's size in bytes.
+/// * `r`            - The reader.
+/// * `size_in_bits` - The SizeInBits, negative.
+/// * `f`            - The field, for the error.
+/// * `out`          - Filled in with the bytes to read: none.
 ///
 /// # Returns
 ///
-/// 0, or `XTCE_PK_BAD_SIZE` unless the bits left are whole bytes, at
-/// most `max` of them.
+/// 0, or `XTCE_PK_BAD_SIZE` for a size of -8 or less.
 #[ffi_export]
-pub fn xtce_pk_read_rest<'a>(
+pub fn xtce_pk_read_negative<'a>(
     r: &'a mut xtce_pk_reader<'a>,
-    max: usize,
+    size_in_bits: i64,
     f: Name,
     out: &mut usize,
 ) -> c_int {
-    r.get(f, out, |b| b.rest_bytes(max, FIELD))
+    r.get(f, out, |b| b.negative_bytes(size_in_bits, FIELD))
 }
 
 /// Reads bytes of a string or binary data in the reader's bit order.

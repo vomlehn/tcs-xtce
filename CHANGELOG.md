@@ -1209,10 +1209,20 @@ how to get the old behaviour back where there is a way.
   like any other negative size, is invalid, as a number of bits can't be
   negative (undefined 52, in [the issues document][issues]; the user's
   decision, 2026-12-31). `--match-implementation negative-size:yamcs`
-  reads `-1` as `negative-size:rest-of-packet` did, much as Yamcs
-  does; the manual's table of departures says where Yamcs differs.
+  now reads every negative size that fits 32 bits exactly as Yamcs
+  5.14.2 does (the user's decision, 2027-01-01), not as
+  `negative-size:rest-of-packet` did: encoding writes all the value's
+  bytes; decoding, without a decoding algorithm, reads none for `-1` to
+  `-7` and fails for `-8` or less; and entries may follow the data.
   Without it a document that uses `-1` is refused whole, where
   `--skip-unsupported` used to skip only the packets that use it.
+- The runtimes' reader of binary data of a negative size is renamed
+  and takes the size: Rust's `BitReader::rest_bytes` is
+  `negative_bytes(size_in_bits, field)`, Python's `rest_bytes` is
+  `negative_bytes`, and C's `xtce_pk_read_rest` is
+  `xtce_pk_read_negative(r, size_in_bits, field, out)`. Code generated
+  by an earlier tcs-xtce that calls the old names must be generated
+  again.
 - A derived container's `SizeInBits` counts its own entries only, not
   those it inherits, as the Element Description's example has it
   (ambiguous 9, in [the issues document][issues]; CCSDS 660.1-G-2,

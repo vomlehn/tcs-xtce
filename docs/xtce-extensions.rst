@@ -174,9 +174,9 @@ Binary data of size ``-1``
    gives it no meaning (`undefined 52
    <xtce-issues.html#undefined-52>`__), and a number of bits can't be
    negative. tcs-xtce refuses it as invalid; ``--match-implementation
-   negative-size:yamcs`` reads it much as Yamcs does (the manual's table
-   of departures says where it differs), but for ``Yamcs:EmbeddedTc``,
-   which it still refuses.
+   negative-size:yamcs`` reads it as Yamcs does (the manual's table of
+   departures says how, and what it doesn't read yet), but for
+   ``Yamcs:EmbeddedTc``, which it still refuses.
 
 ``_yamcs_ignore``
    A string's ``Variable`` size from a ``ParameterInstanceRef`` to

@@ -2889,30 +2889,35 @@ impl<'a> BitReader<'a> {
         self.bytes_into(bits / 8, out, field)
     }
 
-    /// Counts the bytes from the current position to the end of the
-    /// packet, for binary data that takes the rest of it (the Yamcs
-    /// reading of a SizeInBits of -1, `--match-implementation
-    /// negative-size:yamcs`).
+    /// Gives the bytes decoding reads of binary data whose fixed
+    /// SizeInBits is negative, as Yamcs 5.14.2 reads it under
+    /// `--match-implementation negative-size:yamcs` (undefined 52): its
+    /// `DataEncodingDecoder.extractRawBinary` takes the size in bits
+    /// divided by 8, rounded toward zero, as the size in bytes, so a size
+    /// of -1 to -7 reads no bytes, and a smaller one fails, as the array
+    /// it would make has a negative length.
     ///
     /// # Arguments
     ///
-    /// * `max`   - The most bytes the field holds.
-    /// * `field` - The field's name, for errors.
+    /// * `size_in_bits` - The SizeInBits, negative.
+    /// * `field`        - The field's name, for errors.
     ///
     /// # Returns
     ///
-    /// The field's size in bytes.
+    /// The bytes to read: none.
     ///
     /// # Errors
     ///
-    /// `BadSize` unless the bits left are whole bytes, at most `max` of
-    /// them.
-    pub fn rest_bytes(&self, max: usize, field: &'static str) -> Result<usize> {
-        let bits = (self.data.len() * 8).saturating_sub(self.pos);
-        if !bits.is_multiple_of(8) || bits / 8 > max {
+    /// `BadSize` for a size of -8 or less.
+    pub fn negative_bytes(
+        &self,
+        size_in_bits: i64,
+        field: &'static str,
+    ) -> Result<usize> {
+        if size_in_bits / 8 != 0 {
             return Err(PacketError::BadSize { field });
         }
-        Ok(bits / 8)
+        Ok(0)
     }
 
     /// Reads whole bytes, which need not be byte aligned, into a slice,
@@ -8458,8 +8463,9 @@ pub fn write_binary<S: Sink>(
     write_binary_bits(w, b, n.saturating_mul(8), field)
 }
 
-/// Writes binary data that takes the rest of the packet (the Yamcs
-/// reading of a SizeInBits of -1): all of it, which ends the packet.
+/// Writes binary data whose fixed SizeInBits is negative, as Yamcs 5.14.2
+/// writes it (`--match-implementation negative-size:yamcs`; its
+/// `DataEncodingEncoder.encodeRawBinary`): all of it.
 ///
 /// # Arguments
 ///

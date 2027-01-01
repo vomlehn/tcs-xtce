@@ -420,14 +420,18 @@ pub const DEPARTURES: &[Departure] = &[
                     packet answers is the parameter's last recorded value, \
                     as the Green Book's 3.4.4, 5.8.3 and 5.8.4 say",
     },
-    // Yamcs reads binary data whose SizeInBits is negative (undefined 52)
-    // by the bytes of the value when encoding (DataEncodingEncoder.
-    // encodeRawBinary, yamcs 5.14.2), and hands a decoding algorithm the
-    // rest of the packet (DataEncodingDecoder.extractRaw); tcs-xtce copies
-    // it for -1, reading plain data as the rest of the packet.
+    // Yamcs 5.14.2 reads binary data whose SizeInBits is negative
+    // (undefined 52): encoding writes all the value's bytes
+    // (DataEncodingEncoder.encodeRawBinary); decoding hands a decoding
+    // algorithm the rest of the packet (DataEncodingDecoder.extractRaw),
+    // and otherwise reads SizeInBits / 8, rounded toward zero, bytes, none
+    // for -1 to -7 and an exception below
+    // (DataEncodingDecoder.extractRawBinary). tcs-xtce copies it for every
+    // negative size that fits the 32-bit int Yamcs's
+    // XtceStaxReader.readBinaryDataEncoding keeps.
     Departure {
         tag: "negative-size",
-        implementations: &[("yamcs", "rest-of-packet")],
+        implementations: &[("yamcs", "write-all-read-truncated")],
         statement: "a binary SizeInBits is the number of bits the value \
                     occupies, which can't be negative",
     },

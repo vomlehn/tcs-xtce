@@ -977,29 +977,30 @@ impl Reader {
         got.or_raise(field)
     }
 
-    /// Counts the bytes from the current position to the end of the
-    /// packet, for binary data that takes the rest of it (the Yamcs
-    /// reading of a SizeInBits of -1, `negative-size:yamcs`).
+    /// Gives the bytes decoding reads of binary data whose fixed
+    /// SizeInBits is negative, as Yamcs 5.14.2 reads it
+    /// (`negative-size:yamcs`; see the Rust runtime's
+    /// `BitReader::negative_bytes`).
     ///
     /// # Arguments
     ///
-    /// * `max_`  - The most bytes the field holds.
-    /// * `field` - The field's name, for errors.
+    /// * `size_in_bits` - The SizeInBits, negative.
+    /// * `field`        - The field's name, for errors.
     ///
     /// # Returns
     ///
-    /// The field's size in bytes.
+    /// The bytes to read: none.
     ///
     /// # Errors
     ///
-    /// `PacketError` `BadSize` unless the bits left are whole bytes, at
-    /// most `max_` of them.
-    fn rest_bytes(
+    /// `PacketError` `BadSize` for a size of -8 or less.
+    fn negative_bytes(
         &mut self,
-        max_: usize,
+        size_in_bits: i64,
         field: &Bound<'_, PyAny>,
     ) -> PyResult<usize> {
-        self.with(|r| r.rest_bytes(max_, F)).or_raise(field)
+        self.with(|r| r.negative_bytes(size_in_bits, F))
+            .or_raise(field)
     }
 
     /// Reads whole bytes, in the reader's bit order, off a byte boundary

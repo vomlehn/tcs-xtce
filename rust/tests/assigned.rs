@@ -2,8 +2,8 @@
 //! with `--resolve-open included-assignment:fixed`: every copy of an
 //! included container that an argument assignment fixes is written by the
 //! codec, and has no field; and with `--match-implementation
-//! negative-size:yamcs`, which reads binary data of size -1 much as Yamcs
-//! does.
+//! negative-size:yamcs`, which reads binary data of size -1 as Yamcs
+//! 5.14.2 does.
 
 #[path = "mission/demo_assigned.rs"]
 mod demo_assigned;
@@ -143,15 +143,19 @@ fn a_gap_before_an_entry_is_skipped_ahead() {
 }
 
 #[test]
-fn binary_data_of_size_minus_one_is_the_rest_of_the_packet() {
-    let rest = SetRest {
+fn binary_data_of_size_minus_one_is_written_whole_and_read_as_none() {
+    // As Yamcs 5.14.2: DataEncodingEncoder.encodeRawBinary writes all of
+    // it, DataEncodingDecoder.extractRawBinary reads -1 / 8, 0, bytes.
+    let p = SetNegative {
         head: 9,
-        rest: vec![1, 2, 3],
+        blob: vec![1, 2, 3],
+        tail: 7,
     };
-    let bytes = rest.to_bytes().unwrap();
-    assert_eq!(bytes, [9, 1, 2, 3]);
-    assert_eq!(SetRest::decode(&bytes).unwrap(), rest);
-    assert_eq!(SetRest::decode(&[9]).unwrap().rest, Vec::<u8>::new());
+    assert_eq!(p.to_bytes().unwrap(), [9, 1, 2, 3, 7]);
+    let got = SetNegative::decode(&[9, 7]).unwrap();
+    assert_eq!((got.head, got.blob.len(), got.tail), (9, 0, 7));
+    // Blob's bytes aren't read back: the packet is too long.
+    assert!(SetNegative::decode(&[9, 1, 2, 3, 7]).is_err());
 }
 
 /// Takes a length byte and that many bytes after it, as `Uncount` does.

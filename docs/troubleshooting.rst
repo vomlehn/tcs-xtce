@@ -210,7 +210,7 @@ The document is valid XTCE, but uses something tcs-xtce can't do. Each
 line names the packet, what it uses, and why, such as::
 
    tcs-xtce: uns.xtce: unsupported XTCE constructs:
-     uns.xtce: 19:7: /Thermometer/Reading: type /Thermometer/Blob: a binary SizeInBits of -1, the rest of the packet, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
+     uns.xtce: 19:7: /Thermometer/Reading: type /Thermometer/Label: a string size from _yamcs_ignore, which names no parameter, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations); leave the DynamicValue out
 
 A reference that names nothing is reported here too, where XTCE
 doesn't require what it names to exist, such as::

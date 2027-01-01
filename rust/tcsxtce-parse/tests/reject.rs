@@ -699,9 +699,17 @@ fn included_assignment_rejects_a_value_fixed_in_a_conditional_copy() {
     // The demo missions have such copies; a packet without, none.
     let reject = "included-assignment:reject";
     // demo-assigned needs readings of its own besides tcs-xtce 0's, so
-    // only the refusal is checked there.
+    // only the refusal is checked there, with the departure its binary
+    // data of size -1 needs, without which the document is invalid.
     let assigned = include_str!("../../../tests/mission/demo-assigned.xtce");
-    let got = resolved(assigned, reject).unwrap_err();
+    let opts = Options {
+        matching: vec!["negative-size:yamcs"],
+        ..Options::resolving(reject)
+    };
+    let got = try_compile_with(&[assigned], &opts)
+        .map(|_| ())
+        .map_err(|e| e.render(Spelling::CommandLine))
+        .unwrap_err();
     assert!(got.contains(&format!("{reject} rejects it")), "{got}");
     // SetLimits fixes a value in a conditional copy, not a repeated one:
     // its refusal once never took effect.

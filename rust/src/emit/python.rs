@@ -1369,10 +1369,11 @@ impl<'m> Cx<'m> {
                     Some(d) => {
                         format!("r.bytes({}, {f})", self.size(d, r, f))
                     }
-                    // The rest of the packet (negative-size:yamcs).
+                    // A negative size, read as Yamcs reads it: no bytes,
+                    // or a failure (negative-size:yamcs).
                     None if e.rest => format!(
-                        "r.bytes(r.rest_bytes({}, {f}), {f})",
-                        e.bits / 8
+                        "r.bytes(r.negative_bytes({}, {f}), {f})",
+                        e.negative
                     ),
                     // A value that isn't whole bytes is read by its bits,
                     // then the rest of its last byte where it

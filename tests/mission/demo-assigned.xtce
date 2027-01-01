@@ -9,16 +9,17 @@
      is 1, and Inner's own Extra only when Mid is 2: a condition inside a
      condition. SetGapped leaves 8 bits before Late, which the resolution
      overlap:runtime-error (also in the Makefile) makes a seek that may only go
-     ahead. SetRest and SetCounted send binary data of size -1, which the
-     departure negative-size:yamcs (also in the Makefile) reads much as
-     Yamcs does: SetRest's Rest is the rest of the packet, and SetCounted's
-     Counted is what its decoding algorithm takes, a length byte and that
-     many bytes, with Tail after it. SetCallSign sends a string of
-     printable ASCII characters other than a space, code points 33 to 126,
-     as its SizeRangeInCharacters restricts its character set. SetTag
-     sends a tag of two capital letters and a digit, which its
-     restrictionPattern, anchored at both ends as it may match a part of
-     the string, allows alone. SetBits sends three
+     ahead. SetNegative and SetCounted send binary data of size -1, which
+     the departure negative-size:yamcs (also in the Makefile) reads as
+     Yamcs 5.14.2 does: SetNegative's Blob is all its bytes when encoded
+     and none when decoded, with Tail after it, and SetCounted's Counted
+     is what its decoding algorithm takes, a length byte and that many
+     bytes, with Tail after it. SetCallSign sends a string of printable
+     ASCII characters other than a space, code points 33 to 126, as its
+     SizeRangeInCharacters restricts its character set. SetTag sends a tag
+     of two capital letters and a digit, which its restrictionPattern,
+     anchored at both ends as it may match a part of the string, allows
+     alone. SetBits sends three
      1-bit signed integers, two's complement, sign-magnitude and ones'
      complement, which the resolution signed-one-bit:arithmetic (also in
      the Makefile) reads by each encoding's arithmetic: 0 or -1, and 0 for
@@ -926,7 +927,7 @@
           </SizeInBits>
         </BinaryDataEncoding>
       </BinaryArgumentType>
-      <BinaryArgumentType name="RestType">
+      <BinaryArgumentType name="NegativeType">
         <BinaryDataEncoding>
           <SizeInBits>
             <FixedValue>-1</FixedValue>
@@ -1361,15 +1362,17 @@
           </EntryList>
         </CommandContainer>
       </MetaCommand>
-      <MetaCommand name="SetRest">
+      <MetaCommand name="SetNegative">
         <ArgumentList>
           <Argument name="Head" argumentTypeRef="U8"/>
-          <Argument name="Rest" argumentTypeRef="RestType"/>
+          <Argument name="Blob" argumentTypeRef="NegativeType"/>
+          <Argument name="Tail" argumentTypeRef="U8"/>
         </ArgumentList>
-        <CommandContainer name="SetRestContainer">
+        <CommandContainer name="SetNegativeContainer">
           <EntryList>
             <ArgumentRefEntry argumentRef="Head"/>
-            <ArgumentRefEntry argumentRef="Rest"/>
+            <ArgumentRefEntry argumentRef="Blob"/>
+            <ArgumentRefEntry argumentRef="Tail"/>
           </EntryList>
         </CommandContainer>
       </MetaCommand>
