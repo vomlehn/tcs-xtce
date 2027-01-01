@@ -18,7 +18,7 @@
      ``NotInvertible``. ``step`` reads such a step only in a spline whose
      segments are all of order 0 or all of order 1, and not at an end of
      the points where a raw value outside them has a value
-     (``extrapolate``, or ``spline-outside:clamp``), as nothing says
+     (``extrapolate``), as nothing says
      which of the two points that end is; those are refused as
      unsupported. Both readings are tcs-xtce's own, applied alike in the
      generated Rust, C and Python and in the run-time codec.

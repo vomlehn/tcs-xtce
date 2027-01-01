@@ -139,21 +139,25 @@ fn a_spline_of_order_above_1_follows_spline_order() {
 }
 
 #[test]
-fn points_whose_orders_differ_follow_spline_order() {
-    // Ambiguous 6: nothing says which segments a point's order covers, so
-    // even the last point's, which local doesn't use, makes a difference.
+fn points_whose_orders_are_0_and_1_cover_the_segment_after_them() {
+    // Ambiguous 6: a point's order covers the segment from it to the next
+    // point, as the schema says of order 0 (XTCE 1.3 schema, line 5597),
+    // so points whose orders differ among 0 and 1 are read so under
+    // spline-order:reject, the default, too; the last point's order
+    // covers no segment.
     let steps = calibrated(&spline(1, ["0", "", ""]));
-    let same = calibrated(&spline(0, ["0", "0", "0"]));
-    assert_rejects(&steps, &same, "spline-order:reject");
     let last = calibrated(&spline(1, ["", "", "0"]));
-    let got = resolved(&last, "spline-order:reject").unwrap_err();
-    assert!(got.contains("points' orders differ"), "{got}");
-    // local: a point's order covers the segment that starts at it.
-    let m = runtime(&steps, "spline-order:per-segment");
-    assert_eq!(decoded(&m, &[1]), Ok("Float(0.0)".into()));
-    assert_eq!(decoded(&m, &[3]), Ok("Float(10.0)".into()));
-    let m = runtime(&last, "spline-order:per-segment");
-    assert_eq!(decoded(&m, &[3]), Ok("Float(10.0)".into()));
+    for reading in ["spline-order:reject", "spline-order:per-segment"] {
+        let m = runtime(&steps, reading);
+        assert_eq!(decoded(&m, &[1]), Ok("Float(0.0)".into()), "{reading}");
+        assert_eq!(decoded(&m, &[3]), Ok("Float(10.0)".into()), "{reading}");
+        let m = runtime(&last, reading);
+        assert_eq!(decoded(&m, &[3]), Ok("Float(10.0)".into()), "{reading}");
+    }
+    // An order above 1 among them is still refused by default.
+    let mixed = calibrated(&spline(1, ["2", "0", ""]));
+    let got = resolved(&mixed, "spline-order:reject").unwrap_err();
+    assert!(got.contains("of order 2"), "{got}");
 }
 
 /// A PolynomialCalibrator.

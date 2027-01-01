@@ -4452,22 +4452,19 @@ Calibrators
    is refused by default, as XTCE doesn't say how it is read
    (`reading-undefined-118`_); ``--resolve-open spline-point-order:sort``
    sorts its points, and ``spline-point-order:step`` and ``step-above``
-   read two at one raw value as a step. A spline of order above 1, or whose points' orders
-   differ, is refused
-   by default, as XTCE doesn't say how such a curve is drawn
-   (`ambiguous 6`_); under ``--resolve-open spline-order:per-segment``, a
-   spline's ``order`` applies to every segment, and a ``SplinePoint``'s
-   own ``order`` to the segment that starts at it. A segment of order 0 is
+   read two at one raw value as a step. A spline's ``order`` applies to
+   every segment, and a ``SplinePoint``'s own ``order`` to the segment
+   that starts at it (`reading-ambiguous-6`_). A spline of order above 1
+   is refused by default, as XTCE doesn't say how such a curve is drawn
+   (`ambiguous 6`_), and read as below under ``--resolve-open
+   spline-order:per-segment``. A segment of order 0 is
    flat at its first point; order 1 interpolates linearly; order *k*
    interpolates with the polynomial through *k* + 1 points, the segment's
    first point and those after it (or as many before it as the end of the
    points needs). Outside the points, a spline with ``extrapolate`` true
-   is read as `reading-incomplete-8`_ says: by default it is refused
-   unless the segment at each end is flat; under ``--resolve-open
-   spline-extrapolate:end-segment`` the first or last segment
-   extrapolates, and under ``spline-extrapolate:clamp`` the value is the
-   nearer end point's. With ``extrapolate`` false, decoding fails with
-   ``Calibration``. In the demo, ``Curve`` is quadratic and ``Steps``
+   extends the interpolation of the first or last segment
+   (`reading-incomplete-8`_); with ``extrapolate`` false, decoding fails
+   with ``Calibration`` (`reading-undefined-96`_). In the demo, ``Curve`` is quadratic and ``Steps``
    flat, then linear, then quadratic.
 
    A ``MathOperationCalibrator`` is its postfix expression, compiled into
@@ -7738,7 +7735,7 @@ reads ``overlap`` as ``reject``. An unknown issue or resolution is an
 error that lists the known ones.
 
 Every issue but ``excluded-value``, ``missing-terminator``,
-``spline-outside``, ``trailing-data`` and ``undefined-arithmetic`` has
+``trailing-data`` and ``undefined-arithmetic`` has
 the resolution ``reject``, which
 rejects a document only where the issue's readings would give it
 different results: a document
@@ -7747,12 +7744,11 @@ depends on data seen only at run time, ``reject`` refuses the construct
 that could make them differ. The table below gives what each issue's
 ``reject`` refuses. A refusal when the document is read is ``reject``,
 and a failure while decoding or encoding is ``runtime-error``.
-``excluded-value``, ``missing-terminator``, ``spline-outside``,
-``trailing-data`` and ``undefined-arithmetic`` have no ``reject``, and
-their default is ``runtime-error``, an exception the user approved for
-each: only a value a packet holds or a program gives relies on them,
-never the document (see `reading-undefined-97`_,
-`reading-undefined-102`_, `reading-undefined-96`_,
+``excluded-value``, ``missing-terminator``, ``trailing-data`` and
+``undefined-arithmetic`` have no ``reject``, and their default is
+``runtime-error``, an exception the user approved for each: only a value
+a packet holds or a program gives relies on them, never the document (see
+`reading-undefined-97`_, `reading-undefined-102`_,
 `reading-undefined-92`_ and `reading-undefined-47`_).
 
 ``reject`` is the default of every issue that has it but two, each an
@@ -8298,9 +8294,8 @@ page names it.
    * - Rounding to an integer
      - Does the same by default (`undefined 14`_).
    * - A spline that doesn't extrapolate
-     - Refuses a raw value outside such a spline's points, or with
-       ``--resolve-open spline-outside:clamp`` gives it the nearer end
-       point's value (`undefined 96`_).
+     - Refuses a raw value outside such a spline's points
+       (`undefined 96`_).
    * - A spline's ``order`` is never read
      - Reads ``order``: order 0 is flat between the points, and a higher
        order is read as ``--resolve-open spline-order`` says

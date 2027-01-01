@@ -16,8 +16,10 @@ instead. Nor does either say what a value outside the points is when
 Locations:
 
 * XTCE 1.3 specification: not addressed.
-* XTCE 1.3 schema: ``SplineCalibratorType`` (line 2900), its
-  ``extrapolate`` (line 2918), whose annotation (line 2920) says
+* XTCE 1.3 schema: ``SplineCalibratorType`` (line 2900), whose
+  annotation (line 2902) says its values are "interpolated and/or
+  extrapolated"; its ``extrapolate`` (line 2918), whose annotation (line
+  2920) says
   "Extrapolation allows the closest outside point and the associated
   interpolation to extend outside of the range of the points in the
   spline function".
@@ -34,3 +36,10 @@ Locations:
 
 tcs-xtce's reading: `incomplete 8 in the manual
 <tcs-xtce.html#reading-incomplete-8>`__.
+
+Why no option: read closely, the schema settles it: the interpolation, not
+the end point's value alone, extends outside the points, at both ends, as
+the calibrator's annotation ("interpolated and/or extrapolated") and the
+Element Description's "the end points", plural, agree. A flat line from the
+end point would extend the point without its interpolation, so tcs-xtce
+extends the end segment.

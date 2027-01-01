@@ -34,11 +34,10 @@ pub struct Issue {
 /// only a value a program gives or a packet holds relies on them, never a
 /// document, so refusing the document would refuse every one that could
 /// meet them. Their default refuses that value at run time.
-pub const NO_REJECT: [&str; 6] = [
+pub const NO_REJECT: [&str; 5] = [
     "constant-changed",
     "excluded-value",
     "missing-terminator",
-    "spline-outside",
     "trailing-data",
     "undefined-arithmetic",
 ];

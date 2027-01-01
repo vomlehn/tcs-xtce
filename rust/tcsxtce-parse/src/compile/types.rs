@@ -1014,9 +1014,12 @@ pub(crate) fn bounded(
 /// Rejects, as `spline-order:reject` asks, a spline whose curve the
 /// readings of ambiguous 6 draw differently: one with a segment of order
 /// above 1, which may be interpolated through neighbouring points, a
-/// spline with continuity or a least-squares fit; and one whose points'
-/// orders differ, as nothing says which segments a point's own order
-/// covers.
+/// spline with continuity or a least-squares fit. Points whose orders
+/// differ among 0 and 1 are read alike under every reading: a point's
+/// order covers the segment from it to the next point, as the schema
+/// says of order 0 ("from the defined point (inclusive) to the next
+/// point (exclusive)", XTCE 1.3 schema, line 5597), the only rule that
+/// gives every segment one order.
 ///
 /// # Arguments
 ///
@@ -1028,22 +1031,19 @@ pub(crate) fn bounded(
 ///
 /// Unsupported, if it is rejected.
 fn reject_spline_orders(orders: &[i64], where_: &str) -> Result<()> {
-    let what = if let Some(o) = orders.iter().find(|o| **o > 1) {
-        format!(
+    let Some(o) = orders.iter().find(|o| **o > 1) else {
+        return Ok(());
+    };
+    rejected(
+        "spline-order",
+        where_,
+        &format!(
             "a spline calibrator of order {o}, which XTCE describes both as \
              a fit and as a spline, and which may be drawn through \
              neighbouring points, as one spline or by least squares, \
              giving different values between the points (ambiguous 6)"
-        )
-    } else if orders.iter().any(|o| *o != orders[0]) {
-        "a spline calibrator whose points' orders differ, and XTCE doesn't \
-         say whether a point's order covers the segment after it or the \
-         one before (ambiguous 6)"
-            .to_string()
-    } else {
-        return Ok(());
-    };
-    rejected("spline-order", where_, &what)
+        ),
+    )
 }
 
 /// Reads a polynomial calibrator's terms by their exponents
@@ -1140,8 +1140,8 @@ fn reject_spline_points(pts: &[(f64, f64, i64)], where_: &str) -> Result<()> {
 ///
 /// * `pts`     - The points, sorted stably by raw value.
 /// * `uniform` - Whether every segment has order 0, or every one order 1.
-/// * `outside` - Whether a raw value outside the points has a value,
-///               by extrapolation or clamping.
+/// * `outside` - Whether a raw value outside the points has a value, by
+///               extrapolation.
 /// * `reading` - The reading, `step` or `step-above`, for the message.
 ///
 /// # Errors
@@ -1165,8 +1165,8 @@ fn step_limits(
         return Err(format!(
             "one of them at an end of the spline, which \
              spline-point-order:{reading} doesn't read with a value outside \
-             the points (extrapolate, or clamp), as nothing says which of \
-             the two that end is"
+             the points (extrapolate), as nothing says which of the two that \
+             end is"
         ));
     }
     Ok(())
@@ -5242,15 +5242,11 @@ impl Compiler<'_> {
                 let head = &orders[..orders.len() - 1];
                 let uniform = head.iter().all(|o| *o == head[0])
                     && (orders[0] == 0 || orders[0] == 1);
-                let written = s.extrapolate.unwrap_or(false);
-                let (extrapolate, clamp) =
-                    self.spline_extrapolate(written, head, where_)?;
-                // A raw value outside the points of a spline that doesn't
-                // extrapolate is undefined (undefined 96): refused at run
-                // time, or the nearer end point's value under
-                // spline-outside:clamp.
-                let clamp = clamp
-                    || (!written && self.resolve.is("spline-outside", "clamp"));
+                // A raw value outside the points extends the end
+                // segment's interpolation where the spline extrapolates
+                // (incomplete 8), and fails at run time where it doesn't
+                // (undefined 96).
+                let extrapolate = s.extrapolate.unwrap_or(false);
                 let above = reading == "step-above";
                 if let (Some(w), true) = (repeated, above) {
                     if pts[0].0 == pts[1].0 {
@@ -5265,7 +5261,7 @@ impl Compiler<'_> {
                     if let Err(why) = step_limits(
                         &pts,
                         uniform,
-                        extrapolate || clamp,
+                        extrapolate,
                         reading,
                     ) {
                         return unsupported(format!(
@@ -5281,7 +5277,6 @@ impl Compiler<'_> {
                     earlier_at_shared: above && repeated.is_some(),
                     order: orders[0],
                     extrapolate,
-                    clamp,
                     orders: if uniform { Vec::new() } else { orders },
                 }))
             }
@@ -5319,53 +5314,6 @@ impl Compiler<'_> {
                 }
                 Ok(Calibrator::Math(self.math_operation(&items, path, where_)?))
             }
-        }
-    }
-
-    /// Reads a spline's `extrapolate`, as `--resolve-open
-    /// spline-extrapolate` says (incomplete 8): whether a raw value
-    /// outside the points extends the end segment's interpolation or takes
-    /// the end point's calibrated value. The two agree where the segment
-    /// at each end is of order 0, flat, which keeps its point's value.
-    ///
-    /// # Arguments
-    ///
-    /// * `extrapolate` - The spline's `extrapolate`.
-    /// * `orders`      - The order of the segment from each point but the
-    ///                   last.
-    /// * `where_`      - What it belongs to, for the message.
-    ///
-    /// # Returns
-    ///
-    /// The spline's `extrapolate` and `clamp`.
-    ///
-    /// # Errors
-    ///
-    /// Unsupported, under `spline-extrapolate:reject`, if `extrapolate`
-    /// is true and a segment at an end isn't flat.
-    fn spline_extrapolate(
-        &self,
-        extrapolate: bool,
-        orders: &[i64],
-        where_: &str,
-    ) -> Result<(bool, bool)> {
-        let flat = orders.first() == Some(&0) && orders.last() == Some(&0);
-        if !extrapolate || flat {
-            return Ok((extrapolate, false));
-        }
-        match self.resolve.get("spline-extrapolate") {
-            "reject" => rejected(
-                "spline-extrapolate",
-                where_,
-                "a SplineCalibrator with extrapolate=\"true\" and a \
-                 segment at an end that isn't flat (order 0): XTCE doesn't \
-                 say whether a raw value outside its points extends that \
-                 segment's line or takes the end point's value, nor \
-                 whether values below the first point extrapolate at all \
-                 (incomplete 8)",
-            ),
-            "clamp" => Ok((false, true)),
-            _ => Ok((true, false)),
         }
     }
 

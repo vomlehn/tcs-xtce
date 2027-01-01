@@ -1,1 +1,0 @@
-spline-extrapolate:end-segment

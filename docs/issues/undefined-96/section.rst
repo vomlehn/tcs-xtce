@@ -5,10 +5,13 @@ Undefined 96: A value outside a spline that doesn't extrapolate
 
 A spline calibrator's ``extrapolate`` is false by default, and the
 documents say only what happens when it is true: the calibration then
-goes on past the end points. Nothing says what a raw value outside the
-points is when it is false: an error, or the nearer end point's
-calibrated value. Only such a value relies on the point, not the
-document.
+goes on past the end points. Nothing says in so many words what a raw value
+outside the points is when it is false: an error, or the nearer end point's
+calibrated value. Read closely, the schema settles most of it, as its
+definition of extrapolation, the closest outside point extending with its
+interpolation, covers the nearer end point's value; what is left unsaid is
+whether having no value is an error or a value marked invalid. Only such a
+value relies on the point, not the document.
 
 Locations:
 
@@ -33,3 +36,8 @@ Locations:
 
 tcs-xtce's reading: `undefined 96 in the manual
 <tcs-xtce.html#reading-undefined-96>`__.
+
+Why no option: the schema's definition of extrapolation, the closest outside
+point and its interpolation extending beyond the points, covers the nearer
+end point's value too, so with ``extrapolate`` false a value outside the
+points has none, and decoding or encoding it fails.

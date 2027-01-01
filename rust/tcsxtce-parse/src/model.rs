@@ -2153,23 +2153,17 @@ pub struct Spline {
     /// The order of every segment, when `orders` is empty.
     pub order: i64,
     /// Whether a raw value outside its points extends the interpolation
-    /// of the segment at that end (`--resolve-open
-    /// spline-extrapolate:end-segment`); when this and `clamp` are both
-    /// false, such a value fails with `Calibration`.
+    /// of the segment at that end, as its `extrapolate` says (incomplete
+    /// 8); when false, such a value fails with `Calibration` (undefined
+    /// 96).
     pub extrapolate: bool,
-    /// Whether a raw value outside its points takes the calibrated value
-    /// of the nearer end point: under `--resolve-open
-    /// spline-extrapolate:clamp` where it extrapolates, and under
-    /// `spline-outside:clamp` where it doesn't; `extrapolate` is then
-    /// false.
-    pub clamp: bool,
     /// The order of the segment from each point, when they differ.
     pub orders: Vec<i64>,
 }
 value_record!(
     Spline,
     "Spline",
-    [points, earlier_at_shared, order, extrapolate, clamp, orders]
+    [points, earlier_at_shared, order, extrapolate, orders]
 );
 
 impl Spline {
@@ -2189,18 +2183,6 @@ impl Spline {
         }
         let mut w = self.points.windows(2);
         w.clone().all(|p| p[0].1 < p[1].1) || w.all(|p| p[0].1 > p[1].1)
-    }
-
-    /// Gives the raw values a value is clamped to before the spline is
-    /// evaluated, under `--resolve-open spline-extrapolate:clamp`.
-    ///
-    /// # Returns
-    ///
-    /// The first and last points' raw values, or `None` if the spline
-    /// doesn't clamp.
-    pub fn clamp_range(&self) -> Option<(f64, f64)> {
-        let (first, last) = (self.points.first()?, self.points.last()?);
-        self.clamp.then_some((first.0, last.0))
     }
 }
 

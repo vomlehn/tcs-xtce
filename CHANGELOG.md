@@ -764,6 +764,20 @@ how to get the old behaviour back where there is a way.
   the old default and tcs-xtce 0's reading, is what every version now
   does; `wrap`, which read the bits as the type's sign said, and
   `reject` are gone.
+- A spline calibrator follows the schema outside and between its
+  points, with fewer `--resolve-open` points (incomplete 8, undefined
+  96 and ambiguous 6, in [the issues document][issues]): with
+  `extrapolate` true a raw value outside the points extends the end
+  segment's interpolation, and `spline-extrapolate` is gone with its
+  readings (`end-segment`, tcs-xtce 0's, is what every version now
+  does; `clamp` is gone); with `extrapolate` false such a value has
+  none and fails at run time, and `spline-outside` is gone with its
+  reading `clamp`, which extrapolated where the document says not to.
+  Points whose orders differ among 0 and 1 are no longer refused under
+  `spline-order:reject`: a point's order covers the segment from it to
+  the next point, as the schema says of order 0; a segment of order
+  above 1 still is. In Rust, `Spline::clamp` and `Spline::clamp_range`
+  are gone.
 
 ### Added
 

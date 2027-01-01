@@ -905,9 +905,13 @@ print(attempt(lambda: sat.P.decode(bytes.fromhex("{plain}")).s))
 
 #[test]
 fn spline_outside() {
-    // A spline through (0, 0) and (10, 20) that doesn't extrapolate:
-    // a raw value outside refused at run time, or the nearer end point's
-    // value, in the generated Python run and the Rust and C emitted.
+    // Undefined 96: a spline through (0, 0) and (10, 20) that doesn't
+    // extrapolate has no value for a raw value outside its points, which
+    // fails at run time with no option: taking the nearer end point's
+    // value would be extrapolating, with a flat end segment, which its
+    // extrapolate="false" forbids (XTCE 1.3 schema, line 2920). In the
+    // generated Python run, the Rust and C emitted and the run-time
+    // codec.
     let doc = container(
         r#"<FloatParameterType name="T">
             <IntegerDataEncoding sizeInBits="8" encoding="twosComplement">
@@ -923,24 +927,27 @@ fn spline_outside() {
     let script = r#"for b in (b"\x05", b"\xfb", b"\x0f"):
     print(attempt(lambda: sat.P.decode(b).s))
 "#;
-    let r = "spline-outside:runtime-error";
-    if let Some(got) = in_python(&doc, r, script) {
+    if let Some(got) = in_python(&doc, "", script) {
         assert_eq!(got, ["10.0", "error Calibration", "error Calibration"]);
     }
-    let r = "spline-outside:clamp";
-    if let Some(got) = in_python(&doc, r, script) {
-        assert_eq!(got, ["10.0", "0.0", "20.0"]);
-    }
-    let g = generated(&doc, r);
+    let m = runtime(&doc, "");
+    let ps = ["/Sat/S".to_string()];
+    let show = |h: &str| unpacked(&m, "/Sat/P", &unhex(h), &ps, debug);
+    assert_eq!(show("05").unwrap(), ["Float(10.0)"]);
+    assert!(show("fb").is_err());
+    assert!(show("0f").is_err());
+    let g = generated(&doc, "");
     let rs = rust::emit(&g, "test.xtce", true);
-    assert!(rs.contains(".clamp(0.0_f64, 10.0_f64)"), "{rs}");
+    assert!(!rs.contains(".clamp("), "{rs}");
     let cs = c::emit(&g, "test.xtce", None).unwrap();
-    assert!(cs.contains(" < 0.0 ? 0.0 : "), "{cs}");
+    assert!(!cs.contains(" < 0.0 ? 0.0 : "), "{cs}");
     if have_cc() {
         assert_compiles(&cs, &["c", "c++"]);
     }
-    let cs = c::emit(&generated(&doc, ""), "test.xtce", None).unwrap();
-    assert!(!cs.contains(" < 0.0 ? 0.0 : "), "{cs}");
+    for gone in ["runtime-error", "clamp"] {
+        let flag = format!("spline-outside:{gone}");
+        assert!(Resolutions::parse([flag.as_str()]).is_err(), "{flag}");
+    }
 }
 
 #[test]
@@ -7009,61 +7016,39 @@ fn spline_doc() -> String {
 
 #[test]
 fn spline_extrapolate() {
-    // Raw 5 is inside the points; -5 and 15 are outside them, where
-    // end-segment extends y = 2x and clamp gives the end point's value.
+    // Incomplete 8: raw 5 is inside the points; -5 and 15 are outside
+    // them, where the end segment's interpolation, y = 2x, is extended, as
+    // the schema's "the closest outside point and the associated
+    // interpolation" says (XTCE 1.3 schema, line 2920), with no option.
     // Encoding 30, above the last point's 20, finds raw 15 by extending
-    // the line, and is refused under clamp, as no raw value gives it.
+    // the line, which needs the spline inverted (undefined 158).
     let doc = spline_doc();
-    let why = refused(&doc, "spline-extrapolate:reject");
-    assert!(
-        why.contains("spline-extrapolate:reject rejects it"),
-        "{why}"
-    );
-    assert!(why.contains("(incomplete 8)"), "{why}");
-    assert_default_rejects(&doc, "spline-extrapolate");
-    // A spline whose end segments are flat gives the same under both, so
-    // it isn't refused.
-    let flat = doc.replace(r#"order="1""#, r#"order="0""#);
-    generated(&flat, "spline-extrapolate:reject");
     let script = r#"for h in ("05", "fb", "0f"):
     print(attempt(lambda: vals(sat.P.decode(bytes.fromhex(h)))[0]))
 print(attempt(lambda: sat.P(v=30.0).to_bytes().hex()))
 "#;
-    // Encoding 30 needs the spline inverted (undefined 158).
-    for (flags, below, above, encoded) in [
-        (
-            "spline-extrapolate:end-segment,calibrator-inverse:invert",
-            "-10.0",
-            "30.0",
-            "0f",
-        ),
-        (
-            "spline-extrapolate:clamp,calibrator-inverse:invert",
-            "0.0",
-            "20.0",
-            "error Calibration",
-        ),
-    ] {
-        if let Some(got) = in_python(&doc, flags, script) {
-            assert_eq!(got, ["10.0", below, above, encoded], "{flags}");
-        }
-        let m = runtime(&doc, flags);
-        let ps = ["/Sat/V".to_string()];
-        let show = |h: &str| unpacked(&m, "/Sat/P", &unhex(h), &ps, debug);
-        assert_eq!(show("05").unwrap(), ["Float(10.0)"], "{flags}");
-        assert_eq!(show("fb").unwrap(), [format!("Float({below})")]);
-        assert_eq!(show("0f").unwrap(), [format!("Float({above})")]);
-        // The generated Rust and C clamp under clamp alone, and the C
-        // compiles.
-        let g = generated(&doc, flags);
-        let rs = rust::emit(&g, "test.xtce", true);
-        let cs = c::emit(&g, "test.xtce", None).unwrap();
-        let clamp = flags.contains(":clamp");
-        assert_eq!(rs.contains("clamp(0.0_f64, 10.0_f64)"), clamp, "{flags}");
-        assert_eq!(cs.contains("< 0.0 ? 0.0 :"), clamp, "{flags}");
-        if support::have_cc() {
-            support::assert_compiles(&cs, &["c", "c++"]);
-        }
+    let flags = "calibrator-inverse:invert";
+    if let Some(got) = in_python(&doc, flags, script) {
+        assert_eq!(got, ["10.0", "-10.0", "30.0", "0f"]);
+    }
+    let m = runtime(&doc, flags);
+    let ps = ["/Sat/V".to_string()];
+    let show = |h: &str| unpacked(&m, "/Sat/P", &unhex(h), &ps, debug);
+    assert_eq!(show("05").unwrap(), ["Float(10.0)"]);
+    assert_eq!(show("fb").unwrap(), ["Float(-10.0)"]);
+    assert_eq!(show("0f").unwrap(), ["Float(30.0)"]);
+    // The generated Rust and C clamp nothing, and the C compiles.
+    let g = generated(&doc, flags);
+    let rs = rust::emit(&g, "test.xtce", true);
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    assert!(!rs.contains("clamp(0.0_f64, 10.0_f64)"), "{rs}");
+    assert!(!cs.contains("< 0.0 ? 0.0 :"), "{cs}");
+    if support::have_cc() {
+        support::assert_compiles(&cs, &["c", "c++"]);
+    }
+    for gone in ["reject", "end-segment", "clamp", "tcsxtce-0"] {
+        let flag = format!("spline-extrapolate:{gone}");
+        assert!(Resolutions::parse([flag.as_str()]).is_err(), "{flag}");
     }
 }
 
@@ -7820,16 +7805,9 @@ fn spline_point_order() {
     assert!(why.contains("all of order 0 or all of order 1"), "{why}");
     let end =
         point_order_doc(r#"extrapolate="true""#, &[(0, 0), (10, 5), (10, 20)]);
-    for more in [
-        "spline-point-order:step,spline-extrapolate:end-segment",
-        "spline-point-order:step,spline-extrapolate:clamp",
-    ] {
-        let why = refused(&end, more);
-        assert!(why.contains("at an end of the spline"), "{more}: {why}");
-    }
-    let end = point_order_doc("", &[(0, 0), (10, 5), (10, 20)]);
-    let why = refused(&end, "spline-point-order:step,spline-outside:clamp");
+    let why = refused(&end, "spline-point-order:step");
     assert!(why.contains("at an end of the spline"), "{why}");
+    let end = point_order_doc("", &[(0, 0), (10, 5), (10, 20)]);
     spline_values(&end, flags, &[5, 10], &["2.5", "20.0"]);
     let script = "print(attempt(lambda: sat.P.decode(bytes([11])).v))\n";
     if let Some(got) = in_python(&end, flags, script) {
@@ -7902,14 +7880,7 @@ fn spline_point_order_step_above() {
     assert!(why.contains("all of order 0 or all of order 1"), "{why}");
     let end =
         point_order_doc(r#"extrapolate="true""#, &[(0, 0), (10, 5), (10, 20)]);
-    let why = refused(
-        &end,
-        "spline-point-order:step-above,spline-extrapolate:end-segment",
-    );
-    assert!(why.contains("at an end of the spline"), "{why}");
-    let end = point_order_doc("", &[(0, 0), (10, 5), (10, 20)]);
-    let why =
-        refused(&end, "spline-point-order:step-above,spline-outside:clamp");
+    let why = refused(&end, "spline-point-order:step-above");
     assert!(why.contains("at an end of the spline"), "{why}");
     // Two at the lowest raw value, where Yamcs gives NaN: refused even
     // with no value outside the points, naming the setting given and step.

@@ -1178,10 +1178,6 @@ pub(crate) fn apply(
             polynomial(p, x, vals.rules().correctly_rounded)
         }
         Some(Calibrator::Spline(s)) => {
-            // Under spline-extrapolate:clamp (incomplete 8) or
-            // spline-outside:clamp (undefined 96), a value outside the
-            // points takes the nearer end point's value.
-            let x = s.clamp_range().map_or(x, |(lo, hi)| x.clamp(lo, hi));
             let order = s.order as u32;
             if s.earlier_at_shared {
                 // spline-point-order:step-above (undefined 118).

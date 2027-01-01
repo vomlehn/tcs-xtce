@@ -1,31 +1,25 @@
 8. .. _reading-incomplete-8:
 
-   **Extrapolating a spline** (`incomplete 8`_). A spline calibrator's
-   ``extrapolate`` lets a raw value outside its points be calibrated, but
-   neither the schema ("Extrapolation allows the closest outside point
-   and the associated interpolation to extend outside of the range of
-   the points", XTCE 1.3 schema, ``SplineCalibratorType``, line 2920) nor
-   the Element Description ("the values after the end points ... will be
-   extrapolated", 660.1-G-2, 4.3.2.2.6.2.5, p. 4-41) says fully what the
-   value then is: whether a value below the first point, not "after" an
-   end point, extrapolates too, and whether the end segment's line
-   extends or the end point's value holds. Under ``--resolve-open
-   spline-extrapolate:end-segment``, tcs-xtce 0's reading, a value below
-   the first point or above the last extends the interpolation of the
-   segment at that end: a straight line for order 1, and the segment's
-   polynomial for a higher order. Under ``spline-extrapolate:clamp`` it
-   takes the calibrated value of the nearer end point, and encoding
-   refuses an engineering value outside the points' with
-   ``Calibration``, as without ``extrapolate``. The two agree where the
-   segment at each end is flat (order 0), which keeps its point's value
-   either way.
+   **Extrapolating a spline** (`incomplete 8`_). A spline calibrator
+   with ``extrapolate`` true calibrates a raw value below its first point
+   or above its last by extending the interpolation of the segment at
+   that end: a straight line for order 1, the segment's polynomial for a
+   higher order, and the end point's value for a flat segment (order 0).
+   A spline of order 1 through (0, 0) and (10, 20) gives raw 15 the
+   value 30 and raw -5 the value -10, and encoding 30 finds raw 15. With
+   ``extrapolate`` false, a value outside the points has none
+   (`reading-undefined-96`_).
 
-   By default tcs-xtce refuses as unsupported a spline with
-   ``extrapolate`` true and a segment at an end that isn't flat
-   (``--resolve-open spline-extrapolate:reject``), whether or not its
-   encoding can hold a raw value outside the points. The reading of
-   tcs-xtce 0 is ``spline-extrapolate:end-segment``, which
-   ``spline-extrapolate:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
-   What a value outside the points is when ``extrapolate`` is false is
-   left open too; tcs-xtce refuses it with ``Calibration``, as it did
-   before, under every reading here.
+   Why no option: the schema says extrapolation lets "the closest
+   outside point and the associated interpolation" extend outside the
+   points (XTCE 1.3 schema, ``SplineCalibratorType``'s ``extrapolate``,
+   line 2920; XTCE 1.2 schema, line 2777): the interpolation extends, not
+   the point's value alone, and on both sides, as the calibrator's own
+   annotation says its values are "interpolated and/or extrapolated"
+   (line 2902) and the Element Description speaks of "the end points"
+   (660.1-G-2, 4.3.2.2.6.2.5, p. 4-41). Earlier versions had a
+   ``--resolve-open`` option for the point, ``spline-extrapolate``,
+   which refused such a spline by default; its reading ``end-segment``,
+   tcs-xtce 0's, is what tcs-xtce now always does, and its reading
+   ``clamp``, which gave the end point's value, is gone, as it extended
+   the point without its interpolation.

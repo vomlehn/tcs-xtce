@@ -2393,8 +2393,8 @@ impl ValueExprs for Cx<'_> {
         format!("(lambda {var}: {body})({x})")
     }
 
-    fn clamp(&self, x: &str, lo: &str, hi: &str) -> String {
-        format!("min(max({x}, {lo}), {hi})")
+    fn uncalibrated(&self, f: &str) -> String {
+        format!("pk.uncalibrated({f})")
     }
 
     fn not_invertible(&self, f: &str) -> String {

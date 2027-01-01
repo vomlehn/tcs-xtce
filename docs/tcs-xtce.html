@@ -4757,22 +4757,19 @@ replace an earlier one.</p>
 is refused by default, as XTCE doesn't say how it is read
 (<a class="reference internal" href="#reading-undefined-118">reading-undefined-118</a>); <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-point-order:sort</span></tt>
 sorts its points, and <tt class="docutils literal"><span class="pre">spline-point-order:step</span></tt> and <tt class="docutils literal"><span class="pre">step-above</span></tt>
-read two at one raw value as a step. A spline of order above 1, or whose points' orders
-differ, is refused
-by default, as XTCE doesn't say how such a curve is drawn
-(<a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a>); under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-order:per-segment</span></tt>, a
-spline's <tt class="docutils literal">order</tt> applies to every segment, and a <tt class="docutils literal">SplinePoint</tt>'s
-own <tt class="docutils literal">order</tt> to the segment that starts at it. A segment of order 0 is
+read two at one raw value as a step. A spline's <tt class="docutils literal">order</tt> applies to
+every segment, and a <tt class="docutils literal">SplinePoint</tt>'s own <tt class="docutils literal">order</tt> to the segment
+that starts at it (<a class="reference internal" href="#reading-ambiguous-6">reading-ambiguous-6</a>). A spline of order above 1
+is refused by default, as XTCE doesn't say how such a curve is drawn
+(<a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a>), and read as below under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">spline-order:per-segment</span></tt>. A segment of order 0 is
 flat at its first point; order 1 interpolates linearly; order <em>k</em>
 interpolates with the polynomial through <em>k</em> + 1 points, the segment's
 first point and those after it (or as many before it as the end of the
 points needs). Outside the points, a spline with <tt class="docutils literal">extrapolate</tt> true
-is read as <a class="reference internal" href="#reading-incomplete-8">reading-incomplete-8</a> says: by default it is refused
-unless the segment at each end is flat; under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">spline-extrapolate:end-segment</span></tt> the first or last segment
-extrapolates, and under <tt class="docutils literal"><span class="pre">spline-extrapolate:clamp</span></tt> the value is the
-nearer end point's. With <tt class="docutils literal">extrapolate</tt> false, decoding fails with
-<tt class="docutils literal">Calibration</tt>. In the demo, <tt class="docutils literal">Curve</tt> is quadratic and <tt class="docutils literal">Steps</tt>
+extends the interpolation of the first or last segment
+(<a class="reference internal" href="#reading-incomplete-8">reading-incomplete-8</a>); with <tt class="docutils literal">extrapolate</tt> false, decoding fails
+with <tt class="docutils literal">Calibration</tt> (<a class="reference internal" href="#reading-undefined-96">reading-undefined-96</a>). In the demo, <tt class="docutils literal">Curve</tt> is quadratic and <tt class="docutils literal">Steps</tt>
 flat, then linear, then quadratic.</p>
 <p>A <tt class="docutils literal">MathOperationCalibrator</tt> is its postfix expression, compiled into
 ordinary code in each language: <tt class="docutils literal">ThisParameterOperand</tt> is the raw
@@ -8734,24 +8731,26 @@ the size up &quot;in the named parameter value table&quot; (3.4.5.3, p. 3-18).</
 </ol>
 <ol class="arabic" start="96">
 <li><p id="reading-undefined-96"><strong>A value outside a spline that doesn't extrapolate</strong> (<a class="reference external" href="xtce-issues.html#undefined-96">undefined
-96</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-outside:runtime-error</span></tt>, the
-default, decoding fails with <tt class="docutils literal">Calibration</tt> for a raw value outside
+96</a>). Decoding fails with <tt class="docutils literal">Calibration</tt> for a raw value outside
 the points of a spline whose <tt class="docutils literal">extrapolate</tt> is false, as tcs-xtce
 always has, and so does encoding an engineering value that only such a
-raw value would give. Under <tt class="docutils literal"><span class="pre">spline-outside:clamp</span></tt> such a raw value
-takes the calibrated value of the nearer end point; encoding is as
-under <tt class="docutils literal"><span class="pre">runtime-error</span></tt>, the end point's raw value giving its own
-calibrated value. A spline through (0, 0) and (10, 20) gives the raw
-value 15 no value under one, and 20 under the other. Both readings are
-tcs-xtce's own, applied alike in the generated Rust, C and Python and
-in the run-time codec.</p>
-<p>Refusing the document isn't offered, so <tt class="docutils literal"><span class="pre">spline-outside</span></tt> has no
-<tt class="docutils literal">reject</tt>, an exception the user approved to the rule that the most
-restrictive reading is the default: a spline that doesn't extrapolate
-is the common case, and only a value outside its points relies on the
-point, which the default refuses when it comes. Yamcs extends the
-first or last segment whatever <tt class="docutils literal">extrapolate</tt> says (see <a class="reference external" href="xtce-implementation-issues.html#yamcs">Issues with
-other XTCE implementations</a>).</p>
+raw value would give: a spline through (0, 0) and (10, 20) gives raw
+15 no value. The document is read; only such a value fails, in the
+generated Rust, C and Python and in the run-time codec.</p>
+<p>Why no option: the schema defines extrapolation as &quot;the closest
+outside point and the associated interpolation&quot; extending outside the
+points (XTCE 1.3 schema, <tt class="docutils literal">SplineCalibratorType</tt>'s <tt class="docutils literal">extrapolate</tt>,
+line 2920). Giving a value outside the points the nearer end point's
+is exactly that, with a flat end segment, so a spline whose
+<tt class="docutils literal">extrapolate</tt> is false gives such a value none. The text doesn't say
+whether having no value is an error or a value marked invalid;
+tcs-xtce fails with <tt class="docutils literal">Calibration</tt>, the one form it offers. Earlier
+versions had a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for the point,
+<tt class="docutils literal"><span class="pre">spline-outside</span></tt>, whose default, <tt class="docutils literal"><span class="pre">runtime-error</span></tt>, is what tcs-xtce
+now always does; its reading <tt class="docutils literal">clamp</tt>, which gave the nearer end
+point's value, is gone, as it extrapolated where the document says
+not to. Yamcs extends the first or last segment whatever
+<tt class="docutils literal">extrapolate</tt> says (see <a class="reference external" href="xtce-implementation-issues.html#yamcs">Issues with other XTCE implementations</a>).</p>
 </li>
 </ol>
 <ol class="arabic simple" start="98">
@@ -8843,7 +8842,7 @@ can't be inverted, so encoding a value through it fails with
 <tt class="docutils literal">NotInvertible</tt>. <tt class="docutils literal">step</tt> reads such a step only in a spline whose
 segments are all of order 0 or all of order 1, and not at an end of
 the points where a raw value outside them has a value
-(<tt class="docutils literal">extrapolate</tt>, or <tt class="docutils literal"><span class="pre">spline-outside:clamp</span></tt>), as nothing says
+(<tt class="docutils literal">extrapolate</tt>), as nothing says
 which of the two points that end is; those are refused as
 unsupported. Both readings are tcs-xtce's own, applied alike in the
 generated Rust, C and Python and in the run-time codec.</p>
@@ -12307,34 +12306,28 @@ month of 30 days with a year of 365.</p>
 </li>
 </ol>
 <ol class="arabic" start="8">
-<li><p id="reading-incomplete-8"><strong>Extrapolating a spline</strong> (<a class="reference external" href="xtce-issues.html#incomplete-8">incomplete 8</a>). A spline calibrator's
-<tt class="docutils literal">extrapolate</tt> lets a raw value outside its points be calibrated, but
-neither the schema (&quot;Extrapolation allows the closest outside point
-and the associated interpolation to extend outside of the range of
-the points&quot;, XTCE 1.3 schema, <tt class="docutils literal">SplineCalibratorType</tt>, line 2920) nor
-the Element Description (&quot;the values after the end points ... will be
-extrapolated&quot;, 660.1-G-2, 4.3.2.2.6.2.5, p. 4-41) says fully what the
-value then is: whether a value below the first point, not &quot;after&quot; an
-end point, extrapolates too, and whether the end segment's line
-extends or the end point's value holds. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">spline-extrapolate:end-segment</span></tt>, tcs-xtce 0's reading, a value below
-the first point or above the last extends the interpolation of the
-segment at that end: a straight line for order 1, and the segment's
-polynomial for a higher order. Under <tt class="docutils literal"><span class="pre">spline-extrapolate:clamp</span></tt> it
-takes the calibrated value of the nearer end point, and encoding
-refuses an engineering value outside the points' with
-<tt class="docutils literal">Calibration</tt>, as without <tt class="docutils literal">extrapolate</tt>. The two agree where the
-segment at each end is flat (order 0), which keeps its point's value
-either way.</p>
-<p>By default tcs-xtce refuses as unsupported a spline with
-<tt class="docutils literal">extrapolate</tt> true and a segment at an end that isn't flat
-(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-extrapolate:reject</span></tt>), whether or not its
-encoding can hold a raw value outside the points. The reading of
-tcs-xtce 0 is <tt class="docutils literal"><span class="pre">spline-extrapolate:end-segment</span></tt>, which
-<tt class="docutils literal"><span class="pre">spline-extrapolate:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.
-What a value outside the points is when <tt class="docutils literal">extrapolate</tt> is false is
-left open too; tcs-xtce refuses it with <tt class="docutils literal">Calibration</tt>, as it did
-before, under every reading here.</p>
+<li><p id="reading-incomplete-8"><strong>Extrapolating a spline</strong> (<a class="reference external" href="xtce-issues.html#incomplete-8">incomplete 8</a>). A spline calibrator
+with <tt class="docutils literal">extrapolate</tt> true calibrates a raw value below its first point
+or above its last by extending the interpolation of the segment at
+that end: a straight line for order 1, the segment's polynomial for a
+higher order, and the end point's value for a flat segment (order 0).
+A spline of order 1 through (0, 0) and (10, 20) gives raw 15 the
+value 30 and raw -5 the value -10, and encoding 30 finds raw 15. With
+<tt class="docutils literal">extrapolate</tt> false, a value outside the points has none
+(<a class="reference internal" href="#reading-undefined-96">reading-undefined-96</a>).</p>
+<p>Why no option: the schema says extrapolation lets &quot;the closest
+outside point and the associated interpolation&quot; extend outside the
+points (XTCE 1.3 schema, <tt class="docutils literal">SplineCalibratorType</tt>'s <tt class="docutils literal">extrapolate</tt>,
+line 2920; XTCE 1.2 schema, line 2777): the interpolation extends, not
+the point's value alone, and on both sides, as the calibrator's own
+annotation says its values are &quot;interpolated and/or extrapolated&quot;
+(line 2902) and the Element Description speaks of &quot;the end points&quot;
+(660.1-G-2, 4.3.2.2.6.2.5, p. 4-41). Earlier versions had a
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for the point, <tt class="docutils literal"><span class="pre">spline-extrapolate</span></tt>,
+which refused such a spline by default; its reading <tt class="docutils literal"><span class="pre">end-segment</span></tt>,
+tcs-xtce 0's, is what tcs-xtce now always does, and its reading
+<tt class="docutils literal">clamp</tt>, which gave the end point's value, is gone, as it extended
+the point without its interpolation.</p>
 </li>
 </ol>
 <ol class="arabic" start="11">
@@ -13289,20 +13282,27 @@ value (<a class="reference internal" href="#reading-undefined-183">reading-undef
 <li><p id="reading-ambiguous-6"><strong>Spline orders above 1</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a>). tcs-xtce interpolates each
 segment with the polynomial through its first point and those after it,
 and a point's <tt class="docutils literal">order</tt> applies to the segment that starts at it (see
-Calibrators under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>), a reading of tcs-xtce's own. The
-readings differ on a spline with a segment of order above 1, which may
-also be drawn as one spline with continuity, or by least squares, as
-the schema's &quot;quadratic fit&quot; (XTCE 1.3 schema, <tt class="docutils literal">SplinePointType</tt>,
-line 5597) and the Element Description's &quot;a quadratic spline&quot;
-(4.3.2.2.6.2.4, p. 4-41) suggest; and on one whose points' orders
-differ, where a point's own order may cover the segment after it or
-the one before. Splines of order 0 or 1 throughout are drawn alike by
-every reading. Other readings, such as a spline with continuity or a
-least-squares fit, can be added when a document needs one.</p>
-<p>By default tcs-xtce refuses a document that relies on this point as
+Calibrators under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>), a reading of tcs-xtce's own for
+orders above 1. The readings differ on a spline with a segment of order
+above 1, which may also be drawn as one spline with continuity, or by
+least squares, as the schema's &quot;quadratic fit&quot; (XTCE 1.3 schema,
+<tt class="docutils literal">SplinePointType</tt>, line 5597) and the Element Description's &quot;a
+quadratic spline&quot; (4.3.2.2.6.2.4, p. 4-41) suggest. Other readings,
+such as a spline with continuity or a least-squares fit, can be added
+when a document needs one.</p>
+<p>By default tcs-xtce refuses a spline with a segment of order above 1 as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-order:reject</span></tt>); the reading
-above is <tt class="docutils literal"><span class="pre">spline-order:per-segment</span></tt>, which <tt class="docutils literal"><span class="pre">spline-order:tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+above is <tt class="docutils literal"><span class="pre">spline-order:per-segment</span></tt>, which <tt class="docutils literal"><span class="pre">spline-order:tcsxtce-0</span></tt>
+and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<p>Points whose orders differ among 0 and 1 are read alike under every
+reading, with no option: a point's order covers the segment from it to
+the next point, and the last point's order covers none. The schema
+says order 0 is flat &quot;from the defined point (inclusive) to the next
+point (exclusive)&quot; (XTCE 1.3 schema, <tt class="docutils literal">SplinePointType</tt>'s <tt class="docutils literal">order</tt>,
+line 5597), and only the same rule for order 1 gives every segment one
+order: were order 1 to cover the segment before its point, some
+segments would have two orders and others none. Earlier versions
+refused such a spline by default too, under <tt class="docutils literal"><span class="pre">spline-order:reject</span></tt>.</p>
 </li>
 <li><p id="reading-ambiguous-7"><strong>An array's</strong> <tt class="docutils literal">StartingIndex</tt> (<a class="reference external" href="xtce-issues.html#ambiguous-7">ambiguous 7</a>). The schema says
 &quot;Indexes are zero based&quot; (XTCE 1.3 schema, <tt class="docutils literal">DimensionType</tt>, line
@@ -15661,7 +15661,7 @@ occurrence overrides every earlier one, so that
 reads <tt class="docutils literal">overlap</tt> as <tt class="docutils literal">reject</tt>. An unknown issue or resolution is an
 error that lists the known ones.</p>
 <p>Every issue but <tt class="docutils literal"><span class="pre">excluded-value</span></tt>, <tt class="docutils literal"><span class="pre">missing-terminator</span></tt>,
-<tt class="docutils literal"><span class="pre">spline-outside</span></tt>, <tt class="docutils literal"><span class="pre">trailing-data</span></tt> and <tt class="docutils literal"><span class="pre">undefined-arithmetic</span></tt> has
+<tt class="docutils literal"><span class="pre">trailing-data</span></tt> and <tt class="docutils literal"><span class="pre">undefined-arithmetic</span></tt> has
 the resolution <tt class="docutils literal">reject</tt>, which
 rejects a document only where the issue's readings would give it
 different results: a document
@@ -15670,12 +15670,11 @@ depends on data seen only at run time, <tt class="docutils literal">reject</tt> 
 that could make them differ. The table below gives what each issue's
 <tt class="docutils literal">reject</tt> refuses. A refusal when the document is read is <tt class="docutils literal">reject</tt>,
 and a failure while decoding or encoding is <tt class="docutils literal"><span class="pre">runtime-error</span></tt>.
-<tt class="docutils literal"><span class="pre">excluded-value</span></tt>, <tt class="docutils literal"><span class="pre">missing-terminator</span></tt>, <tt class="docutils literal"><span class="pre">spline-outside</span></tt>,
-<tt class="docutils literal"><span class="pre">trailing-data</span></tt> and <tt class="docutils literal"><span class="pre">undefined-arithmetic</span></tt> have no <tt class="docutils literal">reject</tt>, and
-their default is <tt class="docutils literal"><span class="pre">runtime-error</span></tt>, an exception the user approved for
-each: only a value a packet holds or a program gives relies on them,
-never the document (see <a class="reference internal" href="#reading-undefined-97">reading-undefined-97</a>,
-<a class="reference internal" href="#reading-undefined-102">reading-undefined-102</a>, <a class="reference internal" href="#reading-undefined-96">reading-undefined-96</a>,
+<tt class="docutils literal"><span class="pre">excluded-value</span></tt>, <tt class="docutils literal"><span class="pre">missing-terminator</span></tt>, <tt class="docutils literal"><span class="pre">trailing-data</span></tt> and
+<tt class="docutils literal"><span class="pre">undefined-arithmetic</span></tt> have no <tt class="docutils literal">reject</tt>, and their default is
+<tt class="docutils literal"><span class="pre">runtime-error</span></tt>, an exception the user approved for each: only a value
+a packet holds or a program gives relies on them, never the document (see
+<a class="reference internal" href="#reading-undefined-97">reading-undefined-97</a>, <a class="reference internal" href="#reading-undefined-102">reading-undefined-102</a>,
 <a class="reference internal" href="#reading-undefined-92">reading-undefined-92</a> and <a class="reference internal" href="#reading-undefined-47">reading-undefined-47</a>).</p>
 <p><tt class="docutils literal">reject</tt> is the default of every issue that has it but two, each an
 exception the user approved. <tt class="docutils literal"><span class="pre">path-scope</span></tt> defaults to <tt class="docutils literal">upward</tt>,
@@ -19470,28 +19469,11 @@ own overrides is not, and is never rejected.</td>
 <td><tt class="docutils literal">issuing</tt></td>
 <td>The derived meta-command's SpaceSystem, whose issuance it is.</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">spline-extrapolate</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A spline calibrator with <tt class="docutils literal">extrapolate</tt> true and a segment at an
-end that isn't flat (order 0) is refused as unsupported
-(<a class="reference external" href="xtce-issues.html#incomplete-8">incomplete 8</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">end-segment</span></tt></td>
-<td>Below the first point and above the last, the interpolation of the
-segment at that end is extended. It was the default before 1.0;
-<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the schema's &quot;the closest outside
-point and the associated interpolation&quot; (XTCE 1.3 schema, line 2920).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">clamp</tt></td>
-<td>Below the first point and above the last, the value is that end
-point's calibrated value. Source: tcs-xtce's own.</td>
-</tr>
 <tr><td><tt class="docutils literal"><span class="pre">spline-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A spline calibrator with a segment of order above 1, or whose
-points' orders differ, is refused as unsupported (<a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a>).</td>
+<td>A spline calibrator with a segment of order above 1 is refused as
+unsupported (<a class="reference external" href="xtce-issues.html#ambiguous-6">ambiguous 6</a>). Points whose orders differ among 0 and
+1 are read as <tt class="docutils literal"><span class="pre">per-segment</span></tt> reads them under every reading.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">per-segment</span></tt></td>
@@ -19500,19 +19482,6 @@ point and those after it (or as many before it as the end of the
 points needs), and a point's own <tt class="docutils literal">order</tt> covers the segment that
 starts at it. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes
 it. Source: tcs-xtce's own.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">spline-outside</span></tt></td>
-<td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
-<td>Decoding fails with <tt class="docutils literal">Calibration</tt> for a raw value outside the
-points of a spline whose <tt class="docutils literal">extrapolate</tt> is false, and so does
-encoding one (<a class="reference external" href="xtce-issues.html#undefined-96">undefined 96</a>). There is no <tt class="docutils literal">reject</tt>, as only
-such a value relies on the point (see <a class="reference internal" href="#reading-undefined-96">reading-undefined-96</a>).
-Source: tcs-xtce's own.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">clamp</tt></td>
-<td>Such a raw value takes the calibrated value of the nearer end
-point. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">spline-point-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -20946,9 +20915,8 @@ with <tt class="docutils literal"><span class="pre">--match-implementation</span
 <td>Does the same by default (<a class="reference external" href="xtce-issues.html#undefined-14">undefined 14</a>).</td>
 </tr>
 <tr><td>A spline that doesn't extrapolate</td>
-<td>Refuses a raw value outside such a spline's points, or with
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-outside:clamp</span></tt> gives it the nearer end
-point's value (<a class="reference external" href="xtce-issues.html#undefined-96">undefined 96</a>).</td>
+<td>Refuses a raw value outside such a spline's points
+(<a class="reference external" href="xtce-issues.html#undefined-96">undefined 96</a>).</td>
 </tr>
 <tr><td>A spline's <tt class="docutils literal">order</tt> is never read</td>
 <td>Reads <tt class="docutils literal">order</tt>: order 0 is flat between the points, and a higher
