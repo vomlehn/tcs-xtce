@@ -574,20 +574,22 @@ fn the_element_descriptions_step_form_is_refused_with_its_fix() {
 }
 
 #[test]
-fn a_block_and_a_meta_command_share_a_name_only_on_request() {
+fn a_block_and_a_meta_command_may_share_a_name() {
+    // The schema gives each its own key (ambiguous 19), and the
+    // annotation that may say otherwise can't make a document invalid.
     let sat = block("Noop", &step("Valve", &[("State", "1")]));
-    let e = refused(&doc(&sat, ""));
-    assert!(e.contains("block-names"), "{e}");
-    assert!(e.contains("ambiguous 19"), "{e}");
-    let m = read(&doc(&sat, ""), &["block-names:separate"]).unwrap();
+    let m = read(&doc(&sat, ""), &[]).unwrap();
     let b = m.block(m.top(), "/Sat/Noop").unwrap();
     assert_eq!(m.block_steps(b).len(), 1);
     // A step naming the shared name means the meta-command.
     let sat = [sat, block("Other", &step("Noop", &[]))].concat();
-    let m = read(&doc(&sat, ""), &["block-names:separate"]).unwrap();
+    let m = read(&doc(&sat, ""), &[]).unwrap();
     let b = m.block(m.top(), "/Sat/Other").unwrap();
     let noop = m.meta_command(m.top(), "/Sat/Noop").unwrap();
     assert_eq!(m.block_step_command(b, 0), noop);
+    // The option has gone.
+    let e = refused_under(&doc(&sat, ""), &["block-names:separate"]);
+    assert!(e.contains("block-names"), "{e}");
 }
 
 /// Makes a document of [`doc`]'s, with Init, a meta-command whose one

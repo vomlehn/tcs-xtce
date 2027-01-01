@@ -1150,8 +1150,7 @@ impl<'a> Compiler<'a> {
     /// `behaviour` feature, for behaviour `allow_behaviour` doesn't allow.
     pub fn compile(&mut self) -> Result<Mission> {
         self.refuse_behaviour()?;
-        // Both rest on the resolutions, which are known only now.
-        self.refuse_block_clashes()?;
+        // It rests on skip_unsupported, which is known only now.
         self.import_commands()?;
         self.import_parameters()?;
         self.refuse_moved_imports()?;

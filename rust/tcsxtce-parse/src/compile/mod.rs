@@ -1155,11 +1155,6 @@ pub struct Compiler<'a> {
     /// SpaceSystem, as a key -> the key of that parameter, chains of them
     /// followed; `reject` refuses a reference that finds one.
     pub(crate) param_imports: HashMap<Key, Key>,
-    /// Each BlockMetaCommand with the name of a meta-command in its
-    /// SpaceSystem, its own or one a MetaCommandRef gives: its key and
-    /// where it starts, for `compile` to judge once the resolutions are
-    /// known.
-    pub(crate) block_clashes: Vec<(Key, Pos)>,
     /// What the documents allow that generated code can only guess at, a
     /// warning each, once, in the order found.
     pub(crate) warnings: Vec<String>,
@@ -1516,7 +1511,6 @@ impl<'a> Compiler<'a> {
             mc_imports: HashMap::new(),
             param_set_refs: Vec::new(),
             param_imports: HashMap::new(),
-            block_clashes: Vec::new(),
             warnings: Vec::new(),
             invalid: Vec::new(),
             mc_containers: HashMap::new(),
@@ -2208,7 +2202,6 @@ impl<'a> Compiler<'a> {
                         self.mc_containers.insert(ckey, key);
                     }
                 }
-                self.shared_block_names(&names, &path, mcs);
             }
         }
         self.given_names.append(&mut names.given);
@@ -2216,60 +2209,6 @@ impl<'a> Compiler<'a> {
             self.index(sub, &path)?;
         }
         Ok(())
-    }
-
-    /// Notes each BlockMetaCommand that has the name of a meta-command in
-    /// its SpaceSystem, its own or one a MetaCommandRef gives, in
-    /// `block_clashes` (ambiguous 19).
-    ///
-    /// # Arguments
-    ///
-    /// * `names` - The names given in the SpaceSystem.
-    /// * `path`  - The SpaceSystem's key.
-    /// * `mcs`   - Its MetaCommandSet.
-    fn shared_block_names(
-        &mut self,
-        names: &Names,
-        path: &[String],
-        mcs: &x::MetaCommandSetType,
-    ) {
-        let Some(commands) = names.seen.get("meta-commands") else {
-            return;
-        };
-        for ch in &mcs.items {
-            if let x::MetaCommandSetChoice::BlockMetaCommand(b) = ch {
-                if commands.contains_key(&b.name) {
-                    self.block_clashes.push((child(path, &b.name), b.at));
-                }
-            }
-        }
-    }
-
-    /// Refuses a BlockMetaCommand that has the name of a meta-command in
-    /// its SpaceSystem, unless `--resolve-open block-names:separate` keeps
-    /// their names apart (ambiguous 19).
-    ///
-    /// # Errors
-    ///
-    /// Unsupported, naming the option, for the first block that does.
-    pub(super) fn refuse_block_clashes(&self) -> Result<()> {
-        if self.resolve.is("block-names", "separate") {
-            return Ok(());
-        }
-        let Some((key, at)) = self.block_clashes.first() else {
-            return Ok(());
-        };
-        let path = &key[..key.len() - 1];
-        crate::resolve::rejected(
-            "block-names",
-            &format!("SpaceSystem {}", qname(path)),
-            &format!(
-                "a BlockMetaCommand and a meta-command are both named {}, \
-                 which XTCE may forbid (ambiguous 19)",
-                repr(key.last().unwrap())
-            ),
-        )
-        .map_err(|e| self.locate(e, key, *at))
     }
 
     /// Follows each MetaCommandRef to the meta-command it imports, through

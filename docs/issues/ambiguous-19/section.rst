@@ -30,3 +30,7 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 19 in the manual
 <tcs-xtce.html#reading-ambiguous-19>`__.
+
+Why no option: only schema validation and the appinfo rules make a
+document invalid (XTCE 1.3, 6.3, p. 16); the two keys keep the names apart,
+and the annotation is documentation, so a shared name is valid.

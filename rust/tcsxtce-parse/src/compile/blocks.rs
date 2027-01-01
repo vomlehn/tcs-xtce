@@ -505,8 +505,7 @@ impl<'a> Compiler<'a> {
     ///
     /// The meta-command, a MetaCommandRef followed to the one it imports,
     /// or the block, it names; where a block and a meta-command share the
-    /// name, under `--resolve-open block-names:separate`, the
-    /// meta-command.
+    /// name, the meta-command (ambiguous 19).
     ///
     /// # Errors
     ///

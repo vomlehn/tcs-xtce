@@ -814,6 +814,12 @@ how to get the old behaviour back where there is a way.
 - The issues document says no reading of undefined 165
   (`v12-lookup-default`) will supply a value where no condition of an
   XTCE 1.2 `DiscreteLookupList` holds, as no text gives one.
+- A `BlockMetaCommand` may have the name of a meta-command in its
+  SpaceSystem, and `--resolve-open block-names` is gone with its reading
+  `separate`, which is now what tcs-xtce always does: the schema gives
+  each its own key, and the annotation that may say otherwise can't make
+  a document invalid (ambiguous 19, in [the issues document][issues]). A
+  step or reference with the name means the meta-command.
 
 ### Added
 
