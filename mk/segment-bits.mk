@@ -15,8 +15,8 @@
 SB       := tests/mission/segment-bits.xtce
 SB_TOOL  := $(TCS_XTCE) $(SB) --source-name $(SB)
 SB_RES   := container-segment-bits
-SB_MORE  := repeat-count:count-extra,repeat-back-location:last-copy,$\
-            unused-bits:must-be-zero,overlap:runtime-error
+SB_MORE  := repeat-count:count-extra,unused-bits:must-be-zero,$\
+            overlap:runtime-error
 SB_GEN   := rust/tests/mission/segment_bits_first.rs \
             rust/tests/mission/segment_bits_last.rs \
             cpp/tests/mission/segment_bits_first.h \

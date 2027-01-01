@@ -246,40 +246,20 @@ fn a_segmented_checksum_covers_the_bits_before_its_first_segment() {
     // Before, it was refused as unsupported.
     let m = run_time(
         &split_sum(S8, "sum8", 4),
-        &[
-            "segmented-check:first-segment",
-            "segment-order:msb-first",
-            "check-span:to-field",
-        ],
+        &["segmented-check:first-segment", "check-span:to-field"],
     );
     // X is 0x5A01; S, the sum of its bytes, 0x5B: 5 in the first segment,
     // B in the second, after Y, 0x33.
     let p = [0x5A, 0x01, 0x53, 0x3B];
     assert_eq!(round_trip(&m, &p).unwrap(), p);
     assert!(bad_checksum(round_trip(&m, &[0x5A, 0x01, 0x53, 0x3C])));
-    // With segment-order:lsb-first, the first segment holds the low bits.
-    let m = run_time(
-        &split_sum(S8, "sum8", 4),
-        &[
-            "segmented-check:first-segment",
-            "segment-order:lsb-first",
-            "check-span:to-field",
-        ],
-    );
-    let p = [0x5A, 0x01, 0xB3, 0x35];
-    assert_eq!(round_trip(&m, &p).unwrap(), p);
 }
 
 #[test]
 fn a_segmented_little_endian_checksum_is_split_as_encoded() {
     let m = run_time(
         &split_sum(S16_LE, "sum16", 8),
-        &[
-            "segmented-check:first-segment",
-            "segment-order:msb-first",
-            "partial-byte-order:padded-bytes-reversed",
-            "check-span:to-field",
-        ],
+        &["segmented-check:first-segment", "check-span:to-field"],
     );
     // X is 0xF020; S, the sum of its bytes, 0x0110, encoded 10 01: 10 in
     // the first segment, 01 in the second, after Y, 0x33.
@@ -724,11 +704,7 @@ fn exclude_field_refuses_what_it_cant_leave_out() {
     // A field split into segments, with Y after its first.
     let got = refused(
         &split_sum(S8, "sum8", 4),
-        &[
-            x,
-            "segmented-check:first-segment",
-            "segment-order:msb-first",
-        ],
+        &[x, "segmented-check:first-segment"],
     );
     assert!(got.contains("split into segments"), "{got}");
     // Under reject, that one is refused too, as Y and the second segment
@@ -736,11 +712,7 @@ fn exclude_field_refuses_what_it_cant_leave_out() {
     // segment is, and so last.
     let got = refused(
         &split_sum(S8, "sum8", 4),
-        &[
-            "check-span:reject",
-            "segmented-check:first-segment",
-            "segment-order:msb-first",
-        ],
+        &["check-span:reject", "segmented-check:first-segment"],
     );
     assert!(got.contains("check-span:reject rejects it"), "{got}");
     // A field in transformed data, F after it.

@@ -33,14 +33,12 @@ use xtce::{compile_with, Options};
 /// Repeated needs, as the Makefile's SB_MORE gives them.
 const FIRST: &str = "container-segment-bits:first-bits,\
                      repeat-count:count-extra,\
-                     repeat-back-location:last-copy,\
                      unused-bits:must-be-zero,\
                      overlap:runtime-error";
 
 /// The reading that leaves the first segment short, with the same others.
 const LAST: &str = "container-segment-bits:last-bits,\
                     repeat-count:count-extra,\
-                    repeat-back-location:last-copy,\
                     unused-bits:must-be-zero,\
                     overlap:runtime-error";
 

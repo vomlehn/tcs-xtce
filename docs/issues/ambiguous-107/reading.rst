@@ -3,20 +3,35 @@
      **Values for the copies of a repeated entry** (`ambiguous 107`_). An
      entry with a ``RepeatEntry`` is decoded as a list of its copies, one
      value each, under every reading: a parameter's or argument's values,
-     or for a ``ContainerRefEntry``, each copy's entries. Encoding is where
-     the readings differ. Under ``--resolve-open repeat-encode:each-copy``,
-     the reading tcs-xtce has always taken, the program gives a list with
-     a value for each copy, and encoding fails with ``BadSize`` unless it
-     holds as many as the count; a count another value gives is worked
-     out from the list's length, and isn't a field of its own. Under
-     ``repeat-encode:same-value`` the program gives a list of one value,
-     which encoding writes into every copy, failing with ``BadSize`` for
-     a list of any other length; a count another value gives is then a
-     field of its own, which the program sets, as nothing else says how
-     many copies there are. A list decoded under ``same-value`` holds
-     every copy, and so must be cut to one value before it is encoded
-     again. With ``X`` repeated 3 times, ``each-copy`` encodes [1, 2, 3]
-     as 1, 2 and 3, and ``same-value`` encodes [7] as 7, 7 and 7.
+     or for a ``ContainerRefEntry``, each copy's entries. The copies of
+     a parameter or a container are each encoded from a value of their
+     own, with no option, as under ``each-copy`` below.
+
+     Why no option for them: the Element Description makes the copies of
+     a repeated entry "samples of the same memory location over time"
+     (4.3.4.8.10.3.1, p. 4-148), and says the same of a repeated
+     parameter or container (5.3.3, pp. 5-7 and 5-8), so each copy is a
+     sample of its own, which one value written into every copy could
+     not encode; the schema's "identically repeated" (``RepeatType``,
+     XTCE 1.3 schema, line 5551) and "same physical meaning"
+     (``RepeatEntry``, line 684) leave room for that. The Element
+     Description reaches an argument only by analogy (lines 721 and
+     5568), so for an argument entry the point stays open, and the
+     readings below decide.
+
+     Encoding an argument's copies is where the readings differ. Under
+     ``--resolve-open repeat-encode:each-copy``, the reading tcs-xtce has always
+     taken, the program gives a list with a value for each copy, and encoding
+     fails with ``BadSize`` unless it holds as many as the count; a count
+     another value gives is worked out from the list's length, and isn't a field
+     of its own. Under ``repeat-encode:same-value`` the program gives a list of
+     one value, which encoding writes into every copy, failing with ``BadSize``
+     for a list of any other length; a count another value gives is then a field
+     of its own, which the program sets, as nothing else says how many copies
+     there are. A list decoded under ``same-value`` holds every copy, and so
+     must be cut to one value before it is encoded again. With ``X`` repeated 3
+     times, ``each-copy`` encodes [1, 2, 3] as 1, 2 and 3, and ``same-value``
+     encodes [7] as 7, 7 and 7.
 
      The one value is given as the list is: a ``Vec`` or ``FixedVec`` of
      one element in the generated Rust, a list of one in the generated
@@ -27,7 +42,7 @@
      ``initialValue`` starts with that one value, as ``repeat-initial``
      concerns only ``each-copy``'s copies.
 
-     By default tcs-xtce refuses, as unsupported, an entry with a
+     By default tcs-xtce refuses, as unsupported, an argument entry with a
      ``RepeatEntry`` whose count can be above 1 (``--resolve-open
      repeat-encode:reject``), naming the entry and the readings. The
      document is refused when it is read, as the readings give the

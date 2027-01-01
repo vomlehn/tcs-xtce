@@ -740,8 +740,8 @@ pub fn xtce_pk_read_pad<'a>(
 }
 
 /// Lays out binary data whose size another value gives in bits, just
-/// read with `xtce_pk_read_binary`, as `--resolve-open binary-span` says
-/// (incomplete 6) where that size isn't whole bytes: under
+/// read with `xtce_pk_read_binary`, as its mode says (incomplete 6)
+/// where that size isn't whole bytes: under
 /// `XTCE_PK_SPAN_EXACT` the next entry follows at once; under
 /// `XTCE_PK_SPAN_WHOLE` the rest of its last byte is skipped as bits no
 /// entry occupies; under `XTCE_PK_SPAN_REJECT` reading past it, a

@@ -43,9 +43,14 @@ Locations:
 * 660.1-G-2: 4.3.4.9.5.2, "Inheritance Rules", p. 4-152, and its Table
   4-19, "Container Inheritance Rules", p. 4-153, which give rules for a
   derived container's size, under a ``SizeInContainer`` element the
-  schema lacks, and for its ``EntryList`` (the base's entries first), and
-  none for its error checks; 4.4.5.2.3.4, "MetaCommand Inheritance", p.
-  4-164, applies the same rules to a ``CommandContainer``.
+  schema lacks, and for its ``EntryList`` (the base's entries first, rule
+  b), p. 4-152), and none for its error checks; 4.4.5.2.3.4, "MetaCommand
+  Inheritance", p. 4-164, applies the same rules to a
+  ``CommandContainer``. With the XTCE 1.3 schema's check annotations,
+  "applied to all or part of this container definition" (lines 4826 to
+  4843), and its ``reference`` annotation, "the beginning or the end of
+  the container" (line 3966), rule b) settles the point (see the
+  reading).
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `undefined 159 in the manual
@@ -55,8 +60,8 @@ Related: `undefined 81`_, the same question for the checks of a command's
 base containers.
 
 Text to add, for a committee proposal: the inheritance rules should say
-whether a derived container's ``ErrorDetectCorrect`` covers the whole
-packet, or the whole included container, from its start, or only the
-container's own entries. tcs-xtce refuses such a check by default, and
-reads it as covering the whole packet or included container on request,
-until the committee settles it.
+that a derived container's ``ErrorDetectCorrect`` covers the whole packet,
+or the whole included container, from its start, inherited entries
+included; and XTCE 1.2's ``reference`` attributes (XTCE 1.2 schema, lines
+2390, 3750 and 3967) should say, as XTCE 1.3's do, where the checked
+bits are counted from: the container's first bit or its last.

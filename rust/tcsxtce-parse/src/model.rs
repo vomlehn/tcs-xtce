@@ -844,15 +844,14 @@ pub enum Order {
     /// Each whole byte's significance, from an XTCE byte order list.
     List(Vec<i64>),
     /// Little endian as Yamcs lays it out, for `--match-implementation
-    /// partial-byte-order:yamcs` and `--resolve-open
-    /// partial-byte-order:lsb-first-fill`: bit `i` of the value is bit
+    /// partial-byte-order:yamcs`: bit `i` of the value is bit
     /// `p + i` of the packet, counted from the least significant end of
     /// each byte, as C bit fields are on a little-endian machine:
     /// `"le-yamcs"`.
     LeYamcs,
     /// Little endian, for a value of more than a byte that isn't whole
-    /// bytes, as space_packet_parser reads it, for `--resolve-open
-    /// partial-byte-order:padded-bytes-reversed`: the field read as a
+    /// bytes, as space_packet_parser reads it, for `--match-implementation
+    /// partial-byte-order:spp`: the field read as a
     /// big-endian bit string, then its bytes, padded to whole bytes, reversed:
     /// `"le-spp"`.
     LeSpp,
@@ -1187,7 +1186,7 @@ impl DynSize {
     /// value gives keeps the size in whole bytes for all else -- the most
     /// it holds, the size an encoder works out from the data's bytes --
     /// and reads and writes this one (binary-partial:right-aligned,
-    /// undefined 5; binary-span, incomplete 6).
+    /// undefined 5; incomplete 6).
     ///
     /// # Returns
     ///
@@ -1276,8 +1275,8 @@ pub struct StringEnc {
     /// Whether a size tag of more than a byte, least significant bit
     /// first, has its 8-bit groups combined least significant first, as
     /// `--resolve-open partial-bit-order:whole-value` reads one that isn't
-    /// whole bytes and `bit-order-scope:whole-value` one that is, rather
-    /// than most significant first.
+    /// whole bytes and `size-tag-byte-order:as-declared` a little-endian
+    /// one, rather than most significant first.
     pub tag_little: bool,
     /// What the size tag counts: bytes, bits or characters
     /// (`--resolve-open size-tag-unit`).
@@ -1326,9 +1325,10 @@ pub struct BinaryEnc {
     /// The names of its from-binary and to-binary transform algorithms.
     pub transform: Option<(Option<String>, Option<String>)>,
     /// The bits after a fixed-size value that isn't whole bytes that it
-    /// occupies too, up to a whole byte, under `--resolve-open
-    /// binary-span:whole-bytes` (incomplete 6): zeros when encoding,
-    /// skipped as unused bits when decoding. 0 otherwise.
+    /// occupies too, up to a whole byte: zeros when encoding, skipped as
+    /// unused bits when decoding. The compiler always gives 0, as such a
+    /// value occupies its SizeInBits alone (incomplete 6); the whole-bytes
+    /// layout that padded it was a reading earlier versions offered.
     pub pad: i64,
     /// Whether the size `dyn_` gives need not be whole bytes: the value is
     /// then read and written by its bits, the size that
@@ -1338,11 +1338,11 @@ pub struct BinaryEnc {
     /// itself is in whole bytes either way.
     pub dyn_bits: bool,
     /// Where `dyn_bits` holds, how the value occupies the packet when its
-    /// size isn't whole bytes, as `--resolve-open binary-span` says
-    /// (incomplete 6): one of the runtime's `SPAN_EXACT`, `SPAN_WHOLE`,
-    /// `SPAN_REJECT` and `SPAN_REJECT_NOW`, the last where more of the
-    /// value it is in follows it, or it is transformed, so that the
-    /// readings always differ.
+    /// size isn't whole bytes (incomplete 6): one of the runtime's
+    /// `SPAN_EXACT`, `SPAN_WHOLE`, `SPAN_REJECT` and `SPAN_REJECT_NOW`.
+    /// The compiler always gives `SPAN_EXACT`, as such a value occupies
+    /// its bits alone; the others were readings earlier versions offered,
+    /// still in the runtime's interface.
     pub dyn_span: i64,
 }
 value_record!(
@@ -2039,7 +2039,7 @@ impl Encoding {
 
     /// Gives the bits of the encoding, as the Python's `enc.bits` does:
     /// for binary data, the bits it occupies on the wire, its padding
-    /// under `binary-span:whole-bytes` included.
+    /// included.
     ///
     /// # Returns
     ///
@@ -4155,8 +4155,8 @@ pub enum InitialFill {
     /// The value each copy of a repeated value starts with, under
     /// `--resolve-open repeat-initial:each`.
     Copy(Lit),
-    /// Nothing: the value holds part of an array, under `--resolve-open
-    /// subset-initial:indices`, and its initial value holds every
+    /// Nothing: the value holds part of an array (undefined 66), and its
+    /// initial value holds every
     /// element from the part's first index to the array's end; a count
     /// beyond them is refused.
     Within,
@@ -4497,10 +4497,9 @@ pub struct Span {
     pub each: i64,
     /// The bits between each two.
     pub gap: Count,
-    /// Whether its bits are rounded up to whole bytes: binary data whose
-    /// size another value gives in bits, under `--resolve-open
-    /// binary-span:whole-bytes` (incomplete 6), which occupies the rest of
-    /// its last byte too.
+    /// Whether its bits are rounded up to whole bytes. The compiler always
+    /// gives false, as binary data whose size another value gives in
+    /// bits occupies its bits alone (incomplete 6).
     pub whole: bool,
 }
 value_record!(Span, "Span", [count, each, gap, whole]);
@@ -4598,18 +4597,6 @@ impl Seek {
     }
 }
 
-/// While compiling: the copies of an entry with a RepeatEntry that is
-/// located back from an end, under `--resolve-open
-/// repeat-back-location:first-copy` (undefined 177), where the location
-/// gives the end of the first copy and the others follow it.
-#[derive(Debug, Clone)]
-pub struct FirstCopy {
-    /// How many copies: the RepeatEntry's Count, as repeat-count reads it.
-    pub count: Count,
-    /// The bits between each two copies: the RepeatEntry's Offset.
-    pub gap: Count,
-}
-
 /// While compiling: an entry whose end is `offset` bits before the end of
 /// the container that starts at Mark `start`.
 #[derive(Debug, Clone)]
@@ -4618,10 +4605,6 @@ pub struct EndSeek {
     pub start: i64,
     /// The bits before its end: a number, or what a value gives.
     pub offset: Count,
-    /// Under `repeat-back-location:first-copy`, the entry's copies, whose
-    /// first ends there; `None` where the entry's end, that of its last
-    /// copy, does.
-    pub first_copy: Option<FirstCopy>,
 }
 value_record!(EndSeek, "EndSeek", [start, offset]);
 
@@ -4731,10 +4714,6 @@ impl Transform {
 pub struct NextSeek {
     /// The bits: a number, or what a value gives.
     pub offset: Count,
-    /// Under `repeat-back-location:first-copy`, the entry's copies, whose
-    /// first ends there; `None` where the entry's end, that of its last
-    /// copy, does.
-    pub first_copy: Option<FirstCopy>,
     /// The entries after it with an IncludeCondition that it counts from
     /// only when they are there, nearest first, until one without an
     /// IncludeCondition is compiled; empty for none.
@@ -5029,14 +5008,11 @@ pub enum Choice {
     /// also a Cond in no group.
     #[default]
     Exclusive,
-    /// Their criteria may hold together: they are tried in order, and the
-    /// first whose criteria hold is taken (`--resolve-open
-    /// dynamic-match:first`).
-    First,
-    /// Their criteria may hold together: each whose criteria hold is
-    /// taken, from where the group starts, laid over the others taken, and
-    /// the group ends where the furthest of them does (`--resolve-open
-    /// dynamic-match:overlay`).
+    /// Their criteria may hold together, as the derived containers an
+    /// included abstract container stands for do (contradictory 22): each
+    /// whose criteria hold is taken, from where the group starts, laid
+    /// over the others taken, and the group ends where the furthest of
+    /// them does.
     Overlay,
 }
 
@@ -5045,7 +5021,6 @@ impl ToTree for Choice {
         Tree::Str(
             match self {
                 Choice::Exclusive => "exclusive",
-                Choice::First => "first",
                 Choice::Overlay => "overlay",
             }
             .into(),
@@ -5245,10 +5220,9 @@ pub enum Fit {
     /// size-overrun:entries-win`, incomplete 36).
     Floor,
     /// The size of a container laid over others under `--resolve-open
-    /// dynamic-match:overlay` (`union-size:declared-size`, incomplete
-    /// 41): entries that run past it fail with BadSize, and nothing is
-    /// padded, so that the padding lies under no other container's
-    /// fields. A [`Fit::Floor`] after the overlay pads it.
+    /// union-size:declared-size` (incomplete 41): entries that run past it fail
+    /// with BadSize, and nothing is padded, so that the padding lies under no
+    /// other container's fields. A [`Fit::Floor`] after the overlay pads it.
     Check,
 }
 

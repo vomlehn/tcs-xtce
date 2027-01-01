@@ -11,8 +11,10 @@
 * -
   - ``base``
   - Every packet the base's criteria match is the base; decoding
-    doesn't try the containers derived from it. Source: tcs-xtce's
-    own.
+    doesn't try the containers derived from it. A base whose hierarchy
+    a stream's ``ContainerRef`` carries is refused, as the Element
+    Description includes a stream's derived containers. Source:
+    tcs-xtce's own.
 * -
   - ``both``
   - Such a packet is the derived container and, as the run-time

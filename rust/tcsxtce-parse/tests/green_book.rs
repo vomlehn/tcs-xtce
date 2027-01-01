@@ -887,9 +887,10 @@ fn instance_past() {
 }
 
 #[test]
-fn dynamic_container_matching_is_refused() {
+fn dynamic_container_matching_is_read() {
     // Main includes abstract Abs, from which CA derives: the Element
-    // Description (4.3.4.8.5.2) would include CA if its criteria match.
+    // Description (4.3.4.8.5.2) includes CA if its criteria match, as
+    // tcs-xtce does with no option (contradictory 22).
     let doc = container(
         U8,
         r#"<Parameter name="X" parameterTypeRef="U8"/>
@@ -909,7 +910,7 @@ fn dynamic_container_matching_is_refused() {
            </ContainerSet>"#,
     );
     let got = refusal(&doc, "");
-    assert!(got.contains("dynamic-match:reject"), "{got}");
+    assert!(got.is_empty(), "{got}");
 }
 
 /// Reads [`rounded_doc`] with resolutions, and with

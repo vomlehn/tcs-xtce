@@ -1225,9 +1225,6 @@ impl<'a> Compiler<'a> {
             self.msg_node(&key)?;
         }
         self.check_unused_abstract();
-        // Binary data sized in bits that more of its value follows is
-        // refused at once under binary-span:reject (incomplete 6).
-        self.mark_binary_spans();
         // A node whose base failed fails too. Errors list the root causes
         // only; skipping names every node left out, root causes first.
         // The containers others derive from, messages among them: a
@@ -1898,6 +1895,25 @@ impl<'a> Compiler<'a> {
         match self.resolve.get("non-abstract-base") {
             "derived" | "both" => {}
             "base" => {
+                // A stream's ContainerRef includes all of its root's child
+                // containers (660.1-G-2, 4.3.6, p. 4-156), which never
+                // decode under base.
+                if let Some(stream) = self.stream_carrying(n) {
+                    let Err(err) = crate::model::unsupported::<()>(format!(
+                        "container {key}: under \x02--resolve-open \
+                         non-abstract-base:base, decoding never tries \
+                         container {first} and the others derived from \
+                         {key}, but stream {stream} carries them, and the \
+                         Element Description includes every container \
+                         derived from a stream's container (660.1-G-2, \
+                         4.3.6, p. 4-156): give non-abstract-base another \
+                         reading, or make {key} abstract"
+                    )) else {
+                        return;
+                    };
+                    self.refuse_node(n, &err, &format!("base container {key}"));
+                    return;
+                }
                 let recs = &self.recs;
                 let kids: Vec<Shared<Node>> = n
                     .get(recs)
@@ -1983,6 +1999,58 @@ impl<'a> Compiler<'a> {
                 db.error = Some(why.clone());
             }
         }
+    }
+
+    /// Gives the stream, if any, whose ContainerRef names a container or
+    /// one of the containers it derives from, so that the stream carries
+    /// it (660.1-G-2, 4.3.6, p. 4-156). A stream that names a service
+    /// isn't one: a service lists its containers one by one.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The container's node.
+    ///
+    /// # Returns
+    ///
+    /// The stream's qualified name, or `None`.
+    fn stream_carrying(&self, n: &Shared<Node>) -> Option<String> {
+        let mut chain = HashSet::new();
+        let mut at = Some(*n);
+        while let Some(c) = at {
+            let node = c.get(&self.recs);
+            chain.insert(node.key.clone());
+            at = node.base;
+        }
+        let mut found: Vec<String> = self
+            .streams
+            .iter()
+            .filter_map(|(key, (path, st))| {
+                let cref = match st {
+                    x::StreamSetChoice::FixedFrameStream(s) => {
+                        match &s.choice {
+                            x::FixedFrameStreamChoice::ContainerRef(r) => {
+                                &r.container_ref
+                            }
+                            _ => return None,
+                        }
+                    }
+                    x::StreamSetChoice::VariableFrameStream(s) => {
+                        match &s.choice {
+                            x::VariableFrameStreamChoice::ContainerRef(r) => {
+                                &r.container_ref
+                            }
+                            _ => return None,
+                        }
+                    }
+                    x::StreamSetChoice::CustomStream(_) => return None,
+                };
+                let ckey = self.container_key(cref, path).ok()?;
+                chain.contains(&qname(&ckey)).then(|| qname(key))
+            })
+            .collect();
+        // The first by name, so the message doesn't depend on the order.
+        found.sort();
+        found.into_iter().next()
     }
 
     /// Finds the values a packet's inheritance fixes: those its criteria

@@ -19,7 +19,9 @@ Locations:
   ``binaryValue`` (line 344), annotation (line 346): "should have sufficient
   bit length to accomodate the size in bits", "the most significant
   unnecessary bits are dropped" and "should be in network byte order";
-  ``sizeInBits`` (line 349).
+  ``sizeInBits`` (line 349). The dropping rule puts the value at the least
+  significant end of its field, which settles a value shorter than its
+  size (see the reading).
 * XTCE 1.2 specification: not addressed.
 * XTCE 1.2 schema: the same annotation, ``ArgumentFixedValueEntryType``'s
   ``binaryValue`` (lines 296, 307 and 309); ``sizeInBits`` (line 312).

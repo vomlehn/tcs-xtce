@@ -2,13 +2,11 @@
 //! argument assignment fixes that argument in each copy of a repeated
 //! container, as `--resolve-open included-assignment:fixed` reads it:
 //! the data has the fixed size the assigned value gives, which need not
-//! be whole bytes, and is laid out as `--resolve-open binary-span`
-//! (incomplete 6) says. Tested in the generated Rust, C and Python and in
-//! the run-time codec, decoding and encoding. The Makefile generates the
-//! Rust of `tests/mission/binary-span-fixed.xtce` under `exact-bits` and
-//! `whole-bytes` (mk/binary-span-fixed.mk); its C and Python are
-//! generated here. Under `reject` the mission is refused, as each copy's
-//! 4 bits have more of the packet after them.
+//! be whole bytes, and occupies its bits alone, the next entry following
+//! at once (incomplete 6). Tested in the generated Rust, C and Python and
+//! in the run-time codec, decoding and encoding. The Makefile generates
+//! the Rust of `tests/mission/binary-span-fixed.xtce`
+//! (mk/binary-span-fixed.mk); its C and Python are generated here.
 //!
 //! Each case is a packet's bytes, and what every codec makes of them: the
 //! data of each copy decoded, then the bytes encoding those copies gives,
@@ -17,11 +15,9 @@
 
 mod support;
 
-#[path = "mission/binary_span_fixed_exact.rs"]
+/// The mission's Rust.
+#[path = "mission/binary_span_fixed.rs"]
 mod exact;
-
-#[path = "mission/binary_span_fixed_whole.rs"]
-mod whole;
 
 use std::process::Command;
 use tcsxtce::packet::{Packet, PacketError};
@@ -33,7 +29,7 @@ const OTHERS: &str = "included-assignment:fixed,repeat-count:count-all,\
                       repeat-encode:each-copy,binary-partial:right-aligned,\
                       unused-bits:must-be-zero";
 
-/// A decoding case: the binary-span reading, the packet (`Nibs`, whose
+/// A decoding case: the layout, exact-bits, the packet (`Nibs`, whose
 /// copies' X is 4 bits, or `Bytes`, whose copies' X is 8), its bytes in
 /// hexadecimal, and what decoding and encoding again give.
 type Case = (&'static str, &'static str, &'static str, &'static str);
@@ -51,28 +47,19 @@ const CASES: &[Case] = &[
     // Len must be what the assignment fixes it at.
     ("exact-bits", "Nibs", "0105a0", "error Mismatch"),
     ("exact-bits", "Bytes", "0208ab08cd", "ab cd 0208ab08cd"),
-    // Each X fills the rest of its byte, which must be zero.
-    ("whole-bytes", "Nibs", "0104a0", "0a 0104a0"),
-    ("whole-bytes", "Nibs", "0204a004b0", "0a 0b 0204a004b0"),
-    ("whole-bytes", "Nibs", "0204a504b0", "error Unused"),
-    ("whole-bytes", "Nibs", "0205a004b0", "error Mismatch"),
-    ("whole-bytes", "Bytes", "0208ab08cd", "ab cd 0208ab08cd"),
 ];
 
-/// An encoding case: the binary-span reading, the packet, each copy's X
+/// An encoding case: the layout, exact-bits, the packet, each copy's X
 /// in hexadecimal, and what encoding them gives.
 const ENCODED: &[Case] = &[
-    ("whole-bytes", "Nibs", "0a 0b", "0204a004b0"),
     // X's byte holds bits above its 4.
     ("exact-bits", "Nibs", "1a", "encode OutOfRange"),
     // X's bytes are more than its fixed size, one byte, holds.
     ("exact-bits", "Nibs", "0a00", "encode TooLong"),
-    ("whole-bytes", "Nibs", "0a00", "encode TooLong"),
 ];
 
-/// The readings in the order the cases name them; `reject` refuses the
-/// mission.
-const READINGS: [&str; 2] = ["exact-bits", "whole-bytes"];
+/// The layouts the cases name.
+const READINGS: [&str; 1] = ["exact-bits"];
 
 /// Turns hexadecimal text into bytes.
 ///
@@ -124,7 +111,7 @@ fn line(
 ///
 /// # Arguments
 ///
-/// * `reading` - The binary-span reading.
+/// * `reading` - The layout the cases name, for messages.
 ///
 /// # Returns
 ///
@@ -175,17 +162,11 @@ macro_rules! rust_encode {
 fn the_generated_rust_lays_out_bits_a_fixed_value_sizes() {
     for &(reading, packet, data, want) in CASES {
         let data = unhex(data);
-        let got = match reading {
-            "exact-bits" => rust_case!(exact, packet, &data),
-            _ => rust_case!(whole, packet, &data),
-        };
+        let got = rust_case!(exact, packet, &data);
         assert_eq!(got, want, "{reading} {packet}");
     }
     for &(reading, _, values, want) in ENCODED {
-        let got = match reading {
-            "exact-bits" => rust_encode!(exact, values),
-            _ => rust_encode!(whole, values),
-        };
+        let got = rust_encode!(exact, values);
         assert_eq!(got, want, "{reading} {values}");
     }
 }
@@ -194,19 +175,17 @@ fn the_generated_rust_lays_out_bits_a_fixed_value_sizes() {
 ///
 /// # Arguments
 ///
-/// * `lang`    - The language: `c` or `python`.
-/// * `reading` - The binary-span reading.
+/// * `lang` - The language: `c` or `python`.
 ///
 /// # Returns
 ///
 /// Whether tcs-xtce succeeded, then what it wrote to standard output,
 /// then what it wrote to standard error.
-fn generate(lang: &str, reading: &str) -> (bool, String, String) {
+fn generate(lang: &str) -> (bool, String, String) {
     let mission = support::top().join("tests/mission/binary-span-fixed.xtce");
-    let readings = format!("{OTHERS},binary-span:{reading}");
     let out = Command::new(env!("CARGO_BIN_EXE_tcs-xtce"))
         .arg(&mission)
-        .args(["-", "--lang", lang, "--resolve-open", &readings])
+        .args(["-", "--lang", lang, "--resolve-open", OTHERS])
         .output()
         .unwrap();
     (
@@ -221,7 +200,7 @@ fn generate(lang: &str, reading: &str) -> (bool, String, String) {
 /// # Arguments
 ///
 /// * `lang`    - The language: `c` or `python`.
-/// * `reading` - The binary-span reading.
+/// * `reading` - The layout the cases name, for messages.
 ///
 /// # Returns
 ///
@@ -231,7 +210,7 @@ fn generate(lang: &str, reading: &str) -> (bool, String, String) {
 ///
 /// If tcs-xtce fails.
 fn generated(lang: &str, reading: &str) -> String {
-    let (ok, code, err) = generate(lang, reading);
+    let (ok, code, err) = generate(lang);
     assert!(ok, "{lang} {reading}: {err}");
     code
 }
@@ -437,9 +416,8 @@ fn the_generated_python_lays_out_bits_a_fixed_value_sizes() {
 /// Reads a document into the run-time codec.
 ///
 /// # Arguments
-///
-/// * `doc`     - The document.
-/// * `reading` - The binary-span reading.
+/// * `doc` - The document.
+/// * `reading` - The layout the cases name, for messages.
 ///
 /// # Returns
 ///
@@ -449,9 +427,8 @@ fn the_generated_python_lays_out_bits_a_fixed_value_sizes() {
 ///
 /// The error reading the document gave, as text, where the codec refuses
 /// it.
-fn read(doc: &str, reading: &str) -> Result<dynxtce::Mission, String> {
-    let readings = format!("{OTHERS},binary-span:{reading}");
-    let r = Resolutions::parse([readings.as_str()]).unwrap();
+fn read(doc: &str) -> Result<dynxtce::Mission, String> {
+    let r = Resolutions::parse([OTHERS]).unwrap();
     dynxtce::Mission::read_from_with(numbered([doc.as_bytes()]), &r)
         .map_err(|e| e.to_string())
 }
@@ -523,7 +500,7 @@ fn runtime_encode(m: &dynxtce::Mission, packet: &str, values: &str) -> String {
 #[test]
 fn the_run_time_codec_lays_out_bits_a_fixed_value_sizes() {
     for reading in READINGS {
-        let m = read(&mission(), reading).unwrap();
+        let m = read(&mission()).unwrap();
         let (decoding, encoding) = cases_of(reading);
         for (_, packet, data, want) in decoding {
             let (path, copies) = command(packet);
@@ -577,39 +554,6 @@ fn the_run_time_codec_lays_out_bits_a_fixed_value_sizes() {
     }
 }
 
-/// Checks that a refusal names binary-span and the 4-bit data.
-///
-/// # Arguments
-///
-/// * `err` - The refusal's text.
-fn assert_refused_by_reject(err: &str) {
-    assert!(err.contains("binary-span:reject"), "{err}");
-    assert!(err.contains("NibContainer"), "{err}");
-    assert!(err.contains("incomplete 6"), "{err}");
-    assert!(!err.contains("ByteContainer"), "{err}");
-}
-
-#[test]
-fn reject_refuses_bits_a_fixed_value_sizes_with_more_after_them() {
-    // Each copy's 4 bits have the next copy, or the end of the packet's
-    // byte, after them: refused once, for Nibs; Bytes, whole bytes, is
-    // laid out alike by every reading.
-    let e = read(&mission(), "reject").expect_err("refused");
-    assert_refused_by_reject(&e);
-    for lang in ["rust", "c", "python"] {
-        let (ok, _, err) = generate(lang, "reject");
-        assert!(!ok, "{lang}");
-        assert_refused_by_reject(&err);
-    }
-    // Without Nibs, reject takes the mission.
-    let doc = mission();
-    let start = doc.find("      <MetaCommand name=\"Nib\"").unwrap();
-    let end = doc.find("      <MetaCommand name=\"Byte\"").unwrap();
-    let bytes_only = format!("{}{}", &doc[..start], &doc[end..]);
-    let m = read(&bytes_only, "reject").unwrap();
-    assert_eq!(runtime_encode(&m, "Bytes", "ab cd"), "0208ab08cd");
-}
-
 #[test]
 fn an_assigned_value_that_gives_no_size_in_bits_is_refused() {
     // Len, fixed at 4, less 8 gives X -4 bits.
@@ -620,7 +564,7 @@ fn an_assigned_value_that_gives_no_size_in_bits_is_refused() {
          <LinearAdjustment intercept=\"-8\"/></DynamicValue>",
     );
     assert_ne!(doc, mission());
-    let e = read(&doc, "exact-bits").expect_err("refused");
+    let e = read(&doc).expect_err("refused");
     assert!(e.contains("Len, fixed by Len = 4"), "{e}");
     assert!(e.contains("isn't a whole, non-negative number"), "{e}");
     // Half of Len, fixed at 3, gives X 1.5 bits; Byte's 8 gives 4.
@@ -632,7 +576,7 @@ fn an_assigned_value_that_gives_no_size_in_bits_is_refused() {
              <LinearAdjustment slope=\"0.5\"/></DynamicValue>",
         )
         .replace("argumentValue=\"4\"", "argumentValue=\"3\"");
-    let e = read(&doc, "exact-bits").expect_err("refused");
+    let e = read(&doc).expect_err("refused");
     assert!(e.contains("Len, fixed by Len = 3"), "{e}");
     assert!(e.contains("isn't a whole, non-negative number"), "{e}");
     assert!(!e.contains("ByteContainer"), "{e}");

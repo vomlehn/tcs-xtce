@@ -219,21 +219,18 @@ fn round_trip(
 }
 
 #[test]
-fn an_entry_sized_only_by_decoding_after_the_previous_one() {
+fn an_entry_sized_only_by_decoding_is_refused() {
+    // Its start can't be found from its end (undefined 28), and reading
+    // it after the entry before it, ending short of the place, would
+    // contradict the schema, which makes the place its end.
     let text = doc(&(r#"<ParameterRefEntry parameterRef="N"/>"#.to_string()
         + &from_end("Text", 8)));
     let why = read(&text, "").unwrap_err();
-    assert!(why.contains("end-self-sized:after-previous"), "{why}");
-    let m = read(&text, "end-self-sized:after-previous").unwrap();
-    // Text follows N and ends a byte before the packet's end.
-    let data = [1, b'h', b'i', 0, 0];
-    let (got, packed) = round_trip(&m, &data, "Text").unwrap();
-    assert_eq!(got.as_deref(), Some("hi"));
-    assert_eq!(packed, data);
-    // Text ends after that place.
-    let late = [1, b'h', b'i', 0];
-    let e = round_trip(&m, &late, "Text").unwrap_err();
-    assert!(format!("{e:?}").contains("BadPosition"), "{e:?}");
+    assert!(why.contains("end-self-sized:reject rejects it"), "{why}");
+    assert!(why.contains("tcs-xtce has no reading of it"), "{why}");
+    let e = Resolutions::parse(["end-self-sized:after-previous"]).unwrap_err();
+    let why = e.to_string();
+    assert!(why.contains("has no resolution 'after-previous'"), "{why}");
 }
 
 #[test]
@@ -406,13 +403,6 @@ fn an_entry_from_the_packets_end_with_nothing_before_it_cant_overlap() {
     let why = read(&last, "overlap:reject").unwrap_err();
     assert!(why.contains("container /Sat/P: an entry in it is"), "{why}");
     assert!(why.contains("overlap:reject rejects it"), "{why}");
-    // Under end-self-sized:after-previous the place only checks that the
-    // entry ended in time, which fails at run time under every reading.
-    let text = bytes_doc(
-        &(r#"<ParameterRefEntry parameterRef="N"/>"#.to_string()
-            + &from_end("Text", 8)),
-    );
-    read(&text, "end-self-sized:after-previous,overlap:reject").unwrap();
 }
 
 #[test]
@@ -1363,10 +1353,7 @@ fn copies_a_value_counts_go_back_from_the_next_entry() {
     for overlap in ["reject", "overwrite", "runtime-error"] {
         let m = read(
             &text,
-            &format!(
-                "repeat-count:count-extra,repeat-back-location:last-copy,\
-                 overlap:{overlap}"
-            ),
+            &format!("repeat-count:count-extra,overlap:{overlap}"),
         )
         .unwrap();
         let data = [2, 0, 0x11, 0x12, 0x13, 0x22];
@@ -1639,8 +1626,8 @@ fn copies_a_value_counts_back_from_a_fixed_end_distance_dont_overlap() {
             let m = read(
                 &text,
                 &format!(
-                    "overlap:{overlap},repeat-back-location:last-copy,\
-                     size-overrun:runtime-error,unused-bits:unchecked"
+                    "overlap:{overlap},size-overrun:runtime-error,\
+                     unused-bits:unchecked"
                 ),
             )
             .unwrap_or_else(|e| panic!("{what}: {e}"));
@@ -1667,8 +1654,7 @@ fn copies_a_fixed_count_lays_back_over_bits_placed_still_overlap() {
             + "<Offset><FixedValue>0</FixedValue></Offset></RepeatEntry>"
             + "</ParameterRefEntry>"),
     );
-    let why = read(&text, "overlap:reject,repeat-back-location:last-copy")
-        .unwrap_err();
+    let why = read(&text, "overlap:reject").unwrap_err();
     assert!(why.contains("overlap:reject rejects it"), "{why}");
-    read(&text, "overlap:overwrite,repeat-back-location:last-copy").unwrap();
+    read(&text, "overlap:overwrite").unwrap();
 }

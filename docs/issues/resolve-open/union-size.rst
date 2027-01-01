@@ -1,9 +1,10 @@
 * - ``union-size``
   - ``reject``
-  - Under ``dynamic-match:overlay``, a derived container whose criteria
-    hold and that gives its own ``BinaryEncoding``/``SizeInBits`` is
-    refused as unsupported, as XTCE sizes the containers laid over one
-    another by their entries alone (`incomplete 41`_).
+  - A derived container whose criteria hold, laid over the others
+    (`contradictory 22`_), and that gives its own
+    ``BinaryEncoding``/``SizeInBits`` is refused as unsupported, as XTCE sizes
+    the containers laid over one another by their entries alone (`incomplete
+    41`_).
 * -
   - ``declared-size``
   - Each such container takes its own size, from the start of the

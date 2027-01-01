@@ -1,14 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Entries with a RepeatEntry whose count may be above 1, located back
      from their container's end or from the next entry, for the readings
-     of which copy the location places (undefined 177), the resolve-open
-     repeat-back-location: under last-copy the copies, with the gaps
-     between them, end at the location; under first-copy the first copy
-     ends there and the others follow it. The Makefile generates its Rust
-     with each of the two; rust/tests/repeat_back_location.rs tests the
+     of which copy the location places (undefined 177): the copies, with
+     the gaps between them, end at the location, as the Element
+     Description's 5.3.5 treats a repeated entry as one unit. The Makefile
+     generates its Rust; rust/tests/repeat_back_location.rs tests the
      Rust, generates its C and Python and reads it into the run-time codec
-     itself. Under repeat-back-location:reject, the default, the mission is
-     refused. Every value is an unsigned byte, and each RepeatEntry's Count
+     itself. Every value is an unsigned byte, and each RepeatEntry's Count
      is the number of copies (repeat-count:count-all, contradictory 15).
 
      EndBox, 8 bytes, holds H, then two copies of R a byte apart, located

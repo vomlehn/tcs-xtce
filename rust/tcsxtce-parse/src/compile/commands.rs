@@ -240,24 +240,6 @@ struct Entry<'b> {
     kind: Kind<'b>,
 }
 
-impl<'b> Kind<'b> {
-    /// Gives the entry's RepeatEntry.
-    ///
-    /// # Returns
-    ///
-    /// It, if it has one.
-    fn repeat(&self) -> Option<RepeatRef<'b>> {
-        match *self {
-            Kind::Param { rp, .. }
-            | Kind::Arg { rp, .. }
-            | Kind::Container { rp, .. } => rp,
-            Kind::Seg(seg) => seg.repeat(),
-            Kind::Indirect(ind) => ind.1,
-            Kind::Fixed(e) => RepeatRef::arg(e.repeat_entry.as_ref()),
-        }
-    }
-}
-
 /// Views the entries of a container a command includes.
 ///
 /// # Arguments
@@ -2226,7 +2208,6 @@ impl<'a> Compiler<'a> {
                 || base.as_ref().is_some_and(|b| {
                     holds_entries(&b.all_items(&self.recs), &self.recs)
                 });
-            self.derived_check_span(be, inherits, &what)?;
             self.own_transform(be, inherits, false, false, &what)?;
             let entries = tc_entries(cc);
             let from = values.len();
@@ -3598,8 +3579,6 @@ impl<'a> Compiler<'a> {
             let loc =
                 self.location(en.loc, start, path, values, where_, arg_key)?;
             let mut out = loc;
-            let text = entry_text(i + 1, en.name, None);
-            self.repeat_back(&mut out, en.kind.repeat(), path, where_, &text)?;
             let at_end = matches!(out.last(), Some(Item::EndSeek(_)));
             if at_end && matches!(en.kind, Kind::Container { .. }) {
                 if let Kind::Container { name, rp } = en.kind {
@@ -3634,9 +3613,8 @@ impl<'a> Compiler<'a> {
                     )?;
                     let mut after = Vec::new();
                     if let Some(es) = es {
-                        let bits = self.segment_bits(
-                            seg, path, where_, &segs, &got, &es,
-                        )?;
+                        let bits =
+                            self.segment_bits(seg, path, where_, &segs, &got)?;
                         let (s, a) = self.end_seek(
                             &es,
                             be,
@@ -3922,9 +3900,6 @@ impl<'a> Compiler<'a> {
         let what = format!("{where_}: container {}", qname(ckey));
         let inherits =
             inherits_entries(&chain) || holds_entries(&inner, &self.recs);
-        if !base {
-            self.derived_check_span(be, inherits, &what)?;
-        }
         // Under derived-transform-span:own-entries its transform covers its
         // own entries only, as one a command extends always does
         // (undefined 160).
@@ -4562,9 +4537,6 @@ impl<'a> Compiler<'a> {
         // have its transform cover the whole of it; its BaseMetaCommand's,
         // inherited, covers its own entries only (undefined 160).
         let inherits = holds_entries(&inner, &self.recs);
-        if assign {
-            self.derived_check_span(be, inherits, &what)?;
-        }
         let own = self.own_transform(be, inherits, false, assign, &what)?;
         let entries = tc_entries(cc);
         let mid = values.len();
@@ -4889,7 +4861,7 @@ impl<'a> Compiler<'a> {
         let what =
             format!("{where_}: repeated CommandContainer of {}", qname(key));
         // Its checks, and those of what it includes, cover each copy, as
-        // --resolve-open repeated-check says (undefined 31).
+        // undefined 31 reads them, each copy its own.
         let pending = self.included_checks.len();
         let outer = std::mem::replace(&mut self.tc_conditional, false);
         let mut scope = Vec::new();
@@ -4952,18 +4924,27 @@ impl<'a> Compiler<'a> {
         let text = e.binary_value.trim();
         let bytes =
             hex_bytes(if text.is_empty() { "0" } else { text }, where_)?;
-        if 8 * (bytes.len() as i64) < bits
-            && self.resolve.is("fixed-value-short", "reject")
-        {
-            return crate::resolve::rejected(
-                "fixed-value-short",
-                where_,
-                &format!(
-                    "FixedValueEntry {} has fewer than its {bits} bits, and \
-                     XTCE doesn't say what fills the rest (ambiguous 3)",
+        if 8 * (bytes.len() as i64) < bits {
+            if self.resolve.departs("fixed-value-short").is_some() {
+                // Yamcs refuses it (see DEPARTURES).
+                return unsupported(format!(
+                    "{where_}: FixedValueEntry {} has fewer than its {bits} \
+                     bits, which \x02--match-implementation \
+                     fixed-value-short:yamcs refuses, as Yamcs does; give \
+                     binaryValue all {bits} bits, or leave the option out \
+                     to have the leading bits zero",
                     e.binary_value
-                ),
-            );
+                ));
+            }
+            // The schema puts the value at the least significant end, so
+            // the bits above it are zero, but says it "should have
+            // sufficient bit length" (ambiguous 3).
+            self.warn(format!(
+                "{where_}: FixedValueEntry {} has fewer than its {bits} \
+                 bits, which XTCE says it should have; its leading bits are \
+                 zero: write them in binaryValue",
+                e.binary_value
+            ));
         }
         if bits < 1 {
             return invalid(format!(

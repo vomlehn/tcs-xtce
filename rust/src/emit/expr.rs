@@ -63,7 +63,7 @@ pub enum Amount<'a> {
     Dyn(&'a DynSize),
     /// The bits of a Span: its count, the bits of each element, the
     /// bits between them, and whether they are rounded up to whole bytes
-    /// (binary data under `binary-span:whole-bytes`, incomplete 6).
+    /// (padded binary data, incomplete 6).
     Span(Box<Amount<'a>>, i64, Box<Amount<'a>>, bool),
     /// An amount less a constant.
     Less(Box<Amount<'a>>, i64),
@@ -181,7 +181,7 @@ impl<'a> Amount<'a> {
 
 /// Gives the expression rounding a number of bits up to whole bytes, the
 /// same in Rust, C and Python, for binary data that occupies the rest of
-/// its last byte under `binary-span:whole-bytes` (incomplete 6).
+/// its last byte where it is padded (incomplete 6).
 ///
 /// # Arguments
 ///

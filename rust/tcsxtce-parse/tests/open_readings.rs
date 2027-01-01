@@ -6,16 +6,15 @@
 //! calibrated integer of more than 64 bits (`wide-calibration`), a float
 //! size the schema gives only other formats (`float-size`), a number held
 //! as text (`number-text`), a least significant bit first value that isn't
-//! whole bytes (`partial-bit-order`), what bitOrder reverses in one that is
-//! (`bit-order-scope`), a least significant bit first string or binary
+//! whole bytes (`partial-bit-order`), a least significant bit first value
+//! of whole bytes, a least significant bit first string or binary
 //! data (`string-bit-order`), binary data that isn't whole bytes
-//! (`binary-partial`), how many bits such data occupies (`binary-span`),
-//! fields of different bitOrder in one byte (`mixed-bit-order`) and a
-//! little-endian value of more than 64
-//! bits read as space_packet_parser does
-//! (`partial-byte-order:padded-bytes-reversed`): each default refusal, and each
-//! other reading's effect on the run-time codec. Points with no reading to
-//! choose are checked to be refused, naming their issue.
+//! (`binary-partial`), how many bits such data occupies (settled), and a
+//! little-endian value that isn't whole bytes (`partial-byte-order`, and
+//! the layouts of space_packet_parser and Yamcs that
+//! `--match-implementation partial-byte-order` copies): each default
+//! refusal, and each other reading's effect on the run-time codec. Points with
+//! no reading to choose are checked to be refused, naming their issue.
 
 mod xtce;
 
@@ -863,91 +862,90 @@ fn lsb_bytes(kind: &str) -> String {
 }
 
 #[test]
-fn least_significant_bit_first_bytes_follow_string_bit_order() {
-    // Undefined 4: XTCE describes bitOrder only for numbers.
+fn least_significant_bit_first_bytes_are_each_reversed() {
+    // Undefined 4, settled but for a string's size tag by the Element
+    // Description (4.3.2.2.5.4, p. 4-26: bitOrder is in every encoding,
+    // and orders the bits within each byte): a string's or binary data's
+    // bytes are each least significant bit first, with no option.
     for kind in ["String", "Binary"] {
-        let text = lsb_bytes(kind);
-        assert_rejected(&text, "string-bit-order:reject");
-        let got = resolved(&text, "string-bit-order:reject").unwrap_err();
-        assert!(got.contains("(undefined 4)"), "{kind}: {got}");
-        let msb = text.replace(r#"bitOrder="leastSignificantBitFirst""#, "");
-        assert_eq!(resolved(&msb, "string-bit-order:reject"), Ok(()));
+        assert!(xtce::try_compile(&lsb_bytes(kind)).is_ok(), "{kind}");
     }
-    // per-byte reverses each byte's bits: "AC", 0100 0001 0100 0011, is
-    // 1000 0010 1100 0010.
-    let m = runtime(&lsb_bytes("String"), "string-bit-order:per-byte");
+    // "AC", 0100 0001 0100 0011, is 1000 0010 1100 0010.
+    let m = runtime(&lsb_bytes("String"), "");
     assert_eq!(decoded(&m, &[0x82, 0xc2]), Ok(r#"Str("AC")"#.into()));
     assert_eq!(encoded(&m, Datum::Str("AC")), Ok(vec![0x82, 0xc2]));
-    let m = runtime(&lsb_bytes("Binary"), "string-bit-order:per-byte");
+    let m = runtime(&lsb_bytes("Binary"), "");
     assert_eq!(decoded(&m, &[0x80, 0x40]), Ok("Binary([1, 2])".into()));
     assert_eq!(encoded(&m, Datum::Binary(&[1, 2])), Ok(vec![0x80, 0x40]));
 }
 
 #[test]
-fn a_least_significant_bit_first_value_of_bytes_follows_bit_order_scope() {
-    // Ambiguous 2: per byte or whole, but only where the bytes aren't
-    // least significant first, as reversing a little-endian value's bits
-    // within each byte reverses the whole value's.
+fn an_lsb_first_string_with_a_size_tag_follows_string_bit_order() {
+    // Whether a string's bitOrder lays out its size tag too is open
+    // (undefined 4): string-bit-order:reject refuses such a string, and
+    // string-bit-order:per-byte reads the tag as an integer in the
+    // string's bit order.
+    let text = lsb_tagged()
+        .replace(r#"sizeInBitsOfSizeTag="12""#, r#"sizeInBitsOfSizeTag="8""#);
+    assert_rejected(&text, "string-bit-order:reject");
+    let got = resolved(&text, "string-bit-order:reject").unwrap_err();
+    assert!(got.contains("lays out its size tag too"), "{got}");
+    assert!(got.contains("(undefined 4)"), "{got}");
+    let msb = text.replace(r#"bitOrder="leastSignificantBitFirst""#, "");
+    assert_eq!(resolved(&msb, "string-bit-order:reject"), Ok(()));
+    // The tag, 1, reversed is 1000 0000; "A", 0100 0001, 1000 0010.
+    let m = runtime(&text, "string-bit-order:per-byte");
+    assert_eq!(decoded(&m, &[0x80, 0x82]), Ok(r#"Str("A")"#.into()));
+    assert_eq!(encoded(&m, Datum::Str("A")), Ok(vec![0x80, 0x82]));
+}
+#[test]
+fn a_least_significant_bit_first_value_of_bytes_reverses_each_byte() {
+    // Ambiguous 2, settled by the Element Description (4.3.2.2.5.4, p.
+    // 4-26): each byte's bits reversed, the bytes in byteOrder's order.
     let sized = |order: &str, bits: &str| {
         lsb12(order)
             .replace(r#"sizeInBits="12""#, &format!(r#"sizeInBits="{bits}""#))
     };
-    let msb = "mostSignificantByteFirst";
-    let lsb = "leastSignificantByteFirst";
-    xtce::assert_rejects(
-        &sized(msb, "16"),
-        &sized(lsb, "16"),
-        "bit-order-scope:reject",
-    );
-    let got = resolved(&sized(msb, "16"), "bit-order-scope:reject");
-    assert!(got.unwrap_err().contains("(ambiguous 2)"));
-    // A byte or less has no bytes to order.
-    let one = sized(msb, "8");
-    assert_eq!(resolved(&one, "bit-order-scope:reject"), Ok(()));
     // 0x1234 is 0001 0010 0011 0100. Each byte reversed, most significant
-    // first, it is 0100 1000 then 0010 1100; reversed whole, it is 0010
-    // 1100 then 0100 1000, as it is little endian either way.
-    for (order, resolve, want) in [
-        (msb, "bit-order-scope:per-byte", [0x48, 0x2c]),
-        (msb, "bit-order-scope:whole-value", [0x2c, 0x48]),
-        (lsb, "bit-order-scope:per-byte", [0x2c, 0x48]),
-        (lsb, "bit-order-scope:whole-value", [0x2c, 0x48]),
+    // first, it is 0100 1000 then 0010 1100; little endian, 0010 1100
+    // then 0100 1000.
+    for (order, want) in [
+        ("mostSignificantByteFirst", [0x48, 0x2c]),
+        ("leastSignificantByteFirst", [0x2c, 0x48]),
     ] {
-        let m = runtime(&sized(order, "16"), resolve);
-        let why = format!("{order} {resolve}");
-        assert_eq!(decoded(&m, &want), Ok("Int(4660)".into()), "{why}");
-        assert_eq!(encoded(&m, Datum::Int(0x1234)), Ok(want.to_vec()), "{why}");
+        assert!(xtce::try_compile(&sized(order, "16")).is_ok(), "{order}");
+        let m = runtime(&sized(order, "16"), "");
+        assert_eq!(decoded(&m, &want), Ok("Int(4660)".into()), "{order}");
+        assert_eq!(
+            encoded(&m, Datum::Int(0x1234)),
+            Ok(want.to_vec()),
+            "{order}"
+        );
     }
 }
 
 #[test]
-fn a_least_significant_bit_first_size_tag_follows_bit_order_scope() {
+fn a_least_significant_bit_first_size_tag_reverses_each_byte() {
     // A string's 16-bit size tag is an integer in the string's bit order,
-    // its bytes most significant first.
+    // its bytes most significant first, each byte reversed (ambiguous 2).
+    // Whether the tag takes the string's bit order at all is still open
+    // (undefined 4), and string-bit-order:per-byte reads it so.
     let text = lsb_tagged()
         .replace(r#"sizeInBitsOfSizeTag="12""#, r#"sizeInBitsOfSizeTag="16""#);
-    assert_rejected(&text, "bit-order-scope:reject");
     // The tag, 1, is 0000 0000 0000 0001: each byte reversed, 0000 0000
-    // then 1000 0000; reversed whole, 1000 0000 then 0000 0000. "A",
-    // 0100 0001, is sent reversed, 1000 0010.
-    for (resolve, want) in [
-        ("bit-order-scope:per-byte", [0x00, 0x80, 0x82]),
-        ("bit-order-scope:whole-value", [0x80, 0x00, 0x82]),
-    ] {
-        let m = runtime(&text, resolve);
-        assert_eq!(decoded(&m, &want), Ok(r#"Str("A")"#.into()), "{resolve}");
-        assert_eq!(encoded(&m, Datum::Str("A")), Ok(want.to_vec()));
-    }
-    // Read as one value, a tag is at most 128 bits; byte by byte, any size.
+    // then 1000 0000. "A", 0100 0001, is sent reversed, 1000 0010.
+    let want = [0x00, 0x80, 0x82];
+    let m = runtime(&text, "string-bit-order:per-byte");
+    assert_eq!(decoded(&m, &want), Ok(r#"Str("A")"#.into()));
+    assert_eq!(encoded(&m, Datum::Str("A")), Ok(want.to_vec()));
+    // Read byte by byte, a tag of whole bytes may be any size.
     let wide = lsb_tagged()
         .replace(
             r#"sizeInBitsOfSizeTag="12""#,
             r#"sizeInBitsOfSizeTag="136""#,
         )
         .replace(r#"maxSizeInBits="32""#, r#"maxSizeInBits="200""#);
-    let got = resolved(&wide, "bit-order-scope:whole-value").unwrap_err();
-    assert!(got.contains("at most 128 bits"), "{got}");
-    assert_eq!(resolved(&wide, "bit-order-scope:per-byte"), Ok(()));
+    assert_eq!(resolved(&wide, "string-bit-order:per-byte"), Ok(()));
 }
 
 /// A mission whose container P has A, an unsigned integer most
@@ -988,47 +986,27 @@ fn mixed(a: u32, between: &str, gap: u32, x: u32) -> String {
 }
 
 #[test]
-fn fields_of_different_bit_order_in_one_byte_follow_mixed_bit_order() {
-    // Undefined 2: A and X share a byte, next to each other, across a gap,
-    // or with X more than a byte.
-    for (a, gap, x, res) in [
-        (4, 0, 4, "mixed-bit-order:reject"),
-        (2, 2, 4, "mixed-bit-order:reject"),
-        (
-            4,
-            0,
-            12,
-            "mixed-bit-order:reject,partial-bit-order:octet-groups",
-        ),
-    ] {
-        let text = mixed(a, "", gap, x);
-        let got = resolved(&text, res).unwrap_err();
-        assert!(got.contains("mixed-bit-order:reject rejects it"), "{got}");
-        assert!(got.contains("A and X have different bitOrder"), "{got}");
-        assert!(got.contains("(undefined 2)"), "{got}");
-    }
-    assert_rejected(&mixed(4, "", 0, 4), "mixed-bit-order:reject");
-    // Fields that meet at a byte boundary share none, even across a gap.
-    for (a, gap, x) in [(8, 0, 8), (4, 4, 8), (16, 0, 4)] {
-        let text = mixed(a, "", gap, x);
-        assert_eq!(resolved(&text, "mixed-bit-order:reject"), Ok(()));
-    }
-    // shared numbers the byte's bits one way, from its most significant:
-    // A, 5, is 0101, then X, 3, least significant bit first, 1100.
-    let m = runtime(&mixed(4, "", 0, 4), "mixed-bit-order:share-octet");
+fn fields_of_different_bit_order_share_a_byte_numbered_one_way() {
+    // Undefined 2, settled by the Element Description (4.3.2.2.5.2, p.
+    // 4-24: bitOrder says which of a value's bits is first in the stream;
+    // 4.3.4.8.10.2.2, pp. 4-147 and 4-148: entries back to back): A and X
+    // share a byte, each taking the next of its bits in the stream, with
+    // no option. A, 5, is 0101, then X, 3, least significant bit first,
+    // 1100.
+    assert!(xtce::try_compile(&mixed(4, "", 0, 4)).is_ok());
+    let m = runtime(&mixed(4, "", 0, 4), "");
     assert_eq!(decoded(&m, &[0x5c]), Ok("Int(3)".into()));
-}
-
-#[test]
-fn fields_of_different_bit_order_that_may_share_a_byte_are_found() {
-    // A second A, present when the first is 1, ends the byte, but X shares
-    // it with the first A when the second is absent.
+    // Across a gap, or with an entry between them that may be absent.
+    let m = runtime(&mixed(2, "", 2, 4), "");
+    assert_eq!(decoded(&m, &[0x0c]), Ok("Int(3)".into()));
     let opt = r#"<ParameterRefEntry parameterRef="A"><IncludeCondition>
         <Comparison parameterRef="A" value="1"/></IncludeCondition>
         </ParameterRefEntry>"#;
-    let text = mixed(4, opt, 0, 4);
-    let got = resolved(&text, "mixed-bit-order:reject").unwrap_err();
-    assert!(got.contains("A and X have different bitOrder"), "{got}");
+    let m = runtime(&mixed(4, opt, 0, 4), "");
+    assert_eq!(decoded(&m, &[0x5c]), Ok("Int(3)".into()));
+    // The point has no option now.
+    let e = Resolutions::parse(["mixed-bit-order:reject"]).unwrap_err();
+    assert!(e.to_string().contains("no issue 'mixed-bit-order'"), "{e}");
 }
 
 /// A mission whose parameter X is a 70-bit unsigned integer, least
@@ -1053,13 +1031,71 @@ fn le70(bit_order: &str) -> String {
     )
 }
 
+/// Reads a mission into the run-time codec as [`runtime`] does, copying
+/// a departure too.
+///
+/// # Arguments
+///
+/// * `text`     - The document.
+/// * `flags`    - A `--resolve-open` value; empty for none.
+/// * `matching` - A `--match-implementation` value.
+///
+/// # Returns
+///
+/// The mission.
+///
+/// # Panics
+///
+/// If a value is invalid, or the codec refuses the document.
+fn runtime_matching(
+    text: &str,
+    flags: &str,
+    matching: &str,
+) -> tcsxtce_parse::dynxtce::Mission {
+    use tcsxtce_parse::dynxtce::{numbered, Mission};
+    let given = Some(flags).filter(|f| !f.is_empty());
+    let mut r =
+        Resolutions::parse([xtce::TCSXTCE_0].into_iter().chain(given)).unwrap();
+    r.match_implementations([matching]).unwrap();
+    Mission::read_from_with(numbered([text.as_bytes()]), &r)
+        .unwrap_or_else(|e| panic!("{flags} {matching}: {e}"))
+}
+
+/// Compiles a document as [`resolved`] does, copying a departure too.
+///
+/// # Arguments
+///
+/// * `text`     - The document.
+/// * `flags`    - A `--resolve-open` value; empty for none.
+/// * `matching` - A `--match-implementation` value.
+///
+/// # Returns
+///
+/// Nothing, or the error's text.
+fn resolved_matching(
+    text: &str,
+    flags: &'static str,
+    matching: &'static str,
+) -> Result<(), String> {
+    let o = xtce::Options {
+        resolve: vec![flags],
+        matching: vec![matching],
+        ..xtce::Options::default()
+    };
+    xtce::try_compile_with(&[text], &o)
+        .map(|_| ())
+        .map_err(|e| e.render(Spelling::CommandLine))
+}
+
 #[test]
 fn space_packet_parsers_layout_takes_more_than_64_bits() {
     // Read big endian, the 70 bits are 0x01020304050607083f; space_packet_
-    // parser reverses their 9 bytes, padded at the most significant end.
-    let m = runtime(
+    // parser reverses their 9 bytes, padded at the most significant end,
+    // as --match-implementation partial-byte-order:spp copies.
+    let m = runtime_matching(
         &le70("mostSignificantBitFirst"),
-        "partial-byte-order:padded-bytes-reversed",
+        "",
+        "partial-byte-order:spp",
     );
     let want = [0x04, 0x08, 0x0c, 0x10, 0x14, 0x18, 0x1c, 0x20, 0xfc];
     let v: i128 = 0x3f_0807_0605_0403_0201;
@@ -1067,31 +1103,32 @@ fn space_packet_parsers_layout_takes_more_than_64_bits() {
     assert_eq!(encoded(&m, Datum::Int(v)), Ok(want.to_vec()));
     // A value whose reversed bytes don't fit 70 bits isn't one.
     assert!(encoded(&m, Datum::Int(0x40)).is_err());
+    // It is no reading of undefined 3: the schema's sizeInBits is the
+    // bits of the raw value, and the layout may give it more.
+    let e = Resolutions::parse(["partial-byte-order:padded-bytes-reversed"])
+        .unwrap_err();
+    assert!(e.to_string().contains("no resolution"), "{e}");
 }
 
 #[test]
 fn space_packet_parsers_layout_skips_least_significant_bit_first() {
-    // space_packet_parser ignores bitOrder, so its layout is no reading of
-    // a least significant bit first value, which partial-bit-order alone
-    // lays out (Q-175-A): refused under its reject, saying
-    // padded-bytes-reversed doesn't read it, and laid out by its other
-    // readings as without padded-bytes-reversed.
+    // space_packet_parser ignores bitOrder, so its layout is not copied
+    // for a least significant bit first value, which partial-bit-order
+    // alone lays out (Q-175-A): refused under its reject, saying the
+    // departure doesn't read it, and laid out by its other readings as
+    // without the departure.
     let text = le70("leastSignificantBitFirst");
-    let got = resolved(&text, "partial-byte-order:padded-bytes-reversed")
-        .unwrap_err();
+    let got =
+        resolved_matching(&text, "", "partial-byte-order:spp").unwrap_err();
     assert!(got.contains("partial-bit-order"), "{got}");
     assert!(
-        got.contains(
-            "partial-byte-order:padded-bytes-reversed doesn't read it"
-        ),
+        got.contains("partial-byte-order:spp doesn't read it"),
         "{got}"
     );
-    let both = runtime(
+    let both = runtime_matching(
         &text,
-        concat!(
-            "partial-byte-order:padded-bytes-reversed,",
-            "partial-bit-order:octet-groups"
-        ),
+        "partial-bit-order:octet-groups",
+        "partial-byte-order:spp",
     );
     let alone = runtime(&text, "partial-bit-order:octet-groups");
     let v: i128 = 0x3f_0807_0605_0403_0201;
@@ -1131,15 +1168,19 @@ const LSB_ATTR: &str = r#" bitOrder="leastSignificantBitFirst""#;
 const MSB_ATTR: &str = r#" bitOrder="mostSignificantBitFirst""#;
 
 #[test]
-fn lsb_first_fill_lays_out_c_bit_fields() {
+fn yamcs_layout_lays_out_c_bit_fields() {
     // Each octet's bits numbered from its least significant end, the
     // value's filling them from its least significant bit up: 0xABC is
-    // BC, then A in the low half of the next octet. No bitOrder is taken
-    // as agreeing. (A leastSignificantBitFirst one is partial-bit-order's:
-    // see partial_bit_order_alone_lays_out_least_significant_bit_first.)
-    let m = runtime(&le_sized(12, ""), "partial-byte-order:lsb-first-fill");
+    // BC, then A in the low half of the next octet, as
+    // --match-implementation partial-byte-order:yamcs copies. It is no
+    // reading of undefined 3: the value's bits aren't contiguous in the
+    // stream, or its first bit sent is its least significant.
+    let m = runtime_matching(&le_sized(12, ""), "", "partial-byte-order:yamcs");
     assert_eq!(encoded(&m, Datum::Int(0xabc)), Ok(vec![0xbc, 0x0a]));
     assert_eq!(decoded(&m, &[0xbc, 0x0a]), Ok("Int(2748)".into()));
+    let e =
+        Resolutions::parse(["partial-byte-order:lsb-first-fill"]).unwrap_err();
+    assert!(e.to_string().contains("no resolution"), "{e}");
 }
 
 /// A mission whose packet P holds H, a byte, then X and Y, 12-bit
@@ -1174,10 +1215,10 @@ fn bit_fields() -> String {
 }
 
 #[test]
-fn lsb_first_fill_fills_on_from_a_bit_offset() {
+fn yamcs_layout_fills_on_from_a_bit_offset() {
     // As struct { uint32_t h:8, x:12, y:12; } then a byte z on a
     // little-endian machine: H 0x11, X 0xABC, Y 0xDEF, Z 0x22.
-    let m = runtime(&bit_fields(), "partial-byte-order:lsb-first-fill");
+    let m = runtime_matching(&bit_fields(), "", "partial-byte-order:yamcs");
     let p = [0x11, 0xbc, 0xfa, 0xde, 0x22];
     assert_eq!(round_trip(&m, "/Sat/P", false, &p), Ok(p.to_vec()));
     let node = m.container(m.top(), "/Sat/P").unwrap();
@@ -1196,24 +1237,6 @@ fn lsb_first_fill_fills_on_from_a_bit_offset() {
 }
 
 #[test]
-fn lsb_first_fill_refuses_most_significant_bit_first() {
-    // An explicit mostSignificantBitFirst contradicts the reading's
-    // numbering of each octet's bits from its least significant end.
-    let got =
-        resolved(&le_sized(12, MSB_ATTR), "partial-byte-order:lsb-first-fill")
-            .unwrap_err();
-    for says in [
-        "bitOrder mostSignificantBitFirst",
-        "numbers the bits of each octet from its least significant end",
-        "contradicts",
-        "remove the bitOrder",
-        "padded-bytes-reversed",
-    ] {
-        assert!(got.contains(says), "{says}: {got}");
-    }
-}
-
-#[test]
 fn partial_bit_order_alone_lays_out_least_significant_bit_first() {
     // A little-endian value of 12 bits, leastSignificantBitFirst, is laid
     // out by partial-bit-order alone, which every reading of
@@ -1226,17 +1249,6 @@ fn partial_bit_order_alone_lays_out_least_significant_bit_first() {
         (
             "partial-byte-order:reject",
             "partial-byte-order:reject,partial-bit-order:reject",
-        ),
-        (
-            "partial-byte-order:padded-bytes-reversed",
-            concat!(
-                "partial-byte-order:padded-bytes-reversed,",
-                "partial-bit-order:reject"
-            ),
-        ),
-        (
-            "partial-byte-order:lsb-first-fill",
-            "partial-byte-order:lsb-first-fill,partial-bit-order:reject",
         ),
         (
             "partial-byte-order:octet-groups",
@@ -1256,18 +1268,19 @@ fn partial_bit_order_alone_lays_out_least_significant_bit_first() {
             let got = encoded(&both, Datum::Int(0xabc));
             assert_eq!(got, encoded(&alone, Datum::Int(0xabc)), "{flags}");
             // Its least significant bit first, at the most significant end
-            // of the first octet, not lsb-first-fill's BC 0A.
+            // of the first octet, not Yamcs's BC 0A.
             assert_eq!(got, Ok(vec![0x3d, 0x50]), "{flags}");
         }
     }
 }
 
 #[test]
-fn lsb_first_fill_takes_at_most_64_bits() {
-    let got = resolved(&le_sized(70, ""), "partial-byte-order:lsb-first-fill")
-        .unwrap_err();
+fn yamcs_layout_takes_at_most_64_bits() {
+    let got =
+        resolved_matching(&le_sized(70, ""), "", "partial-byte-order:yamcs")
+            .unwrap_err();
     assert!(got.contains("takes at most 64 bits"), "{got}");
-    let m = runtime(&le_sized(60, ""), "partial-byte-order:lsb-first-fill");
+    let m = runtime_matching(&le_sized(60, ""), "", "partial-byte-order:yamcs");
     let v: i128 = 0x0abc_def0_1234_5678;
     let want = [0x78, 0x56, 0x34, 0x12, 0xf0, 0xde, 0xbc, 0x0a];
     assert_eq!(encoded(&m, Datum::Int(v)), Ok(want.to_vec()));
@@ -1280,7 +1293,7 @@ fn partial_byte_order_reject_still_refuses() {
         let got = got.unwrap_err();
         assert!(got.contains("(undefined 3)"), "{attr}: {got}");
         if attr != LSB_ATTR {
-            assert!(got.contains("lsb-first-fill"), "{got}");
+            assert!(got.contains("octet-groups"), "{got}");
         }
     }
 }
@@ -1522,77 +1535,31 @@ fn packed_xy(m: &tcsxtce_parse::dynxtce::Mission, x: &[u8], y: i64) -> Vec<u8> {
 }
 
 #[test]
-fn binary_span_rejects_only_where_its_readings_differ() {
-    // Incomplete 6: how many bits binary data that isn't whole bytes
-    // occupies. Y after X starts at bit 12 by one reading and 16 by
-    // another.
-    let last = spanned(false, "");
-    xtce::assert_rejects(&spanned(true, ""), &last, "binary-span:reject");
-    let got = resolved(&spanned(true, ""), "binary-span:reject").unwrap_err();
-    assert!(got.contains("X is binary data of a fixed size"), "{got}");
-    assert!(got.contains("(incomplete 6)"), "{got}");
-    assert!(got.contains("exact-bits, whole-bytes"), "{got}");
-    // A SizeInBits on the container measures X, so it is refused even
-    // where X ends the packet.
+fn binary_data_of_a_fixed_size_occupies_its_bits_with_no_option() {
+    // Incomplete 6, settled by the schema: a BinaryDataEncoding's
+    // SizeInBits is the number of bits the value occupies on the stream,
+    // so Y, 5D, follows X's bits, ABC, at once, whether or not a
+    // container's SizeInBits covers X; where X ends the packet, the rest
+    // of its byte is bits no entry occupies.
+    let got = Resolutions::parse(["binary-span:reject"])
+        .unwrap_err()
+        .to_string();
+    assert!(got.contains("no issue 'binary-span'"), "{got}");
     let sized = spanned(
         false,
         "<BinaryEncoding><SizeInBits><FixedValue>16</FixedValue>\
          </SizeInBits></BinaryEncoding>",
     );
-    let got = resolved(&sized, "binary-span:reject").unwrap_err();
-    assert!(got.contains("its SizeInBits covers X"), "{got}");
-    assert!(got.contains("binary-span:reject rejects it"), "{got}");
-    for flags in ["binary-span:exact-bits", "binary-span:whole-bytes"] {
-        assert_eq!(resolved(&sized, flags), Ok(()), "{flags}");
-    }
-}
-
-#[test]
-fn binary_span_at_the_end_of_a_packet_is_read_alike() {
-    // X ends the packet: both readings send the same two bytes.
-    let text = spanned(false, "");
-    for flags in [
-        "binary-span:reject",
-        "binary-span:exact-bits",
-        "binary-span:whole-bytes",
-    ] {
-        let m = runtime(&text, flags);
-        assert_eq!(decoded(&m, &[0xab, 0xc0]), Ok("Binary([10, 188])".into()));
-        let got = encoded(&m, Datum::Binary(&[0x0a, 0xbc]));
-        assert_eq!(got, Ok(vec![0xab, 0xc0]), "{flags}");
-    }
-}
-
-#[test]
-fn binary_span_places_what_follows() {
-    // X's bits are ABC; Y, 5D, follows at once under exact-bits, and
-    // after the rest of X's last byte under whole-bytes.
-    let text = spanned(true, "");
-    let x = "Binary([10, 188])".to_string();
-    let y = "Int(93)".to_string();
-    for (flags, sent) in [
-        ("binary-span:exact-bits", vec![0xab, 0xc5, 0xd0]),
-        ("binary-span:whole-bytes", vec![0xab, 0xc0, 0x5d]),
-    ] {
-        let m = runtime(&text, flags);
-        assert_eq!(
-            unpacked_xy(&m, &sent),
-            Ok((x.clone(), y.clone())),
-            "{flags}"
-        );
-        assert_eq!(packed_xy(&m, &[0x0a, 0xbc], 0x5d), sent, "{flags}");
-    }
-    // The padding is unused bits: refused under unused-bits:reject,
-    // ignored, or checked under unused-bits:must-be-zero.
-    let got = resolved(&text, "binary-span:whole-bytes,unused-bits:reject");
-    let got = got.unwrap_err();
-    assert!(got.contains("padding after binary data"), "{got}");
-    let m = runtime(&text, "binary-span:whole-bytes");
-    let set = [0xab, 0xc3, 0x5d];
-    assert_eq!(unpacked_xy(&m, &set), Ok((x, y)));
-    let m = runtime(&text, "binary-span:whole-bytes,unused-bits:must-be-zero");
-    let got = unpacked_xy(&m, &set).unwrap_err();
-    assert!(got.contains("no entry occupies") && got.contains("aren't zero"));
+    assert_eq!(resolved(&sized, ""), Ok(()));
+    let m = runtime(&spanned(false, ""), "");
+    assert_eq!(decoded(&m, &[0xab, 0xc0]), Ok("Binary([10, 188])".into()));
+    let got = encoded(&m, Datum::Binary(&[0x0a, 0xbc]));
+    assert_eq!(got, Ok(vec![0xab, 0xc0]));
+    let m = runtime(&spanned(true, ""), "");
+    let sent = [0xab, 0xc5, 0xd0];
+    let want = ("Binary([10, 188])".to_string(), "Int(93)".to_string());
+    assert_eq!(unpacked_xy(&m, &sent), Ok(want));
+    assert_eq!(packed_xy(&m, &[0x0a, 0xbc], 0x5d), sent.to_vec());
 }
 
 /// A SizeInBits from N's value, in bits.
@@ -1716,11 +1683,11 @@ fn packed_p(
 }
 
 #[test]
-fn run_time_binary_span_places_what_follows() {
-    // The user's decision of 2026-12-30 (Q-175-F2): binary-span applies
-    // as the packet is read where another value gives the size. N is 4,
-    // X the 4 bits A, and Z, 3, follows X at once under exact-bits, and
-    // after the rest of X's byte under whole-bytes.
+fn run_time_binary_data_occupies_its_bits() {
+    // The user's decision of 2026-12-30 (Q-175-F2): where another value
+    // gives the size, it applies as the packet is read, and the data
+    // occupies its bits alone (incomplete 6). N is 4, X the 4 bits A, and
+    // Z, 3, follows X at once.
     let text = bits_by_n(BY_N, &["Z"]);
     let names = ["N", "X", "Z"];
     let want = vec!["Int(4)".into(), "Binary([10])".into(), "Int(3)".into()];
@@ -1729,88 +1696,37 @@ fn run_time_binary_span_places_what_follows() {
         ("X", Datum::Binary(&[0x0a])),
         ("Z", Datum::Int(3)),
     ];
-    for (flags, sent) in [
-        ("binary-span:exact-bits", vec![0x04, 0xa3]),
-        ("binary-span:whole-bytes", vec![0x04, 0xa0, 0x30]),
-    ] {
-        let m = runtime(&text, flags);
-        assert_eq!(unpacked_p(&m, &sent, &names), Ok(want.clone()), "{flags}");
-        assert_eq!(packed_p(&m, &values), Ok(sent), "{flags}");
-    }
+    let m = runtime(&text, "");
+    assert_eq!(unpacked_p(&m, &[0x04, 0xa3], &names), Ok(want));
+    assert_eq!(packed_p(&m, &values), Ok(vec![0x04, 0xa3]));
+    // X ends the packet: the rest of its byte is bits no entry occupies.
+    let m = runtime(&bits_by_n(BY_N, &[]), "");
+    let want = vec!["Binary([10])".to_string()];
+    assert_eq!(unpacked_p(&m, &[0x04, 0xa0], &["X"]), Ok(want));
+    let values = [("N", Datum::Int(4)), ("X", Datum::Binary(&[0x0a]))];
+    assert_eq!(packed_p(&m, &values), Ok(vec![0x04, 0xa0]));
 }
 
 #[test]
-fn run_time_binary_span_reject_refuses_only_a_packet_it_reads_two_ways() {
-    // Under binary-span:reject the packet whose X isn't whole bytes, with
-    // Z after it, is refused, decoding and encoding; one whose X is whole
-    // bytes is taken.
-    let m = runtime(&bits_by_n(BY_N, &["Z"]), "binary-span:reject");
-    let names = ["N", "X", "Z"];
-    assert_eq!(unpacked_p(&m, &[0x04, 0xa3], &names), Err("BinarySpan"));
-    let values = [
-        ("N", Datum::Int(4)),
-        ("X", Datum::Binary(&[0x0a])),
-        ("Z", Datum::Int(3)),
-    ];
-    let got = packed_p(&m, &values).unwrap_err();
-    assert!(got.contains("binary-span:reject"), "{got}");
-    assert!(got.contains("(incomplete 6)"), "{got}");
-    assert!(got.contains("binary-span:exact-bits"), "{got}");
-    let whole = [0x08, 0xab, 0x30];
-    let want = vec!["Int(8)".into(), "Binary([171])".into(), "Int(3)".into()];
-    assert_eq!(unpacked_p(&m, &whole, &names), Ok(want));
-    let values = [
-        ("N", Datum::Int(8)),
-        ("X", Datum::Binary(&[0xab])),
-        ("Z", Datum::Int(3)),
-    ];
-    assert_eq!(packed_p(&m, &values), Ok(whole.to_vec()));
-}
-
-#[test]
-fn run_time_binary_span_reject_takes_data_that_ends_the_packet() {
-    // X ends the packet: both readings send the same byte, so reject
-    // takes it.
-    for flags in [
-        "binary-span:reject",
-        "binary-span:exact-bits",
-        "binary-span:whole-bytes",
-    ] {
-        let m = runtime(&bits_by_n(BY_N, &[]), flags);
-        let want = vec!["Binary([10])".to_string()];
-        assert_eq!(unpacked_p(&m, &[0x04, 0xa0], &["X"]), Ok(want), "{flags}");
-        let values = [("N", Datum::Int(4)), ("X", Datum::Binary(&[0x0a]))];
-        assert_eq!(packed_p(&m, &values), Ok(vec![0x04, 0xa0]), "{flags}");
-    }
-}
-
-#[test]
-fn run_time_binary_span_follows_a_discrete_lookup_size() {
+fn run_time_binary_data_follows_a_discrete_lookup_size() {
     // N 1 gives X 4 bits; N 3 the default, 8.
     let text = bits_by_n(LOOKED_UP, &["Z"]);
     let names = ["X", "Z"];
+    let m = runtime(&text, "");
     let want = vec!["Binary([10])".into(), "Int(3)".into()];
-    for (flags, sent) in [
-        ("binary-span:exact-bits", vec![0x01, 0xa3]),
-        ("binary-span:whole-bytes", vec![0x01, 0xa0, 0x30]),
-    ] {
-        let m = runtime(&text, flags);
-        assert_eq!(unpacked_p(&m, &sent, &names), Ok(want.clone()), "{flags}");
-        let values = [
-            ("N", Datum::Int(1)),
-            ("X", Datum::Binary(&[0x0a])),
-            ("Z", Datum::Int(3)),
-        ];
-        assert_eq!(packed_p(&m, &values), Ok(sent), "{flags}");
-    }
-    let m = runtime(&text, "binary-span:reject");
-    assert_eq!(unpacked_p(&m, &[0x01, 0xa3], &names), Err("BinarySpan"));
+    assert_eq!(unpacked_p(&m, &[0x01, 0xa3], &names), Ok(want));
+    let values = [
+        ("N", Datum::Int(1)),
+        ("X", Datum::Binary(&[0x0a])),
+        ("Z", Datum::Int(3)),
+    ];
+    assert_eq!(packed_p(&m, &values), Ok(vec![0x01, 0xa3]));
     let want = vec!["Binary([171])".into(), "Int(3)".into()];
     assert_eq!(unpacked_p(&m, &[0x03, 0xab, 0x30], &names), Ok(want));
 }
 
 #[test]
-fn run_time_binary_span_lays_out_two_values_of_one_size() {
+fn run_time_binary_data_of_one_size_packs_back_to_back() {
     // X and Y, both N bits, back to back: A and B.
     let text = bits_by_n(BY_N, &["Y"]);
     let names = ["X", "Y"];
@@ -1820,63 +1736,23 @@ fn run_time_binary_span_lays_out_two_values_of_one_size() {
         ("X", Datum::Binary(&[0x0a])),
         ("Y", Datum::Binary(&[0x0b])),
     ];
-    for (flags, sent) in [
-        ("binary-span:exact-bits", vec![0x04, 0xab]),
-        ("binary-span:whole-bytes", vec![0x04, 0xa0, 0xb0]),
-    ] {
-        let m = runtime(&text, flags);
-        assert_eq!(unpacked_p(&m, &sent, &names), Ok(want.clone()), "{flags}");
-        assert_eq!(packed_p(&m, &values), Ok(sent), "{flags}");
-    }
-    // Y follows X, which the readings place differently.
-    let m = runtime(&text, "binary-span:reject");
-    assert_eq!(unpacked_p(&m, &[0x04, 0xab], &names), Err("BinarySpan"));
-    assert!(packed_p(&m, &values).is_err());
-    let want = vec!["Binary([171])".into(), "Binary([205])".into()];
-    assert_eq!(unpacked_p(&m, &[0x08, 0xab, 0xcd], &names), Ok(want));
+    let m = runtime(&text, "");
+    assert_eq!(unpacked_p(&m, &[0x04, 0xab], &names), Ok(want));
+    assert_eq!(packed_p(&m, &values), Ok(vec![0x04, 0xab]));
 }
 
 #[test]
-fn run_time_binary_span_padding_is_unused_bits() {
-    // Under whole-bytes the rest of X's byte is bits no entry occupies:
-    // ignored, or refused when set under unused-bits:must-be-zero.
-    let text = bits_by_n(BY_N, &["Z"]);
-    let set = [0x04, 0xa5, 0x30];
-    let m = runtime(&text, "binary-span:whole-bytes");
-    let want = vec!["Binary([10])".into(), "Int(3)".into()];
-    assert_eq!(unpacked_p(&m, &set, &["X", "Z"]), Ok(want));
-    let flags = "binary-span:whole-bytes,unused-bits:must-be-zero";
-    let m = runtime(&text, flags);
-    assert_eq!(unpacked_p(&m, &set, &["X", "Z"]), Err("Unused"));
-    let zero = [0x04, 0xa0, 0x30];
-    assert!(unpacked_p(&m, &zero, &["X", "Z"]).is_ok());
-}
-
-#[test]
-fn run_time_binary_span_reject_refuses_what_a_size_covers() {
-    // P's SizeInBits, 16, covers X, which ends 4 bits short of it by one
-    // reading and at it by the other.
+fn run_time_binary_data_in_a_sized_container_or_a_member() {
+    // P's SizeInBits, 16, covers X, which ends 4 bits short of it.
     let text = bits_by_n(BY_N, &[]).replace(
         r#"<SequenceContainer name="P">"#,
         r#"<SequenceContainer name="P"><BinaryEncoding><SizeInBits>
            <FixedValue>16</FixedValue></SizeInBits></BinaryEncoding>"#,
     );
-    let m = runtime(&text, "binary-span:reject");
-    assert_eq!(unpacked_p(&m, &[0x04, 0xa0], &["X"]), Err("BinarySpan"));
-    assert_eq!(
-        unpacked_p(&m, &[0x08, 0xab], &["X"]),
-        Ok(vec!["Binary([171])".into()])
-    );
-    let m = runtime(&text, "binary-span:exact-bits");
+    let m = runtime(&text, "");
     let want = vec!["Binary([10])".into()];
     assert_eq!(unpacked_p(&m, &[0x04, 0xa0], &["X"]), Ok(want));
-}
-
-#[test]
-fn run_time_binary_span_reject_refuses_a_member_followed_in_its_value() {
-    // X is a member of aggregate G, with Z after it in G: the readings
-    // differ wherever G is, so X of 4 bits is refused even though G ends
-    // the packet.
+    // X is a member of aggregate G, with C after it in G.
     let text = bits_by_n(BY_N, &[])
         .replace(
             r#"<Parameter name="X" parameterTypeRef="T"/>"#,
@@ -1888,12 +1764,8 @@ fn run_time_binary_span_reject_refuses_a_member_followed_in_its_value() {
                <Member name="B" typeRef="T"/><Member name="C" typeRef="U4"/>
                </MemberList></AggregateParameterType></ParameterTypeSet>"#,
         );
-    let m = runtime(&text, "binary-span:reject");
+    let m = runtime(&text, "");
     let names = ["X.B", "X.C"];
-    assert_eq!(unpacked_p(&m, &[0x04, 0xa3], &names), Err("BinarySpan"));
-    let want = vec!["Binary([171])".into(), "Int(3)".into()];
-    assert_eq!(unpacked_p(&m, &[0x08, 0xab, 0x30], &names), Ok(want));
-    let m = runtime(&text, "binary-span:exact-bits");
     let want = vec!["Binary([10])".into(), "Int(3)".into()];
     assert_eq!(unpacked_p(&m, &[0x04, 0xa3], &names), Ok(want));
 }
@@ -1944,7 +1816,7 @@ fn shared(before: &str, after: &str) -> String {
 }
 
 #[test]
-fn lsb_first_fill_shares_octets_only_with_its_own() {
+fn yamcs_layout_shares_octets_only_with_its_own() {
     // X's bits fill its octets from their least significant end, where
     // anything else is placed from the most significant: X 0xABC and a
     // 4-bit B 5 after it would both be in the low half of the second
@@ -1952,8 +1824,8 @@ fn lsb_first_fill_shares_octets_only_with_its_own() {
     let b = r#"<ParameterRefEntry parameterRef="B"/>"#;
     for (before, after, names) in [("", b, "X and B"), (b, "", "B and X")] {
         let text = shared(before, after);
-        let got =
-            resolved(&text, "partial-byte-order:lsb-first-fill").unwrap_err();
+        let got = resolved_matching(&text, "", "partial-byte-order:yamcs")
+            .unwrap_err();
         assert!(
             got.contains(&format!("{names} may share an octet")),
             "{got}"
@@ -1970,11 +1842,12 @@ fn lsb_first_fill_shares_octets_only_with_its_own() {
                  <LocationInContainerInBits referenceLocation="previousEntry">
                    <FixedValue>4</FixedValue></LocationInContainerInBits>
                </ParameterRefEntry>"#;
-    let zero = "partial-byte-order:lsb-first-fill,unused-bits:must-be-zero";
-    let unchecked = "partial-byte-order:lsb-first-fill,unused-bits:unchecked";
-    let got = resolved(&shared("", gap), zero).unwrap_err();
+    let zero = "unused-bits:must-be-zero";
+    let unchecked = "unused-bits:unchecked";
+    let yamcs = "partial-byte-order:yamcs";
+    let got = resolved_matching(&shared("", gap), zero, yamcs).unwrap_err();
     assert!(got.contains("bits checked may be X's"), "{got}");
-    let m = runtime(&shared("", ""), zero);
+    let m = runtime_matching(&shared("", ""), zero, yamcs);
     let p = [0xbc, 0x0a];
     assert_eq!(round_trip(&m, "/Sat/P", false, &p), Ok(p.to_vec()));
     let node = m.container(m.top(), "/Sat/P").unwrap();
@@ -1983,7 +1856,7 @@ fn lsb_first_fill_shares_octets_only_with_its_own() {
     assert!(m.describe(&e).contains("aren't zero"), "{}", m.describe(&e));
     for after in ["", gap] {
         let text = shared("", after);
-        let m = runtime(&text, unchecked);
+        let m = runtime_matching(&text, unchecked, yamcs);
         let p = [0xbc, 0x0a, 0x50];
         let p = &p[..if after.is_empty() { 2 } else { 3 }];
         assert_eq!(round_trip(&m, "/Sat/P", false, p), Ok(p.to_vec()));

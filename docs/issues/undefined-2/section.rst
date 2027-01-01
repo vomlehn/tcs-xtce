@@ -26,7 +26,11 @@ Locations:
   anonymous enumeration with no annotation.
 * 660.1-G-2: 4.3.2.2.5.2, "bitOrder Attribute", p. 4-24: "whether the
   Most Significant Bit (MSB) or Least Significant Bit (LSB) is the first
-  bit in the stream", for one value only.
+  bit in the stream", for one value only; 4.3.4.8.10.2.2,
+  "LocationInContainerInBits", pp. 4-147 and 4-148: entries without a
+  location are "placed 'back to back' without gap", which, with the
+  schema's ``LocationInContainerInBitsType`` (XTCE 1.3 schema, line 587;
+  XTCE 1.2 schema, line 550), settles the point (see the reading).
 * 660.0-B-2: as XTCE 1.2, p. 17; and through Annex A, the XTCE 1.2
   schema.
 

@@ -496,10 +496,9 @@ enum {
 	 * hold, under --resolve-open derived-match:runtime-error.  Not 18,
 	 * which is XTCE_DYN_PACKET_UNSET. */
 	XTCE_PK_AMBIGUOUS = 19,
-	/* The derived containers whose criteria hold, which --resolve-open
-	 * dynamic-match:overlay lays over one another, disagree: in the bits
-	 * they give where they overlap, or in the values of a parameter
-	 * they both hold. */
+	/* The derived containers whose criteria hold, laid over one
+	 * another, disagree: in the bits they give where they overlap, or
+	 * in the values of a parameter they both hold. */
 	XTCE_PK_BAD_OVERLAY = 20,
 	/* When encoding, a field has a value, but it is left out of the
 	 * packet, as an include condition doesn't hold or another
@@ -608,9 +607,9 @@ enum {
 	XTCE_PK_FRAME_OUTSIDE_LOCK = 40,
 	/* Binary data whose size another value gives in bits isn't whole
 	 * bytes in the packet, and more of the packet follows it or measures
-	 * it, which --resolve-open binary-span:reject refuses (incomplete 6):
-	 * the error's field names what follows the data, or the data
-	 * itself. */
+	 * it, which code generated under XTCE_PK_SPAN_REJECT refuses
+	 * (incomplete 6): the error's field names what follows the data, or
+	 * the data itself. */
 	XTCE_PK_BINARY_SPAN = 41,
 	/* When finding a variable frame stream's frames, the bytes complete
 	 * a frame between flags longer than the largest container the
@@ -774,10 +773,12 @@ typedef struct xtce_pk_reader {
 } xtce_pk_reader;
 
 /* How binary data whose size another value gives in bits, and which isn't
- * whole bytes in a packet, occupies the packet (incomplete 6,
- * --resolve-open binary-span), as xtce_pk_read_binary_span and
- * xtce_pk_write_binary_span take it. */
-/* Only its bits: the next entry follows at once (exact-bits). */
+ * whole bytes in a packet, occupies the packet (incomplete 6), as
+ * xtce_pk_read_binary_span and xtce_pk_write_binary_span take it.
+ * tcs-xtce generates only XTCE_PK_SPAN_EXACT, as the schema settles it;
+ * the others serve code that earlier versions generated under the
+ * --resolve-open binary-span readings they offered. */
+/* Only its bits: the next entry follows at once. */
 #define XTCE_PK_SPAN_EXACT 0
 /* The whole bytes that hold it: its bits, then the rest of its last byte,
  * bits no entry occupies (whole-bytes). */
@@ -1024,7 +1025,7 @@ int xtce_pk_read_ordered64(xtce_pk_reader* r, unsigned bits, bool lsb,
 			       (out))
 
 /** Reads a little-endian field as space_packet_parser reads one, for
- * --resolve-open partial-byte-order:padded-bytes-reversed: the field as a
+ * --match-implementation partial-byte-order:spp: the field as a
  * big-endian bit string, then its bytes, padded to whole bytes, reversed.
  *
  * @param r     The reader.
@@ -1057,9 +1058,8 @@ int xtce_pk_read_le_spp_wide(xtce_pk_reader* r, unsigned bits,
 uint64_t xtce_pk_swap_padded(uint64_t v, unsigned bits);
 
 /** Reads a little-endian field as Yamcs lays one out, for
- * --match-implementation partial-byte-order:yamcs and --resolve-open
- * partial-byte-order:lsb-first-fill: bit i of the value is bit p + i of
- * the packet, counted from the least significant end of each byte.
+ * --match-implementation partial-byte-order:yamcs: bit i of the value is
+ * bit p + i of the packet, counted from the least significant end of each byte.
  *
  * @param r     The reader.
  * @param bits  The field's size in bits, 1 to 64.
@@ -1086,14 +1086,12 @@ size_t xtce_pk_read_packet_end(const xtce_pk_reader* r);
 int xtce_pk_read_pad(xtce_pk_reader* r, size_t bits, const char* f);
 
 /** Lays out binary data whose size another value gives in bits, just read
- * with xtce_pk_read_binary, as --resolve-open binary-span says
- * (incomplete 6) where that size isn't whole bytes: under
- * XTCE_PK_SPAN_EXACT the next entry follows at once; under
- * XTCE_PK_SPAN_WHOLE the rest of its last byte is skipped as bits no
- * entry occupies; under XTCE_PK_SPAN_REJECT reading past it, a
- * container's size that covers it, or a place from the packet's end fails
- * with XTCE_PK_BINARY_SPAN; under XTCE_PK_SPAN_REJECT_NOW it fails at
- * once.
+ * with xtce_pk_read_binary, as its mode says (incomplete 6) where that size
+ * isn't whole bytes: under XTCE_PK_SPAN_EXACT the next entry follows at once;
+ * under XTCE_PK_SPAN_WHOLE the rest of its last byte is skipped as bits no
+ * entry occupies; under XTCE_PK_SPAN_REJECT reading past it, a container's size
+ * that covers it, or a place from the packet's end fails with
+ * XTCE_PK_BINARY_SPAN; under XTCE_PK_SPAN_REJECT_NOW it fails at once.
  *
  * @param r     The reader.
  * @param bits  The data's size in bits.
@@ -1737,8 +1735,8 @@ int xtce_pk_write_time_to_ctx(xtce_pk_writer* w, xtce_pk_time_to_ctx_fn fn,
 int xtce_pk_write_zeros(xtce_pk_writer* w, size_t bits);
 
 /** Lays out binary data whose size another value gives in bits, just
- * written with xtce_pk_write_binary, as --resolve-open binary-span says
- * (incomplete 6) where that size isn't whole bytes, as
+ * written with xtce_pk_write_binary, as its mode says (incomplete 6)
+ * where that size isn't whole bytes, as
  * xtce_pk_read_binary_span reads it: under XTCE_PK_SPAN_WHOLE the rest of
  * its last byte is written as zeros.
  *
@@ -1785,9 +1783,9 @@ int xtce_pk_write_copy_out(xtce_pk_writer* w, size_t start,
 	xtce_pk_write_copy_out((w), (start), XTCE_MUT0((out), (cap)), (n), (f))
 
 /** Starts laying a container over the containers laid from `start` so
- * far, which reach `far`, under --resolve-open dynamic-match:overlay:
- * saves their bits in `saved`, makes them zeros, and moves to `start`.
- * Called as (w, start, far, saved, cap, f).
+ * far, which reach `far`, as the derived containers whose criteria hold are
+ * laid (contradictory 22): saves their bits in `saved`, makes them zeros, and
+ * moves to `start`. Called as (w, start, far, saved, cap, f).
  *
  * @param w      The writer.
  * @param start  Where the containers start, in bits.

@@ -24,5 +24,5 @@
     values does, and others are checked. Only criteria that can't be
     compiled on the base's values are compiled on the container's own
     entries; the containers a ``ContainerRefEntry`` includes, and those
-    ``dynamic-match:first`` and ``dynamic-match:overlay`` pick, are
-    still refused where their criteria compare their own entries.
+    derived from an included abstract one (`reading-contradictory-22`_),
+    are still refused where their criteria compare their own entries.

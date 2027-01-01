@@ -1,5 +1,5 @@
-//! Tests of `--resolve-open dynamic-match:overlay` (contradictory 22),
-//! which includes every container derived from an included abstract one
+//! Tests of the inclusion of an abstract container others derive from
+//! (contradictory 22), which includes every container derived from it
 //! whose criteria hold, laid over one another, on
 //! `tests/mission/dynamic-overlay.xtce`, the Green Book's pattern with
 //! dynamic secondary header matching (660.1-G-2, 6.2.5): in the run-time
@@ -11,8 +11,7 @@ mod xtce;
 
 mod support;
 
-/// The mission's Rust, generated with `dynamic-match:overlay` and
-/// `derived-match:first`.
+/// The mission's Rust, generated with `derived-match:first`.
 #[path = "mission/dynamic_overlay.rs"]
 mod over;
 
@@ -29,7 +28,7 @@ use xtce::{compile_with, try_compile_with, Options};
 
 /// The readings the mission is read with, as the Makefile's OVER_RES
 /// gives them.
-const FLAGS: &str = "dynamic-match:overlay,derived-match:first";
+const FLAGS: &str = "derived-match:first";
 
 /// A Middle packet, Id 60: Time1 (Seconds 16, Millis 2) and Coarse
 /// (CoarseSeconds 16) both hold, laid over one another, then Level 7.
@@ -68,13 +67,14 @@ fn middle() -> Vec<u8> {
 }
 
 #[test]
-fn the_defaults_refuse_the_mission() {
-    let got = match try_compile_with(&[&doc()], &Options::current("")) {
-        Err(e) => e.render(Spelling::CommandLine),
-        Ok(_) => panic!("compiled with the defaults"),
-    };
-    assert!(got.contains("(contradictory 22)"), "{got}");
-    assert!(got.contains("other resolutions, first, overlay"), "{got}");
+fn the_defaults_take_the_mission_with_no_option() {
+    // The Element Description settles contradictory 22, so this version's
+    // defaults read the mission, and dynamic-match is no issue.
+    if let Err(e) = try_compile_with(&[&doc()], &Options::current("")) {
+        panic!("{}", e.render(Spelling::CommandLine));
+    }
+    let e = Resolutions::parse(["dynamic-match:first"]).unwrap_err();
+    assert!(e.to_string().contains("no issue 'dynamic-match'"), "{e}");
 }
 
 #[test]
@@ -230,7 +230,7 @@ fn the_run_time_codec_lays_the_matches_over_one_another() {
     store.set(slot("CoarseSeconds"), Datum::Int(17)).unwrap();
     let mut out = Buffer::with_capacity(16);
     let e = m.pack(n, &store, &mut out).unwrap_err();
-    assert!(m.describe(&e).contains("lays over one another"));
+    assert!(m.describe(&e).contains("laid over one another"));
 }
 
 /// Reads the mission into the run-time codec with this version's defaults

@@ -402,7 +402,7 @@ class AssignedTest(unittest.TestCase):
         self.assertEqual(asg.HoldFlip.decode(data), p)
 
     def test_each_sized_transformed_copy_is_checked_on_its_own(self):
-        # repeated-check:each-copy with a size from FlLen, read before the
+        # Each copy checked (undefined 31), sized from FlLen, read before the
         # copies: each copy's sum8 covers its FlA before Flip XORs its two
         # bytes with 0x5A, so 01 01 is 5B 5B on the wire and 12 12 is 48 48.
         asg.HOOKS.update(unflip=unflip, flip=flip)
@@ -539,8 +539,9 @@ class AssignedTest(unittest.TestCase):
         self.assertEqual(asg.SetLsb.decode(want), p)
 
     def test_little_endian_as_space_packet_parser_reads_it(self):
-        # partial-byte-order:padded-bytes-reversed: read big endian, the 70 bits
-        # are 0x01020304050607083f, whose 9 bytes reversed are the value.
+        # --match-implementation partial-byte-order:spp: read big endian, the
+        # 70 bits are 0x01020304050607083f, whose 9 bytes reversed are the
+        # value.
         p = asg.SetSpp(wide=0x3f0807060504030201, spare=0)
         want = bytes([4, 8, 0xc, 0x10, 0x14, 0x18, 0x1c, 0x20, 0xfc])
         self.assertEqual(p.to_bytes(), want)

@@ -10,7 +10,7 @@
     stops (`reading-undefined-25`_; bits after the first segment make
     ``check-span:reject`` refuse it, and ``exclude-field`` refuses it as
     unsupported), and the value is assembled from the segments as
-    any segmented value is, by ``segment-order``. Encoding computes it
+    any segmented value is (`reading-contradictory-20`_). Encoding computes it
     once the packet is written and puts each part in its segment;
     decoding checks the value assembled. Other forms are refused as
     unsupported (see `Limitations`_).

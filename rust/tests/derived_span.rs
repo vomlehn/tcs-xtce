@@ -1,10 +1,10 @@
-//! Tests of `--resolve-open derived-check-span` (undefined 159), what a
-//! derived container's own ErrorDetectCorrect covers, and
-//! `derived-transform-span` (undefined 160), which entries a derived
-//! container's transform algorithms cover. Each refuses by default only
-//! a container that inherits at least one declared entry (or, for 160,
-//! an included abstract container whose derived containers are matched
-//! after it); `whole-container` reads only a container a
+//! Tests of what a derived container's own ErrorDetectCorrect covers
+//! (undefined 159), which the Element Description settles, and
+//! `--resolve-open derived-transform-span` (undefined 160), which entries
+//! a derived container's transform algorithms cover. The latter refuses
+//! by default only a container that inherits at least one declared entry
+//! (or an included abstract container whose derived containers are
+//! matched after it); `whole-container` reads only a container a
 //! ContainerRefEntry includes. Telemetry and commands are checked alike,
 //! in the run-time codec and in the code generated for Python, C and
 //! Rust.
@@ -175,7 +175,8 @@ const M_INCLUDES: &str = r#"<MetaCommand name="M">
 /// The options.
 fn options(flags: &'static str) -> Options {
     Options {
-        resolve: vec![flags],
+        // Nothing for none: an empty value is refused.
+        resolve: [flags].into_iter().filter(|f| !f.is_empty()).collect(),
         ..Options::default()
     }
 }
@@ -348,38 +349,45 @@ fn generated_compiles(text: &str, flags: &'static str) {
     }
 }
 
-// --- undefined 159: derived-check-span ----------------------------------
+// --- undefined 159: a derived container's own check ----------------------
+
+// The Element Description settles it (4.3.4.9.5.2 b), p. 4-152, and Table
+// 4-19, p. 4-153): a derived container is its bases' entries, then its
+// own, so its check covers the packet, or the included container, from
+// its start, inherited entries too, with no option.
 
 #[test]
-fn a_derived_packets_own_check_is_refused_by_default() {
+fn a_derived_packets_own_check_covers_the_whole_packet() {
     let doc = tm_top(H, SUM).replace(
         r#"<ParameterRefEntry parameterRef="B"/>"#,
         r#"<ParameterRefEntry parameterRef="S"/>"#,
     );
-    assert_default_rejects(&doc, "derived-check-span");
-    let got = refused(&doc, "derived-check-span:reject");
-    assert!(got.contains("(undefined 159)"), "{got}");
-    assert!(got.contains("other resolution, whole-packet"), "{got}");
-    // whole-packet: the sum covers H and A, from the packet's start.
-    let m = runtime(&doc, "derived-check-span:whole-packet");
+    compiles(&doc, "");
+    // The sum covers H and A, from the packet's start.
+    let m = runtime(&doc, "");
     assert_eq!(
         round_trip(&m, "/Sat/D", false, &[1, 2, 3]).unwrap(),
         [1, 2, 3]
     );
     let e = round_trip(&m, "/Sat/D", false, &[1, 2, 2]).unwrap_err();
     assert!(e.contains("does not match the data it checks"), "{e}");
+    // The point has no option now.
+    let e = Resolutions::parse(["derived-check-span:reject"]).unwrap_err();
+    assert!(
+        e.to_string().contains("no issue 'derived-check-span'"),
+        "{e}"
+    );
 }
 
 #[test]
-fn an_included_derived_containers_own_check_is_refused_by_default() {
+fn an_included_derived_containers_own_check_covers_it_whole() {
     let doc = tm(H, SUM, P_ONCE).replace(
         r#"<ParameterRefEntry parameterRef="B"/>"#,
         r#"<ParameterRefEntry parameterRef="S"/>"#,
     );
-    let got = refused(&doc, "derived-check-span:reject");
-    assert!(got.contains("container /Sat/D"), "{got}");
-    // whole-packet: the sum covers D from its start, H and A.
-    let m = runtime(&doc, "derived-check-span:whole-packet");
+    compiles(&doc, "");
+    // The sum covers D from its start, H and A.
+    let m = runtime(&doc, "");
     assert_eq!(
         round_trip(&m, "/Sat/P", false, &[1, 2, 3]).unwrap(),
         [1, 2, 3]
@@ -388,17 +396,7 @@ fn an_included_derived_containers_own_check_is_refused_by_default() {
 }
 
 #[test]
-fn a_check_with_nothing_inherited_is_not_the_point() {
-    // Base declares no entry, so the readings agree.
-    let doc = tm_top("", SUM).replace(
-        r#"<ParameterRefEntry parameterRef="B"/>"#,
-        r#"<ParameterRefEntry parameterRef="S"/>"#,
-    );
-    compiles(&doc, "derived-check-span:reject");
-}
-
-#[test]
-fn an_inherited_conditional_entry_counts() {
+fn an_inherited_conditional_entry_is_covered_where_it_is_there() {
     // Base's only entry, S, is there only where H, before D, is 1; D's
     // sum8 is in B.
     let conditional = r#"<ParameterRefEntry parameterRef="S">
@@ -409,12 +407,19 @@ fn an_inherited_conditional_entry_counts() {
         <ContainerRefEntry containerRef="D"/></EntryList>
         </SequenceContainer>"#;
     let doc = tm(conditional, &SUM.replace("\"S\"", "\"B\""), p);
-    let got = refused(&doc, "derived-check-span:reject");
-    assert!(got.contains("(undefined 159)"), "{got}");
+    // Base alone, a packet of its own, doesn't carry H (undefined 168),
+    // which the departure leaves out; D's check raises nothing.
+    let o = Options {
+        matching: vec!["include-condition-outside-packet:yamcs"],
+        ..Options::default()
+    };
+    if let Err(e) = try_compile_with(&[&doc], &o) {
+        panic!("{}", e.render(Spelling::CommandLine));
+    }
 }
 
 #[test]
-fn a_derived_commands_own_check_is_refused_by_default() {
+fn a_derived_commands_own_check_covers_the_whole_command() {
     // M's container extends Y, and its sum8 into S, a telemetry
     // parameter, covers H and A.
     let mc = format!(
@@ -425,9 +430,8 @@ fn a_derived_commands_own_check_is_refused_by_default() {
         </MetaCommand>"#
     );
     let doc = tc("", &mc);
-    let got = refused(&doc, "derived-check-span:reject");
-    assert!(got.contains("(undefined 159)"), "{got}");
-    let m = runtime(&doc, "derived-check-span:whole-packet");
+    compiles(&doc, "");
+    let m = runtime(&doc, "");
     assert_eq!(
         round_trip(&m, "/Sat/M", true, &[1, 2, 3]).unwrap(),
         [1, 2, 3]
@@ -544,14 +548,11 @@ fn an_abstract_included_containers_derived_arms_are_the_point() {
             <ContainerRefEntry containerRef="Base"/></EntryList>
             </SequenceContainer></ContainerSet>"#,
         );
-    let flags = "dynamic-match:first,derived-transform-span:reject";
+    let flags = "derived-transform-span:reject";
     let got = refused(&doc, flags);
     assert!(got.contains("(undefined 160)"), "{got}");
     assert!(got.contains("matched after it"), "{got}");
-    compiles(
-        &doc,
-        "dynamic-match:first,derived-transform-span:own-entries",
-    );
+    compiles(&doc, "derived-transform-span:own-entries");
 }
 
 /// Telemetry whose Base, of H then S, has a sum8 in S, which under

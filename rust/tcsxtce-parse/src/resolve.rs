@@ -317,7 +317,10 @@ pub const DEPARTURES: &[Departure] = &[
     },
     Departure {
         tag: "partial-byte-order",
-        implementations: &[("yamcs", "c-bit-field")],
+        implementations: &[
+            ("yamcs", "c-bit-field"),
+            ("spp", "padded-bytes-reversed"),
+        ],
         statement: "byteOrder orders a value's bytes, and bitOrder its bits",
     },
     Departure {
@@ -427,6 +430,17 @@ pub const DEPARTURES: &[Departure] = &[
         statement: "XTCE doesn't say what an ArgumentAssignmentList that \
                     assigns an argument whole and a part of it gives the \
                     part (undefined 173)",
+    },
+    // Yamcs refuses a FixedValueEntry whose binaryValue has fewer bits
+    // than its sizeInBits (ambiguous 3): its FixedValueEntry constructor
+    // throws (Yamcs 5.14.2, yamcs-xtce FixedValueEntry.java, lines
+    // 27-31).
+    Departure {
+        tag: "fixed-value-short",
+        implementations: &[("yamcs", "refuse")],
+        statement: "a FixedValueEntry whose binaryValue has fewer bits than \
+                    its sizeInBits has zeros above them, as the schema puts \
+                    the value at its least significant end",
     },
     Departure {
         tag: "polynomial-terms",
@@ -2083,7 +2097,7 @@ mod tests {
                 "depart differently",
             ),
             (
-                "partial-byte-order:padded-bytes-reversed",
+                "partial-byte-order:octet-groups",
                 "partial-byte-order:yamcs",
                 "given to --resolve-open too",
             ),

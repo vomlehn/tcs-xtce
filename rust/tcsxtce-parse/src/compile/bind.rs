@@ -13,7 +13,7 @@ use super::criteria::{
     instance_of, walk_members, ArgKey, CondOf, CritRef, NoValueCtx, ValueRules,
     XRef,
 };
-use super::fit::{ENCODE_ISSUE, REPEAT_ISSUE, SUBSET_ISSUE};
+use super::fit::{ENCODE_ISSUE, REPEAT_ISSUE};
 use super::layout::{span_of, static_end};
 use super::types::{dyn_units, int_bounds, value_range, IntValue, IntValueRef};
 use super::{qname, Compiler, TypeTable};
@@ -24,15 +24,11 @@ use crate::model::MAX_FIELD_BITS;
 use crate::model::{
     invalid, unsupported, Alt, ArrayEnc, CalCase, Calibrator, ContextCal,
     CopyField, Count, Criterion, Direct, DynSize, Encoding, EndSeek, Expr,
-    Fill, FirstCopy, Fit, InputSetDef, InputSetElem, IntEnc, Item, Key, Lit,
-    Local, LookupList, MathOp, NextSeek, Order, PathStep, Result, Seek,
-    Skipped, Span, Term, VType, ValueRef,
+    Fill, Fit, InputSetDef, InputSetElem, IntEnc, Item, Key, Lit, Local,
+    LookupList, MathOp, NextSeek, Order, PathStep, Result, Seek, Skipped, Span,
+    Term, VType, ValueRef,
 };
 use crate::pyfmt::repr;
-
-/// The `--resolve-open` tag of which copy of a repeated entry a location
-/// back from an end places (undefined 177).
-pub(crate) const REPEAT_BACK: &str = "repeat-back-location";
 
 /// Says whether an integer encoding is most significant bit first, and
 /// big endian, or little endian in whole bytes: what a checksum field may
@@ -407,94 +403,14 @@ impl Compiler<'_> {
                 Count::Int(0) => Vec::new(),
                 off => vec![seek(None, off)],
             }),
-            "containerEnd" => Ok(vec![Item::EndSeek(EndSeek {
-                start,
-                offset: off,
-                first_copy: None,
-            })]),
+            "containerEnd" => {
+                Ok(vec![Item::EndSeek(EndSeek { start, offset: off })])
+            }
             _ => Ok(vec![Item::NextSeek(NextSeek {
                 offset: off,
-                first_copy: None,
                 skipped: Vec::new(),
             })]),
         }
-    }
-
-    /// Settles which copy of an entry with a RepeatEntry its location
-    /// places, where the location goes back from the container's end or
-    /// from the next entry and the entry may have more than one copy
-    /// (undefined 177): the XTCE 1.3 schema says such a location gives the
-    /// entry's end, and nothing says whether that is the end of its last
-    /// copy or of its first. `--resolve-open repeat-back-location:reject`
-    /// refuses the entry; `last-copy`, which tcs-xtce 0 read, ends the
-    /// run of copies, with the gaps between them, there; `first-copy` ends
-    /// the first copy there, the others following it.
-    ///
-    /// # Arguments
-    ///
-    /// * `out`    - The entry's location, as [`Compiler::location`] gives
-    ///              it; under `first-copy` its EndSeek or NextSeek is
-    ///              given the copies.
-    /// * `rp`     - The entry's RepeatEntry, if it has one.
-    /// * `path`   - The key of the SpaceSystem the entry is in.
-    /// * `where_` - What the container is, for error messages.
-    /// * `entry`  - The entry, as [`super::criteria::entry_text`] names it.
-    ///
-    /// # Errors
-    ///
-    /// Unsupported, under `repeat-back-location:reject`; or as
-    /// [`Compiler::repeat_values`]'s.
-    pub(crate) fn repeat_back(
-        &mut self,
-        out: &mut [Item],
-        rp: Option<RepeatRef<'_>>,
-        path: &Key,
-        where_: &str,
-        entry: &str,
-    ) -> Result<()> {
-        let Some(rp) = rp else {
-            return Ok(());
-        };
-        let from = match out.last() {
-            Some(Item::EndSeek(_)) => "the container's end (containerEnd)",
-            Some(Item::NextSeek(_)) => "the next entry (nextEntry)",
-            _ => return Ok(()),
-        };
-        let (count, gap) = self.repeat_values(rp, path, where_)?;
-        if matches!(count, IntValue::Int(1)) {
-            // One copy: its end is the entry's under every reading.
-            return Ok(());
-        }
-        if self.resolve.is(REPEAT_BACK, "reject") {
-            return crate::resolve::rejected(
-                REPEAT_BACK,
-                where_,
-                &format!(
-                    "{entry} has a RepeatEntry and is located back from \
-                     {from}, and XTCE says such a location gives the end \
-                     of the entry without saying whether that is the end \
-                     of its last copy or of its first (undefined 177)"
-                ),
-            );
-        }
-        if !self.resolve.is(REPEAT_BACK, "first-copy") {
-            return Ok(());
-        }
-        let count = match count {
-            IntValue::Int(c) => Count::Int(c),
-            IntValue::Dyn(d) => Count::Dyn(d),
-        };
-        let gap = match gap {
-            IntValue::Int(g) => Count::Int(g),
-            IntValue::Dyn(d) => Count::Dyn(d),
-        };
-        let first = Some(FirstCopy { count, gap });
-        match out.last_mut() {
-            Some(Item::EndSeek(es)) => es.first_copy = first,
-            Some(Item::NextSeek(ns)) => ns.first_copy = first,
-            _ => unreachable!("a location back from an end"),
-        }
-        Ok(())
     }
 
     /// Binds a location's DynSize and bounds it.
@@ -758,14 +674,17 @@ impl Compiler<'_> {
         Ok(local)
     }
 
-    /// Refuses, under `--resolve-open repeat-encode:reject`, the copies of
-    /// an entry with a RepeatEntry whose count can be above 1, where XTCE
-    /// doesn't say whether encoding takes a value for each copy or one
-    /// value written into every copy (ambiguous 107), and says whether
-    /// `repeat-encode:same-value` writes one value into every copy. A
-    /// count another value gives is taken as able to be above 1, as the
-    /// readings give the encoder another interface whatever that value
-    /// turns out to be.
+    /// Says whether encoding the copies of an entry with a RepeatEntry
+    /// whose count can be above 1 writes one value into every copy
+    /// (ambiguous 107). The copies of a parameter or a container are
+    /// samples of the same place over time, as the Element Description
+    /// says (660.1-G-2, 4.3.4.8.10.3.1, p. 4-148, and 5.3.3, pp. 5-7 and
+    /// 5-8), each encoded from its own value. For an argument, which it
+    /// speaks of only by analogy, `--resolve-open repeat-encode` decides:
+    /// refused under `reject`; one value for every copy under
+    /// `same-value`. A count another value gives is taken as able to be
+    /// above 1, as the readings give the encoder another interface
+    /// whatever that value turns out to be.
     ///
     /// # Arguments
     ///
@@ -779,25 +698,18 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, under `repeat-encode:reject`.
+    /// Unsupported, for an argument under `repeat-encode:reject`.
     fn repeat_encode(
         &self,
         local: &Shared<Local>,
         count: &Count,
         where_: &str,
     ) -> Result<bool> {
+        let l = local.get(&self.recs);
+        if !l.key.contains('#') {
+            return Ok(false);
+        }
         if self.resolve.is(ENCODE_ISSUE, "reject") {
-            let l = local.get(&self.recs);
-            let what = if l.key.contains('#') {
-                "argument"
-            } else if matches!(
-                &l.vt().enc,
-                Encoding::Aggregate(a) if a.body.is_some()
-            ) {
-                "container"
-            } else {
-                "parameter"
-            };
             let times = match count {
                 Count::Int(c) => format!("{c} times"),
                 Count::Dyn(d) => {
@@ -808,7 +720,7 @@ impl Compiler<'_> {
                 ENCODE_ISSUE,
                 where_,
                 &format!(
-                    "a RepeatEntry repeats {what} {} {times}, and XTCE \
+                    "a RepeatEntry repeats argument {} {times}, and XTCE \
                      doesn't say whether encoding takes a value for each \
                      copy or one value written into every copy \
                      (ambiguous 107)",
@@ -1019,9 +931,8 @@ impl Compiler<'_> {
     /// Unsupported, if the value isn't an array, or the subset has another
     /// number of dimensions or lies outside it, or another value gives
     /// the whole array's size. For a value with an initialValue, Invalid
-    /// as `subset-initial:reject` rejects it, or as
-    /// `initial-array-count:reject` rejects one whose part's size another
-    /// value gives.
+    /// as `initial-array-count:reject` rejects one whose part's size
+    /// another value gives.
     pub(crate) fn subset(
         &mut self,
         local: Shared<Local>,
@@ -1160,12 +1071,11 @@ impl Compiler<'_> {
             }));
     }
 
-    /// Gives the initial value of an array entry that holds part of the
-    /// array, as `--resolve-open subset-initial` reads it (undefined 66):
-    /// refused, or, under `indices`, the elements of the array's initial
-    /// value at the part's indices, in the array type's index space, the
-    /// last index fastest. Where another value gives the part's size, the
-    /// elements run to the array's end, for fitting to cut, as
+    /// Gives the initial value of an array entry that holds part of the array
+    /// (undefined 66): the elements of the array's initial value at the part's
+    /// indices, in the array type's index space, the last index fastest, as the
+    /// schema's DimensionType names positions. Where another value gives the
+    /// part's size, the elements run to the array's end, for fitting to cut, as
     /// `--resolve-open initial-array-count:current` says (see
     /// [`super::fit`]).
     ///
@@ -1185,10 +1095,9 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Invalid, as `subset-initial:reject` rejects a value with an
-    /// initialValue, or `initial-array-count:reject` one whose part's size
-    /// another value gives; Unsupported, where another value gives the
-    /// whole array's size.
+    /// Invalid, as `initial-array-count:reject` rejects a value with an
+    /// initialValue whose part's size another value gives; Unsupported,
+    /// where another value gives the whole array's size.
     fn subset_initial(
         &self,
         local: &Shared<Local>,
@@ -1209,27 +1118,14 @@ impl Compiler<'_> {
         } else {
             "parameter"
         };
-        if self.resolve.is(SUBSET_ISSUE, "reject") {
-            return crate::resolve::rejected(
-                SUBSET_ISSUE,
-                where_,
-                &format!(
-                    "a DimensionList on {what} {}, which has an initialValue \
-                     (its own or its type's), where XTCE doesn't say which \
-                     of the array's elements the entry's part of it starts \
-                     with (undefined 66)",
-                    l.key
-                ),
-            );
-        }
         if full.shape.is_empty() {
             return unsupported(format!(
                 "{where_}: a DimensionList on {what} {}, whose array type's \
-                 size another value gives, and which has an initialValue \
-                 (\x02--resolve-open {SUBSET_ISSUE}:indices): tcs-xtce doesn't \
-                 take part of the initial value of such an array; give the \
-                 array type FixedValue dimensions, or leave out the \
-                 initialValue",
+                 size another value gives, and which has an initialValue, \
+                 whose elements at the part's indices the part starts with \
+                 (undefined 66): tcs-xtce doesn't take part of the initial \
+                 value of such an array; give the array type FixedValue \
+                 dimensions, or leave out the initialValue",
                 l.key
             ));
         }
@@ -1240,9 +1136,9 @@ impl Compiler<'_> {
                     where_,
                     &format!(
                         "a DimensionList on {what} {}, which has an \
-                         initialValue whose elements the entry's part of the \
-                         array starts with (\x02--resolve-open \
-                         {SUBSET_ISSUE}:indices), and a size {} gives, where \
+                         initialValue whose elements at its indices the \
+                         entry's part of the array starts with (undefined \
+                         66), and a size {} gives, where \
                          XTCE doesn't say what size to fit the part to \
                          (undefined 62)",
                         l.key,
@@ -2907,16 +2803,7 @@ impl Compiler<'_> {
         let Item::NextSeek(ns) = &items[at] else {
             unreachable!("a NextSeek");
         };
-        let k = match &ns.first_copy {
-            Some(fc) => first_copy_distance(
-                &ns.offset,
-                fc,
-                &items[at + 1..],
-                where_,
-                recs,
-            )?,
-            None => ns.offset.clone(),
-        };
+        let k = ns.offset.clone();
         let (k_bits, k_dyn) = match &k {
             Count::Int(n) => (*n, None),
             Count::Dyn(d) => (0, Some((**d).clone())),
@@ -3186,73 +3073,6 @@ fn fixed_place(items: &[Item]) -> Option<(i64, i64)> {
         }
         _ => None,
     }
-}
-
-/// Gives the distance from the end of the last copy of a repeated entry
-/// to the start of the entry after it, where `--resolve-open
-/// repeat-back-location:first-copy` reads its nextEntry location as the
-/// distance from the end of its first copy (undefined 177): the copies
-/// after the first, and the gaps before them, lie within that distance.
-///
-/// # Arguments
-///
-/// * `offset` - The location's distance, from the first copy's end.
-/// * `fc`     - The entry's copies.
-/// * `items`  - The entry's items.
-/// * `where_` - What they belong to, for error messages.
-/// * `recs`   - The records of the model.
-///
-/// # Returns
-///
-/// The distance from the last copy's end, in bits.
-///
-/// # Errors
-///
-/// Unsupported, if the count of copies, the gap between them, a copy's
-/// size or the distance varies, which tcs-xtce doesn't support yet under
-/// this reading; or if the copies after the first take more than the
-/// distance, which would put them over the entry after it.
-fn first_copy_distance(
-    offset: &Count,
-    fc: &FirstCopy,
-    items: &[Item],
-    where_: &str,
-    recs: &Records,
-) -> Result<Count> {
-    let fixed = match (offset, &fc.count, &fc.gap, back_size(items, recs)) {
-        (
-            Count::Int(k),
-            Count::Int(n),
-            Count::Int(g),
-            BackSize::Known(b, spans, dists),
-        ) if spans.is_empty() && dists.is_empty() => Some((*k, *n, *g, b)),
-        _ => None,
-    };
-    let Some((k, n, g, total)) = fixed else {
-        return unsupported(format!(
-            "{where_}: an entry with a RepeatEntry located from the next \
-             entry, under \x02--resolve-open repeat-back-location:first-copy, \
-             whose count of copies, gap between copies, copy size or \
-             distance from the next entry a value gives, which tcs-xtce \
-             doesn't support yet under that reading (undefined 177): give \
-             them as fixed values, or give \x01--resolve-open \
-             repeat-back-location:last-copy"
-        ));
-    };
-    // The run takes n copies and the n - 1 gaps between them.
-    let rest = total - (total - (n - 1) * g) / n;
-    if rest > k {
-        return unsupported(format!(
-            "{where_}: an entry with a RepeatEntry located {k} bits before \
-             the next entry, whose copies after the first take {rest} bits \
-             with the gaps between them, so that under \x02--resolve-open \
-             repeat-back-location:first-copy they would lie over the next \
-             entry (undefined 177); locate it at least {rest} bits before \
-             the next entry, or give \x01--resolve-open \
-             repeat-back-location:last-copy"
-        ));
-    }
-    Ok(Count::Int(k - rest))
 }
 
 /// What an entry located from the next entry takes, worked out before it

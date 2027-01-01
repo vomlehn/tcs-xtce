@@ -705,6 +705,35 @@ how to get the old behaviour back where there is a way.
   `&[Departure]`, rather than an array of 19, so that adding a departure
   changes no count. Code that named its type as an array names it as a
   slice; its elements, their order and `DEPARTURES.len()` are as before.
+- Points the XTCE texts settle have no `--resolve-open` option any more;
+  tcs-xtce does what the texts say, and giving a removed tag is an error
+  naming it (each point's page in the manual cites the passages):
+  `binary-span` (incomplete 6: binary data occupies its `SizeInBits`
+  exactly; the runtime libraries keep the other span modes for code
+  generated earlier), `bit-order-scope` (a least significant bit first
+  value's bits ordered within each byte), `mixed-bit-order` (fields of
+  different bit order share an octet), `derived-check-span` (a derived
+  container's check covers it from its start), `dynamic-match` (derived
+  containers laid over one another), `repeat-back-location` (a
+  RepeatEntry placed from the end by its last copy), `repeated-check`
+  (each copy checked on its own), `segment-order` (the first segment
+  holds the most significant bits), `subset-initial` (a subset's
+  initial value by zero-based indices) and `utf-byte-order` (a byte
+  order mark, with `--match-implementation utf-byte-order` as before).
+- `--resolve-open fixed-value-short` is gone: a FixedValueEntry whose
+  `binaryValue` is shorter than its size has its leading bits zero, with
+  a warning, and `--match-implementation fixed-value-short:yamcs` refuses
+  it, as Yamcs 5.14.2 does.
+- Readings the texts rule out are gone from points that stay open:
+  `partial-byte-order` keeps `reject` and `octet-groups`, its
+  `padded-bytes-reversed` becoming `--match-implementation
+  partial-byte-order:spp` (space_packet_parser 6.2.0) and its
+  `lsb-first-fill` the existing `partial-byte-order:yamcs`;
+  `end-self-sized` keeps `reject` alone; `non-abstract-base:base`
+  refuses a hierarchy a stream carries; `repeat-encode` reads only a
+  repeated argument, a repeated parameter's copies each encoded from
+  their own values; and `string-bit-order` reads only strings with a
+  size tag.
 
 ### Added
 

@@ -33,6 +33,9 @@ Locations:
   ``bitOrder="leastSignificantBitFirst" sizeInBits="24"``; p. 4-26: "Within
   each byte in this construction, the bits are ordered from low-bit first
   to high-bit." and "The bit ordering applies to the entire construction."
+  The example receives the most significant byte first, which the second
+  sentence, read as reversing the whole value, would contradict, so the
+  section settles the point (see the reading).
 * 660.0-B-2: as XTCE 1.2, p. 17.
 
 tcs-xtce's reading: `ambiguous 2 in the manual

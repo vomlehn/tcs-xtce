@@ -385,7 +385,7 @@ static void test_gap_filled_later(void) {
 }
 
 /** Reads a 12-bit value that fills bytes from their least significant
- * bit, as --resolve-open partial-byte-order:lsb-first-fill lays it out,
+ * bit, as --match-implementation partial-byte-order:yamcs lays it out,
  * checking the bits after it.
  *
  * @param data  The packet's two bytes.

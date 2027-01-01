@@ -7,7 +7,7 @@ mod xtce;
 
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::Datum;
-use tcsxtce_parse::resolve::ISSUES;
+use tcsxtce_parse::resolve::{Resolutions, ISSUES};
 use tcsxtce_parse::setting::Spelling;
 use xtce::{
     assert_default_rejects, assert_invalid, assert_rejected, assert_rejects,
@@ -219,39 +219,12 @@ fn matched_sized(base_size: &str, x_size: &str) -> String {
 }
 
 #[test]
-fn a_matched_container_first_in_order_takes_its_own_size() {
-    // Under dynamic-match:first, X is included as any container is, its
-    // SizeInBits its own (660.1-G-2 5.4.3, p. 5-15), measured from Base's
-    // start, where X's inherited N is: N and A, then 16 bits of padding,
-    // then S. Y, without a size, and no match at all take only their
-    // entries.
-    let doc = matched_sized("", &sized(32));
-    let m = runtime(&doc, "dynamic-match:first");
-    let u = m.container(m.top(), "/Sat/U").unwrap();
-    let s = m.parameter(m.top(), "/Sat/S").unwrap();
-    for (data, want) in [
-        (vec![9, 1, 0xaa, 0, 0, 0x0c], 0x0c),
-        (vec![9, 2, 0x12, 0x34, 0x0d], 0x0d),
-        (vec![9, 3, 0x0e], 0x0e),
-    ] {
-        let mut scratch = m.scratch();
-        m.unpack(u, &data, &mut scratch).unwrap();
-        let mut store = m.store();
-        store.commit(&scratch).unwrap();
-        assert_eq!(store.get(s), Some(Datum::Int(want)), "{data:02x?}");
-        assert_eq!(round_trip(&m, "/Sat/U", false, &data).unwrap(), data);
-    }
-    // Too short for X's size: S would be in its padding.
-    assert!(round_trip(&m, "/Sat/U", false, &[9, 1, 0xaa, 0x0c]).is_err());
-}
-
-#[test]
 fn a_matched_container_size_varies_with_a_value() {
     // X's size from C: padding up to it found at run time.
     let size = "<BinaryEncoding><SizeInBits><DynamicValue>\
         <ParameterInstanceRef parameterRef=\"C\"/></DynamicValue>\
         </SizeInBits></BinaryEncoding>";
-    let m = runtime(&matched_sized("", size), "dynamic-match:first");
+    let m = runtime(&matched_sized("", size), "union-size:declared-size");
     for data in [vec![24, 1, 0xaa, 0, 7], vec![16, 1, 0xaa, 7]] {
         assert_eq!(round_trip(&m, "/Sat/U", false, &data).unwrap(), data);
     }
@@ -262,7 +235,7 @@ fn a_matched_container_size_beside_its_abstract_base_size_is_refused() {
     // Base's size applies where nothing matches, X's where X does: not
     // built yet, and refused as unsupported, naming both.
     let doc = matched_sized(&sized(32), &sized(32));
-    let got = resolved(&doc, "dynamic-match:first").unwrap_err();
+    let got = resolved(&doc, "union-size:declared-size").unwrap_err();
     assert!(got.contains("unsupported"), "{got}");
     assert!(got.contains("container /Sat/X"), "{got}");
     assert!(got.contains("/Sat/Base"), "{got}");
@@ -273,8 +246,8 @@ fn a_matched_container_size_beside_its_abstract_base_size_is_refused() {
 /// incomplete 41): U holds C, then abstract container Base, holding N,
 /// then S. X, derived from Base where N is 1, holds A and is sized as
 /// `x_size` says; Y, where N is greater than 0, holds A and the 16-bit
-/// W, with no size of its own. Where N is 1 both match, and
-/// under `dynamic-match:overlay` are laid over one another.
+/// W, with no size of its own. Where N is 1 both match, and are laid
+/// over one another.
 ///
 /// # Arguments
 ///
@@ -313,17 +286,14 @@ fn union_sized(x_size: &str) -> String {
 
 /// The `--resolve-open` settings of the union-size tests: the overlay,
 /// with `union-size`'s reading given.
-const OVERLAY_DECLARED: &str = "dynamic-match:overlay,union-size:declared-size";
+const OVERLAY_DECLARED: &str = "union-size:declared-size";
 
 #[test]
 fn a_matched_container_size_laid_over_others_is_rejected_by_default() {
-    // Under dynamic-match:overlay, union-size:reject refuses X's own size
-    // (incomplete 41), naming the reading that relaxes it.
+    // union-size:reject refuses X's own size (incomplete 41), naming the
+    // reading that relaxes it.
     let doc = matched_sized("", &sized(32));
-    for flags in [
-        "dynamic-match:overlay",
-        "dynamic-match:overlay,union-size:reject",
-    ] {
+    for flags in ["", "union-size:reject"] {
         let got = resolved(&doc, flags).unwrap_err();
         assert!(got.contains("container /Sat/X"), "{got}");
         assert!(got.contains("union-size:reject rejects it"), "{got}");
@@ -488,20 +458,20 @@ fn a_repeated_checksum_field_is_rejected() {
 }
 
 #[test]
-fn a_check_in_a_repeated_container_is_rejected_by_default() {
-    // Undefined 31. Before, the check was left out: decoding checked
-    // nothing and encoding wrote whatever S held.
-    assert_rejected(&checked_copies(), "repeated-check:reject");
-}
-
-#[test]
 fn each_copy_is_checked_on_its_own() {
-    let m = runtime(&checked_copies(), "repeated-check:each-copy");
+    // Undefined 31, settled by the schema: a check is "based on this
+    // container", and each copy is a whole instance of it with its own
+    // field, so each copy's check covers that copy, with no option.
+    // Before 1.0 the check was left out: decoding checked nothing and
+    // encoding wrote whatever S held.
+    let m = runtime(&checked_copies(), "");
     let good = [2, 1, 1, 0x12, 0x12];
     assert_eq!(round_trip(&m, "/Sat/P", false, &good).unwrap(), good);
     let e =
         round_trip(&m, "/Sat/P", false, &[2, 1, 1, 0x12, 0x13]).unwrap_err();
     assert!(e.contains("check"), "{e}");
+    let e = Resolutions::parse(["repeated-check:reject"]).unwrap_err();
+    assert!(e.to_string().contains("no issue 'repeated-check'"), "{e}");
 }
 
 #[test]
@@ -950,14 +920,8 @@ fn a_value_for_a_parameter_not_chosen_is_refused_or_dropped() {
     // own in the run-time codec, with no slots, and so a value given for
     // the parameter is never written there.
     let text = not_chosen();
-    let d = "dynamic-match:first";
-    for r in [
-        "",
-        ",excluded-value:runtime-error",
-        ",excluded-value:ignore",
-    ] {
-        let r = format!("{d}{r}");
-        let m = runtime(&text, &r);
+    for r in ["", "excluded-value:runtime-error", "excluded-value:ignore"] {
+        let m = runtime(&text, r);
         let got = pack_not_chosen(&m, "P", &[("Sel", 1), ("A", 9), ("C", 7)]);
         assert_eq!(got, Ok(vec![1, 9, 7]), "{r}");
         let got = pack_not_chosen(&m, "P", &[("Sel", 2), ("S", 5), ("C", 7)]);
@@ -967,9 +931,8 @@ fn a_value_for_a_parameter_not_chosen_is_refused_or_dropped() {
     // the field, what chose which parameter instead and the reading that
     // drops it.
     let set = [("Sel", 2), ("A", 9), ("S", 5), ("C", 7)];
-    for r in ["", ",excluded-value:runtime-error"] {
-        let r = format!("{d}{r}");
-        let m = runtime(&text, &r);
+    for r in ["", "excluded-value:runtime-error"] {
+        let m = runtime(&text, r);
         let got = pack_not_chosen(&m, "P", &set).unwrap_err();
         assert!(got.starts_with("A has a value"), "{r}: {got}");
         assert!(
@@ -982,78 +945,66 @@ fn a_value_for_a_parameter_not_chosen_is_refused_or_dropped() {
         assert!(got.contains("excluded-value:ignore"), "{r}: {got}");
     }
     // Or dropped.
-    let m = runtime(&text, &format!("{d},excluded-value:ignore"));
+    let m = runtime(&text, "excluded-value:ignore");
     assert_eq!(pack_not_chosen(&m, "P", &set), Ok(vec![2, 5, 7]));
 }
 
 #[test]
 fn a_value_for_a_derived_container_not_chosen_is_refused_or_dropped() {
     // The containers derived from an included abstract one (undefined
-    // 97), as dynamic-match:first and dynamic-match:overlay include them.
-    // Base's own N is always written. Laid over one another, X's S and
-    // Y's are one field, which the program sets once, and whichever is
-    // chosen writes it; tried in order, Y's S is a field of its own, with
-    // no slots, as a second entry of a parameter in a packet is.
+    // 97), laid over one another. Base's own N is always written. X's S
+    // and Y's are one field, which the program sets once, and whichever
+    // is chosen writes it.
     let text = not_chosen();
-    for d in ["dynamic-match:first", "dynamic-match:overlay"] {
-        for r in [
-            "",
-            ",excluded-value:runtime-error",
-            ",excluded-value:ignore",
-        ] {
-            let r = format!("{d}{r}");
-            let m = runtime(&text, &r);
-            let set = [("N", 1), ("A", 9), ("S", 5), ("C", 7)];
-            let got = pack_not_chosen(&m, "U", &set);
-            assert_eq!(got, Ok(vec![1, 9, 5, 7]), "{r}");
-            if d.ends_with("overlay") {
-                let set = [("N", 2), ("W", 8), ("S", 5), ("C", 7)];
-                let got = pack_not_chosen(&m, "U", &set);
-                assert_eq!(got, Ok(vec![2, 8, 5, 7]), "{r}");
-            }
-            let got = pack_not_chosen(&m, "U", &[("N", 3), ("C", 7)]);
-            assert_eq!(got, Ok(vec![3, 7]), "{r}");
-        }
-        // A value given for one not chosen: refused by default.
-        for r in ["", ",excluded-value:runtime-error"] {
-            let r = format!("{d}{r}");
-            let m = runtime(&text, &r);
-            let set = [("N", 1), ("A", 9), ("W", 8), ("S", 5), ("C", 7)];
-            let got = pack_not_chosen(&m, "U", &set).unwrap_err();
-            assert!(got.starts_with("W has a value"), "{r}: {got}");
-            assert!(
-                got.contains(
-                    "container /Sat/X, derived from abstract container \
-                     /Sat/Base, was chosen instead of the one holding it, \
-                     as its restriction criteria /Sat/N == 1 hold"
-                ),
-                "{r}: {got}"
-            );
-            assert!(got.contains("excluded-value:ignore"), "{r}: {got}");
-            let set = [("N", 3), ("S", 5), ("C", 7)];
-            let got = pack_not_chosen(&m, "U", &set).unwrap_err();
-            assert!(got.starts_with("S has a value"), "{r}: {got}");
-            assert!(
-                got.contains(
-                    "no container derived from abstract container /Sat/Base \
-                     was chosen"
-                ),
-                "{r}: {got}"
-            );
-        }
-        // Or dropped.
-        let m = runtime(&text, &format!("{d},excluded-value:ignore"));
-        let set = [("N", 1), ("A", 9), ("W", 8), ("S", 5), ("C", 7)];
-        assert_eq!(pack_not_chosen(&m, "U", &set), Ok(vec![1, 9, 5, 7]));
-        let set = [("N", 3), ("S", 5), ("C", 7)];
-        assert_eq!(pack_not_chosen(&m, "U", &set), Ok(vec![3, 7]));
+    for r in ["", "excluded-value:runtime-error", "excluded-value:ignore"] {
+        let m = runtime(&text, r);
+        let set = [("N", 1), ("A", 9), ("S", 5), ("C", 7)];
+        let got = pack_not_chosen(&m, "U", &set);
+        assert_eq!(got, Ok(vec![1, 9, 5, 7]), "{r}");
+        let set = [("N", 2), ("W", 8), ("S", 5), ("C", 7)];
+        let got = pack_not_chosen(&m, "U", &set);
+        assert_eq!(got, Ok(vec![2, 8, 5, 7]), "{r}");
+        let got = pack_not_chosen(&m, "U", &[("N", 3), ("C", 7)]);
+        assert_eq!(got, Ok(vec![3, 7]), "{r}");
     }
+    // A value given for one not chosen: refused by default.
+    for r in ["", "excluded-value:runtime-error"] {
+        let m = runtime(&text, r);
+        let set = [("N", 1), ("A", 9), ("W", 8), ("S", 5), ("C", 7)];
+        let got = pack_not_chosen(&m, "U", &set).unwrap_err();
+        assert!(got.starts_with("W has a value"), "{r}: {got}");
+        assert!(
+            got.contains(
+                "container /Sat/X, derived from abstract container \
+                 /Sat/Base, was chosen instead of the one holding it, \
+                 as its restriction criteria /Sat/N == 1 hold"
+            ),
+            "{r}: {got}"
+        );
+        assert!(got.contains("excluded-value:ignore"), "{r}: {got}");
+        let set = [("N", 3), ("S", 5), ("C", 7)];
+        let got = pack_not_chosen(&m, "U", &set).unwrap_err();
+        assert!(got.starts_with("S has a value"), "{r}: {got}");
+        assert!(
+            got.contains(
+                "no container derived from abstract container /Sat/Base \
+                 was chosen"
+            ),
+            "{r}: {got}"
+        );
+    }
+    // Or dropped.
+    let m = runtime(&text, "excluded-value:ignore");
+    let set = [("N", 1), ("A", 9), ("W", 8), ("S", 5), ("C", 7)];
+    assert_eq!(pack_not_chosen(&m, "U", &set), Ok(vec![1, 9, 5, 7]));
+    let set = [("N", 3), ("S", 5), ("C", 7)];
+    assert_eq!(pack_not_chosen(&m, "U", &set), Ok(vec![3, 7]));
 }
 
 /// A mission whose U includes abstract container Base, holding N and W,
 /// then C; X, derived from Base where N is 1, holds A and S, and Y, where N
-/// is at least 1, holds A and, only where W is 1, S. Laid over one another
-/// (`dynamic-match:overlay`), X's and Y's A and S are one field each.
+/// is at least 1, holds A and, only where W is 1, S. Laid over one another,
+/// X's and Y's A and S are one field each.
 ///
 /// # Returns
 ///
@@ -1094,7 +1045,7 @@ fn a_value_another_entry_writes_is_not_refused() {
     // Undefined 97: Y's S is left out, as W isn't 1, but X, laid over Y,
     // writes S, so its value isn't lost and isn't refused. With N 2, X
     // isn't chosen, nothing writes S, and it is refused.
-    let m = runtime(&written_elsewhere(), "dynamic-match:overlay");
+    let m = runtime(&written_elsewhere(), "");
     let set = [("N", 1), ("W", 0), ("A", 9), ("S", 5), ("C", 7)];
     assert_eq!(pack_not_chosen(&m, "U", &set), Ok(vec![1, 0, 0, 9, 5, 7]));
     let set = [("N", 2), ("W", 0), ("A", 9), ("S", 5), ("C", 7)];

@@ -15,7 +15,9 @@ Locations:
   (lines 2541 and 2543), ``CRCType`` (lines 3970 and 3972), ``ParityType``
   (lines 4216 and 4218) and ``XORType`` (lines 5718 and 5720): "Reference
   to the parameter that contains the value of ... based on this container",
-  with nothing on repeats, criteria or assignments.
+  with nothing on repeats, criteria or assignments; with the Element
+  Description's 4.3.4.8.5.1 below, "based on this container" settles a
+  check in a repeated container (see the reading).
 * XTCE 1.2 specification: not addressed.
 * XTCE 1.2 schema: not addressed; the check types have no ``parameterRef``.
 * XTCE 1.1 specification and schema: not addressed.

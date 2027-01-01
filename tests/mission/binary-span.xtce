@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Binary data whose size in bits another value gives at run time,
-     which need not be whole bytes, under each of the binary-span
-     readings (incomplete 6), as the user decided on 2026-12-30 (Q-175-F2)
-     that it applies when the packet is read. The data is held
-     right-aligned (binary-partial:right-aligned, undefined 5). The
-     Makefile generates its Rust under exact-bits, whole-bytes and reject;
+     which need not be whole bytes, occupying its bits alone, the next
+     entry following at once (incomplete 6), as the user decided on
+     2026-12-30 (Q-175-F2) that the size applies when the packet is read.
+     The data is held right-aligned (binary-partial:right-aligned,
+     undefined 5). The Makefile generates its Rust;
      rust/tests/binary_span.rs tests that Rust, generates its C and
      Python and reads it into the run-time codec itself.
 

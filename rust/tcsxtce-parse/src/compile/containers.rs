@@ -20,7 +20,7 @@ use super::criteria::{
 };
 use super::layout::{
     check_aligned, copy_alignment, fixed_bits, max_bits, max_extent, measure,
-    partial_binary_in, span_of, static_end,
+    span_of, static_end,
 };
 use super::types::{dyn_least, dyn_units, int_bounds, IntValue, IntValueRef};
 use super::{qname, AlgorithmDef, Bin, Compiler, Included, Table};
@@ -33,8 +33,8 @@ use crate::model::MAX_FIELD_BITS;
 use crate::model::{
     invalid, unsupported, walk, AggregateEnc, AnyOf, ArrayEnc, BinaryEnc, Cond,
     CopyBody, CopyField, Count, Criterion, DynSize, Encoding, EndSeek, Error,
-    Fill, FirstCopy, IntEnc, Item, Key, Local, Mark, Member, MemberFix, Node,
-    Pad, PathStep, Require, Result, Seek, Segment, Span, StringEnc, TailPad,
+    Fill, IntEnc, Item, Key, Local, Mark, Member, MemberFix, Node, Pad,
+    PathStep, Require, Result, Seek, Segment, Span, StringEnc, TailPad,
     TailSeek, Term, Transform, VType, Value, Verify, XformEnc,
 };
 use crate::model::{Alt, Choice, Fit};
@@ -72,8 +72,8 @@ pub(crate) struct Segs {
 /// SizeInBits are (incomplete 36), for `--resolve-open`.
 const SIZE_OVERRUN: &str = "size-overrun";
 
-/// The issue of a derived container's own size laid over others under
-/// `dynamic-match:overlay` (incomplete 41).
+/// The issue of a derived container's own size laid over others
+/// (incomplete 41).
 const UNION_SIZE: &str = "union-size";
 
 /// The size a container's BinaryEncoding gives it, as
@@ -105,12 +105,12 @@ fn encoding_id(b: &x::ContainerBinaryDataEncodingType) -> usize {
 }
 
 /// Makes the Fills that size a derived container laid over others under
-/// `--resolve-open dynamic-match:overlay` and `union-size:declared-size`
-/// (incomplete 41). Its padding mustn't lie under another's fields, which
-/// encoding would refuse with BadOverlay and decoding check as padding,
-/// so its own items only check that its entries don't run past its size,
-/// where they may, and the padding follows the overlay, up to the size
-/// from the included container's start where the overlay ends before it.
+/// `--resolve-open union-size:declared-size` (incomplete 41). Its padding
+/// mustn't lie under another's fields, which encoding would refuse with
+/// BadOverlay and decoding check as padding, so its own items only check that
+/// its entries don't run past its size, where they may, and the padding follows
+/// the overlay, up to the size from the included container's start where the
+/// overlay ends before it.
 ///
 /// # Arguments
 ///
@@ -186,8 +186,8 @@ pub(crate) fn has_transform(be: Bin<'_>) -> bool {
 
 /// Says whether the bases in a container's chain declare at least one
 /// entry, which the container inherits: the condition under which
-/// `--resolve-open derived-check-span` and `derived-transform-span`
-/// (undefined 159 and 160) arise. An entry with an IncludeCondition
+/// `--resolve-open derived-transform-span` (undefined 160) arises. An
+/// entry with an IncludeCondition
 /// counts, as it is declared whether or not it is there.
 ///
 /// # Arguments
@@ -273,77 +273,15 @@ pub(crate) fn included_sized(
     }
 }
 
-/// Gives the location from the end of a packet whose size varies of the
-/// last copy of an entry with a RepeatEntry, where `--resolve-open
-/// repeat-back-location:first-copy` places its first copy there
-/// (undefined 177): the copies after the first, and the gaps before
-/// them, lie within that distance, before the packet's end.
-///
-/// # Arguments
-///
-/// * `es`     - The entry's EndSeek, from the first copy's end.
-/// * `rest`   - The bits of the copies after the first, with the gaps
-///              before them, or `None` where a value gives them.
-/// * `where_` - What the container is, for error messages.
-///
-/// # Returns
-///
-/// The EndSeek from the last copy's end.
-///
-/// # Errors
-///
-/// Unsupported, if values give the distance or the copies' bits, which
-/// tcs-xtce doesn't support yet under this reading, or the copies after
-/// the first take more than the distance, which would end them after the
-/// packet.
-fn first_copy_tail(
-    es: &EndSeek,
-    rest: Option<i64>,
-    where_: &str,
-) -> Result<EndSeek> {
-    let (Count::Int(o), Some(rest)) = (&es.offset, rest) else {
-        return unsupported(format!(
-            "{where_}: an entry with a RepeatEntry located from the end of a \
-             packet whose size varies, under \x02--resolve-open \
-             repeat-back-location:first-copy, whose distance from the end, \
-             count of copies or gap between copies a value gives, which \
-             tcs-xtce doesn't support yet under that reading (undefined \
-             177): give them as fixed values, or give \x01--resolve-open \
-             repeat-back-location:last-copy"
-        ));
-    };
-    if rest > *o {
-        return unsupported(format!(
-            "{where_}: an entry with a RepeatEntry located {o} bits from the \
-             end of a packet whose size varies, whose copies after the \
-             first take {rest} bits with the gaps between them, so that \
-             under \x02--resolve-open repeat-back-location:first-copy they \
-             would end after the packet (undefined 177); locate it at \
-             least {rest} bits from the end, or give \x01--resolve-open \
-             repeat-back-location:last-copy"
-        ));
-    }
-    Ok(EndSeek {
-        offset: Count::Int(o - rest),
-        ..es.clone()
-    })
-}
-
 /// Puts what places an entry from its container's end in place of the
-/// EndSeek that ends a list of items, or removes the EndSeek when the
-/// entry is placed after the one before it.
+/// EndSeek that ends a list of items.
 ///
 /// # Arguments
 ///
 /// * `out`   - The items, the last an EndSeek.
-/// * `place` - What places the entry, if anything does before it.
-pub(crate) fn put_place(out: &mut Vec<Item>, place: Option<Item>) {
-    match place {
-        Some(p) => *out.last_mut().expect("an EndSeek") = p,
-        None => {
-            out.pop();
-        }
-    }
+/// * `place` - What places the entry.
+pub(crate) fn put_place(out: &mut [Item], place: Item) {
+    *out.last_mut().expect("an EndSeek") = place;
 }
 
 /// Gives what a segment entry located from an end takes.
@@ -370,8 +308,7 @@ pub(crate) fn segment_sized(items: &[Item], bits: Option<i64>) -> EndSized {
 }
 
 /// Gives the bits of a parameter's encoding that its segments hold: not
-/// the padding `binary-span:whole-bytes` puts after binary data when it
-/// is laid out whole (incomplete 6).
+/// any padding after binary data (incomplete 6).
 ///
 /// # Arguments
 ///
@@ -486,8 +423,6 @@ struct Entry<'b> {
     /// What it refers to, as written; `None` for an
     /// IndirectParameterRefEntry.
     name: Option<&'b str>,
-    /// Its RepeatEntry.
-    rp: Option<RepeatRef<'b>>,
 }
 
 /// Views an entry's common parts.
@@ -508,7 +443,6 @@ fn entry(ch: &x::EntryListChoice) -> Entry<'_> {
                 cond: $v.include_condition.as_ref(),
                 kind: $kind,
                 name: $name,
-                rp: RepeatRef::of($v.repeat_entry.as_ref()),
             }
         };
     }
@@ -666,47 +600,6 @@ impl<'a> Compiler<'a> {
             seen.push(k);
         }
         (sc.binary_encoding.as_ref(), path)
-    }
-
-    /// Refuses, under `--resolve-open derived-check-span:reject`
-    /// (undefined 159), the ErrorDetectCorrect of a container without
-    /// transform algorithms that inherits entries from its bases: XTCE
-    /// doesn't say whether the check covers the packet, or the included
-    /// container, from its start, inherited entries too. `whole-packet`
-    /// reads it so.
-    ///
-    /// # Arguments
-    ///
-    /// * `be`       - The container's BinaryEncoding.
-    /// * `inherits` - Whether it inherits at least one declared entry.
-    /// * `what`     - What the container is, for the message.
-    ///
-    /// # Errors
-    ///
-    /// Unsupported, naming the issue, where `reject` refuses it.
-    pub(crate) fn derived_check_span(
-        &self,
-        be: Bin<'_>,
-        inherits: bool,
-        what: &str,
-    ) -> Result<()> {
-        if !inherits
-            || has_transform(be)
-            || edc_items(be).is_empty()
-            || !self.resolve.is("derived-check-span", "reject")
-        {
-            return Ok(());
-        }
-        crate::resolve::rejected(
-            "derived-check-span",
-            what,
-            "it has an ErrorDetectCorrect check and no transform \
-             algorithms, and it inherits entries from its base containers. \
-             XTCE doesn't say whether the check covers those inherited \
-             entries too, from the start of the packet or of the included \
-             container, or only this container's own entries (undefined \
-             159)",
-        )
     }
 
     /// Says whether `--resolve-open packet-data-source:reject` (undefined
@@ -1274,15 +1167,13 @@ impl<'a> Compiler<'a> {
         self.derived.as_ref().unwrap()
     }
 
-    /// Gives the containers reached only as candidates of an included
-    /// abstract container (`--resolve-open dynamic-match:first` or
-    /// `overlay`): the concrete containers derived directly from an
-    /// abstract container that a ContainerRefEntry names, which no
-    /// container derives from in turn. They aren't packets of their own,
-    /// as their criteria may compare values only the including container
-    /// holds, as in the Green Book's pattern with dynamic secondary header
-    /// matching (660.1-G-2, 6.2.5, p. 6-3). Under `dynamic-match:reject`
-    /// there are none, as such an entry is refused.
+    /// Gives the containers reached only as candidates of an included abstract
+    /// container (contradictory 22): the concrete containers derived directly
+    /// from an abstract container that a ContainerRefEntry names, which no
+    /// container derives from in turn. They aren't packets of their own, as
+    /// their criteria may compare values only the including container holds, as
+    /// in the Green Book's pattern with dynamic secondary header matching
+    /// (660.1-G-2, 6.2.5, p. 6-3).
     ///
     /// # Returns
     ///
@@ -1290,36 +1181,34 @@ impl<'a> Compiler<'a> {
     pub(crate) fn candidate_keys(&mut self) -> &HashSet<Key> {
         if self.candidates.is_none() {
             let mut out = HashSet::new();
-            if !self.resolve.is("dynamic-match", "reject") {
-                let derived = self.derived_keys().clone();
-                let mut included = HashSet::new();
-                for (_, (path, sc)) in self.containers.iter() {
-                    for ch in &sc.entry_list.items {
-                        if let x::EntryListChoice::ContainerRefEntry(e) = ch {
-                            if let Ok(k) =
-                                self.container_key(&e.container_ref, path)
-                            {
-                                included.insert(k);
-                            }
+            let derived = self.derived_keys().clone();
+            let mut included = HashSet::new();
+            for (_, (path, sc)) in self.containers.iter() {
+                for ch in &sc.entry_list.items {
+                    if let x::EntryListChoice::ContainerRefEntry(e) = ch {
+                        if let Ok(k) =
+                            self.container_key(&e.container_ref, path)
+                        {
+                            included.insert(k);
                         }
                     }
                 }
-                for (key, (path, sc)) in self.containers.iter() {
-                    let base = sc.base_container.as_ref().and_then(|b| {
-                        self.container_key(&b.container_ref, path).ok()
-                    });
-                    let Some(base) = base else { continue };
-                    let dynamic = included.contains(&base)
-                        && self
-                            .containers
-                            .get(&base)
-                            .is_some_and(|(_, b)| b.abstract_.unwrap_or(false));
-                    if dynamic
-                        && !sc.abstract_.unwrap_or(false)
-                        && !derived.contains(key)
-                    {
-                        out.insert(key.clone());
-                    }
+            }
+            for (key, (path, sc)) in self.containers.iter() {
+                let base = sc.base_container.as_ref().and_then(|b| {
+                    self.container_key(&b.container_ref, path).ok()
+                });
+                let Some(base) = base else { continue };
+                let dynamic = included.contains(&base)
+                    && self
+                        .containers
+                        .get(&base)
+                        .is_some_and(|(_, b)| b.abstract_.unwrap_or(false));
+                if dynamic
+                    && !sc.abstract_.unwrap_or(false)
+                    && !derived.contains(key)
+                {
+                    out.insert(key.clone());
                 }
             }
             self.candidates = Some(out);
@@ -1677,8 +1566,6 @@ impl<'a> Compiler<'a> {
                 None,
             )?;
             let mut out = loc;
-            let text = entry_text(n + 1, en.kind, en.name);
-            self.repeat_back(&mut out, en.rp, path, &where_, &text)?;
             match ch {
                 E::ParameterSegmentRefEntry(_)
                 | E::ContainerSegmentRefEntry(_)
@@ -1705,9 +1592,8 @@ impl<'a> Compiler<'a> {
                     )?;
                     let mut after = Vec::new();
                     if let Some(es) = es {
-                        let bits = self.segment_bits(
-                            seg, path, &where_, &segs, &got, &es,
-                        )?;
+                        let bits =
+                            self.segment_bits(seg, path, &where_, &segs, &got)?;
                         let (s, a) = self.end_seek(
                             &es,
                             be,
@@ -1890,32 +1776,13 @@ impl<'a> Compiler<'a> {
         let (_, inc) = self.container_table(false).get(&ckey).unwrap().clone();
         let dynamic = inc.abstract_.unwrap_or(false)
             && self.derived_keys().contains(&ckey);
-        if dynamic && self.resolve.is("dynamic-match", "reject") {
-            return crate::resolve::rejected(
-                "dynamic-match",
-                where_,
-                &format!(
-                    "it includes abstract container {}, which others derive \
-                     from, but XTCE's documents disagree on what that \
-                     includes: whichever derived container matches, or the \
-                     abstract one (contradictory 22)",
-                    qname(&ckey)
-                ),
-            );
-        }
         let mut out = Vec::new();
-        // How the derived containers are included.
-        let reading = if self.resolve.is("dynamic-match", "first") {
-            "first"
-        } else {
-            "overlay"
-        };
         if dynamic && e.repeat_entry.is_some() {
             return unsupported(format!(
                 "{where_}: a repeated ContainerRefEntry to abstract container \
-                 {}, which others derive from: \x02--resolve-open \
-                 dynamic-match:{reading} doesn't yet repeat the derived \
-                 containers it includes; include it once",
+                 {}, which others derive from: tcs-xtce doesn't yet repeat \
+                 the derived containers it includes, laid over one another \
+                 (contradictory 22); include it once",
                 qname(&ckey)
             ));
         }
@@ -1970,11 +1837,6 @@ impl<'a> Compiler<'a> {
             self.container_table(false).get(&ckey).unwrap().clone();
         let dynamic = inc.abstract_.unwrap_or(false)
             && self.derived_keys().contains(&ckey);
-        let choice = if self.resolve.is("dynamic-match", "first") {
-            Choice::First
-        } else {
-            Choice::Overlay
-        };
         let mut out = Vec::new();
         let m = self.next_id();
         let mut inner = vec![Item::Mark(Mark { id: m })];
@@ -1985,7 +1847,6 @@ impl<'a> Compiler<'a> {
         let be = inc.binary_encoding.as_ref();
         let what = format!("{where_}: container {}", qname(&ckey));
         let inherits = inherits_entries(&chain);
-        self.derived_check_span(be, inherits, &what)?;
         // Under derived-transform-span:own-entries its transform covers
         // its own entries only, as a base's does (undefined 160).
         let own = self.own_transform(be, inherits, dynamic, true, &what)?;
@@ -2009,8 +1870,8 @@ impl<'a> Compiler<'a> {
         if dynamic {
             let mut st = stack.to_vec();
             st.push(ckey.clone());
-            let arms = self
-                .derived_arms(&ckey, &st, &inner, m, scope, where_, choice)?;
+            let arms =
+                self.derived_arms(&ckey, &st, &inner, m, scope, where_)?;
             inner.extend(arms);
         }
         let (sbe, spath) = self.sized(&ckey);
@@ -2061,22 +1922,18 @@ impl<'a> Compiler<'a> {
     /// entries: the concrete containers derived from it whose
     /// RestrictionCriteria hold, each with its own entries, as the Element
     /// Description says (660.1-G-2, 4.3.4.8.5.2, p. 4-143, and 5.5, p.
-    /// 5-15). Under `--resolve-open dynamic-match:first`, the first in
-    /// document order is included; under `dynamic-match:overlay`, every
-    /// one, each from where the first starts, laid over one another
-    /// ("literally one container overlays the other", 5.5). Where none
+    /// 5-15): every one, each from where the first starts, laid over one
+    /// another, a union in which one container overlays the other (5.5;
+    /// contradictory 22). Where none
     /// holds, the abstract container is included alone. The Element
     /// Description speaks only of concrete containers derived from the
     /// abstract one; one derived from it that is abstract, or that others
     /// derive from in turn, is refused, as what that includes isn't yet
     /// decided.
     ///
-    /// Under `first`, a derived container is included as any container is
-    /// (5.4.3, p. 5-15), so its own BinaryEncoding's SizeInBits sizes it
-    /// from the included container's start, where its inherited entries
-    /// are: padding up to that size follows its entries when it is taken.
-    /// Under `overlay`, such a size is read as `--resolve-open union-size`
-    /// says (incomplete 41): refused under `reject`; under
+    /// A derived container's own BinaryEncoding's SizeInBits is read as
+    /// `--resolve-open union-size` says (incomplete 41): refused under
+    /// `reject`; under
     /// `declared-size`, the size is each one's extent, measured so too,
     /// its entries only checked against it in its own items, and the
     /// padding up to it put after the group, where no other's fields
@@ -2093,20 +1950,18 @@ impl<'a> Compiler<'a> {
     /// * `m`      - The id of the Mark at the included container's start.
     /// * `scope`  - The values read so far; grows.
     /// * `where_` - What includes it, for error messages.
-    /// * `choice` - How they are included: [`Choice::First`] or
-    ///              [`Choice::Overlay`].
     ///
     /// # Returns
     ///
     /// One Cond for each derived container, the alternatives of a group
-    /// taken as `choice` says, then, under `overlay`, one for each with a
-    /// size of its own, padding up to it where its criteria hold.
+    /// laid over one another, then one for each with a size of its own,
+    /// padding up to it where its criteria hold.
     ///
     /// # Errors
     ///
     /// Unsupported, for a derived container with a BinaryEncoding with
     /// checks or transform algorithms, which aren't yet placed so, one
-    /// with a SizeInBits under `overlay` and `union-size:reject`, or
+    /// with a SizeInBits under `union-size:reject`, or
     /// beside one the included container has, or one that is abstract
     /// or that others derive from; Cycle, if one includes itself; and as
     /// [`Compiler::tm_items`], [`Compiler::match_`] and
@@ -2120,12 +1975,7 @@ impl<'a> Compiler<'a> {
         m: i64,
         scope: &mut Vec<Shared<Local>>,
         where_: &str,
-        choice: Choice,
     ) -> Result<Vec<Item>> {
-        let reading = match choice {
-            Choice::Overlay => "overlay",
-            _ => "first",
-        };
         let mut kids = Vec::new();
         for (k, (kp, kc)) in self.containers.iter() {
             let derived = kc.base_container.as_ref().is_some_and(|b| {
@@ -2141,8 +1991,8 @@ impl<'a> Compiler<'a> {
         // are there whichever are taken.
         let before = scope.clone();
         let mut out = Vec::new();
-        // Under overlay, the criteria of each taken whose size is its own,
-        // and the padding up to that size, after them all.
+        // The criteria of each taken whose size is its own, and the padding
+        // up to that size, after them all.
         let mut after = Vec::new();
         for (k, kp, kc) in kids {
             if stack.contains(&k) {
@@ -2158,9 +2008,9 @@ impl<'a> Compiler<'a> {
                     "{where_}: container {}, derived from abstract container \
                      {} that it includes, is {}, and the Element Description \
                      speaks only of concrete containers derived from the one \
-                     included (660.1-G-2, 5.5, p. 5-15): what \
-                     \x02--resolve-open dynamic-match:{reading} includes then \
-                     isn't decided yet",
+                     included (660.1-G-2, 5.5, p. 5-15): what the union of \
+                     the derived containers includes then isn't decided \
+                     yet",
                     qname(&k),
                     qname(base),
                     if kc.abstract_.unwrap_or(false) {
@@ -2171,7 +2021,7 @@ impl<'a> Compiler<'a> {
                 ));
             }
             let kbe = kc.binary_encoding.as_ref();
-            self.derived_arm_encoding(kbe, base, &k, where_, choice)?;
+            self.derived_arm_encoding(kbe, base, &k, where_)?;
             let criteria = match kc
                 .base_container
                 .as_ref()
@@ -2187,18 +2037,11 @@ impl<'a> Compiler<'a> {
             let what = format!("{where_}: container {}", qname(&k));
             let mut all = head.to_vec();
             all.extend(items.iter().cloned());
-            if choice == Choice::Overlay {
-                let sized =
-                    self.container_size(kbe, &all, m, &what, scope, &kp)?;
-                if let Some(sf) = sized {
-                    let (check, pad) = overlay_fills(sf, m, where_);
-                    items.extend(check.map(Item::Fill));
-                    after.push((criteria.clone(), pad));
-                }
-            } else {
-                let pad =
-                    self.size_pad(kbe, &all, m, where_, &what, scope, &kp)?;
-                items.extend(pad);
+            let sized = self.container_size(kbe, &all, m, &what, scope, &kp)?;
+            if let Some(sf) = sized {
+                let (check, pad) = overlay_fills(sf, m, where_);
+                items.extend(check.map(Item::Fill));
+                after.push((criteria.clone(), pad));
             }
             for it in walk(&items, true, &self.recs) {
                 if let Item::Value(v) = it {
@@ -2209,7 +2052,7 @@ impl<'a> Compiler<'a> {
                 criteria,
                 items,
                 group,
-                choice,
+                choice: Choice::Overlay,
                 alt: Alt::Container {
                     base: qname(base),
                     container: qname(&k),
@@ -2235,15 +2078,13 @@ impl<'a> Compiler<'a> {
 
     /// Refuses the BinaryEncoding of a container derived from an included
     /// abstract one where [`Compiler::derived_arms`] doesn't yet place it:
-    /// checks or transform algorithms under either reading, a SizeInBits
-    /// under `dynamic-match:overlay` and `--resolve-open
+    /// checks or transform algorithms, a SizeInBits under `--resolve-open
     /// union-size:reject`, as whether it counts in the overlay's extent
     /// is incomplete 41 (660.1-G-2 5.5, p. 5-15, sizes an overlay by its
     /// largest EntryList), or a SizeInBits beside one the included
     /// container has, which would apply only where none of those derived
     /// from it is taken. A SizeInBits alone passes under
-    /// `dynamic-match:first`, where it sizes the derived container as
-    /// any container's does, and under `union-size:declared-size`.
+    /// `union-size:declared-size`.
     ///
     /// # Arguments
     ///
@@ -2251,8 +2092,6 @@ impl<'a> Compiler<'a> {
     /// * `base`   - The key of the abstract container it derives from.
     /// * `k`      - The derived container's key.
     /// * `where_` - What includes them, for error messages.
-    /// * `choice` - How they are included: [`Choice::First`] or
-    ///              [`Choice::Overlay`].
     ///
     /// # Errors
     ///
@@ -2264,40 +2103,32 @@ impl<'a> Compiler<'a> {
         base: &Key,
         k: &Key,
         where_: &str,
-        choice: Choice,
     ) -> Result<()> {
         let Some(be) = kbe else {
             return Ok(());
         };
         let (bbe, _) = self.sized(base);
         let (k, base) = (qname(k), qname(base));
-        let reading = match choice {
-            Choice::Overlay => "overlay",
-            _ => "first",
-        };
         if !edc_items(kbe).is_empty() || has_transform(kbe) {
             return unsupported(format!(
                 "{where_}: container {k}, derived from abstract container \
                  {base} that it includes, has a BinaryEncoding with \
                  ErrorDetectCorrect checks or transform algorithms, which \
-                 \x02--resolve-open dynamic-match:{reading} doesn't yet \
-                 place"
+                 tcs-xtce doesn't yet place in the union of the derived \
+                 containers (contradictory 22)"
             ));
         }
         if be.size_in_bits.is_none() {
             return Ok(());
         }
-        if matches!(choice, Choice::Overlay)
-            && self.resolve.is(UNION_SIZE, "reject")
-        {
+        if self.resolve.is(UNION_SIZE, "reject") {
             return crate::resolve::rejected(
                 UNION_SIZE,
                 &format!("{where_}: container {k}"),
                 &format!(
                     "derived from abstract container {base} that it \
                      includes, it has a BinaryEncoding with a SizeInBits; \
-                     under --resolve-open dynamic-match:overlay its \
-                     entries are laid over those of the other containers \
+                     its entries are laid over those of the other containers \
                      that match, and 660.1-G-2, 5.5, p. 5-15, sizes the \
                      block they take by the largest EntryList among them, \
                      without saying whether a container's own size counts \
@@ -2564,8 +2395,7 @@ impl<'a> Compiler<'a> {
     /// Invalid, if its order is below 1; Unsupported, if a repeated
     /// segment has a Count that isn't positive, a segment is invalid, the
     /// copies of a parameter's entry without an order are repeated or
-    /// spaced as a value says, or `--resolve-open segment-order:reject`
-    /// refuses a parameter split into segments.
+    /// spaced as a value says.
     #[allow(clippy::too_many_arguments)] // a segment and the packet's context
     pub(crate) fn segment(
         &mut self,
@@ -2608,7 +2438,6 @@ impl<'a> Compiler<'a> {
             );
         };
         let (count, gap) = self.repeat_values(rp, path, where_)?;
-        self.refuse_repeated_split(e, path, &count, where_)?;
         // The bits of the value the copies may make up, for an entry
         // without an order attribute: which parts of the value the
         // copies of one with an order are is undefined 87's.
@@ -2673,63 +2502,6 @@ impl<'a> Compiler<'a> {
             local: lc,
             assembled: 0,
         })])
-    }
-
-    /// Refuses, under `--resolve-open segment-order:reject`, a parameter
-    /// split into two or more segments, as which of them holds its most
-    /// significant bits is read both ways (contradictory 20).
-    ///
-    /// # Arguments
-    ///
-    /// * `r`      - The parameter's qualified name.
-    /// * `where_` - What holds its segments, for error messages.
-    ///
-    /// # Errors
-    ///
-    /// Unsupported, under `reject`.
-    fn refuse_segment_order(&self, r: &str, where_: &str) -> Result<()> {
-        if !self.resolve.is("segment-order", "reject") {
-            return Ok(());
-        }
-        crate::resolve::rejected(
-            "segment-order",
-            where_,
-            &format!(
-                "{r} is split into segments, and which of them holds its \
-                 most significant bits is read both ways (contradictory 20)"
-            ),
-        )
-    }
-
-    /// Refuses, under `--resolve-open segment-order:reject`, a
-    /// parameter's segment entry repeated, or repeated as many times as a
-    /// value says: its copies are two or more segments of the value, or
-    /// may be. Other segment entries are left alone.
-    ///
-    /// # Arguments
-    ///
-    /// * `e`      - The entry.
-    /// * `path`   - The key of the SpaceSystem it is in.
-    /// * `count`  - How many copies there are.
-    /// * `where_` - What it is in, for error messages.
-    ///
-    /// # Errors
-    ///
-    /// Unsupported, under `reject`, for such an entry; or if its
-    /// parameterRef doesn't resolve.
-    fn refuse_repeated_split(
-        &self,
-        e: SegRef<'_>,
-        path: &Key,
-        count: &IntValue,
-        where_: &str,
-    ) -> Result<()> {
-        if e.parameter_ref().is_none()
-            || matches!(count, IntValue::Int(c) if *c < 2)
-        {
-            return Ok(());
-        }
-        self.refuse_segment_order(&self.segment_ref(e, path)?, where_)
     }
 
     /// Tells whether a parameter's segment entry under an IncludeCondition
@@ -2907,7 +2679,6 @@ impl<'a> Compiler<'a> {
     /// * `where_` - What it is in, for error messages.
     /// * `segs`   - The entry list's segments, with the plans.
     /// * `got`    - The entry's items.
-    /// * `es`     - The entry's EndSeek.
     ///
     /// # Returns
     ///
@@ -2915,11 +2686,7 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if its count or offset is out of range, or one of its
-    /// copies is left short under `--resolve-open
-    /// repeat-back-location:first-copy`, which measures each copy as the
-    /// same size.
-    #[allow(clippy::too_many_arguments)] // an entry and the packet's context
+    /// Unsupported, if its count or offset is out of range.
     pub(crate) fn segment_bits(
         &mut self,
         e: SegRef<'_>,
@@ -2927,7 +2694,6 @@ impl<'a> Compiler<'a> {
         where_: &str,
         segs: &Segs,
         got: &[Item],
-        es: &EndSeek,
     ) -> Result<Option<i64>> {
         let bits = match e.repeat() {
             None => Some(e.size_in_bits()),
@@ -2946,19 +2712,6 @@ impl<'a> Compiler<'a> {
         let Some((held, _)) = static_end(got, 0, &self.recs) else {
             return Ok(bits);
         };
-        if Some(held) != bits && es.first_copy.is_some() {
-            return unsupported(format!(
-                "{where_}: a ContainerSegmentRefEntry with a RepeatEntry, \
-                 located from its container's end, one of whose copies is \
-                 left short, holding fewer bits than its sizeInBits \
-                 (ambiguous 20), so that its copies differ in size, \
-                 which tcs-xtce doesn't support yet under \x02--resolve-open \
-                 repeat-back-location:first-copy (undefined 177): give \
-                 \x01--resolve-open repeat-back-location:last-copy, or \
-                 give the segments sizeInBits that add up to the \
-                 container's size"
-            ));
-        }
         Ok(Some(held))
     }
 
@@ -3037,10 +2790,6 @@ impl<'a> Compiler<'a> {
         let r = self.segment_ref(e, path)?;
         let k0 = *segs.counts.get(&r).unwrap_or(&0);
         segs.counts.insert(r.clone(), k0 + 1);
-        // A second segment of a parameter, assembled or not.
-        if k0 > 0 && e.parameter_ref().is_some() {
-            self.refuse_segment_order(&r, where_)?;
-        }
         // Repeats count up from the order for names, and under count-up
         // for assembling too; under same, all take the order, in packet
         // order.
@@ -3083,8 +2832,7 @@ impl<'a> Compiler<'a> {
                     ));
                 }
                 let parts = segs.groups.remove(gi).3;
-                let lsb = self.resolve.is("segment-order", "lsb-first");
-                assemble(&parts, where_, &r, lsb, same, &mut self.recs)?;
+                assemble(&parts, where_, &r, same, &mut self.recs)?;
                 scope.push(local);
                 return Ok(vec![
                     Item::Segment(seg),
@@ -3789,22 +3537,7 @@ impl<'a> Compiler<'a> {
         scope: Option<&[Shared<Local>]>,
         path: &Key,
         arg_key: ArgKey<'_>,
-    ) -> Result<(Option<Item>, Vec<Item>)> {
-        // Under end-self-sized:after-previous, an entry whose size only
-        // decoding it tells starts after the previous entry, and the place
-        // the location gives is where it must have ended by.
-        let mut after_previous = false;
-        // Under repeat-back-location:first-copy (undefined 177), the first
-        // copy's bits, and those of the copies after it.
-        let first = match &es.first_copy {
-            Some(fc) => Some(self.first_copy_bits(fc, &sized, where_)?),
-            None => None,
-        };
-        // Only the first copy is gone back over then.
-        let sized = match first {
-            Some((copy, _)) => EndSized::Bits(copy),
-            None => sized,
-        };
+    ) -> Result<(Item, Vec<Item>)> {
         let (bits, span) = match sized {
             EndSized::Bits(n) => (n, None),
             EndSized::Span(sp) => (0, Some(*sp)),
@@ -3813,23 +3546,22 @@ impl<'a> Compiler<'a> {
                 match (fixed_bits(&vt), span_of(&vt)) {
                     (Some(n), _) => (n, None),
                     (None, Some(sp)) => (0, Some(sp)),
-                    (None, None)
-                        if self
-                            .resolve
-                            .is("end-self-sized", "after-previous") =>
-                    {
-                        after_previous = true;
-                        (0, None)
-                    }
+                    // Its start can't be found from its end; reading it
+                    // after the entry before it, ending short of the
+                    // place, would contradict the schema, whose place is
+                    // the entry's end (undefined 28).
                     (None, None) => {
-                        return unsupported(format!(
-                            "{where_}: a location from the container's end \
-                             for {}, whose size only decoding it tells, so \
-                             that its start can't be found from its end \
-                             (\x02--resolve-open end-self-sized:after-previous \
-                             reads it after the entry before it)",
-                            l.get(&self.recs).name
-                        ))
+                        return crate::resolve::rejected_only(
+                            "end-self-sized",
+                            where_,
+                            &format!(
+                                "a location from the container's end for \
+                                 {}, whose size only decoding it tells, so \
+                                 that its start can't be found from its end \
+                                 (undefined 28)",
+                                l.get(&self.recs).name
+                            ),
+                        );
                     }
                 }
             }
@@ -3862,11 +3594,9 @@ impl<'a> Compiler<'a> {
         // a value gives the distance or the entry's size, which overlap
         // doesn't cover (the user's decision Q-333-1, 2026-12-27), a size
         // that includes that of copies a value counts, whose span `span`
-        // then holds (the user's decision Q-ov-1, 2026-12-31), under
-        // overlap:runtime-error, and where the place only checks that the
-        // entry ended in time.
-        let ahead = after_previous
-            || span.is_some()
+        // then holds (the user's decision Q-ov-1, 2026-12-31), and under
+        // overlap:runtime-error.
+        let ahead = span.is_some()
             || dist.is_some()
             || self.resolve.is("overlap", "runtime-error");
         let (place, after) = match size {
@@ -3925,95 +3655,18 @@ impl<'a> Compiler<'a> {
                 // distance, or the entry's size, overlap doesn't cover the
                 // place (the user's decision Q-333-1, 2026-12-27): one
                 // before the position fails with BadPosition under every
-                // reading, as a Seek's does. Under
-                // end-self-sized:after-previous the place only checks
-                // that the entry ended in time.
+                // reading, as a Seek's does.
                 let place = Item::TailSeek(Box::new(TailSeek {
                     back: fixed + bits,
                     ahead,
                     spans: span.into_iter().collect(),
                     dists: dist.into_iter().collect(),
                 }));
-                let after = match first {
-                    Some((_, rest)) => {
-                        let es = first_copy_tail(es, rest, where_)?;
-                        self.tail_after(&es, where_)
-                    }
-                    None => self.tail_after(es, where_),
-                };
+                let after = self.tail_after(es, where_);
                 (place, after)
             }
         };
-        Ok(if after_previous {
-            // Placed after the entry: it must end by then.
-            (None, [vec![place], after].concat())
-        } else {
-            (Some(place), after)
-        })
-    }
-
-    /// Measures the copies of an entry with a RepeatEntry located from its
-    /// container's end, under `--resolve-open
-    /// repeat-back-location:first-copy` (undefined 177): its first copy
-    /// ends at the location, so it is the first copy's size that is gone
-    /// back over.
-    ///
-    /// # Arguments
-    ///
-    /// * `fc`     - The entry's copies.
-    /// * `sized`  - What the whole entry's size is.
-    /// * `where_` - What the container is, for error messages.
-    ///
-    /// # Returns
-    ///
-    /// The bits of the first copy, and those of the copies after it with
-    /// the gaps before them, or `None` for the latter where a value gives
-    /// the count or the gap.
-    ///
-    /// # Errors
-    ///
-    /// Unsupported, if a copy's size varies, which tcs-xtce doesn't
-    /// support yet under this reading.
-    fn first_copy_bits(
-        &self,
-        fc: &FirstCopy,
-        sized: &EndSized,
-        where_: &str,
-    ) -> Result<(i64, Option<i64>)> {
-        let not_yet = || {
-            unsupported(format!(
-                "{where_}: an entry with a RepeatEntry located from its \
-                 container's end, under \x02--resolve-open \
-                 repeat-back-location:first-copy, whose copies' size \
-                 varies, which tcs-xtce doesn't support yet under that \
-                 reading (undefined 177): give \x01--resolve-open \
-                 repeat-back-location:last-copy"
-            ))
-        };
-        let rest = |copy: i64, count: &Count, gap: &Count| match (count, gap) {
-            (Count::Int(n), Count::Int(g)) => Some((n - 1) * (copy + g)),
-            _ => None,
-        };
-        match sized {
-            EndSized::Value(l) => {
-                let Encoding::Array(e) = &l.get(&self.recs).vt().enc else {
-                    return not_yet();
-                };
-                match fixed_bits(&e.elem) {
-                    Some(copy) => Ok((copy, rest(copy, &e.count, &e.gap))),
-                    None => not_yet(),
-                }
-            }
-            EndSized::Bits(total) => match (&fc.count, &fc.gap) {
-                (Count::Int(n), Count::Int(g)) => {
-                    // The run takes n copies and the n - 1 gaps between.
-                    let copy = (total - (n - 1) * g) / n;
-                    Ok((copy, Some(total - copy)))
-                }
-                _ => not_yet(),
-            },
-            EndSized::Span(_) => not_yet(),
-        }
+        Ok((place, after))
     }
 
     /// Gives the items after an entry located from the end of a packet
@@ -4114,10 +3767,7 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// As [`Compiler::end_seek`]'s; and Unsupported, under
-    /// `end-not-last:fit` with `repeat-back-location:first-copy`, if the
-    /// parameters it can select end at different distances from the
-    /// packet's end.
+    /// As [`Compiler::end_seek`]'s.
     #[allow(clippy::too_many_arguments)] // an entry and the packet's context
     pub(crate) fn end_indirect(
         &mut self,
@@ -4153,12 +3803,13 @@ impl<'a> Compiler<'a> {
                     path,
                     arg_key,
                 )?;
-                c.items.splice(0..0, s);
+                c.items.insert(0, s);
                 c.items.extend(after);
             }
             out.push(Item::Cond(c));
         }
-        self.hoist_tail_mark(out, first, fills, where_)
+        self.hoist_tail_mark(out, first, fills);
+        Ok(())
     }
 
     /// Moves the Marks that end the choices of an indirect entry located
@@ -4174,44 +3825,16 @@ impl<'a> Compiler<'a> {
     /// * `first`  - Where the choices start in `out`.
     /// * `fills`  - How many Fills there were before the choices made
     ///              theirs.
-    /// * `where_` - What the container is, for error messages.
-    ///
-    /// # Errors
-    ///
-    /// Unsupported, if the choices end at different distances from the
-    /// packet's end, as copies of different sizes do under
-    /// `--resolve-open repeat-back-location:first-copy`.
     fn hoist_tail_mark(
         &mut self,
         out: &mut Vec<Item>,
         first: usize,
         fills: usize,
-        where_: &str,
-    ) -> Result<()> {
+    ) {
         let made: Vec<Fill> = self.tail_fills.drain(fills..).collect();
         let Some(one) = made.first() else {
-            return Ok(());
+            return;
         };
-        // The Fills all count the entry's distance from the end, but under
-        // first-copy, which gives each its own number of bits.
-        let same = made.iter().all(|f| match (&f.size, &one.size) {
-            (Count::Int(a), Count::Int(b)) => a == b,
-            _ => true,
-        });
-        if !same {
-            return unsupported(format!(
-                "{where_}: an IndirectParameterRefEntry with a RepeatEntry, \
-                 located from the end of a packet whose size varies and \
-                 followed by other entries, whose parameters' copies differ \
-                 in size, so that under \x02--resolve-open \
-                 repeat-back-location:first-copy each would end at a \
-                 different distance from the packet's end, before the \
-                 entries that follow; tcs-xtce doesn't support that yet: \
-                 give the parameters it can select the same size, make it \
-                 the last entry, or give \x01--resolve-open \
-                 repeat-back-location:last-copy"
-            ));
-        }
         let marks: HashSet<i64> = made.iter().map(|f| f.start).collect();
         for it in &mut out[first..] {
             if let Item::Cond(c) = it {
@@ -4226,7 +3849,6 @@ impl<'a> Compiler<'a> {
             start: id,
             ..one.clone()
         });
-        Ok(())
     }
 
     /// Makes a command container's SizeInBits padding, as
@@ -4381,22 +4003,6 @@ impl<'a> Compiler<'a> {
         let Some(sib) = &be.size_in_bits else {
             return Ok(None);
         };
-        if self.resolve.is("binary-span", "reject") {
-            // The size measures the entries, which binary-span's readings
-            // lay out to different lengths (incomplete 6).
-            if let Some(name) = partial_binary_in(items, &self.recs) {
-                return crate::resolve::rejected(
-                    "binary-span",
-                    named,
-                    &format!(
-                        "its SizeInBits covers {name}, binary data of a \
-                         fixed size that isn't whole bytes, which ends after \
-                         its SizeInBits by one reading and after the whole \
-                         bytes that hold it by another (incomplete 6)"
-                    ),
-                );
-            }
-        }
         let size = self.int_value(
             IntValueRef::P(sib),
             path,
@@ -4726,7 +4332,6 @@ impl<'a> Compiler<'a> {
         let outer = scope.len();
         let be = inc.binary_encoding.as_ref();
         let inherits = inherits_entries(&chain);
-        self.derived_check_span(be, inherits, &what)?;
         // Under derived-transform-span:own-entries its transform covers
         // its own entries in each copy only, as a base's does (undefined
         // 160).
@@ -4840,8 +4445,8 @@ impl<'a> Compiler<'a> {
     /// Compiles the checks of a copy of a repeated container: those of the
     /// containers of its chain, which cover the copy, and those of the
     /// containers it includes, which cover theirs. Each is a Verify at
-    /// the copy's end, as `--resolve-open repeated-check:each-copy` reads
-    /// them; `reject` refuses them (undefined 31).
+    /// the copy's end, as each copy is a whole instance of the container
+    /// with its own field (undefined 31).
     ///
     /// # Arguments
     ///
@@ -4858,8 +4463,7 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if the copy has a check and `repeated-check:reject`
-    /// refuses it, or a check can't be compiled.
+    /// Unsupported, if a check can't be compiled.
     pub(crate) fn copy_checks(
         &mut self,
         items: &mut Vec<Item>,
@@ -4878,14 +4482,9 @@ impl<'a> Compiler<'a> {
         if !any {
             return Ok(());
         }
-        if self.resolve.is("repeated-check", "reject") {
-            return crate::resolve::rejected(
-                "repeated-check",
-                what,
-                "it has an ErrorDetectCorrect check, and XTCE doesn't say \
-                 what a check in a repeated container covers (undefined 31)",
-            );
-        }
+        // Each copy is checked on its own: a check is "based on this
+        // container", and each copy is a whole instance of it with its
+        // own field (undefined 31).
         let end = self.next_id();
         let mut checks = vec![Item::Mark(Mark { id: end })];
         for (be, path, key) in &covering {
@@ -6191,7 +5790,6 @@ impl<'a> Compiler<'a> {
             // only its own entries (undefined 159 and 160).
             let (chain, _) = self.chain_of(key, &[], &where_, false)?;
             let inherits = inherits_entries(&chain);
-            self.derived_check_span(be, inherits, &where_)?;
             if has_transform(be) {
                 self.own_transform(be, inherits, false, false, &where_)?;
                 self.base_checks_into_own(&chain, &where_)?;
@@ -6340,16 +5938,17 @@ fn is_int_text(s: &str) -> bool {
 }
 
 /// Places each Segment of a value in its encoding: by their order
-/// attributes, or in document order without them, the first the most
-/// significant, or with `lsb` the least (contradictory 20). Sets each
-/// one's shift, and marks the first in the document.
+/// attributes, or in document order without them, the first holding the
+/// first bits of the value's encoded bits, its most significant before
+/// its encoding is applied (contradictory 20): the schema's segment
+/// entries say the first part of the value comes first. Sets each one's
+/// shift, and marks the first in the document.
 ///
 /// # Arguments
 ///
 /// * `parts`  - Each of the value's segments, in document order.
 /// * `where_` - What they are in, for error messages.
 /// * `r`      - What they are segments of, for error messages.
-/// * `lsb`    - Whether the first is the least significant.
 /// * `same`   - Whether the repeats of an entry share its order, as
 ///              `--resolve-open segment-repeat-order:same` reads them
 ///              (undefined 87), taken in packet order.
@@ -6363,7 +5962,6 @@ fn assemble(
     parts: &[Part],
     where_: &str,
     r: &str,
-    lsb: bool,
     same: bool,
     recs: &mut Records,
 ) -> Result<()> {
@@ -6371,7 +5969,7 @@ fn assemble(
     // repeats, which counts up from the order.
     let rank = |p: &Part| (p.1, if same { p.2 } else { 0 });
     let orders: Vec<Option<i64>> = parts.iter().map(|p| p.1).collect();
-    let mut ranked: Vec<Mut<Segment>> = if orders.iter().all(|o| o.is_none()) {
+    let ranked: Vec<Mut<Segment>> = if orders.iter().all(|o| o.is_none()) {
         parts.iter().map(|p| p.0).collect()
     } else {
         let mut seen = std::collections::HashSet::new();
@@ -6384,9 +5982,6 @@ fn assemble(
         sorted.sort_by_key(|p| rank(p));
         sorted.into_iter().map(|p| p.0).collect()
     };
-    if lsb {
-        ranked.reverse();
-    }
     let mut left = parts[0].0.get(recs).total;
     for s in ranked {
         let s = s.get_mut(recs);
@@ -6682,15 +6277,11 @@ fn sized_by_fixed(
             ..e.clone()
         }),
         // A size in bits: of a fixed size that may not be whole bytes,
-        // padded to them as binary-span:whole-bytes says (incomplete 6).
+        // occupying its bits alone (incomplete 6).
         Encoding::Binary(e) if e.dyn_bits => Encoding::Binary(BinaryEnc {
             bits: n,
             dyn_: None,
-            pad: if e.dyn_span == i64::from(tcsxtce::packet::SPAN_WHOLE) {
-                (8 - n % 8) % 8
-            } else {
-                0
-            },
+            pad: 0,
             dyn_bits: false,
             dyn_span: 0,
             ..e.clone()

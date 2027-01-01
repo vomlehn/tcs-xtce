@@ -574,8 +574,9 @@ fn checks_of_an_included_command_container_are_made() {
 
 #[test]
 fn a_check_in_a_container_a_command_repeats_is_read_as_telemetrys() {
-    // Undefined 31. Before, Base's check was left out of each copy:
-    // decoding checked nothing and encoding wrote whatever S held.
+    // Undefined 31, settled: each copy's check covers that copy. Before
+    // 1.0, Base's check was left out of each copy: decoding checked
+    // nothing and encoding wrote whatever S held.
     let doc = shared_doc(
         &sum8("S"),
         &format!(
@@ -585,8 +586,7 @@ fn a_check_in_a_container_a_command_repeats_is_read_as_telemetrys() {
         ),
         "",
     );
-    assert_rejected(&doc, "repeated-check:reject");
-    let m = runtime(&doc, "repeated-check:each-copy,repeat-count:count-all");
+    let m = runtime(&doc, "repeat-count:count-all");
     let good = [2, 1, 1, 0x12, 0x12];
     assert_eq!(round_trip(&m, "/Sat/C", true, &good).unwrap(), good);
     assert!(round_trip(&m, "/Sat/C", true, &[2, 1, 1, 0x12, 0x13]).is_err());

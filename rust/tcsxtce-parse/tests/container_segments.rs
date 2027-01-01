@@ -505,17 +505,11 @@ fn a_segment_cut_to_no_bits_holds_none_of_the_container() {
 }
 
 /// The readings a repeated segment located from the end needs besides
-/// container-segment-bits: three copies of a Count of 2, the last copy
-/// ending at the location, and a gap the location may leave checked.
+/// container-segment-bits: three copies of a Count of 2, and a gap the
+/// location may leave checked. The last copy ends at the location, with
+/// no option (undefined 177).
 const REPEAT_LAST_COPY: &str = "repeat-count:count-extra,\
-                                repeat-back-location:last-copy,\
                                 unused-bits:must-be-zero";
-
-/// The same under first-bits, with the first copy ending at the location.
-const FIRST_COPY: &str = "container-segment-bits:first-bits,\
-                          repeat-count:count-extra,\
-                          repeat-back-location:first-copy,\
-                          unused-bits:must-be-zero";
 
 #[test]
 fn a_repeated_segment_cut_to_no_bits_is_located_from_the_end() {
@@ -540,13 +534,6 @@ fn a_repeated_segment_cut_to_no_bits_is_located_from_the_end() {
         assert_eq!(got, ints(&[0xa1, 0xb2, 7]), "{flags}");
         assert_eq!(pack(&m, &set), data, "{flags}");
     }
-    // Under first-copy, which measures every copy as the same size, the
-    // copy cut short is refused.
-    let got = resolved(&text, FIRST_COPY).unwrap_err();
-    assert!(
-        got.contains("one of whose copies is left short, holding fewer bits"),
-        "{got}"
-    );
 }
 
 #[test]

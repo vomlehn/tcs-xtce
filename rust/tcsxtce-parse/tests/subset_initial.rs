@@ -1,14 +1,14 @@
 //! Tests of an array entry with a DimensionList, which holds part of the
-//! array, whose parameter or argument has an initialValue: XTCE doesn't
-//! say which elements the part starts with (undefined 66), so it is
-//! refused by default (`--resolve-open subset-initial:reject`), unless
-//! the DimensionList gives the whole array, which XTCE says isn't a
-//! subset; `subset-initial:indices` starts it with the elements at its
-//! indices.
+//! array, whose parameter or argument has an initialValue: the part
+//! starts with the elements at its indices (undefined 66), as the schema's
+//! DimensionType names positions in the array, with no option; a
+//! DimensionList of the whole array, which XTCE says isn't a subset,
+//! keeps the whole initialValue.
 
 mod xtce;
 
 use tcsxtce_parse::model::{Encoding, Int, Lit, Mission};
+use tcsxtce_parse::resolve::Resolutions;
 use tcsxtce_parse::setting::Spelling;
 use xtce::{command, mission, try_compile_with, Options};
 
@@ -76,13 +76,11 @@ const FROM_N: &str = r#"<DynamicValue><ParameterInstanceRef
 const TWICE: &str =
     "<RepeatEntry><Count><FixedValue>2</FixedValue></Count></RepeatEntry>";
 
-/// The `--resolve-open` value that starts a part with its elements.
-const INDICES: &str = "subset-initial:indices";
+/// No `--resolve-open` value: a part starts with its elements.
+const INDICES: &str = "";
 
-/// [`INDICES`], and a size another value gives fitted to its initial
-/// value.
-const INDICES_CURRENT: &str =
-    "subset-initial:indices,initial-array-count:current";
+/// A size another value gives fitted to its initial value.
+const INDICES_CURRENT: &str = "initial-array-count:current";
 
 /// Compiles a document.
 ///
@@ -168,43 +166,27 @@ fn ints(v: &[i64]) -> Lit {
     Lit::Array(v.iter().map(|i| Lit::Int(Int::from(*i))).collect())
 }
 
-/// Checks that an error is the refusal of undefined 66.
-///
-/// # Arguments
-///
-/// * `got`  - The error's text.
-/// * `what` - The value refused, such as `parameter /Sat/X`.
-///
-/// # Panics
-///
-/// If it isn't.
-fn assert_subset_refusal(got: &str, what: &str) {
-    assert!(got.contains(&format!("DimensionList on {what}")), "{got}");
-    assert!(got.contains("undefined 66"), "{got}");
-    assert!(got.contains("subset-initial:reject rejects it"), "{got}");
-    assert!(got.contains("other resolution, indices"), "{got}");
-}
-
 #[test]
-fn a_subset_with_an_initial_value_is_rejected_by_default() {
-    // The parameter's own initialValue, or its type's.
+fn a_subset_with_an_initial_value_starts_with_its_elements_by_default() {
+    // The parameter's own initialValue, or its type's; once, or repeated.
     for (x_init, t_init) in [(OWN, ""), ("", OWN)] {
-        let got = refusal(&subset(x_init, t_init, 1, TWO, ""), "");
-        assert_subset_refusal(&got, "parameter /Sat/X");
+        let text = subset(x_init, t_init, 1, TWO, "");
+        assert_eq!(x_initial(&text, ""), Some(ints(&[2, 3])));
     }
-}
-
-#[test]
-fn a_repeated_subset_with_an_initial_value_is_rejected_by_default() {
     let text = subset(OWN, "", 1, TWO, TWICE);
-    let got = refusal(&text, "repeat-initial:each");
-    assert_subset_refusal(&got, "parameter /Sat/X");
+    let part = ints(&[2, 3]);
+    let got = x_initial(&text, "repeat-initial:each");
+    assert_eq!(got, Some(Lit::Array(vec![part; 2])));
+    // The point has no option now.
+    let e = Resolutions::parse(["subset-initial:reject"]).unwrap_err();
+    let got = e.to_string();
+    assert!(got.contains("no issue 'subset-initial'"), "{got}");
 }
 
 #[test]
 fn a_subset_with_no_initial_value_compiles_as_before() {
-    for resolve in ["", INDICES] {
-        let m = compiled(&subset("", "", 1, TWO, ""), resolve)
+    {
+        let m = compiled(&subset("", "", 1, TWO, ""), "")
             .unwrap_or_else(|e| panic!("{e}"));
         let n = m.nodes[0].get(&m.recs);
         let x = n
@@ -269,7 +251,7 @@ fn a_subset_of_several_dimensions_takes_its_indices_in_each() {
         </EntryList></SequenceContainer></ContainerSet>"#,
         "",
     );
-    let resolve = "subset-initial:indices,json-dimensions:nested";
+    let resolve = "json-dimensions:nested";
     assert_eq!(x_initial(&text, resolve), Some(ints(&[2, 3, 5, 6])));
 }
 
@@ -297,13 +279,12 @@ fn a_subset_whose_size_varies_follows_initial_array_count() {
 #[test]
 fn each_copy_of_a_repeated_subset_starts_with_its_elements() {
     let text = subset(OWN, "", 1, TWO, TWICE);
-    let resolve = "subset-initial:indices,repeat-initial:each";
+    let resolve = "repeat-initial:each";
     let part = ints(&[2, 3]);
     assert_eq!(x_initial(&text, resolve), Some(Lit::Array(vec![part; 2])));
     // A part whose size varies isn't fitted inside the copies.
     let text = subset(OWN, "", 1, FROM_N, TWICE);
-    let resolve = "subset-initial:indices,repeat-initial:each,\
-                   initial-array-count:current";
+    let resolve = "repeat-initial:each,initial-array-count:current";
     let got = refusal(&text, resolve);
     assert!(got.contains("give the DimensionList a FixedValue"), "{got}");
 }
@@ -331,8 +312,6 @@ fn an_argument_subset_is_read_the_same() {
         )
     );
     let text = mission("", &tc);
-    let got = refusal(&text, "");
-    assert_subset_refusal(&got, "argument /Sat/Go#X");
     assert_eq!(x_initial(&text, INDICES), Some(ints(&[2, 3])));
 }
 

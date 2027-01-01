@@ -414,8 +414,8 @@ fn least_significant_bit_first_groups() {
 
 #[test]
 fn little_endian_as_space_packet_parser_reads_it() {
-    // partial-byte-order:padded-bytes-reversed: the 70 bits read big endian are
-    // 0x01020304050607083f, whose 9 bytes reversed are the value.
+    // --match-implementation partial-byte-order:spp: the 70 bits read big
+    // endian are 0x01020304050607083f, whose 9 bytes reversed are the value.
     let p = SetSpp {
         wide: 0x003f_0807_0605_0403_0201,
         spare: 0,
@@ -690,7 +690,7 @@ fn a_base_size_is_shared_with_derived_packets() {
 
 #[test]
 fn each_copy_is_checked_on_its_own() {
-    // repeated-check:each-copy: each copy's sum8 covers RecA, its byte
+    // Each copy's sum8 covers RecA (undefined 31), its byte
     // before RecS, as the check stops at its field.
     let p = Summed {
         rec: vec![
@@ -1037,7 +1037,7 @@ fn an_included_containers_base_transform_is_made() {
 
 #[test]
 fn each_sized_transformed_copy_is_checked_on_its_own() {
-    // repeated-check:each-copy with a size from FlLen, read before the
+    // Each copy checked (undefined 31), its size from FlLen, read before the
     // copies: each copy's sum8 covers its FlA before Flip XORs its two
     // bytes with 0x5A, so 01 01 is 5B 5B on the wire and 12 12 is 48 48.
     hooks::UNFLIP.set(unflip).ok();

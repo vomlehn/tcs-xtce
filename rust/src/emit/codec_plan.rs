@@ -263,31 +263,27 @@ pub fn copies<'m>(
 }
 
 /// Where an include condition stands among alternatives whose criteria
-/// may hold together. Those tried in order take the first whose criteria
-/// hold: a flag that one was taken is declared before the first, set in
-/// each but the last, and tested by each but the first. Those laid over
-/// one another take each whose criteria hold, from where the first
-/// starts, the group ending where the furthest taken ends (see
-/// [`Overlaid`]).
+/// may hold together, the derived containers an included abstract
+/// container stands for (contradictory 22): they are laid over one
+/// another, each whose criteria hold taken from where the first starts,
+/// the group ending where the furthest taken ends (see [`Overlaid`]).
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy)]
 pub struct Alternative {
-    /// The group's id, which names its flag or its positions.
+    /// The group's id, which names its positions.
     pub group: i64,
-    /// Whether it is the group's first, before which the flag or the
-    /// positions are declared.
+    /// Whether it is the group's first, before which the positions are
+    /// declared.
     pub first: bool,
-    /// Whether it is the group's last, which needn't set the flag, and
-    /// after which a group laid over one another ends.
+    /// Whether it is the group's last, after which the group ends.
     pub last: bool,
-    /// For alternatives laid over one another, the bytes encoding saves
-    /// while it lays one over those taken before it (see
-    /// [`overlay_bytes`]); `None` for those tried in order.
-    pub overlay: Option<i64>,
+    /// The bytes encoding saves while it lays one over those taken before
+    /// it (see [`overlay_bytes`]).
+    pub overlay: i64,
 }
 
-/// The names an alternative laid over others uses (`--resolve-open
-/// dynamic-match:overlay`), and where it stands in its group.
+/// The names an alternative laid over others uses (contradictory 22), and
+/// where it stands in its group.
 #[non_exhaustive]
 #[derive(Debug, Clone)]
 pub struct Overlaid {
@@ -319,94 +315,14 @@ impl Alternative {
     pub fn overlaid(a: Option<Alternative>) -> Option<Overlaid> {
         let a = a?;
         let g = a.group;
-        a.overlay.map(|bytes| Overlaid {
+        Some(Overlaid {
             start: format!("ov{g}"),
             far: format!("ovf{g}"),
             saved: format!("ovs{g}"),
-            bytes,
+            bytes: a.overlay,
             first: a.first,
             last: a.last,
         })
-    }
-
-    /// Gives an alternative tried in order, dropping one laid over others.
-    ///
-    /// # Arguments
-    ///
-    /// * `a` - Where the condition stands, if it is an alternative.
-    ///
-    /// # Returns
-    ///
-    /// It, if it is one tried in order.
-    fn ordered(a: Option<Alternative>) -> Option<Alternative> {
-        a.filter(|a| a.overlay.is_none())
-    }
-
-    /// Gives the statement, if any, that comes before an alternative tried
-    /// in order: the flag's declaration, before the first.
-    ///
-    /// # Arguments
-    ///
-    /// * `declare` - Formats the declaration of a flag, false, given its
-    ///               name.
-    ///
-    /// # Returns
-    ///
-    /// The statement, if any.
-    pub fn before(
-        a: Option<Alternative>,
-        declare: impl Fn(&str) -> String,
-    ) -> Option<String> {
-        Self::ordered(a)
-            .filter(|a| a.first)
-            .map(|a| declare(&a.flag()))
-    }
-
-    /// Gives the flag's name.
-    ///
-    /// # Returns
-    ///
-    /// The name.
-    pub fn flag(&self) -> String {
-        format!("alt{}", self.group)
-    }
-
-    /// Gives the test that no alternative before it was taken, if any:
-    /// none for the first.
-    ///
-    /// # Arguments
-    ///
-    /// * `a`   - Where the condition stands, if it is an alternative.
-    /// * `not` - Formats the negation of a flag, given its name.
-    ///
-    /// # Returns
-    ///
-    /// The test, if any.
-    pub fn untaken(
-        a: Option<Alternative>,
-        not: impl Fn(&str) -> String,
-    ) -> Option<String> {
-        Self::ordered(a)
-            .filter(|a| !a.first)
-            .map(|a| not(&a.flag()))
-    }
-
-    /// Gives the statement, if any, that starts the alternative's
-    /// branch: setting the flag, in each but the last.
-    ///
-    /// # Arguments
-    ///
-    /// * `a`   - Where the condition stands, if it is an alternative.
-    /// * `set` - Formats setting a flag true, given its name.
-    ///
-    /// # Returns
-    ///
-    /// The statement, if any.
-    pub fn take(
-        a: Option<Alternative>,
-        set: impl Fn(&str) -> String,
-    ) -> Option<String> {
-        Self::ordered(a).filter(|a| !a.last).map(|a| set(&a.flag()))
     }
 }
 
@@ -439,12 +355,7 @@ fn alternative(
     }
     let first = group(i.checked_sub(1)) != g;
     let last = group(Some(i + 1)) != g;
-    let overlay = match &items[i] {
-        Item::Cond(c) if c.choice == Choice::Overlay => {
-            Some(overlay_bytes(items, g, recs))
-        }
-        _ => None,
-    };
+    let overlay = overlay_bytes(items, g, recs);
     (!(first && last)).then_some(Alternative {
         group: g,
         first,

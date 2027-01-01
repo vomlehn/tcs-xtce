@@ -9,8 +9,8 @@
 //! value whose count another value gives, under `--resolve-open
 //! repeat-initial:each` (undefined 64), is filled out with the copies'
 //! initialValue in the same way; an entry holding part of an array whose
-//! size another value gives, under `subset-initial:indices` (undefined
-//! 66), is only cut, as its initial value runs to the array's end.
+//! size another value gives (undefined 66) is only cut, as its initial
+//! value runs to the array's end.
 //!
 //! Reading an initialValue keeps such a value whole; it is fitted where
 //! what gives the size is known: in a type, to an earlier member of the
@@ -44,10 +44,6 @@ pub(crate) const REPEAT_ISSUE: &str = "repeat-initial";
 
 /// The tag of the issue of encoding the copies of a repeated value.
 pub(crate) const ENCODE_ISSUE: &str = "repeat-encode";
-
-/// The tag of the issue of the initialValue of an entry that holds part
-/// of an array.
-pub(crate) const SUBSET_ISSUE: &str = "subset-initial";
 
 /// Gives the current value of what a size or count comes from, at the
 /// moment the initial values are set.
@@ -718,9 +714,9 @@ fn fit_in(
                         return invalid(format!(
                             "{here}: the part of the array the entry holds \
                              starts with {want} elements, as the initial \
-                             value of {} gives (\x02--resolve-open \
-                             {SUBSET_ISSUE}:indices), more than the {had} \
-                             from its first index to the array's end: give \
+                             value of {} gives (undefined 66), more than the \
+                             {had} from its first index to the array's end: \
+                             give \
                              {} an initialValue within the array",
                             repr(&d.name),
                             repr(&d.name)

@@ -30,10 +30,12 @@ Locations:
 * XTCE 1.1 specification: not addressed.
 * XTCE 1.1 schema: the same annotation on ``referenceLocation`` (line
   370); ``RepeatEntry`` (line 385) and ``RepeatType`` (line 2913).
-* 660.1-G-2: not addressed; 4.3.4.8.10.2.2, "referenceLocation
-  Attribute", p. 4-148, makes the use of ``containerEnd`` and
-  ``nextEntry`` depend on "a known fixed size or range", saying nothing
-  of repeated entries.
+* 660.1-G-2: 4.3.4.8.10.2.2, "referenceLocation Attribute", p. 4-148,
+  makes the use of ``containerEnd`` and ``nextEntry`` depend on "a known
+  fixed size or range", saying nothing of repeated entries; 5.3.5, "In
+  Combination", p. 5-8, processes an entry's ``RepeatEntry`` before its
+  location and says "Any RepeatEntry should be treated as a single unit",
+  which settles the point (see the reading).
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).
 
 tcs-xtce's reading: `undefined 177 in the manual

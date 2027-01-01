@@ -1032,6 +1032,40 @@ are gone.</li>
 adding a departure changes no count. Code that named its type as an
 array names it as a slice; its elements, their order and
 <code>DEPARTURES.len()</code> are as before.</li>
+<li>Points the XTCE texts settle have no <code>--resolve-open</code>
+option any more; tcs-xtce does what the texts say, and giving a removed
+tag is an error naming it (each point’s page in the manual cites the
+passages): <code>binary-span</code> (incomplete 6: binary data occupies
+its <code>SizeInBits</code> exactly; the runtime libraries keep the
+other span modes for code generated earlier),
+<code>bit-order-scope</code> (a least significant bit first value’s bits
+ordered within each byte), <code>mixed-bit-order</code> (fields of
+different bit order share an octet), <code>derived-check-span</code> (a
+derived container’s check covers it from its start),
+<code>dynamic-match</code> (derived containers laid over one another),
+<code>repeat-back-location</code> (a RepeatEntry placed from the end by
+its last copy), <code>repeated-check</code> (each copy checked on its
+own), <code>segment-order</code> (the first segment holds the most
+significant bits), <code>subset-initial</code> (a subset’s initial value
+by zero-based indices) and <code>utf-byte-order</code> (a byte order
+mark, with <code>--match-implementation utf-byte-order</code> as
+before).</li>
+<li><code>--resolve-open fixed-value-short</code> is gone: a
+FixedValueEntry whose <code>binaryValue</code> is shorter than its size
+has its leading bits zero, with a warning, and
+<code>--match-implementation fixed-value-short:yamcs</code> refuses it,
+as Yamcs 5.14.2 does.</li>
+<li>Readings the texts rule out are gone from points that stay open:
+<code>partial-byte-order</code> keeps <code>reject</code> and
+<code>octet-groups</code>, its <code>padded-bytes-reversed</code>
+becoming <code>--match-implementation partial-byte-order:spp</code>
+(space_packet_parser 6.2.0) and its <code>lsb-first-fill</code> the
+existing <code>partial-byte-order:yamcs</code>;
+<code>end-self-sized</code> keeps <code>reject</code> alone;
+<code>non-abstract-base:base</code> refuses a hierarchy a stream
+carries; <code>repeat-encode</code> reads only a repeated argument, a
+repeated parameter’s copies each encoded from their own values; and
+<code>string-bit-order</code> reads only strings with a size tag.</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>

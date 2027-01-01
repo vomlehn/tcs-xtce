@@ -5,8 +5,9 @@ Contradictory 20: Segment ``order``
 
 The segment entries' annotations say the first segment has
 ``order="0"``, but ``order`` is a positive integer, at least 1; the
-Element Description's example numbers from 0. Nor is it said whether the
-first part is the most significant.
+Element Description's example numbers from 0. Nor is it said, for a
+parameter, whether its first part is the most significant; the
+annotations' "the first part ... first" settles that (see the reading).
 
 Locations:
 

@@ -784,9 +784,14 @@ encode packets.</p>
 its location, as a big-endian bit string, and its bytes, padded to
 whole bytes, reversed. For values of a byte or less, and whole bytes
 anywhere, that gives the values the Element Description's byte order
-gives. For other values, which XTCE leaves open (<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>), it is one reading, though one
-whose values may need more bits than the field: 13 bits holding
-<tt class="docutils literal">0x0123</tt> read as <tt class="docutils literal">0x2301</tt>.</dd>
+gives. For other values, of which XTCE leaves the layout open
+(<a class="reference external" href="xtce-issues.html#undefined-3">undefined 3</a>), it is no reading
+the texts allow, as its values may need more bits than the field,
+where the schema makes <tt class="docutils literal">sizeInBits</tt> the bits of the raw encoding:
+13 bits holding <tt class="docutils literal">0x0123</tt> read as <tt class="docutils literal">0x2301</tt>. Checked at
+space_packet_parser 6.2.0 (<tt class="docutils literal">xtce/encodings.py</tt>,
+<tt class="docutils literal">IntegerDataEncoding._get_raw_value</tt>); tcs-xtce copies it with
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">partial-byte-order:spp</span></tt>.</dd>
 <dt>No byte order mark</dt>
 <dd><tt class="docutils literal"><span class="pre">UTF-16</span></tt> and <tt class="docutils literal"><span class="pre">UTF-32</span></tt> need a byte order, from <tt class="docutils literal">byteOrder</tt> or the
 character set's name, and a byte order mark isn't detected, where the

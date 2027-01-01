@@ -465,10 +465,14 @@ Little-endian values reversed as bit strings
    its location, as a big-endian bit string, and its bytes, padded to
    whole bytes, reversed. For values of a byte or less, and whole bytes
    anywhere, that gives the values the Element Description's byte order
-   gives. For other values, which XTCE leaves open (`undefined 3
-   <xtce-issues.html#undefined-3>`__), it is one reading, though one
-   whose values may need more bits than the field: 13 bits holding
-   ``0x0123`` read as ``0x2301``.
+   gives. For other values, of which XTCE leaves the layout open
+   (`undefined 3 <xtce-issues.html#undefined-3>`__), it is no reading
+   the texts allow, as its values may need more bits than the field,
+   where the schema makes ``sizeInBits`` the bits of the raw encoding:
+   13 bits holding ``0x0123`` read as ``0x2301``. Checked at
+   space_packet_parser 6.2.0 (``xtce/encodings.py``,
+   ``IntegerDataEncoding._get_raw_value``); tcs-xtce copies it with
+   ``--match-implementation partial-byte-order:spp``.
 
 No byte order mark
    ``UTF-16`` and ``UTF-32`` need a byte order, from ``byteOrder`` or the

@@ -4,10 +4,10 @@
 # edits.
 
 # The Green Book's pattern with dynamic secondary header matching, read
-# with --resolve-open dynamic-match:overlay and derived-match:first. Its
-# C and Python are generated in rust/tests/dynamic_overlay.rs.
+# with --resolve-open derived-match:first. Its C and Python are generated
+# in rust/tests/dynamic_overlay.rs.
 OVER     := tests/mission/dynamic-overlay.xtce
-OVER_RES := dynamic-match:overlay,derived-match:first
+OVER_RES := derived-match:first
 OVER_GEN := rust/tests/mission/dynamic_overlay.rs
 
 GROUP_GEN += $(OVER_GEN)

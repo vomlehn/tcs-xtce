@@ -104,3 +104,23 @@ fn a_packet_is_the_derived_container_the_base_or_both() {
     assert_eq!(which(r, &[1, 0xaa]), (h.into(), b.into(), vec![h.into()]));
     assert_eq!(which(r, &[2]), (h.into(), h.into(), vec![]));
 }
+
+#[test]
+fn base_refuses_a_hierarchy_a_stream_carries() {
+    // A stream's ContainerRef includes all its container's child
+    // containers (660.1-G-2, 4.3.6, p. 4-156), which base never decodes:
+    // refused under base, taken under derived.
+    let stream = r#"</ContainerSet><StreamSet>
+        <FixedFrameStream name="S" frameLengthInBits="64">
+          <ContainerRef containerRef="Header"/>
+          <SyncStrategy><SyncPattern pattern="1ACFFC1D"
+            patternLengthInBits="32"/></SyncStrategy>
+        </FixedFrameStream></StreamSet>"#;
+    let text = header("").replace("</ContainerSet>", stream);
+    let got = resolved(&text, "non-abstract-base:base").unwrap_err();
+    assert!(got.contains("container /Sat/Header"), "{got}");
+    assert!(got.contains("stream /Sat/S carries them"), "{got}");
+    assert_eq!(resolved(&text, "non-abstract-base:derived"), Ok(()));
+    // Without the stream, base takes it.
+    assert_eq!(resolved(&header(""), "non-abstract-base:base"), Ok(()));
+}

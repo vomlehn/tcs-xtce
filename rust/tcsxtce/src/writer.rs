@@ -321,7 +321,7 @@ impl<S: Sink> Writer<S> {
     }
 
     /// Lays out binary data whose size another value gives in bits, just
-    /// written, as `--resolve-open binary-span` says (incomplete 6), where
+    /// written, as its mode says (incomplete 6; see [`SPAN_EXACT`]), where
     /// that size isn't whole bytes, as [`BitReader::binary_span`] reads
     /// it: under [`SPAN_WHOLE`] the rest of its last byte is written as
     /// zeros.
@@ -415,10 +415,9 @@ impl<S: Sink> Writer<S> {
     }
 
     /// Writes a little-endian field as Yamcs lays one out, for
-    /// `--match-implementation partial-byte-order:yamcs` and `--resolve-open
-    /// partial-byte-order:lsb-first-fill`: bit `i` of the value is bit
-    /// `p + i` of the packet, counted from the least significant end of
-    /// each byte.
+    /// `--match-implementation partial-byte-order:yamcs`: bit `i` of the
+    /// value is bit `p + i` of the packet, counted from the least
+    /// significant end of each byte.
     ///
     /// # Arguments
     ///
@@ -1561,8 +1560,8 @@ impl<S: Sink> Writer<S> {
     }
 
     /// Starts laying a container over the containers laid from `start` so
-    /// far, which reach `far`, as `--resolve-open dynamic-match:overlay`
-    /// lays the derived containers whose criteria hold: saves the bits
+    /// far, which reach `far`, as the derived containers whose criteria
+    /// hold are laid (contradictory 22): saves the bits
     /// from `start` to `far` in `saved`, makes them zeros, so that the
     /// container's own unused bits are zeros too, and moves to `start`.
     /// [`Writer::overlay_close`] then checks the bits the container gives

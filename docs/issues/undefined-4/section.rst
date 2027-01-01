@@ -33,7 +33,10 @@ Locations:
   (line 2159); ``LeadingSize`` (lines 2259 and 2261), "SizeTag must be an
   unsigned Integer".
 * 660.1-G-2: 4.3.2.2.5.1, "General", p. 4-24: "All DataEncodings share
-  the same parent schema type (DataEncodingType)"; 4.3.2.2.5.5.2,
+  the same parent schema type (DataEncodingType)"; 4.3.2.2.5.4,
+  "ByteOrder Attribute", p. 4-26: ``bitOrder``, "which is present in every
+  DataEncoding", orders the bits "Within each byte", which settles a
+  string's and binary data's bytes (see the reading); 4.3.2.2.5.5.2,
   "encoding Attribute", p. 4-28: "Where the byte order is applicable, it
   may conflict with the byteOrder attribute"; 4.3.2.2.5.5.6,
   "SizeInBits/LeadingSize Element", p. 4-29: "The size should always be

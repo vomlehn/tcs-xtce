@@ -13,15 +13,16 @@
 # float-size:any-listed-size, for 128-bit IBM and 16-bit TI floats;
 # number-text:decimal-text, for numbers held as text;
 # partial-bit-order:octet-groups, for least significant bit first values of 12
-# bits; partial-byte-order:padded-bytes-reversed, for a little-endian integer of
-# 70 bits; time-scale-order:after-transform, for a transformed time with a scale
+# bits; time-scale-order:after-transform, for a transformed time with a scale
 # and offset; size-value:whole-number, for a size from a float; and
 # size-absent:runtime-error, for a size from an argument with an
 # IncludeCondition; and more, each described in the mission. The readings
 # tcs-xtce 0 took by default for the other issues it reaches, which reject would
-# refuse, are named too: algorithm-names:share to segment-order:msb-first.
+# refuse, are named too: algorithm-names:share to unlisted-enum:runtime-error.
 # It copies Yamcs's departures aggregate-array:yamcs and member-reference:yamcs,
-# for an aggregate member that is an array counted by the member before it. The
+# for an aggregate member that is an array counted by the member before it,
+# and space_packet_parser's partial-byte-order:spp, for a little-endian
+# integer of 70 bits. The
 # options are in ASG_OPTS, one to a line, which the tests read too.
 ASG      := tests/mission/demo-assigned.xtce
 ASG_OPTS := tests/mission/demo-assigned.options

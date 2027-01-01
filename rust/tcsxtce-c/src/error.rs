@@ -59,10 +59,9 @@ pub const XTCE_PK_NO_SPACE: c_int = 17;
 /// Not 18, which the run-time codec's C bridge gives a field with no
 /// value (`XTCE_DYN_PACKET_UNSET`).
 pub const XTCE_PK_AMBIGUOUS: c_int = 19;
-/// The derived containers whose criteria hold, which `--resolve-open
-/// dynamic-match:overlay` lays over one another, disagree: in the bits
-/// they give where they overlap, or in the values of a parameter they
-/// both hold.
+/// The derived containers whose criteria hold, laid over one another,
+/// disagree: in the bits they give where they overlap, or in the values
+/// of a parameter they both hold.
 pub const XTCE_PK_BAD_OVERLAY: c_int = 20;
 /// When encoding, a field has a value, but it is left out of the packet,
 /// as an include condition doesn't hold or another alternative was
@@ -165,8 +164,8 @@ pub const XTCE_PK_DECODE_FAILED: c_int = 39;
 pub const XTCE_PK_FRAME_OUTSIDE_LOCK: c_int = 40;
 /// Binary data whose size another value gives in bits isn't whole bytes
 /// in the packet, and more of the packet follows it or measures it, which
-/// `--resolve-open binary-span:reject` refuses (incomplete 6): `field`
-/// names what follows it, or the data itself.
+/// code generated under `XTCE_PK_SPAN_REJECT` refuses (incomplete 6):
+/// `field` names what follows it, or the data itself.
 pub const XTCE_PK_BINARY_SPAN: c_int = 41;
 /// When finding a variable frame stream's frames, the bytes complete a
 /// frame between flags longer than the largest container the stream

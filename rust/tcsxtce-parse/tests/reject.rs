@@ -60,13 +60,14 @@ fn string_t(attrs: &str) -> String {
 }
 
 #[test]
-fn byte_order_mark_rejects_a_little_endian_marked_string() {
-    // Big endian, both readings write it so (contradictory 1).
-    assert_rejects_types(
+fn a_little_endian_marked_string_is_taken() {
+    // Contradictory 1, settled by the schema: byteOrder gives the order
+    // after the mark, which may be either, so nothing is refused.
+    let le = one_param(
         &string_t(r#"encoding="UTF-16" byteOrder="leastSignificantByteFirst""#),
-        &string_t(r#"encoding="UTF-16" byteOrder="mostSignificantByteFirst""#),
-        "utf-byte-order:reject",
+        "",
     );
+    assert!(xtce::try_compile(&le).is_ok());
 }
 
 #[test]
@@ -519,61 +520,6 @@ fn crc_direction_rejects_a_crc_with_both_given() {
         );
     }
     assert_eq!(resolved(&crc(r#" reflectData="true""#), reject), Ok(()));
-}
-
-#[test]
-fn segment_order_rejects_a_value_in_segments() {
-    // Which segment is the most significant (contradictory 20).
-    let seg = r#"<ParameterSegmentRefEntry parameterRef="W" sizeInBits="8"/>"#;
-    assert_rejects(
-        &packet(UINTS, PARAMS, &format!("{seg}{seg}"), ""),
-        &packet(UINTS, PARAMS, &entry("W", "", 0), ""),
-        "segment-order:reject",
-    );
-}
-
-#[test]
-fn segment_order_rejects_a_value_in_repeated_segments() {
-    // A segment entry's copies are segments of the value too, however
-    // many there are and whether or not they are put together: copies a
-    // value counts, copies with an Offset between them, and the segments
-    // of entries under IncludeConditions, which stay fields of their own.
-    let rep = |count: &str, offset: &str, cond: &str| {
-        let offset = if offset.is_empty() {
-            String::new()
-        } else {
-            format!("<Offset><FixedValue>{offset}</FixedValue></Offset>")
-        };
-        format!(
-            r#"<ParameterSegmentRefEntry parameterRef="W" sizeInBits="8">
-            <RepeatEntry><Count>{count}</Count>{offset}</RepeatEntry>{cond}
-            </ParameterSegmentRefEntry>"#
-        )
-    };
-    let by_k = r#"<DynamicValue><ParameterInstanceRef parameterRef="K"/>
-        </DynamicValue>"#;
-    let two = "<FixedValue>2</FixedValue>";
-    let one = "<FixedValue>1</FixedValue>";
-    let cond = r#"<IncludeCondition><Comparison parameterRef="K"
-        value="1"/></IncludeCondition>"#;
-    let k = entry("K", "", 0);
-    // Copies a value counts are refused anyway, as not yet supported,
-    // where segment-order has another reading; reject refuses them first.
-    let bad = packet(UINTS, PARAMS, &format!("{k}{}", rep(by_k, "", "")), "");
-    let got = resolved(&bad, "segment-order:reject").unwrap_err();
-    assert!(got.contains("segment-order:reject rejects it"), "{got}");
-    for (bad, fine) in [
-        (rep(two, "4", ""), rep(one, "4", "")),
-        (rep(two, "", ""), rep(one, "", "")),
-        (rep(two, "", cond), rep(one, "", cond)),
-        (rep(one, "", cond) + &rep(one, "", cond), rep(one, "", cond)),
-    ] {
-        assert_rejects(
-            &packet(UINTS, PARAMS, &format!("{k}{bad}"), ""),
-            &packet(UINTS, PARAMS, &format!("{k}{fine}"), ""),
-            "segment-order:reject",
-        );
-    }
 }
 
 #[test]

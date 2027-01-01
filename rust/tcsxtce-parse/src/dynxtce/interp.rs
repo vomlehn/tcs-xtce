@@ -1717,7 +1717,7 @@ fn span(sp: &crate::model::Span, vals: &dyn Look) -> pk::Result<usize> {
     let gap = count_of(&sp.gap, vals, OUTER)? as usize;
     let bits = pk::span_bits(count, sp.each as usize, gap);
     // Binary data that occupies the rest of its last byte too
-    // (binary-span:whole-bytes, incomplete 6).
+    // (incomplete 6).
     Ok(if sp.whole {
         bits.next_multiple_of(8)
     } else {
@@ -2221,14 +2221,14 @@ fn read_plain(
                 };
                 if e.partial() {
                     r.binary_reuse(e.bits as usize, b, F)?;
-                    // The rest of its last byte, under
-                    // binary-span:whole-bytes (incomplete 6): unused bits.
+                    // The rest of its last byte, if it is padded
+                    // (incomplete 6): unused bits.
                     if e.pad > 0 {
                         r.pad(e.pad as usize, F)?;
                     }
                 } else if e.dyn_bits {
-                    // A size in bits, laid out as binary-span says where
-                    // it isn't whole bytes (incomplete 6).
+                    // A size in bits, laid out as its span mode says
+                    // where it isn't whole bytes (incomplete 6).
                     r.binary_reuse(n, b, F)?;
                     r.binary_span(n, e.dyn_span as u8, F)?;
                 } else {
@@ -3698,45 +3698,16 @@ fn cmp_vals(a: &Val, b: &Val) -> Option<std::cmp::Ordering> {
 }
 
 /// What a walk over items knows of the groups of alternatives among them:
-/// which of a group tried in order was taken (`dynamic-match:first`), and
 /// where the alternatives of a group laid over one another start and the
-/// furthest of those taken ends (`dynamic-match:overlay`).
+/// furthest of those taken ends (contradictory 22).
 #[derive(Debug, Default)]
 struct Alts {
-    /// The group of alternatives tried in order one of which was taken; 0
-    /// for none.
-    taken: i64,
     /// The group of alternatives laid over one another being walked, where
     /// they start and where the furthest of those taken ends, in bits.
     overlay: Option<(i64, usize, usize)>,
 }
 
 impl Alts {
-    /// Says whether an alternative is left out because one before it in
-    /// its group, tried in order, was taken.
-    ///
-    /// # Arguments
-    ///
-    /// * `c` - The alternative.
-    ///
-    /// # Returns
-    ///
-    /// Whether it is.
-    fn skipped(&self, c: &Cond) -> bool {
-        c.choice == Choice::First && c.group == self.taken
-    }
-
-    /// Notes that an alternative is taken.
-    ///
-    /// # Arguments
-    ///
-    /// * `c` - The alternative.
-    fn take(&mut self, c: &Cond) {
-        if c.choice == Choice::First {
-            self.taken = c.group;
-        }
-    }
-
     /// Gives where an alternative laid over others starts, starting its
     /// group where the walk is if it is the group's first.
     ///
@@ -4508,8 +4479,7 @@ pub struct Plan {
     /// of its items.
     transforms: Vec<(usize, usize)>,
     /// The most bytes encoding saves while it lays an alternative over
-    /// others (`--resolve-open dynamic-match:overlay`), in any packet; 0 if
-    /// none lays any so.
+    /// others (contradictory 22), in any packet; 0 if none lays any so.
     overlay: usize,
     /// For each group of alternatives laid over one another, by its
     /// number, the values of one parameter that two of them both hold:
@@ -5541,8 +5511,7 @@ pub struct Workspace {
     /// transformed, when encoding.
     kept: Vec<usize>,
     /// The bits of the alternatives laid so far, which encoding saves
-    /// while it lays another over them (`--resolve-open
-    /// dynamic-match:overlay`).
+    /// while it lays another over them (contradictory 22).
     overlay: Vec<u8>,
     /// What the criterion that last failed was about, if one did in the
     /// last decoding or encoding.
@@ -6195,9 +6164,6 @@ impl Dec<'_, '_, '_> {
                 Item::Transform(t) => {
                     self.transform(t.get(self.plan.recs()), where_)?
                 }
-                // Only the first alternative of an ordered group whose
-                // criteria hold is there.
-                Item::Cond(c) if alts.skipped(c) => {}
                 // A condition on an argument decoding hasn't read yet,
                 // which only building the command knows (contradictory
                 // 79).
@@ -6216,7 +6182,6 @@ impl Dec<'_, '_, '_> {
                         .map_err(at(self.plan, where_))?;
                     let start = alts.start(c, self.r.position());
                     if ok {
-                        alts.take(c);
                         if let Some((s, _)) = start {
                             self.r
                                 .seek(s, 0, F)
@@ -8390,7 +8355,7 @@ fn write_plain(
             match &e.dyn_ {
                 Some(d) if e.dyn_bits => {
                     // A size in bits, held right-aligned in the bytes that
-                    // hold its bits, and laid out as binary-span says
+                    // hold its bits, and laid out as its span mode says
                     // where it isn't whole bytes (incomplete 6).
                     let n = bits_of(d, vals, inner)?;
                     if data.len() != n.div_ceil(8) {
@@ -8410,8 +8375,8 @@ fn write_plain(
                 }
                 None => {
                     pk::write_binary_bits(w, data, e.bits as usize, F)?;
-                    // The rest of its last byte, under
-                    // binary-span:whole-bytes (incomplete 6): zeros.
+                    // The rest of its last byte, if it is padded
+                    // (incomplete 6): zeros.
                     w.zeros(e.pad.max(0) as usize)
                 }
             }
@@ -8647,8 +8612,6 @@ impl Enc<'_, '_> {
     ) -> CodecResult<bool> {
         let recs = self.plan.recs();
         let skipped = skip.as_ptr_range();
-        // The group of alternatives tried in order one of which was taken.
-        let mut first_taken = 0;
         for it in items {
             if skipped.contains(&(it as *const Item)) {
                 continue;
@@ -8656,14 +8619,8 @@ impl Enc<'_, '_> {
             let found = match it {
                 Item::Value(v) => self.same_field(v.local.get(recs), l),
                 Item::Cond(c) => {
-                    if c.choice == Choice::First && c.group == first_taken {
-                        continue;
-                    }
                     let holds = cond_holds(c, &self.ws.vals)
                         .map_err(at(self.plan, &self.node.key))?;
-                    if holds && c.choice == Choice::First {
-                        first_taken = c.group;
-                    }
                     holds && self.written_in(&c.items, l, skip)?
                 }
                 Item::Transform(t) => {
@@ -9157,15 +9114,11 @@ impl Enc<'_, '_> {
                         self.w.zeros(p).map_err(at(self.plan, where_))?;
                     }
                 }
-                // Only the first alternative of an ordered group whose
-                // criteria hold is there.
-                Item::Cond(c) if alts.skipped(c) => {}
                 Item::Cond(c) => {
                     let ok = cond_holds(c, &self.ws.vals)
                         .map_err(at(self.plan, where_))?;
                     let start = alts.start(c, self.w.position());
                     if ok {
-                        alts.take(c);
                         self.alternative(c, start, &mut alts, where_)?;
                     } else {
                         self.excluded(it, c)?;

@@ -18,3 +18,12 @@
    bytes, as its text would start with part of a byte: that is a
    limitation of tcs-xtce's own (see `Limitations`_), refused as
    unsupported.
+
+   The schema settles only what a binary ``initialValue`` means: a
+   ``hexBinary`` literal of whole bytes whose extra bits are dropped from
+   its left, so that it is read right-aligned, as tcs-xtce reads it.
+   Nothing says so of the ``hexBinary`` literals of comparisons and
+   assignments (XTCE 1.3 schema, lines 1364, 4651 and 4697), nor how a
+   decoded value is held in bytes, so the point stays open; as every
+   such value is held in bytes, ``reject`` can't be narrowed to fewer
+   of them.

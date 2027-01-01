@@ -2062,9 +2062,9 @@ impl<'m> Cx<'m> {
                     None => (e.bits / 8).to_string(),
                 };
                 let b = format!("r.{read}({n}, {f})?");
-                // The rest of its last byte, under binary-span:whole-bytes
+                // The rest of its last byte, where it is padded
                 // (incomplete 6): unused bits; for a size in bits, as
-                // binary-span lays it out where it isn't whole bytes.
+                // its span mode lays it out where it isn't whole bytes.
                 let b = if e.dyn_bits {
                     format!(
                         "{{ let n = {n}; let b = r.{read}(n, {f})?; \
@@ -2845,8 +2845,8 @@ impl<'m> Cx<'m> {
             }
             Encoding::Binary(e) if e.dyn_bits => {
                 // A size in bits, held right-aligned in the bytes that
-                // hold its bits, laid out as binary-span says where it
-                // isn't whole bytes (incomplete 6).
+                // hold its bits, laid out as its span mode says where
+                // it isn't whole bytes (incomplete 6).
                 let d = e.dyn_.as_ref().expect("a size in bits").in_bits();
                 let n = self.size(&d, r, f);
                 format!(
@@ -2958,7 +2958,7 @@ impl<'m> Cx<'m> {
                 format!("pk::write_rest(w, {data}, {}, {f})?;", e.bits / 8)
             }
             Encoding::Binary(e) if e.partial() && e.pad > 0 => {
-                // The rest of its last byte, under binary-span:whole-bytes
+                // The rest of its last byte, where it is padded
                 // (incomplete 6): zeros.
                 format!(
                     "{{ pk::write_binary_bits(w, {data}, {}, {f})?; \
@@ -7724,11 +7724,6 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
         }
         let v_place = |lc: &Shared<Local>| cx.v(lc);
         let a = c.alternative;
-        if let Some(d) =
-            Alternative::before(a, |f| format!("let mut {f} = false;"))
-        {
-            self.line(&d, at.depth);
-        }
         let o = Alternative::overlaid(a);
         if let Some(o) = o.as_ref().filter(|o| o.first) {
             self.line(&format!("let {} = r.position();", o.start), at.depth);
@@ -7744,15 +7739,9 @@ impl<'m> ReadItems<'m> for RustEmitter<'m> {
                 rstr(at.where_),
                 rstr(text)
             )],
-            None => Alternative::untaken(a, |f| format!("!{f}"))
-                .into_iter()
-                .chain(c.criteria.iter().map(|t| cx.term(t, &v_place)))
-                .collect(),
+            None => c.criteria.iter().map(|t| cx.term(t, &v_place)).collect(),
         };
         self.line(&format!("if {} {{", conjunction(&t)), at.depth);
-        if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
-            self.line(&x, at.depth + 1);
-        }
         if let Some(o) = o {
             let w = rstr(at.where_);
             self.line(&format!("r.seek({}, 0, {w})?;", o.start), at.depth + 1);
@@ -8204,11 +8193,6 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
         let place =
             |lc: &Shared<Local>| written_place(cx, n, lc, names, copied);
         let a = c.alternative;
-        if let Some(d) =
-            Alternative::before(a, |f| format!("let mut {f} = false;"))
-        {
-            self.e.line(&d, at.depth);
-        }
         let o = Alternative::overlaid(a);
         if let Some(o) = o.as_ref().filter(|o| o.first) {
             let (s, f) = (&o.start, &o.far);
@@ -8219,10 +8203,8 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
                 at.depth,
             );
         }
-        let t: Vec<String> = Alternative::untaken(a, |f| format!("!{f}"))
-            .into_iter()
-            .chain(c.criteria.iter().map(|t| cx.term(t, &place)))
-            .collect();
+        let t: Vec<String> =
+            c.criteria.iter().map(|t| cx.term(t, &place)).collect();
         let arm = c.choice.as_ref().filter(|a| a.checked);
         let arm = arm.filter(|_| refuses_excluded(cx.m));
         if let Some(a) = arm.filter(|a| a.index == 0) {
@@ -8233,9 +8215,6 @@ impl<'m> WriteItems<'m> for RustWrite<'_, 'm> {
             );
         }
         self.e.line(&format!("if {} {{", conjunction(&t)), at.depth);
-        if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
-            self.e.line(&x, at.depth + 1);
-        }
         if let Some(a) = arm {
             self.e.line(
                 &format!("{}[{}] = true;", a.taken(), a.index),

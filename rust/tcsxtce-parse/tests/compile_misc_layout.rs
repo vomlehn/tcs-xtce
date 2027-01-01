@@ -12,6 +12,7 @@ use tcsxtce_parse::model::{
     Cond, Count, Encoding, Item, Local, Mission, Require, Segment, TailPad,
     Term, Value,
 };
+use tcsxtce_parse::resolve::Resolutions;
 use xtce::{
     assert_default_rejects, assert_invalid, assert_refused_as,
     assert_unsupported, command, compile, compile_with, dynamic, field_names,
@@ -301,22 +302,21 @@ fn segment_order() {
 }
 
 #[test]
-fn segment_order_least_significant_first() {
-    // Nothing says whether the first is the most significant
-    // (contradictory 20); segment-order:lsb-first makes it the least.
-    let opts = Options::resolving("segment-order:lsb-first");
-    for (orders, shifts) in [(("2", "1"), (12, 0)), (("", ""), (0, 4))] {
-        let m = compile_with(
-            &[&segment_mission(
-                &(seg("W", 4, orders.0, "", "")
-                    + &seg("W", 12, orders.1, "", "")),
-            )],
-            &opts,
-        );
-        let items = &first(&m).items;
-        let (a, b) = (segment(&items[0], &m), segment(&items[1], &m));
-        assert_eq!((a.shift, b.shift), shifts, "orders {orders:?}");
-    }
+fn segments_have_no_order_option() {
+    // The first part of the value comes first, as the schema's segment
+    // entries say (contradictory 20), with no option for the other end,
+    // and this version's defaults take the segments.
+    let m = compile_with(
+        &[&segment_mission(
+            &(seg("W", 4, "", "", "") + &seg("W", 12, "", "", "")),
+        )],
+        &Options::current(""),
+    );
+    let items = &first(&m).items;
+    let (a, b) = (segment(&items[0], &m), segment(&items[1], &m));
+    assert_eq!((a.shift, b.shift), (12, 0));
+    let e = Resolutions::parse(["segment-order:lsb-first"]).unwrap_err();
+    assert!(e.to_string().contains("no issue 'segment-order'"), "{e}");
 }
 
 #[test]
@@ -575,10 +575,7 @@ fn segments_under_a_condition_of_part_of_a_value_stay_raw() {
     // One 8-bit segment of W under a condition, and another without one:
     // neither holds all of W, so each is a field of its own, as before.
     let entries = seg("W", 8, "", IF_G, "") + &seg("W", 8, "", "", "");
-    let m = compile_with(
-        &[&guarded_mission(&entries)],
-        &Options::resolving("segment-order:msb-first"),
-    );
+    let m = compile_with(&[&guarded_mission(&entries)], &Options::default());
     assert_eq!(local_names(&m, first(&m)), ["G", "WSegment0", "WSegment1"]);
 }
 

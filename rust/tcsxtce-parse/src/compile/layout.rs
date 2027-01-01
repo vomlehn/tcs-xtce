@@ -224,8 +224,7 @@ pub(crate) fn span_of(vt: &VType) -> Option<Span> {
             gap: e.gap.clone(),
             whole: false,
         }),
-        // A size in bits, rounded up to whole bytes under
-        // binary-span:whole-bytes (incomplete 6).
+        // A size in bits or bytes.
         Encoding::Binary(e) => e.dyn_.as_ref().map(|d| Span {
             count: Count::Dyn(Box::new(if e.dyn_bits {
                 d.in_bits()
@@ -234,8 +233,7 @@ pub(crate) fn span_of(vt: &VType) -> Option<Span> {
             })),
             each: if e.dyn_bits { 1 } else { 8 },
             gap: Count::Int(0),
-            whole: e.dyn_bits
-                && e.dyn_span == i64::from(tcsxtce::packet::SPAN_WHOLE),
+            whole: false,
         }),
         Encoding::String(e) => e.dyn_.as_ref().map(|d| Span {
             count: Count::Dyn(Box::new(d.clone())),
@@ -446,10 +444,9 @@ fn walk_bounds(
     (st.pos, st.extent)
 }
 
-/// Bounds the bytes that encoding saves while it lays an alternative over
-/// the others of its group taken before it (`--resolve-open
-/// dynamic-match:overlay`): those that hold the bits from where the group
-/// starts to where the furthest of them ends.
+/// Bounds the bytes that encoding saves while it lays an alternative over the
+/// others of its group taken before it (contradictory 22): those that hold the
+/// bits from where the group starts to where the furthest of them ends.
 ///
 /// # Arguments
 ///
@@ -622,38 +619,8 @@ pub(crate) fn ends_on_byte(items: &[Item], recs: &Records) -> bool {
     matches!(end, Ok(Some(0)))
 }
 
-/// Finds two fields of different `bitOrder` that may share a byte, which
-/// XTCE doesn't say may happen, nor how such a byte's bits are numbered
-/// (undefined 2).
-///
-/// # Arguments
-///
-/// * `items`  - A packet's items.
-/// * `where_` - What it is, for error messages.
-/// * `recs`   - The records of the model.
-///
-/// # Returns
-///
-/// The names of the first two such fields, the earlier first, or `None`
-/// if there are none.
-///
-/// # Errors
-///
-/// As [`check_aligned`]'s.
-pub(crate) fn mixed_bit_order(
-    items: &[Item],
-    where_: &str,
-    recs: &Records,
-) -> Result<Option<(String, String)>> {
-    let mut marks: HashMap<i64, Option<i64>> = HashMap::from([(0, Some(0))]);
-    let mut mix = Mix::default();
-    walk_aligned(items, Some(0), &mut marks, where_, recs, &mut mix)?;
-    Ok(mix.found)
-}
-
-/// Finds a value laid out as `--resolve-open
-/// partial-byte-order:lsb-first-fill` reads undefined 3, or as
-/// `--match-implementation partial-byte-order:yamcs` copies Yamcs, filling
+/// Finds a value laid out as `--match-implementation
+/// partial-byte-order:yamcs` copies Yamcs, filling
 /// each octet from its least significant bit, that may share an octet with
 /// anything else: another field, a fixed value, padding or a gap. Its bits
 /// are not where its location puts them in the stream, so either may
@@ -720,9 +687,6 @@ struct Mix {
     /// significant bit ([`FILL`]), and bits with no bit order
     /// ([`NO_ORDER`]), "" naming them.
     open: [Option<String>; 4],
-    /// The first two fields of different bit order found that may share a
-    /// byte, the earlier first.
-    found: Option<(String, String)>,
     /// Whether values laid out as [`Order::LeYamcs`] are taken as filling
     /// octets from their least significant bit, and looked for in
     /// [`Mix::clash`]; otherwise they are most significant bit first, as
@@ -738,7 +702,8 @@ struct Mix {
 
 impl Mix {
     /// Records a field, or bits of no field, and whether it may share a
-    /// byte with a field of the other bit order before it.
+    /// byte with something before it where either fills octets from the
+    /// least significant bit ([`Mix::clash`]).
     ///
     /// # Arguments
     ///
@@ -770,11 +735,6 @@ impl Mix {
             self.filled = Some(name.to_string());
         }
         if pos != Some(0) {
-            if let (Some(l), None, false) = (lsb, &self.found, kind == FILL) {
-                if let Some(other) = &self.open[usize::from(!l)] {
-                    self.found = Some((other.clone(), name.to_string()));
-                }
-            }
             // A value filling octets from their least significant bit
             // shares one only with others laid out so.
             let others: &[usize] = if kind == FILL {
@@ -870,8 +830,7 @@ fn fills(e: &Encoding) -> bool {
     }
 }
 
-/// Says whether a type holds binary data padded to whole bytes, as
-/// `binary-span:whole-bytes` pads it (incomplete 6).
+/// Says whether a type holds binary data padded to whole bytes.
 ///
 /// # Arguments
 ///
@@ -882,11 +841,6 @@ fn fills(e: &Encoding) -> bool {
 /// Whether it does.
 fn padded(vt: &VType) -> bool {
     match &vt.enc {
-        // Data sized in bits at run time is padded where its size isn't
-        // whole bytes.
-        Encoding::Binary(e) if e.dyn_bits => {
-            e.dyn_span == i64::from(tcsxtce::packet::SPAN_WHOLE)
-        }
         Encoding::Binary(e) => e.pad > 0,
         Encoding::Array(e) => padded(&e.elem),
         Encoding::Aggregate(e) => e.members.iter().any(|m| padded(&m.vtype)),
@@ -961,8 +915,8 @@ const GAP: &str = "a gap a location may leave";
 /// # Returns
 ///
 /// Whether it is so; false where it depends on the data, the packet has
-/// padding, alternatives laid over one another
-/// (`--resolve-open dynamic-match:overlay`), or more than
+/// padding, alternatives laid over one another (contradictory 22), or
+/// more than
 /// [`MAX_INCLUSIONS`] ways of including its conditional entries.
 fn fully_occupied(items: &[Item], recs: &Records) -> Occupied {
     match inclusions(items) {
@@ -1035,8 +989,8 @@ fn overlaid(items: &[Item]) -> bool {
 /// # Returns
 ///
 /// The ways, or `None` if there are more than [`MAX_INCLUSIONS`], or
-/// the items hold alternatives laid over one another
-/// (`--resolve-open dynamic-match:overlay`), which don't follow one
+/// the items hold alternatives laid over one another (contradictory 22),
+/// which don't follow one
 /// another as the items of a way do.
 fn inclusions(items: &[Item]) -> Option<Vec<Vec<&Item>>> {
     let mut ways: Vec<Vec<&Item>> = vec![Vec::new()];
@@ -1165,7 +1119,7 @@ fn occupied(items: &[&Item], recs: &Records) -> bool {
 /// Finds bits in a packet that may belong to no entry, which decoding
 /// ignores under one reading of undefined 6 and checks are zero under
 /// another: padding, the padding after binary data that isn't whole
-/// bytes under `binary-span:whole-bytes`, gaps a location may leave, the
+/// bytes, gaps a location may leave, the
 /// space left after a string within the size another value gives it
 /// (see `leftover`), and the bits after the last entry in its byte.
 /// Data a transform algorithm makes is outside it.
@@ -1299,9 +1253,8 @@ fn unused_inside(items: &[Item], recs: &Records) -> Option<&'static str> {
 
 /// Says how the bits after a packet's last entry in its byte are laid
 /// out: whether that byte holds a value that fills octets from their
-/// least significant bit, as `--resolve-open
-/// partial-byte-order:lsb-first-fill` reads undefined 3 and
-/// `--match-implementation partial-byte-order:yamcs` copies Yamcs, so
+/// least significant bit, as `--match-implementation
+/// partial-byte-order:yamcs` copies Yamcs, so
 /// that the bits after it are the byte's most significant ones, or bits
 /// placed from the byte's most significant bit, so that they are its
 /// least significant ones. Compiling the document refuses a byte that
@@ -1338,146 +1291,6 @@ pub fn tail_fill(items: &[Item], recs: &Records) -> Option<bool> {
         (true, true) => None,
         (f, _) => Some(f),
     }
-}
-
-/// Says where a type holds binary data of a fixed size that isn't whole
-/// bytes, whose span `binary-span` reads (incomplete 6).
-///
-/// # Arguments
-///
-/// * `vt` - The type.
-///
-/// # Returns
-///
-/// `None` if it holds none; `Some(true)` if such data are its last bits,
-/// nothing of the value after them; `Some(false)` if more of the value
-/// follows such data.
-fn partial_binary_end(vt: &VType) -> Option<bool> {
-    match &vt.enc {
-        Encoding::Binary(e) if e.partial() => Some(true),
-        Encoding::Array(e) => {
-            let last = partial_binary_end(&e.elem)?;
-            Some(last && matches!(e.count, Count::Int(1)))
-        }
-        Encoding::Aggregate(e) => {
-            let n = e.members.len();
-            let mut out = None;
-            for (i, m) in e.members.iter().enumerate() {
-                if let Some(last) = partial_binary_end(&m.vtype) {
-                    if !last || i + 1 != n {
-                        return Some(false);
-                    }
-                    out = Some(true);
-                }
-            }
-            out
-        }
-        _ => None,
-    }
-}
-
-/// Finds binary data of a fixed size that isn't whole bytes on which
-/// `binary-span`'s readings, its SizeInBits exactly or rounded up to
-/// whole bytes, would lay out the packet differently (incomplete 6):
-/// such data with anything but a Mark or criteria after it in the
-/// packet, or in a packet whose last entry is placed from its end, or in
-/// transformed data, whose size the transform measures. Data that ends
-/// the packet is the same under both, the packet being sent in whole
-/// bytes. A container's SizeInBits that covers such data is refused
-/// where the padding to it is made ([`super::Compiler::size_pad`]).
-///
-/// # Arguments
-///
-/// * `items` - The packet's items.
-/// * `recs`  - The records of the model.
-///
-/// # Returns
-///
-/// The name of the value that holds such data, or `None`.
-pub(crate) fn binary_span_differs(
-    items: &[Item],
-    recs: &Records,
-) -> Option<String> {
-    /// Walks items.
-    ///
-    /// # Arguments
-    ///
-    /// * `items` - The items.
-    /// * `after` - Whether anything is laid out after them, or the
-    ///             packet's end places an entry.
-    /// * `recs`  - The records of the model.
-    ///
-    /// # Returns
-    ///
-    /// As [`binary_span_differs`]'s.
-    fn walk(items: &[Item], after: bool, recs: &Records) -> Option<String> {
-        for (i, it) in items.iter().enumerate() {
-            let later = after
-                || items[i + 1..]
-                    .iter()
-                    .any(|x| !matches!(x, Item::Mark(_) | Item::Require(_)));
-            let found = match it {
-                Item::Value(v) if v.assembled == 0 => {
-                    let l = v.local.get(recs);
-                    // A raw segment's field holds bits the segment entry
-                    // gives, not a binary encoding's.
-                    let raw = l.key.contains("#segment");
-                    match l.vtype.as_ref().and_then(|vt| partial_binary_end(vt))
-                    {
-                        Some(last) if !raw && (later || !last) => {
-                            Some(l.name.clone())
-                        }
-                        _ => None,
-                    }
-                }
-                Item::Cond(c) => walk(&c.items, later, recs),
-                Item::Transform(t) => walk(&t.get(recs).items, true, recs),
-                _ => None,
-            };
-            if found.is_some() {
-                return found;
-            }
-        }
-        None
-    }
-    let from_end = items.iter().any(|it| matches!(it, Item::TailSeek(_)));
-    walk(items, from_end, recs)
-}
-
-/// Says whether items hold binary data of a fixed size that isn't whole
-/// bytes, other than a raw segment's field, whose span `binary-span`
-/// reads (incomplete 6).
-///
-/// # Arguments
-///
-/// * `items` - The items.
-/// * `recs`  - The records of the model.
-///
-/// # Returns
-///
-/// The name of the value that holds such data, or `None`.
-pub(crate) fn partial_binary_in(
-    items: &[Item],
-    recs: &Records,
-) -> Option<String> {
-    for it in items {
-        let found = match it {
-            Item::Value(v) if v.assembled == 0 => {
-                let l = v.local.get(recs);
-                let held =
-                    l.vtype.as_ref().and_then(|vt| partial_binary_end(vt));
-                (held.is_some() && !l.key.contains("#segment"))
-                    .then(|| l.name.clone())
-            }
-            Item::Cond(c) => partial_binary_in(&c.items, recs),
-            Item::Transform(t) => partial_binary_in(&t.get(recs).items, recs),
-            _ => None,
-        };
-        if found.is_some() {
-            return found;
-        }
-    }
-    None
 }
 
 /// How a packet's entries may overlap, as [`may_overlap`] finds.
@@ -1978,12 +1791,10 @@ fn advance(
             }
             Ok(Some(0))
         }
-        // Data sized in bits at run time ends where its size says, unless
-        // binary-span:whole-bytes rounds it up to whole bytes.
+        // Data sized in bits at run time ends where its size says.
         Encoding::Binary(e) if e.dyn_bits => {
             mix.field(pos, None, lsb_of(&vt.enc), fills(&vt.enc), name);
-            let whole = e.dyn_span == i64::from(tcsxtce::packet::SPAN_WHOLE);
-            Ok(if whole { pos } else { None })
+            Ok(None)
         }
         e => {
             let bits = match fixed_bits(vt) {
@@ -2026,13 +1837,9 @@ pub fn tree(vt: &std::sync::Arc<VType>) -> Vec<std::sync::Arc<VType>> {
 }
 
 impl super::Compiler<'_> {
-    /// Rejects a concrete packet whose entries may overlap, as
-    /// `overlap:reject` asks (see [`may_overlap`]), that may have fields
-    /// of different bit order in one byte, as `mixed-bit-order:reject`
-    /// asks (see [`mixed_bit_order`]), whose binary data that isn't whole
-    /// bytes may be laid out two ways, as `binary-span:reject` asks (see
-    /// [`binary_span_differs`]), that may have bits no entry occupies
-    /// where its container or a base has an idlePattern other than 0, as
+    /// Rejects a concrete packet whose entries may overlap, as `overlap:reject`
+    /// asks (see [`may_overlap`]), that may have bits no entry occupies where
+    /// its container or a base has an idlePattern other than 0, as
     /// `idle-pattern:reject` asks (contradictory 21), or that may have
     /// such bits at all, as `unused-bits:reject` asks (see
     /// [`unused_bits`]); and
@@ -2078,9 +1885,8 @@ impl super::Compiler<'_> {
     ) -> Result<()> {
         let items = node.packet_items(&self.recs);
         check_rest_last(&items, where_, &self.recs)?;
-        let yamcs = self.resolve.departs("partial-byte-order").is_some();
-        if yamcs || self.resolve.is("partial-byte-order", "lsb-first-fill") {
-            self.check_fills(&items, where_, yamcs)?;
+        if self.resolve.departs("partial-byte-order") == Some("c-bit-field") {
+            self.check_fills(&items, where_)?;
         }
         if self.resolve.is("overlap", "reject") {
             let why = match may_overlap(&items, &self.recs) {
@@ -2103,35 +1909,6 @@ impl super::Compiler<'_> {
                     &format!(
                         "{why}, which overwrites them by one reading and \
                          fails by another (undefined 8)"
-                    ),
-                );
-            }
-        }
-        if self.resolve.is("mixed-bit-order", "reject") {
-            if let Some((a, b)) = mixed_bit_order(&items, where_, &self.recs)? {
-                return crate::resolve::rejected(
-                    "mixed-bit-order",
-                    where_,
-                    &format!(
-                        "{a} and {b} have different bitOrder and may share a \
-                         byte, and XTCE doesn't say whether fields of \
-                         different bit order may share one, nor how its \
-                         bits are numbered if they do (undefined 2)"
-                    ),
-                );
-            }
-        }
-        if self.resolve.is("binary-span", "reject") {
-            if let Some(name) = binary_span_differs(&items, &self.recs) {
-                return crate::resolve::rejected(
-                    "binary-span",
-                    where_,
-                    &format!(
-                        "{name} is binary data of a fixed size that isn't \
-                         whole bytes with more of the packet after it, which \
-                         starts after its SizeInBits by one reading and \
-                         after the whole bytes that hold it by another \
-                         (incomplete 6)"
                     ),
                 );
             }
@@ -2179,8 +1956,7 @@ impl super::Compiler<'_> {
 
 impl super::Compiler<'_> {
     /// Refuses a packet where a value that fills each octet from its least
-    /// significant bit, as `--resolve-open partial-byte-order:lsb-first-fill`
-    /// reads undefined 3 or `--match-implementation partial-byte-order:yamcs`
+    /// significant bit, as `--match-implementation partial-byte-order:yamcs`
     /// copies Yamcs, may share an octet with anything not laid out so (see
     /// [`fill_clash`]), or, under `unused-bits:must-be-zero`, a packet with
     /// such a value and bits no entry occupies other than those after its
@@ -2197,47 +1973,28 @@ impl super::Compiler<'_> {
     ///
     /// * `items`  - The packet's items.
     /// * `where_` - What it is, for the message.
-    /// * `yamcs`  - Whether the departure, not the reading, lays them out.
     ///
     /// # Errors
     ///
     /// Unsupported, if it is refused; as [`fill_clash`]'s.
-    fn check_fills(
-        &self,
-        items: &[Item],
-        where_: &str,
-        yamcs: bool,
-    ) -> Result<()> {
+    fn check_fills(&self, items: &[Item], where_: &str) -> Result<()> {
         let (a, b) = match fill_clash(items, where_, &self.recs)? {
             Some(found) => found,
             None => return Ok(()),
         };
         if let Some(b) = b {
-            return unsupported(if yamcs {
-                format!(
-                    "{where_}: under \x02--match-implementation \
-                     partial-byte-order:yamcs, {a} and {b} may share an \
-                     octet, laid out from opposite ends of it (little-endian \
-                     values from its least significant bit, as Yamcs lays \
-                     them out, anything else from its most significant \
-                     bit), so either may overwrite the other's bits; \
-                     tcs-xtce refuses this, though Yamcs may not, since it \
-                     loses data without saying so: move one of them to an \
-                     octet boundary, make both little-endian, or leave the \
-                     departure off"
-                )
-            } else {
-                format!(
-                    "{where_}: {a} and {b} may share an octet, but \
-                     \x02--resolve-open partial-byte-order:lsb-first-fill \
-                     fills each octet from its least significant bit, while \
-                     anything else is placed from the octet's most \
-                     significant bit, so either may overwrite the other's \
-                     bits; such values may share octets only with each \
-                     other: make each run of them start and end on an octet \
-                     boundary, or give partial-byte-order another reading"
-                )
-            });
+            return unsupported(format!(
+                "{where_}: under \x02--match-implementation \
+                 partial-byte-order:yamcs, {a} and {b} may share an \
+                 octet, laid out from opposite ends of it (little-endian \
+                 values from its least significant bit, as Yamcs lays \
+                 them out, anything else from its most significant \
+                 bit), so either may overwrite the other's bits; \
+                 tcs-xtce refuses this, though Yamcs may not, since it \
+                 loses data without saying so: move one of them to an \
+                 octet boundary, make both little-endian, or leave the \
+                 departure off"
+            ));
         }
         if !self.resolve.is("unused-bits", "must-be-zero") {
             return Ok(());
@@ -2251,24 +2008,13 @@ impl super::Compiler<'_> {
         if what == TAIL_BITS && tail_fill(items, &self.recs).is_some() {
             return Ok(());
         }
-        let (how, fix) = if yamcs {
-            (
-                "under \x02--match-implementation partial-byte-order:yamcs \
-                 little-endian values fill",
-                "leave the departure off",
-            )
-        } else {
-            (
-                "\x02--resolve-open partial-byte-order:lsb-first-fill fills",
-                "partial-byte-order another reading",
-            )
-        };
         unsupported(format!(
             "{where_}: it may have {what}, bits no entry occupies, which \
              unused-bits:must-be-zero checks where the stream places them, \
-             but {how} octets from their least significant bit, so the bits \
-             checked may be {a}'s: give unused-bits another reading, or \
-             {fix}"
+             but under \x02--match-implementation partial-byte-order:yamcs \
+             little-endian values fill octets from their least significant \
+             bit, so the bits checked may be {a}'s: give unused-bits \
+             another reading, or leave the departure off"
         ))
     }
 }
@@ -2368,123 +2114,4 @@ pub(crate) fn check_rest_last(
         ))
     }
     walk(items, None, where_, recs).map(|_| ())
-}
-
-/// Gives a type whose binary data, sized by another value in bits, is
-/// refused at once when that size isn't whole bytes, where more of the
-/// value follows such data, as `binary-span:reject` asks (incomplete 6):
-/// the readings then always lay the value out differently, wherever it
-/// is in its packet. Data that ends the value is refused only where more
-/// of the packet follows it, which the runtime's reader and writer find.
-///
-/// # Arguments
-///
-/// * `vt`   - The type.
-/// * `last` - Whether nothing of the value follows `vt`'s bits.
-///
-/// # Returns
-///
-/// The type so marked, or `None` if nothing in it changes.
-fn span_marked(vt: &VType, last: bool) -> Option<std::sync::Arc<VType>> {
-    use std::sync::Arc;
-    let enc = match &vt.enc {
-        Encoding::Binary(e)
-            if e.dyn_bits
-                && !last
-                && e.dyn_span == i64::from(tcsxtce::packet::SPAN_REJECT) =>
-        {
-            let mut e = e.clone();
-            e.dyn_span = i64::from(tcsxtce::packet::SPAN_REJECT_NOW);
-            Encoding::Binary(e)
-        }
-        Encoding::Array(e) => {
-            let one = last && matches!(e.count, Count::Int(1));
-            let elem = span_marked(&e.elem, one)?;
-            let mut e = e.clone();
-            e.elem = elem;
-            Encoding::Array(e)
-        }
-        // A copy of a repeated container is laid out by its entries,
-        // whose values are marked with them.
-        Encoding::Aggregate(e) if e.body.is_none() => {
-            let n = e.members.len();
-            let mut changed = false;
-            let mut e = e.clone();
-            for (i, m) in e.members.iter_mut().enumerate() {
-                if let Some(t) = span_marked(&m.vtype, last && i + 1 == n) {
-                    m.vtype = t;
-                    changed = true;
-                }
-            }
-            if !changed {
-                return None;
-            }
-            Encoding::Aggregate(e)
-        }
-        _ => return None,
-    };
-    Some(Arc::new(VType { enc, ..vt.clone() }))
-}
-
-impl super::Compiler<'_> {
-    /// Marks the binary data whose size another value gives in bits that
-    /// `binary-span:reject` refuses at once when that size isn't whole
-    /// bytes (incomplete 6): where more of its own value follows it, and
-    /// in transformed data, whose size the transform measures (see
-    /// [`span_marked`]). The rest is refused by the runtime's reader and
-    /// writer only where more of the packet follows it, its container's
-    /// size covers it, or it is placed from the packet's end, which
-    /// mirrors [`binary_span_differs`] for a fixed size when the packet is
-    /// read (the user's decision Q-175-F2, 2026-12-30).
-    pub(crate) fn mark_binary_spans(&mut self) {
-        if !self.resolve.is("binary-span", "reject")
-            || self.resolve.is("binary-partial", "reject")
-        {
-            return;
-        }
-        for n in self.order.clone() {
-            let nb = n.get(&self.recs);
-            let mut items = nb.items.clone();
-            items.extend(nb.own_items.iter().cloned());
-            self.mark_span_items(&items, false);
-        }
-    }
-
-    /// Marks the values of items as [`Compiler::mark_binary_spans`]
-    /// says.
-    ///
-    /// # Arguments
-    ///
-    /// * `items`    - The items.
-    /// * `followed` - Whether more of a value they are in follows them,
-    ///                or they are transformed.
-    fn mark_span_items(&mut self, items: &[Item], followed: bool) {
-        for it in items {
-            match it {
-                Item::Value(v) => {
-                    let l = v.local;
-                    let Some(vt) = l.get(&self.recs).vtype.clone() else {
-                        continue;
-                    };
-                    // A list of copies: each copy's entries, followed by
-                    // the next copy's unless there is only one.
-                    if let Some((e, _, body)) = copy_parts(&vt) {
-                        let one = matches!(e.count, Count::Int(1));
-                        let body = body.items.clone();
-                        self.mark_span_items(&body, followed || !one);
-                        continue;
-                    }
-                    if let Some(t) = span_marked(&vt, !followed) {
-                        l.get_mut(&mut self.recs).vtype = Some(t);
-                    }
-                }
-                Item::Cond(c) => self.mark_span_items(&c.items, followed),
-                Item::Transform(t) => {
-                    let inner = t.get(&self.recs).items.clone();
-                    self.mark_span_items(&inner, true);
-                }
-                _ => {}
-            }
-        }
-    }
 }

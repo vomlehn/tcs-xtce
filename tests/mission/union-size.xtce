@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Derived containers laid over one another under the resolve-open
-     reading dynamic-match:overlay, one of which gives its own
-     BinaryEncoding/SizeInBits, for the resolve-open point union-size
-     (incomplete 41). The Makefile generates its Rust under
+<!-- Derived containers laid over one another (contradictory 22), one of
+     which gives its own BinaryEncoding/SizeInBits, for the resolve-open
+     point union-size (incomplete 41). The Makefile generates its Rust under
      union-size:declared-size; rust/tests/union_size.rs tests the Rust,
      generates its C and Python and reads it into the run-time codec
      itself. Under the default, union-size:reject, the mission is

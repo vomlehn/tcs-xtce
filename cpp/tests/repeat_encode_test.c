@@ -10,8 +10,9 @@
  *   copy and works a count another value gives out from the list's
  *   length;
  * - REP_SAME: repeat-encode:same-value, from mission/repeat_encode_same.h,
- *   where encoding takes one value, written into every copy, and the
- *   program gives a count another value gives;
+ *   where encoding takes one value for an argument's copies, written into
+ *   every copy; a parameter's or a container's copies still take a value
+ *   each, with no option;
  *
  * each with repeat-count:count-all.
  */
@@ -81,7 +82,8 @@ int main(void)
 		CHECK(rep_Counted_decode(&c, data, sizeof data, &err) == 0);
 		CHECK(c.x.len == 3 && c.x.data[0] == 6 && c.x.data[2] == 8);
 	}
-#if defined(REP_EACH)
+	/* A parameter's or a container's copies each take a value of
+	 * their own under both readings (660.1-G-2, 4.3.4.8.10.3.1). */
 	{
 		static const uint8_t want[] = {1, 0, 2, 0, 3, 9};
 		f.x.len = 3;
@@ -115,6 +117,7 @@ int main(void)
 		CHECK(rep_Records_encode(&r, buf, sizeof buf, &len, &err) == 0);
 		CHECK(same_bytes(buf, len, want, sizeof want));
 	}
+#if defined(REP_EACH)
 	{
 		static const uint8_t want[] = {1, 2};
 		s.v.len = 2;
@@ -124,36 +127,6 @@ int main(void)
 		CHECK(same_bytes(buf, len, want, sizeof want));
 	}
 #else
-	{
-		static const uint8_t want[] = {7, 0, 7, 0, 7, 9};
-		f.x.len = 1;
-		f.x.data[0] = 7;
-		f.y = 9;
-		CHECK(rep_Fixed_encode(&f, buf, sizeof buf, &len, &err) == 0);
-		CHECK(same_bytes(buf, len, want, sizeof want));
-		/* A value for each copy isn't one value. */
-		f.x.len = 3;
-		CHECK(rep_Fixed_encode(&f, buf, sizeof buf, &len, &err)
-			== XTCE_PK_BAD_SIZE);
-	}
-	{
-		/* N is the program's to give. */
-		static const uint8_t want[] = {3, 6, 6, 6};
-		c.n = 3;
-		c.x.len = 1;
-		c.x.data[0] = 6;
-		CHECK(rep_Counted_encode(&c, buf, sizeof buf, &len, &err) == 0);
-		CHECK(same_bytes(buf, len, want, sizeof want));
-	}
-	{
-		static const uint8_t want[] = {2, 5, 6, 5, 6};
-		r.n = 2;
-		r.rec.len = 1;
-		r.rec.data[0].a = 5;
-		r.rec.data[0].b = 6;
-		CHECK(rep_Records_encode(&r, buf, sizeof buf, &len, &err) == 0);
-		CHECK(same_bytes(buf, len, want, sizeof want));
-	}
 	{
 		static const uint8_t want[] = {3, 3};
 		s.v.len = 1;

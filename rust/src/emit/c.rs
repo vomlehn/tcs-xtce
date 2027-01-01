@@ -855,28 +855,20 @@ fn all_of(conds: &[String]) -> String {
         .join(" && ")
 }
 
-/// Joins an include condition's criteria with the test that no ordered
-/// alternative before it was taken.
+/// Gives an include condition's criteria as the test of its `if`.
 ///
 /// # Arguments
 ///
-/// * `a`    - Where the condition stands, if it is an alternative.
 /// * `cond` - Its criteria, as one C expression; empty for none.
 ///
 /// # Returns
 ///
-/// The C expression, `1` if it has neither.
-fn alternative_cond(a: Option<Alternative>, cond: String) -> String {
-    let mut t: Vec<String> = Alternative::untaken(a, |f| format!("!{f}"))
-        .into_iter()
-        .collect();
-    if !cond.is_empty() {
-        t.push(cond);
-    }
-    match t.len() {
-        0 => "1".into(),
-        1 => t.remove(0),
-        _ => all_of(&t),
+/// The C expression, `1` if it has none.
+fn criteria_cond(cond: String) -> String {
+    if cond.is_empty() {
+        "1".into()
+    } else {
+        cond
     }
 }
 
@@ -3498,8 +3490,8 @@ impl<'m> CEmitter<'m> {
                         d,
                     );
                 } else if e.dyn_bits {
-                    // A size in bits, laid out as binary-span says where
-                    // it isn't whole bytes (incomplete 6).
+                    // A size in bits, laid out as its span mode says
+                    // where it isn't whole bytes (incomplete 6).
                     self.line(
                         &format!(
                             "XTCE_PK_TRY(xtce_pk_read_binary(r, n, {f}, \
@@ -3648,7 +3640,7 @@ impl<'m> CEmitter<'m> {
                     ),
                     depth,
                 );
-                // The rest of its last byte, under binary-span:whole-bytes
+                // The rest of its last byte, where it is padded
                 // (incomplete 6): unused bits.
                 if e.pad > 0 {
                     self.line(
@@ -4680,8 +4672,8 @@ impl<'m> CEmitter<'m> {
             }
             Encoding::Binary(e) if e.dyn_bits => {
                 // A size in bits, held right-aligned in the bytes that
-                // hold its bits, laid out as binary-span says where it
-                // isn't whole bytes (incomplete 6).
+                // hold its bits, laid out as its span mode says where
+                // it isn't whole bytes (incomplete 6).
                 let (data, len) = bin();
                 self.line("{", depth);
                 let dy = e.dyn_.as_ref().expect("a binary size").in_bits();
@@ -4901,7 +4893,7 @@ impl<'m> CEmitter<'m> {
                     ),
                     depth,
                 );
-                // The rest of its last byte, under binary-span:whole-bytes
+                // The rest of its last byte, where it is padded
                 // (incomplete 6): zeros.
                 if e.pad > 0 {
                     self.line(
@@ -11515,21 +11507,13 @@ impl<'m> ReadItems<'m> for CEmitter<'m> {
             c.criteria.iter().flat_map(|t| t.paths(recs)).collect();
         self.element_guards(&refs, &read_acc, "r->err", depth);
         let a = c.alternative;
-        if let Some(d) =
-            Alternative::before(a, |f| format!("bool {f} = false;"))
-        {
-            self.line(&d, depth);
-        }
         let o = Alternative::overlaid(a);
         if let Some(o) = o.as_ref().filter(|o| o.first) {
             self.line(&format!("size_t {} = r->pos;", o.start), depth);
             self.line(&format!("size_t {} = {};", o.far, o.start), depth);
         }
-        let cond = alternative_cond(a, cx.terms(c.criteria, &read_acc));
+        let cond = criteria_cond(cx.terms(c.criteria, &read_acc));
         self.checked_if(&cond, "r->err", depth, true);
-        if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
-            self.line(&x, depth + 1);
-        }
         if let Some(o) = o {
             let w = cs(at.where_);
             self.line(
@@ -11861,11 +11845,6 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
             c.criteria.iter().flat_map(|t| t.paths(recs)).collect();
         self.e.element_guards(&refs, &place, "w->err", at.depth);
         let a = c.alternative;
-        if let Some(d) =
-            Alternative::before(a, |f| format!("bool {f} = false;"))
-        {
-            self.e.line(&d, at.depth);
-        }
         let o = Alternative::overlaid(a);
         if let Some(o) = o.as_ref().filter(|o| o.first) {
             let (s, f) = (&o.start, &o.far);
@@ -11874,7 +11853,7 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
             self.e
                 .line(&format!("uint8_t {}[{}];", o.saved, o.bytes), at.depth);
         }
-        let cond = alternative_cond(a, cx.terms(c.criteria, &place));
+        let cond = criteria_cond(cx.terms(c.criteria, &place));
         let arm = c.choice.as_ref().filter(|a| a.checked);
         let arm = arm.filter(|_| refuses_excluded(cx.m));
         if let Some(a) = arm.filter(|a| a.index == 0) {
@@ -11885,9 +11864,6 @@ impl<'m> WriteItems<'m> for CWrite<'_, 'm> {
             );
         }
         self.e.checked_if(&cond, "w->err", at.depth, true);
-        if let Some(x) = Alternative::take(a, |f| format!("{f} = true;")) {
-            self.e.line(&x, at.depth + 1);
-        }
         if let Some(a) = arm {
             self.e.line(
                 &format!("{}[{}] = true;", a.taken(), a.index),

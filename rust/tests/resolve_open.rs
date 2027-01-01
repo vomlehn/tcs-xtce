@@ -454,8 +454,7 @@ fn interop_13(doc: &str) -> String {
 
 /// What makes tcs-xtce read as Yamcs does, as the manual lists it: the
 /// open points Yamcs reads its own way, and its departures from XTCE.
-const YAMCS: &str =
-    "fixed-value-short:reject,base-type-merge:replace-or-merge,\
+const YAMCS: &str = "fixed-value-short:yamcs,base-type-merge:replace-or-merge,\
                      command-container-base:extend,alarm-bounds:yamcs,\
                      calibrated-rounding:half-up,path-scope:upward,\
                      element-namespace:yamcs,bit-order:yamcs,\
@@ -474,8 +473,9 @@ fn yamcs() {
 
 #[test]
 fn space_packet_parser() {
-    // The values space_packet_parser 6.2.0 gave, for the layouts that
-    // read an open point (undefined 3) or that XTCE defines; it can't
+    // The values space_packet_parser 6.2.0 gave, for the layouts XTCE
+    // defines and, with --match-implementation partial-byte-order:spp,
+    // its own layout of an open point (undefined 3); it can't
     // encode, and its values of more than a byte that isn't whole bytes
     // may not fit their bits, so they aren't encoded back.
     for doc in ["orders", "aligned"] {
@@ -484,7 +484,7 @@ fn space_packet_parser() {
         check_interop(
             &text,
             doc,
-            "partial-byte-order:padded-bytes-reversed",
+            "partial-byte-order:spp",
             "spp",
             &orders,
             false,
@@ -498,7 +498,7 @@ fn space_packet_parser_with_its_departures() {
     // significant bit first.
     for doc in ["orders", "aligned"] {
         let orders = ["BeMsb", "BeLsb", "LeMsb", "LeLsb"];
-        let flags = "partial-byte-order:padded-bytes-reversed,bit-order:spp";
+        let flags = "partial-byte-order:spp,bit-order:spp";
         check_interop(&interop_13(doc), doc, flags, "spp", &orders, false);
     }
 }
@@ -506,7 +506,7 @@ fn space_packet_parser_with_its_departures() {
 #[test]
 fn spp_layout_needs_most_significant_bit_first() {
     // space_packet_parser ignores bitOrder, which XTCE defines, so its
-    // layout isn't offered for least significant bit first values, which
+    // layout isn't copied for least significant bit first values, which
     // partial-bit-order alone lays out (Q-175-A), refusing them by default.
     let doc = container(
         r#"<IntegerParameterType name="U12" signed="false">
@@ -517,21 +517,20 @@ fn spp_layout_needs_most_significant_bit_first() {
         r#"<ParameterRefEntry parameterRef="A"/>"#,
         "",
     );
-    let got = refused(&doc, "partial-byte-order:padded-bytes-reversed");
+    let got = refused(&doc, "partial-byte-order:spp");
     assert!(got.contains("partial-bit-order"), "{got}");
     assert!(
-        got.contains(
-            "partial-byte-order:padded-bytes-reversed doesn't read it"
-        ),
+        got.contains("partial-byte-order:spp doesn't read it"),
         "{got}"
     );
 }
 
 #[test]
-fn lsb_first_fill() {
-    // Undefined 3 read as C bit fields are laid out on a little-endian
-    // machine: H a byte, then X 0xABC and Y 0xDEF, 12 bits each, filling
-    // octets from their least significant bit, then Z a byte.
+fn yamcs_layout() {
+    // Little-endian values laid out as Yamcs does, as C bit fields are on a
+    // little-endian machine (--match-implementation partial-byte-order:yamcs):
+    // H a byte, then X 0xABC and Y 0xDEF, 12 bits each, filling octets from
+    // their least significant bit, then Z a byte.
     let doc = container(
         &format!(
             r#"{}<IntegerParameterType name="U12" signed="false">
@@ -550,7 +549,7 @@ fn lsb_first_fill() {
            <ParameterRefEntry parameterRef="Z"/>"#,
         "",
     );
-    let flags = "partial-byte-order:lsb-first-fill";
+    let flags = "partial-byte-order:yamcs";
     let script = r#"p = sat.P(h=0x11, x=0xabc, y=0xdef, z=0x22)
 print(p.to_bytes().hex())
 print(" ".join(f"{v:x}" for v in vals(sat.P.decode(p.to_bytes()))))
@@ -583,26 +582,18 @@ print(" ".join(f"{v:x}" for v in vals(sat.P.decode(p.to_bytes()))))
     // Under reject, as by default, the value is refused.
     let got = refused(&doc, "partial-byte-order:reject");
     assert!(got.contains("(undefined 3)"), "{got}");
-    assert!(got.contains("lsb-first-fill"), "{got}");
-    // An explicit mostSignificantBitFirst contradicts the reading, unless
-    // a departure ignores bitOrder.
+    // The departure ignores bitOrder, so an explicit
+    // mostSignificantBitFirst is laid out so too.
     let msb = doc.replace(
         r#"byteOrder="leastSignificantByteFirst""#,
         r#"byteOrder="leastSignificantByteFirst"
            bitOrder="mostSignificantBitFirst""#,
     );
-    let got = refused(&msb, flags);
-    assert!(got.contains("an explicit mostSignificantBitFirst"), "{got}");
-    generated(&msb, "partial-byte-order:lsb-first-fill,bit-order:yamcs");
-    // The departure copying Yamcs's layout and the reading are not given
-    // together.
-    let o = options("partial-byte-order:lsb-first-fill");
-    let mut r = Resolutions::parse(o.resolve).unwrap();
-    let got = r
-        .match_implementations(["partial-byte-order:yamcs"])
-        .unwrap_err()
-        .render(Spelling::CommandLine);
-    assert!(got.contains("given to --resolve-open too"), "{got}");
+    generated(&msb, flags);
+    // The layout is no reading of undefined 3.
+    let e =
+        Resolutions::parse(["partial-byte-order:lsb-first-fill"]).unwrap_err();
+    assert!(e.to_string().contains("no resolution"), "{e}");
 }
 
 #[test]
@@ -743,36 +734,32 @@ fn yamcs_layout_shares_octets_only_with_its_own() {
     // A packet ending part way through X's last octet leaves that octet's
     // four most significant bits to no entry, X's being its four least
     // significant: unused-bits:must-be-zero checks those four, where the
-    // layout leaves them, under the departure and the reading alike;
+    // layout leaves them, under the departure;
     // unchecked, they are left alone.
     let doc = container(&types, params, x, "");
     let x_only = ["/Sat/X".to_string()];
-    for zero in [
-        "partial-byte-order:yamcs,unused-bits:must-be-zero",
-        "partial-byte-order:lsb-first-fill,unused-bits:must-be-zero",
-    ] {
-        let m = runtime(&doc, zero);
-        let p = unhex("bc0a");
-        assert_eq!(round_trip(&m, "/Sat/P", false, &p), Ok(p.clone()));
-        let got = unpacked(&m, "/Sat/P", &p, &x_only, debug);
-        assert_eq!(got.unwrap(), ["Int(2748)"], "{zero}");
-        let e = unpacked(&m, "/Sat/P", &unhex("bc1a"), &x_only, debug);
-        assert!(e.unwrap_err().contains("aren't zero"), "{zero}");
-        let script = r#"print(" ".join(f"{v:x}" for v in vals(sat.P.decode(
+    let zero = "partial-byte-order:yamcs,unused-bits:must-be-zero";
+    let m = runtime(&doc, zero);
+    let p = unhex("bc0a");
+    assert_eq!(round_trip(&m, "/Sat/P", false, &p), Ok(p.clone()));
+    let got = unpacked(&m, "/Sat/P", &p, &x_only, debug);
+    assert_eq!(got.unwrap(), ["Int(2748)"], "{zero}");
+    let e = unpacked(&m, "/Sat/P", &unhex("bc1a"), &x_only, debug);
+    assert!(e.unwrap_err().contains("aren't zero"), "{zero}");
+    let script = r#"print(" ".join(f"{v:x}" for v in vals(sat.P.decode(
     bytes.fromhex("bc0a")))))
 print(attempt(lambda: sat.P.decode(bytes.fromhex("bc1a"))))
 "#;
-        if let Some(got) = in_python(&doc, zero, script) {
-            assert_eq!(got, ["abc", "error Unused"], "{zero}");
-        }
-        let g = generated(&doc, zero);
-        let rs = rust::emit(&g, "test.xtce", true);
-        assert!(rs.contains("r.used_checked_fill(\"/Sat/P\")"), "{rs}");
-        let cs = c::emit(&g, "test.xtce", None).unwrap();
-        assert!(cs.contains("xtce_pk_read_used_checked_fill(r, "), "{cs}");
-        if have_cc() {
-            assert_compiles(&cs, &["c", "c++"]);
-        }
+    if let Some(got) = in_python(&doc, zero, script) {
+        assert_eq!(got, ["abc", "error Unused"], "{zero}");
+    }
+    let g = generated(&doc, zero);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(rs.contains("r.used_checked_fill(\"/Sat/P\")"), "{rs}");
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    assert!(cs.contains("xtce_pk_read_used_checked_fill(r, "), "{cs}");
+    if have_cc() {
+        assert_compiles(&cs, &["c", "c++"]);
     }
     let m = runtime(&doc, "partial-byte-order:yamcs,unused-bits:unchecked");
     let p = unhex("bc0a");
@@ -856,23 +843,15 @@ fn byte_order_mark() {
     // Each resolution, character set and byteOrder, and what "A" is on
     // the wire. Either way a string is read in the order its mark gives,
     // and one without a mark is refused, as XTCE requires one.
+    // A little-endian byteOrder writes it little endian after a mark
+    // that says so (contradictory 1), with no option, as the schema's
+    // byteOrder and mark annotations have it.
     let le = "leastSignificantByteFirst";
     for (flags, cs, bo, wire) in [
         ("", "UTF-16", "", "04feff0041"),
         ("", "UTF-32", "", "080000feff00000041"),
         ("", "UTF-16", le, "04fffe4100"),
-        (
-            "utf-byte-order:always-big-endian",
-            "UTF-16",
-            le,
-            "04feff0041",
-        ),
-        (
-            "utf-byte-order:always-big-endian",
-            "UTF-32",
-            le,
-            "080000feff00000041",
-        ),
+        ("", "UTF-32", le, "08fffe000041000000"),
     ] {
         // "A" big endian after its size, without a byte order mark.
         let plain = if cs == "UTF-16" {
@@ -1295,9 +1274,8 @@ for p in (sat.P(sel=sat.Pick.S, a=9, s=5, c=7),
         print(e.what[0], "|", e)
 "#;
     for r in [
-        "dynamic-match:first,unlisted-enum:runtime-error",
-        "dynamic-match:first,unlisted-enum:runtime-error,\
-         excluded-value:runtime-error",
+        "unlisted-enum:runtime-error",
+        "unlisted-enum:runtime-error,excluded-value:runtime-error",
     ] {
         if let Some(got) = in_python(&doc, r, script) {
             let want = [
@@ -1351,8 +1329,7 @@ for p in (sat.P(sel=sat.Pick.S, a=9, s=5, c=7),
             assert_compiles(&cs, &["c", "c++"]);
         }
     }
-    let r = "dynamic-match:first,unlisted-enum:runtime-error,\
-             excluded-value:ignore";
+    let r = "unlisted-enum:runtime-error,excluded-value:ignore";
     if let Some(got) = in_python(&doc, r, script) {
         let want = ["010907", "020507", "01090507", "01090507", "0307", "0307"];
         assert_eq!(got, want);
@@ -1718,6 +1695,9 @@ fn command_doc(entries: &str, binary: &str) -> String {
 
 #[test]
 fn fixed_value_short() {
+    // Ambiguous 3, settled by the schema: the value is at the least
+    // significant end, so the bits above it are zero, with a warning, as
+    // the schema says it should have every bit.
     let doc = command_doc(
         r#"<FixedValueEntry binaryValue="01" sizeInBits="16"/>"#,
         "",
@@ -1726,9 +1706,18 @@ fn fixed_value_short() {
     if let Some(got) = in_python(&doc, "", script) {
         assert_eq!(got, ["070001"]);
     }
-    let got = refused(&doc, "fixed-value-short:reject");
+    let m = generated(&doc, "");
+    assert!(
+        m.warnings
+            .iter()
+            .any(|w| w.contains("fewer than its 16 bits")),
+        "{:?}",
+        m.warnings
+    );
+    // Yamcs refuses it.
+    let got = refused(&doc, "fixed-value-short:yamcs");
     assert!(got.contains("fewer than its 16 bits"), "{got}");
-    assert_default_rejects(&doc, "fixed-value-short");
+    assert!(got.contains("as Yamcs does"), "{got}");
 }
 
 #[test]
@@ -1903,10 +1892,10 @@ fn idle_pattern_must_be_an_integer() {
 }
 
 #[test]
-fn binary_span() {
-    // Incomplete 6 in generated code: X, binary data of 12 bits ABC, then
-    // Y, 5D, at once under exact-bits, and after the rest of X's last byte
-    // under whole-bytes.
+fn binary_span_is_its_size_in_bits_with_no_option() {
+    // Incomplete 6 in generated code, settled by the schema: X, binary
+    // data of 12 bits ABC, occupies its SizeInBits alone, and Y, 5D,
+    // follows at once; no padding is read or written.
     let doc = container(
         &(r#"<BinaryParameterType name="B"><BinaryDataEncoding><SizeInBits>
             <FixedValue>12</FixedValue></SizeInBits></BinaryDataEncoding>
@@ -1919,60 +1908,31 @@ fn binary_span() {
             parameterRef="Y"/>"#,
         "",
     );
-    for (flags, sent, x, y) in [
-        ("binary-span:exact-bits", "abc5d0", "0abc", "5d"),
-        ("binary-span:whole-bytes", "abc05d", "0abc", "5d"),
-    ] {
-        let script = format!(
-            r#"p = sat.P.decode(bytes.fromhex("{sent}"))
+    let (sent, x, y) = ("abc5d0", "0abc", "5d");
+    let script = format!(
+        r#"p = sat.P.decode(bytes.fromhex("{sent}"))
 print(p.x.hex(), f"{{p.y:x}}")
 print(sat.P(x=bytes.fromhex("{x}"), y=0x{y}).to_bytes().hex())
 "#
-        );
-        if let Some(got) = in_python(&doc, flags, &script) {
-            assert_eq!(got, [format!("{x} {y}"), sent.to_string()], "{flags}");
-        }
-        let m = runtime(&doc, flags);
-        let got = unpacked(
-            &m,
-            "/Sat/P",
-            &unhex(sent),
-            &["/Sat/Y".to_string()],
-            debug,
-        );
-        assert_eq!(got, Ok(vec![format!("Int({})", 0x5d)]), "{flags}");
-        let m = generated(&doc, flags);
-        let code = c::emit(&m, "test.xtce", None).unwrap();
-        let pads = code.contains("xtce_pk_read_pad(r, 4,")
-            && code.contains("xtce_pk_write_zeros(w, 4)");
-        assert_eq!(pads, flags.ends_with("whole-bytes"), "{flags}: C");
-        if have_cc() {
-            assert_compiles(&code, &["c", "c++"]);
-        }
-        let code = rust::emit(&m, "test.xtce", true);
-        let pads = code.contains("r.pad(4,") && code.contains("w.zeros(4)?");
-        assert_eq!(pads, flags.ends_with("whole-bytes"), "{flags}: Rust");
+    );
+    if let Some(got) = in_python(&doc, "", &script) {
+        assert_eq!(got, [format!("{x} {y}"), sent.to_string()]);
     }
-    let got = refused(&doc, "binary-span:reject");
-    assert!(got.contains("(incomplete 6)"), "{got}");
-    assert_default_rejects(&doc, "binary-span");
-    // Where SizeInBits is whole bytes the readings agree, and reject
-    // takes it as they read and write it: X ABCD, then Y 5D.
-    let whole = doc
-        .replace("<FixedValue>12</FixedValue>", "<FixedValue>16</FixedValue>");
-    let flags = "binary-span:reject";
-    let script = r#"p = sat.P.decode(bytes.fromhex("abcd5d"))
-print(p.x.hex(), f"{p.y:x}")
-print(sat.P(x=bytes.fromhex("abcd"), y=0x5d).to_bytes().hex())
-"#;
-    if let Some(got) = in_python(&whole, flags, script) {
-        assert_eq!(got, ["abcd 5d", "abcd5d"]);
+    let m = runtime(&doc, "");
+    let got =
+        unpacked(&m, "/Sat/P", &unhex(sent), &["/Sat/Y".to_string()], debug);
+    assert_eq!(got, Ok(vec![format!("Int({})", 0x5d)]));
+    let m = generated(&doc, "");
+    let code = c::emit(&m, "test.xtce", None).unwrap();
+    assert!(!code.contains("xtce_pk_read_pad(r, 4,"), "C");
+    assert!(!code.contains("xtce_pk_write_zeros(w, 4)"), "C");
+    if have_cc() {
+        assert_compiles(&code, &["c", "c++"]);
     }
-    let m = runtime(&whole, flags);
-    let names = ["/Sat/X".to_string(), "/Sat/Y".to_string()];
-    let got = unpacked(&m, "/Sat/P", &unhex("abcd5d"), &names, debug);
-    let x = format!("{:?}", Datum::Binary(&[0xab, 0xcd]));
-    assert_eq!(got, Ok(vec![x, "Int(93)".into()]));
+    let code = rust::emit(&m, "test.xtce", true);
+    assert!(!code.contains("r.pad(4,") && !code.contains("w.zeros(4)?"));
+    let e = Resolutions::parse(["binary-span:exact-bits"]).unwrap_err();
+    assert!(e.to_string().contains("no issue 'binary-span'"), "{e}");
 }
 
 /// A command C: an 8-bit argument N, then an 8-bit FixedValueEntry A5
@@ -3217,10 +3177,10 @@ fn instance_past() {
 }
 
 #[test]
-fn dynamic_container_matching_is_refused() {
+fn dynamic_container_matching_is_read_with_no_option() {
     // Main includes abstract Abs, from which CA derives: the Element
-    // Description (4.3.4.8.5.2) would include CA if its criteria match,
-    // which tcs-xtce doesn't do, so it refuses Main.
+    // Description (4.3.4.8.5.2) includes CA if its criteria match, which
+    // tcs-xtce does with no option (contradictory 22).
     let doc = |abstract_: &str| {
         mission(
             &format!(
@@ -3242,12 +3202,12 @@ fn dynamic_container_matching_is_refused() {
             "",
         )
     };
-    let got = refused(&doc("true"), "");
-    assert!(
-        got.contains("(contradictory 22)")
-            && got.contains("--resolve-open dynamic-match:reject"),
-        "{got}"
-    );
+    let script = "print(sat.Main.decode(bytes([1, 7])).id_)\n";
+    if let Some(got) = in_python(&doc("true"), "", script) {
+        assert_eq!(got, ["7"]);
+    }
+    let e = Resolutions::parse(["dynamic-match:first"]).unwrap_err();
+    assert!(e.to_string().contains("no issue 'dynamic-match'"), "{e}");
     // A concrete container is included as itself.
     let script = "print(sat.Main.decode(bytes([1])).x)\n";
     if let Some(got) = in_python(&doc("false"), "", script) {
@@ -3808,144 +3768,6 @@ print(sat.P(f=0.1).to_bytes().hex())
     if have_cc() {
         assert_compiles(&cs, &["c", "c++"]);
     }
-}
-
-/// A mission whose container Main includes abstract Abs, which holds X,
-/// then T. CA, holding A, derives from Abs where X is 1; CB, holding B,
-/// where X is at least 1, so that both match a packet whose X is 1
-/// (contradictory 22).
-///
-/// # Arguments
-///
-/// * `more` - More containers.
-///
-/// # Returns
-///
-/// The document.
-fn dynamic_doc(more: &str) -> String {
-    let derived = |name: &str, base: &str, p: &str, crit: &str| {
-        format!(
-            r#"<SequenceContainer name="{name}"><EntryList>
-            <ParameterRefEntry parameterRef="{p}"/></EntryList>
-            <BaseContainer containerRef="{base}"><RestrictionCriteria>
-            {crit}</RestrictionCriteria></BaseContainer>
-            </SequenceContainer>"#
-        )
-    };
-    let params: String = ["X", "A", "B", "C", "T"]
-        .iter()
-        .map(|p| format!(r#"<Parameter name="{p}" parameterTypeRef="U8"/>"#))
-        .collect();
-    mission(
-        &format!(
-            r#"<ParameterTypeSet>{}</ParameterTypeSet>
-            <ParameterSet>{params}</ParameterSet>
-            <ContainerSet><SequenceContainer name="Main"><EntryList>
-            <ContainerRefEntry containerRef="Abs"/>
-            <ParameterRefEntry parameterRef="T"/></EntryList>
-            </SequenceContainer><SequenceContainer name="Abs"
-            abstract="true"><EntryList><ParameterRefEntry
-            parameterRef="X"/></EntryList></SequenceContainer>
-            {}{}{more}</ContainerSet>"#,
-            u(8),
-            derived(
-                "CA",
-                "Abs",
-                "A",
-                r#"<Comparison parameterRef="X" value="1"/>"#
-            ),
-            derived(
-                "CB",
-                "Abs",
-                "B",
-                r#"<Comparison parameterRef="X" value="1"
-                comparisonOperator="&gt;="/>"#
-            ),
-        ),
-        "",
-    )
-}
-
-#[test]
-fn dynamic_container_matching_takes_the_first_on_request() {
-    // The first derived container whose criteria hold, in document order;
-    // none, and Abs alone (contradictory 22; Green Book 4.3.4.8.5.2 and
-    // 5.5).
-    let doc = dynamic_doc("");
-    let got = refused(&doc, "");
-    assert!(
-        got.contains("its other resolutions, first, overlay"),
-        "{got}"
-    );
-    let m = runtime(&doc, "dynamic-match:first");
-    for (data, want) in [
-        // X is 1: CA, though CB matches too.
-        ("0107ee", "1 7 - - 238"),
-        // X is 2: CB.
-        ("020811", "2 - 8 - 17"),
-        // X is 0: Abs alone.
-        ("0011", "0 - - - 17"),
-    ] {
-        let bytes = unhex(data);
-        let node = m.container(m.top(), "/Sat/Main").unwrap();
-        let mut scratch = m.scratch();
-        m.unpack(node, &bytes, &mut scratch).unwrap();
-        let mut store = m.store();
-        store.commit(&scratch).unwrap();
-        let got: Vec<String> = ["X", "A", "B", "C", "T"]
-            .iter()
-            .map(|p| {
-                let slot = m.parameter(m.top(), &format!("/Sat/{p}")).unwrap();
-                match store.get(slot) {
-                    Some(Datum::Int(v)) => v.to_string(),
-                    _ => "-".into(),
-                }
-            })
-            .collect();
-        assert_eq!(got.join(" "), want, "{data}");
-        let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(16);
-        assert_eq!(m.pack(node, &store, &mut out).unwrap(), &bytes[..]);
-    }
-    // The generated Python decodes and encodes the same.
-    let script = r#"
-for h in ["0107ee", "020811", "0011"]:
-    p = sat.Main.decode(bytes.fromhex(h))
-    print(p.x, p.a, p.b, p.t, p.to_bytes().hex())
-"#;
-    if let Some(got) = in_python(&doc, "dynamic-match:first", script) {
-        assert_eq!(
-            got,
-            [
-                "1 7 None 238 0107ee",
-                "2 None 8 17 020811",
-                "0 None None 17 0011",
-            ]
-        );
-    }
-    // The generated C compiles without warnings.
-    if have_cc() {
-        let m = generated(&doc, "dynamic-match:first");
-        let code = c::emit(&m, "test.xtce", None).unwrap();
-        assert_compiles(&code, &["c", "c++"]);
-    }
-    // A container derived from one derived from Abs, and an abstract one
-    // derived from Abs, which the Element Description doesn't speak of.
-    let deeper = r#"<SequenceContainer name="CC"><EntryList>
-        <ParameterRefEntry parameterRef="C"/></EntryList>
-        <BaseContainer containerRef="CB"/></SequenceContainer>"#;
-    let got = refused(&dynamic_doc(deeper), "dynamic-match:first");
-    assert!(got.contains("CB, derived from abstract"), "{got}");
-    assert!(got.contains("is one others derive from"), "{got}");
-    let got = refused(
-        &dynamic_doc(
-            &deeper
-                .replace(r#"name="CC">"#, r#"name="CC" abstract="true">"#)
-                .replace(r#"containerRef="CB""#, r#"containerRef="Abs""#),
-        ),
-        "dynamic-match:first",
-    );
-    assert!(got.contains("CC, derived from abstract"), "{got}");
-    assert!(got.contains("is abstract"), "{got}");
 }
 
 /// A mission whose container Base holds X. CA, holding A, derives from
@@ -4516,18 +4338,13 @@ fn overlay_doc() -> String {
 }
 
 #[test]
-fn dynamic_container_matching_lays_every_match_over_the_others_on_request() {
+fn dynamic_container_matching_lays_every_match_over_the_others() {
     // Every derived container whose criteria hold, each from where the
     // first starts, laid over one another, the packet going on after the
     // furthest; none, and Abs alone (contradictory 22; Green Book
     // 4.3.4.8.5.2 and 5.5).
     let doc = overlay_doc();
-    let got = refused(&doc, "");
-    assert!(
-        got.contains("its other resolutions, first, overlay"),
-        "{got}"
-    );
-    let m = runtime(&doc, "dynamic-match:overlay");
+    let m = runtime(&doc, "");
     let node = m.container(m.top(), "/Sat/Main").unwrap();
     let slot = |p: &str| m.parameter(m.top(), &format!("/Sat/{p}")).unwrap();
     for (data, want) in [
@@ -4562,7 +4379,7 @@ fn dynamic_container_matching_lays_every_match_over_the_others_on_request() {
     store.set(slot("A"), Datum::Int(8)).unwrap();
     let mut out = tcsxtce_parse::buffer::Buffer::with_capacity(16);
     let e = m.pack(node, &store, &mut out).unwrap_err().to_string();
-    assert!(e.contains("lays over one another"), "{e}");
+    assert!(e.contains("laid over one another"), "{e}");
     // The generated Python decodes and encodes the same.
     let script = r#"
 for h in ["010709ee", "02080911", "0011"]:
@@ -4573,7 +4390,7 @@ try:
 except pk.PacketError as e:
     print(e.kind)
 "#;
-    if let Some(got) = in_python(&doc, "dynamic-match:overlay", script) {
+    if let Some(got) = in_python(&doc, "", script) {
         assert_eq!(
             got,
             [
@@ -4586,7 +4403,7 @@ except pk.PacketError as e:
     }
     // The generated C compiles without warnings.
     if have_cc() {
-        let m = generated(&doc, "dynamic-match:overlay");
+        let m = generated(&doc, "");
         let code = c::emit(&m, "test.xtce", None).unwrap();
         assert!(code.contains("xtce_pk_write_overlay_close"), "{code}");
         assert_compiles(&code, &["c", "c++"]);
@@ -4598,7 +4415,7 @@ except pk.PacketError as e:
         r#"<ParameterRefEntry parameterRef="C"/>"#,
     );
     assert_ne!(twin, doc);
-    let m = runtime(&twin, "dynamic-match:overlay");
+    let m = runtime(&twin, "");
     let node = m.container(m.top(), "/Sat/Main").unwrap();
     let mut scratch = m.scratch();
     m.unpack(node, &unhex("010707ee"), &mut scratch).unwrap();
@@ -4606,7 +4423,7 @@ except pk.PacketError as e:
         .unpack(node, &unhex("010709ee"), &mut scratch)
         .unwrap_err();
     let got = m.describe(&e);
-    assert!(got.contains("dynamic-match:overlay"), "{got}");
+    assert!(got.contains("laid over one another, disagree"), "{got}");
     // With nothing after Abs, the packet still ends where CB, the
     // furthest, does, though CA is laid last.
     let last = doc.replace(
@@ -4614,7 +4431,7 @@ except pk.PacketError as e:
         "</EntryList>",
     );
     assert_ne!(last, doc);
-    let m = runtime(&last, "dynamic-match:overlay");
+    let m = runtime(&last, "");
     let node = m.container(m.top(), "/Sat/Main").unwrap();
     let mut scratch = m.scratch();
     m.unpack(node, &unhex("010709"), &mut scratch).unwrap();
@@ -4632,7 +4449,7 @@ except pk.PacketError as e:
         </LocationInContainerInBits></ParameterRefEntry>"#,
     );
     assert_ne!(located, doc);
-    generated(&located, "dynamic-match:overlay,overlap:reject");
+    generated(&located, "overlap:reject");
     // A container derived from one derived from Abs, and an abstract one
     // derived from Abs, which the Element Description doesn't speak of.
     let deeper = |base: &str, abs: &str| {
@@ -4645,10 +4462,10 @@ except pk.PacketError as e:
             ),
         )
     };
-    let got = refused(&deeper("CB", "false"), "dynamic-match:overlay");
+    let got = refused(&deeper("CB", "false"), "");
     assert!(got.contains("CB, derived from abstract"), "{got}");
-    assert!(got.contains("dynamic-match:overlay includes"), "{got}");
-    let got = refused(&deeper("Abs", "true"), "dynamic-match:overlay");
+    assert!(got.contains("the union of the derived containers"), "{got}");
+    let got = refused(&deeper("Abs", "true"), "");
     assert!(got.contains("CC, derived from abstract"), "{got}");
 }
 
@@ -5336,42 +5153,25 @@ fn subset_initial_doc(x_init: &str, last: &str) -> String {
 
 #[test]
 fn subset_initial() {
-    // XTCE doesn't say which elements an entry holding part of an array
-    // starts with (undefined 66). The generated C wrote all of the
-    // initialValue's elements into the part's smaller storage before it
-    // was refused.
+    // An entry holding part of an array starts with the initialValue's
+    // elements at its indices (undefined 66). The generated C wrote all of
+    // the initialValue's elements into the part's smaller storage when
+    // the point was refused by default.
     let two = "<FixedValue>2</FixedValue>";
     let from_n = r#"<DynamicValue><ParameterInstanceRef parameterRef="N"/>
         </DynamicValue>"#;
     let init = r#" initialValue="[1, 2, 3, 4]""#;
     let doc = subset_initial_doc(init, two);
-    for flags in ["", "repeat-initial:each"] {
-        let got = refused(&doc, flags);
-        assert!(got.contains("undefined 66"), "{flags}: {got}");
-        assert!(
-            got.contains("subset-initial:reject rejects it"),
-            "{flags}: {got}"
-        );
-        assert!(got.contains("other resolution, indices"), "{got}");
-    }
-    // The run-time codec refuses it too.
-    let o = options("");
-    let r = Resolutions::parse(o.resolve).unwrap();
-    match dynxtce::Mission::read_from_with(numbered([doc.as_bytes()]), &r) {
-        Err(e) => assert!(
-            e.render(Spelling::CommandLine).contains("undefined 66"),
-            "{e}"
-        ),
-        Ok(_) => panic!("the run-time codec read it"),
-    }
-    // With indices, the part starts with elements 1 and 2, [2, 3], in
-    // two elements' storage; with a size from N, N's initial value 2.
+    let e = Resolutions::parse(["subset-initial:indices"]).unwrap_err();
+    assert!(e.to_string().contains("no issue 'subset-initial'"), "{e}");
+    // The part starts with elements 1 and 2, [2, 3], in two elements'
+    // storage; with a size from N, N's initial value 2.
     let dynamic = subset_initial_doc(init, from_n);
     for (doc, flags, len) in [
-        (&doc, "subset-initial:indices", None),
+        (&doc, "", None),
         (
             &dynamic,
-            "subset-initial:indices,initial-array-count:current",
+            "initial-array-count:current",
             Some("p->x.len = 2;"),
         ),
     ] {
@@ -5609,11 +5409,13 @@ print(p.to_bytes().hex())
 }
 
 #[test]
-fn bit_order_scope_whole_value() {
-    // Ambiguous 2: a 16-bit integer and a string with a 16-bit size tag,
-    // both least significant bit first, most significant byte first. As
-    // one string of bits, 0x1234 is 0010 1100 0100 1000 and the tag 1 is
-    // 1000 0000 0000 0000; "A", 0100 0001, is sent reversed, 1000 0010.
+fn bit_order_reverses_the_bits_within_each_byte() {
+    // Ambiguous 2, settled by the Element Description (4.3.2.2.5.4, p.
+    // 4-26): a 16-bit integer and a string with a 16-bit size tag, both
+    // least significant bit first, most significant byte first, have
+    // each byte's bits reversed, the bytes in byteOrder's order, with no
+    // option. 0x1234 is 0100 1000 0010 1100, the tag 1 is 0000 0000 1000
+    // 0000, and "A", 0100 0001, is sent reversed, 1000 0010.
     let doc = container(
         r#"<IntegerParameterType name="L" signed="false">
             <IntegerDataEncoding sizeInBits="16"
@@ -5628,8 +5430,9 @@ fn bit_order_scope_whole_value() {
             <ParameterRefEntry parameterRef="B"/>"#,
         "",
     );
-    let flags = "bit-order-scope:whole-value";
-    let hex = "2c48800082";
+    // The size tag's bit order is still open (undefined 4).
+    let flags = "string-bit-order:per-byte";
+    let hex = "482c008082";
     let script = format!(
         r#"p = sat.P.decode(bytes.fromhex("{hex}"))
 print(vals(p))
@@ -5643,18 +5446,21 @@ print(p.to_bytes().hex())
     let names = ["/Sat/A".to_string(), "/Sat/B".to_string()];
     let got = unpacked(&m, "/Sat/P", &unhex(hex), &names, debug);
     assert_eq!(got, Ok(vec!["Int(4660)".into(), r#"Str("A")"#.into()]));
-    // The generated Rust and C read the integer as little endian, and the
-    // tag's groups least significant first, through the runtimes that
-    // the Python and the run-time codec use.
+    // The generated Rust and C read the integer as big endian, each byte
+    // reversed, and the tag's groups most significant first, through the
+    // runtimes that the Python and the run-time codec use.
     let m = generated(&doc, flags);
     let rs = rust::emit(&m, "test.xtce", true);
-    assert!(rs.contains("16, true, pk::ByteOrder::Little"), "{rs}");
-    assert!(rs.contains("tag_little: true"), "{rs}");
+    assert!(rs.contains("16, true, pk::ByteOrder::Big"), "{rs}");
+    assert!(rs.contains("tag_little: false"), "{rs}");
     let cs = c::emit(&m, "test.xtce", None).unwrap();
-    assert!(cs.contains("true, XTCE_PK_LITTLE, NULL"), "{cs}");
+    assert!(cs.contains("true, XTCE_PK_BIG, NULL"), "{cs}");
     if have_cc() {
         assert_compiles(&cs, &["c", "c++"]);
     }
+    // The point has no option now.
+    let e = Resolutions::parse(["bit-order-scope:whole-value"]).unwrap_err();
+    assert!(e.to_string().contains("no issue 'bit-order-scope'"), "{e}");
 }
 
 /// A document whose container P holds parameter B, a string with a size
@@ -5723,14 +5529,15 @@ fn size_tag_byte_order() {
     // most-significant-first, tcs-xtce 0's reading, and as-declared.
     reads_a(&doc, "size-tag-byte-order:most-significant-first", "000141");
     reads_a(&doc, "size-tag-byte-order:as-declared", "010041");
-    // Least significant bit first too, the tag's bits are one string,
-    // least significant first, whatever bit-order-scope says, and "A",
-    // 0100 0001, is sent reversed, 1000 0010.
+    // Least significant bit first too, the tag's bytes are least
+    // significant first, each reversed, which makes its bits one string,
+    // least significant first, and "A", 0100 0001, is sent reversed, 1000
+    // 0010.
     let lsb = format!(r#"{le} bitOrder="leastSignificantBitFirst""#);
     let doc_lsb = tagged(&lsb, 16);
     reads_a(
         &doc_lsb,
-        "size-tag-byte-order:as-declared,bit-order-scope:reject",
+        "size-tag-byte-order:as-declared,string-bit-order:per-byte",
         "800082",
     );
     // The generated Rust and C read the tag through the runtimes that

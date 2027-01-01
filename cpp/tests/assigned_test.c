@@ -487,7 +487,7 @@ static void lsb_groups(void) {
 }
 
 /** Checks a 70-bit little-endian integer under
- * partial-byte-order:padded-bytes-reversed: read big endian, its bits are
+ * --match-implementation partial-byte-order:spp: read big endian, its bits are
  * 0x01020304050607083f, whose 9 bytes reversed are the value. */
 static void spp_wide(void) {
 	uint8_t buf[asg_SetSpp_MAX_BYTES];
@@ -962,7 +962,7 @@ static void shared_size(void) {
 	CHECK(any.tag == asg_HdrKind_Kid_tag && any.u.Kid.kid_x == 0xaa);
 }
 
-/** Checks repeated-check:each-copy: each copy's sum8 covers its RecA,
+/** Checks that each copy's sum8 covers its RecA (undefined 31),
  * and a bad one fails decoding. */
 static void each_copy_checked(void) {
 	static const uint8_t want[] = {2, 1, 1, 0x12, 0x12};
@@ -1184,7 +1184,7 @@ static void included_base_transform(void) {
 	CHECK(back.hold_n == 9 && back.flip_a == 1 && back.flip_b == 7);
 }
 
-/** Checks repeated-check:each-copy with a size from FlLen, read before
+/** Checks each copy (undefined 31), its size from FlLen, read before
  * the copies: each copy's sum8 covers its FlA before Flip XORs its two
  * bytes with 0x5A, a bad one fails decoding, and an FlLen other than the
  * bytes Flip makes fails encoding. */

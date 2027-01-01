@@ -35,10 +35,7 @@
     `contradictory 15`_) gives one copy of a segment more than the
     container needs. A segment entry located from the container's end
     is measured by the bits its segments hold, so that one cut short, or
-    to no bits, takes only those. Under ``--resolve-open
-    repeat-back-location:first-copy``, which measures every copy of a
-    repeated entry as the same size, a repeated segment entry one of
-    whose copies is cut short is refused as unsupported. Where the
+    to no bits, takes only those. Where the
     segments have more bits over than the short segment has, so that
     another would be short too, tcs-xtce refuses them as unsupported
     under either reading. Segments that add

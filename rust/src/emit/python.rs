@@ -1357,8 +1357,8 @@ impl<'m> Cx<'m> {
             }
             Encoding::Binary(e) => {
                 let b = match &e.dyn_ {
-                    // A size in bits, laid out as binary-span says where
-                    // it isn't whole bytes (incomplete 6).
+                    // A size in bits, laid out as its span mode says
+                    // where it isn't whole bytes (incomplete 6).
                     Some(d) if e.dyn_bits => format!(
                         "(lambda n: (r.binary(n, {f}), \
                          r.binary_span(n, {}, {f}))[0])({})",
@@ -1374,8 +1374,8 @@ impl<'m> Cx<'m> {
                         e.bits / 8
                     ),
                     // A value that isn't whole bytes is read by its bits,
-                    // then the rest of its last byte under
-                    // binary-span:whole-bytes (incomplete 6), unused bits.
+                    // then the rest of its last byte where it
+                    // is padded (incomplete 6), unused bits.
                     None if e.partial() && e.pad > 0 => format!(
                         "(r.binary({}, {f}), r.pad({}, {f}))[0]",
                         e.bits, e.pad
@@ -3354,8 +3354,8 @@ impl<'m> PythonEmitter<'m> {
             }
             Encoding::Binary(e) if e.dyn_bits => {
                 // A size in bits, held right-aligned in the bytes that
-                // hold its bits, laid out as binary-span says where it
-                // isn't whole bytes (incomplete 6).
+                // hold its bits, laid out as its span mode says where
+                // it isn't whole bytes (incomplete 6).
                 let d = e.dyn_.as_ref().expect("a size in bits").in_bits();
                 self.line(
                     &format!("_bits = {}", self.cx.size(&d, r, f)),
@@ -3410,8 +3410,8 @@ impl<'m> PythonEmitter<'m> {
                 let stmt = cx.write_stmt(vt, x, f, r);
                 self.line(&stmt, depth);
                 // The rest of the last byte of binary data that isn't
-                // whole bytes, under binary-span:whole-bytes (incomplete
-                // 6): zeros.
+                // whole bytes, where it is padded (incomplete 6):
+                // zeros.
                 if let Encoding::Binary(e) = &vt.enc {
                     if e.partial() && e.pad > 0 {
                         self.line(&format!("w.zeros({})", e.pad), depth);
@@ -5699,9 +5699,6 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
         }
         let v_place = |lc: &Shared<Local>| cx.v(lc);
         let a = c.alternative;
-        if let Some(d) = Alternative::before(a, |f| format!("{f} = False")) {
-            self.line(&d, at.depth);
-        }
         let o = Alternative::overlaid(a);
         if let Some(o) = o.as_ref().filter(|o| o.first) {
             self.line(&format!("{} = r.pos", o.start), at.depth);
@@ -5722,14 +5719,9 @@ impl<'m> ReadItems<'m> for PythonEmitter<'m> {
             self.line("if False:", at.depth);
             return;
         }
-        let t: Vec<String> = Alternative::untaken(a, |f| format!("not {f}"))
-            .into_iter()
-            .chain(c.criteria.iter().map(|t| cx.term(t, &v_place)))
-            .collect();
+        let t: Vec<String> =
+            c.criteria.iter().map(|t| cx.term(t, &v_place)).collect();
         self.line(&format!("if {}:", and(&t)), at.depth);
-        if let Some(x) = Alternative::take(a, |f| format!("{f} = True")) {
-            self.line(&x, at.depth + 1);
-        }
         if let Some(o) = o {
             let w = pstr(at.where_);
             self.line(&format!("r.seek({}, 0, {w})", o.start), at.depth + 1);
@@ -6056,18 +6048,13 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
             None => cx.place(n, lc, names),
         };
         let a = c.alternative;
-        if let Some(d) = Alternative::before(a, |f| format!("{f} = False")) {
-            self.e.line(&d, at.depth);
-        }
         let o = Alternative::overlaid(a);
         if let Some(o) = o.as_ref().filter(|o| o.first) {
             self.e.line(&format!("{} = w.pos", o.start), at.depth);
             self.e.line(&format!("{} = {}", o.far, o.start), at.depth);
         }
-        let t: Vec<String> = Alternative::untaken(a, |f| format!("not {f}"))
-            .into_iter()
-            .chain(c.criteria.iter().map(|t| cx.term(t, &place)))
-            .collect();
+        let t: Vec<String> =
+            c.criteria.iter().map(|t| cx.term(t, &place)).collect();
         let arm = c.choice.as_ref().filter(|a| a.checked);
         let arm = arm.filter(|_| refuses_excluded(cx.m));
         if let Some(a) = arm.filter(|a| a.index == 0) {
@@ -6078,9 +6065,6 @@ impl<'m> WriteItems<'m> for PythonWrite<'_, 'm> {
             );
         }
         self.e.line(&format!("if {}:", and(&t)), at.depth);
-        if let Some(x) = Alternative::take(a, |f| format!("{f} = True")) {
-            self.e.line(&x, at.depth + 1);
-        }
         if let Some(a) = arm {
             self.e.line(
                 &format!("{}[{}] = True", a.taken(), a.index),

@@ -435,7 +435,7 @@ fn a_constant_in_segments_is_checked_once_it_is_whole() {
         ),
         "",
     );
-    let m = runtime_of(&text, "segment-order:msb-first", "");
+    let m = runtime_of(&text, "", "");
     assert_eq!(unpack(&m, "/Sat/P", "0102"), "ok");
     let got = unpack(&m, "/Sat/P", "0103");
     assert!(got.starts_with("error Changed: "), "{got}");

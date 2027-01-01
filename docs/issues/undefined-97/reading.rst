@@ -24,25 +24,24 @@
     follows it under the other. Both readings are tcs-xtce's own, applied
     alike in the generated Rust, C and Python and in the run-time codec.
 
-    The same holds for two other constructs that leave out a value
-    given, though they aren't ``IncludeCondition`` entries: the
-    parameters an ``IndirectParameterRefEntry`` can hold but its
-    selecting value didn't choose, and the entries of the containers
-    derived from an abstract one that a container includes but that
-    weren't chosen, as ``dynamic-match:first`` or ``dynamic-match:overlay``
-    chooses them. ``Excluded`` then says which selecting value chose
-    which parameter, or which container was chosen instead, or that none
-    was. Here too only a value that ends up nowhere in the packet is
-    refused: the entries of the abstract container itself are always
-    written, and a value that is also written where an alternative taken
-    holds it, or by another entry outside the group, isn't refused.
+    The same holds for two other constructs that leave out a value given, though
+    they aren't ``IncludeCondition`` entries: the parameters an
+    ``IndirectParameterRefEntry`` can hold but its selecting value didn't
+    choose, and the entries of the containers derived from an abstract one that
+    a container includes but that weren't chosen, as `reading-contradictory-22`_
+    chooses them. ``Excluded`` then says which selecting value chose which
+    parameter, or which container was chosen instead, or that none was. Here too
+    only a value that ends up nowhere in the packet is refused: the entries of
+    the abstract container itself are always written, and a value that is also
+    written where an alternative taken holds it, or by another entry outside the
+    group, isn't refused.
 
     For all three, in the generated code each entry is a field of its
     own, so a field is never written by another entry, and a value given
     for one left out is always refused. A field is written by two
     entries only in the run-time codec, where the entries of one
     parameter in containers laid over one another
-    (``dynamic-match:overlay``) share its slots; there, another entry of
+    (`reading-contradictory-22`_) share its slots; there, another entry of
     one parameter in the packet has no slots of its own, and so is a
     field of its own as well.
 

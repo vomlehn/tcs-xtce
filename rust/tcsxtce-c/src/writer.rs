@@ -787,8 +787,8 @@ pub fn xtce_pk_write_time_to_ctx<'a>(
 }
 
 /// Lays out binary data whose size another value gives in bits, just
-/// written with `xtce_pk_write_binary`, as `--resolve-open binary-span`
-/// says (incomplete 6) where that size isn't whole bytes, as
+/// written with `xtce_pk_write_binary`, as its mode says (incomplete 6)
+/// where that size isn't whole bytes, as
 /// `xtce_pk_read_binary_span` reads it: under `XTCE_PK_SPAN_WHOLE` the
 /// rest of its last byte is written as zeros.
 ///
@@ -1113,8 +1113,9 @@ pub fn xtce_pk_write_copy_out<'a>(
 }
 
 /// Starts laying a container over the containers laid from `start` so far,
-/// which reach `far`, under `--resolve-open dynamic-match:overlay`: saves
-/// their bits in `saved`, makes them zeros, and moves to `start`.
+/// which reach `far`, as the derived containers whose criteria hold are laid
+/// (contradictory 22): saves their bits in `saved`, makes them zeros, and moves
+/// to `start`.
 ///
 /// # Arguments
 ///

@@ -41,5 +41,16 @@ Locations:
   FixedValue, DynamicValue, or DiscreteLookup."
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
+The schema and the Element Description settle it: the value occupies
+its ``SizeInBits`` exactly, the next entry following at once:
+
+* XTCE 1.3 schema, ``BinaryDataEncodingType``'s ``SizeInBits`` (line
+  3865): the bits "this value occupies on the stream", which count only
+  its own bits; ``LocationInContainerInBitsType`` (line 587): the next
+  entry follows "contiguously from the last occupied bit".
+* 660.1-G-2, 4.3.4.8.10.2.2, "referenceLocation Attribute", pp. 4-147
+  and 4-148: entries with no location are placed "back to back" without
+  a gap.
+
 tcs-xtce's reading: `incomplete 6 in the manual
 <tcs-xtce.html#reading-incomplete-6>`__.

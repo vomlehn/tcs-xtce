@@ -1,14 +1,16 @@
 //! Tests of `--resolve-open repeat-encode` (ambiguous 107), what encoding
-//! takes for the copies of an entry with a RepeatEntry, on
-//! `tests/mission/repeat-encode.xtce`: `each-copy`, a value for each copy,
-//! with a count another value gives worked out from their number;
-//! `same-value`, one value written into every copy, with such a count
-//! given by the program; and `reject`, which refuses an entry whose count
-//! can be above 1, though not one whose fixed count is 1. Each reading is
-//! tried in the generated Rust and Python and in the run-time codec, on
-//! a parameter repeated a fixed number of times, one repeated as many
-//! times as another parameter says, a repeated container and a repeated
-//! argument; decoding gives every copy under each.
+//! takes for the copies of an argument entry with a RepeatEntry, on
+//! `tests/mission/repeat-encode.xtce`: `each-copy`, a value for each copy;
+//! `same-value`, one value written into every copy; and `reject`, which
+//! refuses an argument entry whose count can be above 1. The copies of a
+//! parameter or a container each take a value of their own under every
+//! reading, a count another value gives worked out from their number, as
+//! the Element Description makes them samples of one place over time.
+//! Each reading is tried in the generated Rust and Python and in the
+//! run-time codec, on a parameter repeated a fixed number of times, one
+//! repeated as many times as another parameter says, a repeated
+//! container and a repeated argument; decoding gives every copy under
+//! each.
 //! cpp/tests/repeat_encode_test.c runs the generated C. The Makefile
 //! generates the Rust; the Python is generated here. A repeated segment
 //! entry is no copies of a value, but successive segments of one, and
@@ -33,7 +35,7 @@ use tcs_xtce::emit::{c, python};
 use tcsxtce::packet::Packet;
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
-use xtce::{assert_rejects, compile_with, mission, Options};
+use xtce::{compile_with, mission, Options};
 
 /// The readings of the mission, but for `repeat-encode`: the Count is
 /// the number of entries (contradictory 15), and Set's V, which has no
@@ -137,26 +139,10 @@ def attempt(p):
 }
 
 #[test]
-fn reject_refuses_a_count_above_1_and_takes_a_count_of_1() {
-    let once = |count: &str| {
-        mission(
-            &format!(
-                r#"<ParameterTypeSet><IntegerParameterType name="U8"
-                  signed="false"><IntegerDataEncoding sizeInBits="8"/>
-                  </IntegerParameterType></ParameterTypeSet>
-                <ParameterSet><Parameter name="X" parameterTypeRef="U8"/>
-                  </ParameterSet>
-                <ContainerSet><SequenceContainer name="P"><EntryList>
-                  <ParameterRefEntry parameterRef="X"><RepeatEntry><Count>
-                  <FixedValue>{count}</FixedValue></Count></RepeatEntry>
-                  </ParameterRefEntry></EntryList></SequenceContainer>
-                </ContainerSet>"#
-            ),
-            "",
-        )
-    };
-    assert_rejects(&once("2"), &once("1"), "repeat-encode:reject");
-    // Every kind of repeated entry in the mission, each named.
+fn reject_refuses_only_a_repeated_argument() {
+    // A parameter's or a container's copies are samples of one place over
+    // time (660.1-G-2, 4.3.4.8.10.3.1, p. 4-148), each encoded from its
+    // own value, with no option; only an argument's copies are refused.
     let flags = "repeat-count:count-all,repeat-encode:reject";
     let got = match xtce::try_compile_with(&[&doc()], &Options::current(flags))
     {
@@ -164,9 +150,6 @@ fn reject_refuses_a_count_above_1_and_takes_a_count_of_1() {
         Ok(_) => panic!("the mission compiled under {flags}"),
     };
     for want in [
-        "parameter /Rep/X 3 times",
-        "parameter /Rep/X as many times as 'N' gives",
-        "container /Rep/Rec as many times as 'N' gives",
         "argument /Rep/Set#V 2 times",
         "encoding takes a value for each copy or one value written into \
          every copy (ambiguous 107)",
@@ -174,6 +157,9 @@ fn reject_refuses_a_count_above_1_and_takes_a_count_of_1() {
          same-value",
     ] {
         assert!(got.contains(want), "{want:?} not in {got}");
+    }
+    for not in ["parameter /Rep/X", "container /Rep/Rec"] {
+        assert!(!got.contains(not), "{not:?} in {got}");
     }
 }
 
@@ -199,26 +185,16 @@ fn the_generated_rust_takes_a_value_for_each_copy() {
 }
 
 #[test]
-fn the_generated_rust_writes_one_value_into_every_copy() {
-    let f = same::Fixed { x: vec![7], y: 9 };
-    assert_eq!(f.to_bytes().unwrap(), [7, 0, 7, 0, 7, 9]);
+fn the_generated_rust_writes_one_value_into_every_copy_of_an_argument() {
+    assert_eq!(same::Set { v: vec![3] }.to_bytes().unwrap(), [3, 3]);
+    // A parameter's copies each take a value, as under each-copy.
     let f = same::Fixed {
         x: vec![1, 2, 3],
         y: 9,
     };
-    assert_eq!(f.to_bytes().unwrap_err().kind(), "BadSize");
-    // N is the program's to give.
-    let c = same::Counted { n: 3, x: vec![6] };
-    assert_eq!(c.to_bytes().unwrap(), [3, 6, 6, 6]);
-    let r = same::Records {
-        n: 2,
-        rec: vec![same::Rec { a: 5, b: 6 }],
-    };
-    assert_eq!(r.to_bytes().unwrap(), [2, 5, 6, 5, 6]);
-    assert_eq!(same::Set { v: vec![3] }.to_bytes().unwrap(), [3, 3]);
-    // Decoding gives every copy, as under each-copy.
-    let c = same::Counted::decode(&[3, 6, 7, 8]).unwrap();
-    assert_eq!((c.n, c.x), (3, vec![6, 7, 8]));
+    assert_eq!(f.to_bytes().unwrap(), [1, 0, 2, 0, 3, 9]);
+    let c = same::Counted { x: vec![4, 5] };
+    assert_eq!(c.to_bytes().unwrap(), [2, 4, 5]);
 }
 
 #[test]
@@ -245,27 +221,14 @@ print(sat.Counted.decode(bytes([3, 6, 7, 8])).x)
 }
 
 #[test]
-fn the_generated_python_writes_one_value_into_every_copy() {
-    let script = r#"print(attempt(sat.Fixed(x=[7], y=9)))
+fn the_generated_python_writes_one_value_into_every_copy_of_an_argument() {
+    let script = r#"print(attempt(sat.Set(v=[3])))
 print(attempt(sat.Fixed(x=[1, 2, 3], y=9)))
-print(attempt(sat.Counted(n=3, x=[6])))
-print(attempt(sat.Records(n=2, rec=[sat.Rec(a=5, b=6)])))
-print(attempt(sat.Set(v=[3])))
-c = sat.Counted.decode(bytes([3, 6, 7, 8]))
-print(c.n, c.x)
 "#;
     let Some(got) = in_python("repeat-encode:same-value", script) else {
         return;
     };
-    let want = [
-        "070007000709",
-        "error BadSize",
-        "03060606",
-        "0205060506",
-        "0303",
-        "3 [6, 7, 8]",
-    ];
-    assert_eq!(got, want);
+    assert_eq!(got, ["0303", "010002000309"]);
 }
 
 #[test]
@@ -296,46 +259,24 @@ fn the_run_time_codec_takes_a_value_for_each_copy() {
 }
 
 #[test]
-fn the_run_time_codec_writes_one_value_into_every_copy() {
+fn the_run_time_codec_writes_one_value_into_every_copy_of_an_argument() {
     let m = runtime("repeat-encode:same-value");
-    let x = [("X[0]", 7), ("Y", 9)];
-    assert_eq!(
-        packed(&m, "/Rep/Fixed", false, &x).unwrap(),
-        [7, 0, 7, 0, 7, 9]
-    );
-    let x = [("X[0]", 1), ("X[1]", 2), ("X[2]", 3), ("Y", 9)];
-    let got = packed(&m, "/Rep/Fixed", false, &x).unwrap_err();
-    assert!(got.contains("invalid size or count"), "{got}");
-    // N is the program's to give.
-    let x = [("N", 3), ("X[0]", 6)];
-    assert_eq!(packed(&m, "/Rep/Counted", false, &x).unwrap(), [3, 6, 6, 6]);
-    let rec = [("N", 2), ("Rec[0].A", 5), ("Rec[0].B", 6)];
-    assert_eq!(
-        packed(&m, "/Rep/Records", false, &rec).unwrap(),
-        [2, 5, 6, 5, 6]
-    );
     assert_eq!(
         packed(&m, "/Rep/Set", true, &[("V[0]", 3)]).unwrap(),
         [3, 3]
     );
-    // Decoding gives every copy, as under each-copy.
-    let node = m.container(m.top(), "/Rep/Counted").unwrap();
-    let mut scratch = m.scratch();
-    m.unpack(node, &[3, 6, 7, 8], &mut scratch).unwrap();
-    let mut store = m.store();
-    store.commit(&scratch).unwrap();
-    let got: Vec<String> = ["X[0]", "X[1]", "X[2]"]
-        .iter()
-        .map(|e| format!("{:?}", store.get(m.entry(node, e).unwrap()).unwrap()))
-        .collect();
-    assert_eq!(got, ["Int(6)", "Int(7)", "Int(8)"]);
+    // A parameter's copies each take a value, as under each-copy.
+    let x = [("X[0]", 1), ("X[1]", 2), ("X[2]", 3), ("Y", 9)];
+    assert_eq!(
+        packed(&m, "/Rep/Fixed", false, &x).unwrap(),
+        [1, 0, 2, 0, 3, 9]
+    );
 }
 
 /// The readings for [`segment_doc`]: `repeat-encode:reject`, which must
 /// accept it, with the Count as the number of segments (contradictory
-/// 15) and the first segment the most significant (contradictory 20).
-const SEGMENT_FLAGS: &str =
-    "repeat-encode:reject,repeat-count:count-all,segment-order:msb-first";
+/// 15).
+const SEGMENT_FLAGS: &str = "repeat-encode:reject,repeat-count:count-all";
 
 /// A document whose only repeated entry is a segment entry: P holds X, 16
 /// bits, as a ParameterSegmentRefEntry of 8 bits repeated twice, so that

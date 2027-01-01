@@ -27,6 +27,10 @@ Locations:
   1106) and ``ArgumentType``'s (lines 1689 and 1691) give "arrays using
   JSON syntax", and ``ArrayDataTypeType``'s (lines 3195 and 3197) "the
   individual elements of the array", each of the whole array.
+  ``DimensionType`` (lines 3423 and 3429), which an entry's
+  ``DimensionList`` is a list of: for partial entries of an array, a
+  starting and an ending index, counted from zero, which settles the
+  point (see the reading).
 * XTCE 1.2 specification: not addressed.
 * XTCE 1.2 schema: the same ``ArrayParameterRefEntryType`` (lines 367
   and 369) and its ``DimensionList`` (lines 377 and 379); no
@@ -36,7 +40,8 @@ Locations:
 * XTCE 1.1 schema: ``ArrayParameterRefEntryType`` (lines 537 and 539):
   "the entry may represent only a part of the Array"; no array
   ``initialValue``.
-* 660.1-G-2: not addressed.
+* 660.1-G-2: 4.3.2.5.4.1, p. 4-120: an entry's dimension sizes "can be
+  subset", saying nothing of the ``initialValue``.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `undefined 66 in the manual

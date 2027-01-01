@@ -330,11 +330,11 @@ fn readings(column_major: bool, initial: bool) -> &'static str {
         (true, false) => "argument-no-value:zero,array-order:column-major",
         (false, true) => {
             "argument-no-value:zero,array-order:row-major,\
-             subset-initial:indices,json-dimensions:nested"
+             json-dimensions:nested"
         }
         (true, true) => {
             "argument-no-value:zero,array-order:column-major,\
-             subset-initial:indices,json-dimensions:nested"
+             json-dimensions:nested"
         }
     }
 }

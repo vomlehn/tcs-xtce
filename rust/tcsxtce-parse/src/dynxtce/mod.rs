@@ -1256,7 +1256,7 @@ fn entry_owners(
                     // A repeated entry's copies start with its initial
                     // value, under --resolve-open repeat-initial:each,
                     // and an array entry holding some elements with its
-                    // part of the array's, under subset-initial:indices.
+                    // part of the array's (undefined 66).
                     let init = l.initial.as_ref();
                     let mut more = Vec::new();
                     if expand(&l.key, &[], l.vt(), init, false, &mut more)

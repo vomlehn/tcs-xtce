@@ -1,5 +1,5 @@
-//! Tests of `--resolve-open union-size` (incomplete 41): under
-//! `dynamic-match:overlay`, a matched derived container that gives its own
+//! Tests of `--resolve-open union-size` (incomplete 41): a matched derived
+//! container, laid over the others (contradictory 22), that gives its own
 //! BinaryEncoding/SizeInBits, on `tests/mission/union-size.xtce`, as the
 //! user decided it on 2026-12-30. Under `reject`, the default, the
 //! mission is refused, naming `declared-size`. Under `declared-size`,
@@ -32,14 +32,13 @@ use tcsxtce_parse::model::Error;
 use tcsxtce_parse::setting::Spelling;
 use xtce::{compile_with, try_compile_with, Options};
 
-/// The readings of the other issues the mission reaches: the overlay
-/// (contradictory 22), a size from a value that may be less than the
-/// entries (incomplete 36), and padding that must be zero (undefined 6).
-const OTHERS: &str = "dynamic-match:overlay,size-overrun:runtime-error,\
-                      unused-bits:must-be-zero";
+/// The readings of the other issues the mission reaches: a size from a
+/// value that may be less than the entries (incomplete 36), and padding
+/// that must be zero (undefined 6).
+const OTHERS: &str = "size-overrun:runtime-error,unused-bits:must-be-zero";
 
 /// [`OTHERS`], with `union-size:declared-size`.
-const DECLARED: &str = "dynamic-match:overlay,size-overrun:runtime-error,\
+const DECLARED: &str = "size-overrun:runtime-error,\
                         unused-bits:must-be-zero,union-size:declared-size";
 
 /// One case: its container, the bytes decoded, as hex, the values
@@ -193,15 +192,6 @@ fn reject_refuses_each_matched_container_with_its_own_size() {
     ] {
         assert!(got.contains(part), "{part:?} not in {got}");
     }
-}
-
-#[test]
-fn first_takes_a_matched_container_size_whatever_union_size_says() {
-    // Under dynamic-match:first, only one container is taken, and the
-    // point isn't reached: union-size:reject refuses nothing.
-    let flags = "dynamic-match:first,size-overrun:runtime-error,\
-                 unused-bits:must-be-zero";
-    compile_with(&[&doc()], &Options::current(flags));
 }
 
 /// Decodes a case's bytes with a generated Rust packet type and encodes

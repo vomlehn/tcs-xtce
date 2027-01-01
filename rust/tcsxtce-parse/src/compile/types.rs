@@ -4042,26 +4042,24 @@ impl Compiler<'_> {
             s.tag_little = true;
         }
         if lsb {
-            let bytes = match &enc {
-                Encoding::String(_) => Some("a string encoding"),
-                Encoding::Binary(_) => Some("a binary encoding"),
-                _ => None,
-            };
-            if let Some(kind) = bytes {
-                if self.resolve.is("string-bit-order", "reject") {
-                    // XTCE describes bitOrder only for numbers (undefined
-                    // 4).
-                    return rejected(
-                        "string-bit-order",
-                        where_,
-                        &format!(
-                            "{kind} with bitOrder leastSignificantBitFirst, \
-                             but XTCE describes bitOrder only for numbers, \
-                             and doesn't say what it means for a string's \
-                             or binary data's bytes (undefined 4)"
-                        ),
-                    );
-                }
+            // A string's or binary data's bytes are each least significant
+            // bit first, as the Element Description has bitOrder in every
+            // encoding order the bits within each byte (4.3.2.2.5.4, p.
+            // 4-26); whether a string's size tag takes that bit order is
+            // left open (undefined 4).
+            let tagged = matches!(
+                &enc,
+                Encoding::String(s) if s.size_tag_bits.is_some()
+            );
+            if tagged && self.resolve.is("string-bit-order", "reject") {
+                return rejected(
+                    "string-bit-order",
+                    where_,
+                    "a string encoding with a size tag and bitOrder \
+                     leastSignificantBitFirst, and XTCE doesn't say whether \
+                     the string's bitOrder lays out its size tag too \
+                     (undefined 4)",
+                );
             }
             // Each byte is a group of 8 bits read in that order.
             match &mut enc {
@@ -4069,22 +4067,14 @@ impl Compiler<'_> {
                     s.lsb = true;
                     if let Some(tag) = s.size_tag_bits.filter(|t| *t > 8) {
                         // The size tag is an integer in the string's bit
-                        // order, its bytes most significant first:
-                        // bit-order-scope reads it (ambiguous 2), or, not
-                        // whole bytes, partial-bit-order (undefined 3).
+                        // order, its bytes in the order size-tag-byte-order
+                        // gives them, each byte's bits reversed, as the
+                        // Element Description has it (ambiguous 2); or,
+                        // not whole bytes, as partial-bit-order reads it
+                        // (undefined 3).
                         let partial = tag % 8 != 0;
                         if !partial {
-                            let what = format!("{where_}'s size tag");
-                            let declared =
-                                if tag_le { Order::Le } else { Order::Be };
-                            let (_, order) = bit_order_scope(
-                                true,
-                                tag,
-                                declared,
-                                &self.resolve,
-                                &what,
-                            )?;
-                            s.tag_little = order == Order::Le;
+                            s.tag_little = tag_le;
                         } else {
                             match self.resolve.get("partial-bit-order") {
                                 "whole-value" => s.tag_little = true,
@@ -4111,9 +4101,10 @@ impl Compiler<'_> {
                             return unsupported(format!(
                                 "{where_}: a {tag}-bit size tag with \
                                  bitOrder leastSignificantBitFirst, not \
-                                 whole bytes or read as one value \
-                                 (\x02--resolve-open bit-order-scope:\
-                                 whole-value); tcs-xtce reads such a tag in \
+                                 whole bytes or read as one little-endian \
+                                 value (\x02--resolve-open \
+                                 size-tag-byte-order:as-declared); \
+                                 tcs-xtce reads such a tag in \
                                  at most 128 bits, a limitation of its own \
                                  (see Limitations in the manual): make it \
                                  128 bits or fewer"
@@ -4595,9 +4586,8 @@ impl Compiler<'_> {
     ///
     /// The character set: XTCE's, or for UTF-16 and UTF-32 without a byte
     /// order of their own and a little-endian byteOrder, `UTF-16/LE` and
-    /// `UTF-32/LE` (little endian after the byte order mark), unless
-    /// `--resolve-open utf-byte-order:always-big-endian` writes them big
-    /// endian; or, as `--match-implementation utf-byte-order` copies,
+    /// `UTF-32/LE` (little endian after the byte order mark); or, as
+    /// `--match-implementation utf-byte-order` copies,
     /// `UTF-16/J` (as Java reads and writes `UTF-16`) or `UTF-16BE` and the
     /// like (with no mark).
     ///
@@ -4677,29 +4667,16 @@ impl Compiler<'_> {
             }
             None => {}
         }
-        // Which of byteOrder and the mark wins is open (contradictory 1):
-        // `--resolve-open utf-byte-order:always-big-endian` writes big endian
-        // after the mark, as Java does UTF-16, whatever byteOrder says.
-        // Big endian, both write it so; decoding follows the mark either
-        // way.
-        if le && self.resolve.is("utf-byte-order", "reject") {
-            return rejected(
-                "utf-byte-order",
-                where_,
-                &format!(
-                    "encoding {cs} with byteOrder {bo} is written in that \
-                 order by one reading and big endian by another, each \
-                 after a byte order mark that says so (contradictory 1)"
-                ),
-            );
-        }
-        Ok(
-            if le && self.resolve.is("utf-byte-order", "follow-byte-order") {
-                format!("{cs}/LE")
-            } else {
-                cs.to_string()
-            },
-        )
+        // The mark says which order follows it, and byteOrder "Describes
+        // the endianness of the encoded value" (XTCE 1.3 schema, lines
+        // 3994, 4397 and 4412), so a little-endian byteOrder writes it
+        // little endian after a mark that says so (contradictory 1).
+        // Decoding follows the mark.
+        Ok(if le {
+            format!("{cs}/LE")
+        } else {
+            cs.to_string()
+        })
     }
 
     /// Compiles a StringDataEncoding.
@@ -5202,12 +5179,12 @@ impl Compiler<'_> {
                 // data when the packet is read (the user's decision
                 // Q-175-F, 2026-12-27). Otherwise the data is read by its
                 // bits, held right-aligned as binary-partial:right-aligned
-                // says (undefined 5), and laid out as binary-span says
-                // (incomplete 6; the user's decision Q-175-F2,
-                // 2026-12-30).
+                // says (undefined 5), and occupying its bits alone, the
+                // next entry following at once (incomplete 6; the user's
+                // decision Q-175-F2, 2026-12-30).
                 if !self.resolve.is("binary-partial", "reject") {
                     b.dyn_bits = true;
-                    b.dyn_span = i64::from(self.span_mode());
+                    b.dyn_span = i64::from(tcsxtce::packet::SPAN_EXACT);
                 }
                 b.dyn_ = Some(*d);
                 Ok(b)
@@ -5247,34 +5224,10 @@ impl Compiler<'_> {
                 }
                 // Otherwise held right-aligned, as binary-partial:
                 // right-aligned says (undefined 5). It occupies its bits
-                // alone, the next entry following at once, under
-                // binary-span:exact-bits, and under reject, which
-                // refuses where the readings differ when the packet is
-                // laid out; under whole-bytes, the rest of its last byte
-                // too (incomplete 6).
-                let mut b = BinaryEnc::new(bits);
-                if self.resolve.is("binary-span", "whole-bytes") {
-                    b.pad = (8 - bits % 8) % 8;
-                }
-                Ok(b)
+                // alone, the next entry following at once, as its
+                // SizeInBits is the bits it occupies (incomplete 6).
+                Ok(BinaryEnc::new(bits))
             }
-        }
-    }
-
-    /// Gives how binary data whose size another value gives in bits is
-    /// laid out where that size isn't whole bytes, as `--resolve-open
-    /// binary-span` says (incomplete 6).
-    ///
-    /// # Returns
-    ///
-    /// The runtime's `SPAN_EXACT`, `SPAN_WHOLE` or `SPAN_REJECT`.
-    fn span_mode(&self) -> u8 {
-        if self.resolve.is("binary-span", "whole-bytes") {
-            tcsxtce::packet::SPAN_WHOLE
-        } else if self.resolve.is("binary-span", "reject") {
-            tcsxtce::packet::SPAN_REJECT
-        } else {
-            tcsxtce::packet::SPAN_EXACT
         }
     }
 
@@ -6678,69 +6631,6 @@ fn schema_float_size(format: &str, bits: i64) -> bool {
     }
 }
 
-/// Lays out a little-endian value of more than a byte that isn't whole
-/// bytes as `--resolve-open partial-byte-order:lsb-first-fill` reads
-/// undefined 3: each octet's bits numbered from its least significant end,
-/// and the value's bits filling them from its least significant bit up,
-/// as C bit fields are on a little-endian machine. That numbers bits
-/// within an octet, the reading of bitOrder (ambiguous 1) tcs-xtce
-/// otherwise doesn't take, so it reads only a value whose bitOrder is
-/// absent: taken as agreeing with it, though the schema's default is
-/// mostSignificantBitFirst. A leastSignificantBitFirst value never comes
-/// here, as `partial-bit-order` alone lays one out (see [`byte_order`]).
-///
-/// # Arguments
-///
-/// * `e`       - The XTCE data encoding.
-/// * `bits`    - The size of the value in bits.
-/// * `resolve` - How what XTCE leaves open is resolved.
-/// * `where_`  - What it belongs to, for error messages.
-///
-/// # Returns
-///
-/// The bit and byte order: not least significant bit first, as the layout
-/// numbers its own bits, and [`Order::LeYamcs`], the layout Yamcs gives
-/// with `--match-implementation partial-byte-order:yamcs`.
-///
-/// # Errors
-///
-/// Unsupported, if bitOrder is mostSignificantBitFirst, which the layout
-/// contradicts, or if the value is more than 64 bits.
-fn lsb_first_fill(
-    e: EncRef<'_>,
-    bits: i64,
-    resolve: &crate::resolve::Resolutions,
-    where_: &str,
-) -> Result<(bool, Order)> {
-    // Under --match-implementation bit-order, bitOrder isn't read, and so
-    // can't contradict the layout.
-    let msb = e.bit_order() == Some(x::BitOrderType::MostSignificantBitFirst)
-        && resolve.departs("bit-order").is_none();
-    if msb {
-        return unsupported(format!(
-            "{where_}: a {bits}-bit little-endian value with bitOrder \
-             mostSignificantBitFirst under \x02--resolve-open \
-             partial-byte-order:lsb-first-fill, which numbers the bits of \
-             each octet from its least significant end, as C bit fields \
-             are on a little-endian machine; an explicit \
-             mostSignificantBitFirst contradicts that: remove the bitOrder, \
-             or give partial-byte-order its reading padded-bytes-reversed, \
-             which reads a mostSignificantBitFirst value, or its reading \
-             reject"
-        ));
-    }
-    if bits > 64 {
-        return unsupported(format!(
-            "{where_}: a {bits}-bit little-endian value under \
-             \x02--resolve-open partial-byte-order:lsb-first-fill, which takes \
-             at most 64 bits: make the value 64 bits or fewer, or give \
-             partial-byte-order another of its readings, reject or \
-             padded-bytes-reversed"
-        ));
-    }
-    Ok((false, Order::LeYamcs))
-}
-
 /// Reads the bit order and byte order of an encoding. A byte order list
 /// must give the significance of each of a whole number of bytes once; a
 /// list that amounts to big or little endian is that.
@@ -6763,14 +6653,12 @@ fn lsb_first_fill(
 /// once. Unsupported, if the value is more than a byte but not whole
 /// bytes, and little endian or least significant bit first, which XTCE
 /// leaves undefined, unless `--resolve-open
-/// partial-byte-order:padded-bytes-reversed` (for most significant bit
-/// first), `partial-byte-order:lsb-first-fill` (for little endian with no
-/// bitOrder), `partial-byte-order:octet-groups` (for little endian, most
-/// significant bit first) or `partial-bit-order` (for least significant
-/// bit first, which it alone reads, in either byte order) reads it; also
-/// where `partial-byte-order:lsb-first-fill` meets a value it can't read:
-/// one whose bitOrder is mostSignificantBitFirst, which the layout
-/// contradicts, or one of more than 64 bits.
+/// partial-byte-order:octet-groups` (for little endian, most significant
+/// bit first) or `partial-bit-order` (for least significant bit first,
+/// which it alone reads, in either byte order) reads it, or
+/// `--match-implementation partial-byte-order:yamcs` or
+/// `partial-byte-order:spp` copies a tool's layout; also a little-endian
+/// value of more than 64 bits under `partial-byte-order:yamcs`.
 pub(crate) fn byte_order(
     e: EncRef<'_>,
     bits: i64,
@@ -6783,7 +6671,7 @@ pub(crate) fn byte_order(
     // kept, not removed.
     let bo = e.byte_order().unwrap_or("mostSignificantByteFirst");
     if bo == "leastSignificantByteFirst"
-        && resolve.departs("partial-byte-order").is_some()
+        && resolve.departs("partial-byte-order") == Some("c-bit-field")
     {
         // Yamcs's layout, as C bit fields are on a little-endian machine,
         // which ignores bitOrder.
@@ -6814,12 +6702,19 @@ pub(crate) fn byte_order(
             _ => {
                 // A reading of partial-byte-order other than reject might
                 // be taken to read it: say that it doesn't.
+                let spp = resolve.departs("partial-byte-order")
+                    == Some("padded-bytes-reversed");
                 let unread = match resolve.get("partial-byte-order") {
                     r if le && r != "reject" => format!(
                         "; \x02--resolve-open partial-byte-order:{r} \
                          doesn't read it, as partial-bit-order alone lays \
                          out a leastSignificantBitFirst value"
                     ),
+                    _ if le && spp => "; \x02--match-implementation \
+                         partial-byte-order:spp doesn't read it, as \
+                         partial-bit-order alone lays out a \
+                         leastSignificantBitFirst value"
+                        .to_string(),
                     _ => String::new(),
                 };
                 return crate::resolve::rejected(
@@ -6835,16 +6730,19 @@ pub(crate) fn byte_order(
             }
         }
     }
-    if open && le && resolve.is("partial-byte-order", "lsb-first-fill") {
-        return lsb_first_fill(e, bits, resolve, where_);
-    }
-    if open && le && resolve.is("partial-byte-order", "padded-bytes-reversed") {
-        // space_packet_parser's reading of undefined 3, which takes the
-        // field's own bits, padded at the most significant end. It
-        // ignores bitOrder, which XTCE defines: a value of
-        // leastSignificantBitFirst, which partial-bit-order reads above,
-        // is read so only when --match-implementation bit-order:spp
-        // copies that too, which leaves `lsb` false.
+    if open
+        && le
+        && resolve.departs("partial-byte-order")
+            == Some("padded-bytes-reversed")
+    {
+        // space_packet_parser's layout (6.2.0, xtce/encodings.py,
+        // IntegerDataEncoding._get_raw_value): the field's bits read as a
+        // big-endian number, then its bytes, padded to whole bytes at the
+        // most significant end, reversed, which may give a value wider
+        // than sizeInBits. It ignores bitOrder, which XTCE defines: a
+        // value of leastSignificantBitFirst, which partial-bit-order reads
+        // above, is read so only when --match-implementation
+        // bit-order:spp copies that too, which leaves `lsb` false.
         return Ok((false, Order::LeSpp));
     }
     // (A byte order list must be whole bytes, which is checked below.)
@@ -6869,7 +6767,7 @@ pub(crate) fn byte_order(
         );
     }
     if bo == "mostSignificantByteFirst" {
-        return bit_order_scope(lsb, bits, Order::Be, resolve, where_);
+        return Ok((lsb, Order::Be));
     }
     if bo == "leastSignificantByteFirst" {
         return Ok((lsb, Order::Le));
@@ -6909,62 +6807,12 @@ pub(crate) fn byte_order(
         return refuse();
     }
     if sig == (0..n).rev().collect::<Vec<_>>() {
-        return bit_order_scope(lsb, bits, Order::Be, resolve, where_);
+        return Ok((lsb, Order::Be));
     }
     if sig == (0..n).collect::<Vec<_>>() {
         return Ok((lsb, Order::Le));
     }
-    bit_order_scope(lsb, bits, Order::List(sig), resolve, where_)
-}
-
-/// Lays out a value of whole bytes as `--resolve-open bit-order-scope`
-/// says (ambiguous 2): whether `leastSignificantBitFirst` reverses the
-/// bits within each byte, the bytes ordered as `byteOrder` says
-/// (`per-byte`), or the whole value's bits (`whole-value`), which puts
-/// its least significant bit first whatever `byteOrder` says, as
-/// `partial-bit-order:whole-value` does for a value that isn't whole bytes.
-/// The two differ only for a value of more than a byte, least
-/// significant bit first, whose bytes aren't least significant first.
-///
-/// # Arguments
-///
-/// * `lsb`     - Whether the value is least significant bit first.
-/// * `bits`    - The size of the value in bits.
-/// * `order`   - The byte order `byteOrder` gives it.
-/// * `resolve` - How what XTCE leaves open is resolved.
-/// * `where_`  - What it belongs to, for error messages.
-///
-/// # Returns
-///
-/// Whether the least significant bit is first, and the byte order.
-///
-/// # Errors
-///
-/// Unsupported, where the readings differ, under `bit-order-scope:reject`.
-fn bit_order_scope(
-    lsb: bool,
-    bits: i64,
-    order: Order,
-    resolve: &crate::resolve::Resolutions,
-    where_: &str,
-) -> Result<(bool, Order)> {
-    if !lsb || bits <= 8 || order == Order::Le {
-        return Ok((lsb, order));
-    }
-    match resolve.get("bit-order-scope") {
-        "per-byte" => Ok((lsb, order)),
-        "whole-value" => Ok((true, Order::Le)),
-        _ => rejected(
-            "bit-order-scope",
-            where_,
-            &format!(
-                "a {bits}-bit value with bitOrder leastSignificantBitFirst, \
-                 its bytes not least significant first, and XTCE's Element \
-                 Description can be read as reversing the bits within each \
-                 byte or the whole value's bits (ambiguous 2)"
-            ),
-        ),
-    }
+    Ok((lsb, Order::List(sig)))
 }
 
 /// Reads a string type's SizeRangeInCharacters, as `--resolve-open

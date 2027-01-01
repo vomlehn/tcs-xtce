@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- The Green Book's pattern with dynamic secondary header matching
-     (660.1-G-2, 6.2.5, p. 6-3), for the dynamic-match:overlay reading of
-     resolve-open (contradictory 22). The Makefile generates its Rust with
-     dynamic-match:overlay and derived-match:first;
+     (660.1-G-2, 6.2.5, p. 6-3), whose matching derived containers are laid
+     over one another (contradictory 22). The Makefile generates its Rust
+     with derived-match:first;
      rust/tests/dynamic_overlay.rs tests it, generates its C and Python,
      and reads it into the run-time codec itself. The time stamps, reached
      only as candidates of SecondaryHeader, aren't packets of their own,

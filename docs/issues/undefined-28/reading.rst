@@ -9,9 +9,18 @@
     Book makes ``containerEnd`` depend on "a known fixed size or range"
     and nothing gives its start; so is an entry located from the end of an
     included container whose size only its entries give. ``--resolve-open
-    end-not-last:fit``, ``end-self-sized:after-previous`` and
-    ``end-unsized-container:packet-end`` read each of these instead (see
-    `Resolving open issues: --resolve-open`_). Under ``end-not-last:fit``
+    end-not-last:fit`` and ``end-unsized-container:packet-end`` read the
+    first and the last of these instead (see `Resolving open issues:
+    --resolve-open`_). An entry whose size only decoding it tells has no
+    reading, and ``end-self-sized:reject`` refuses it: reading it after
+    the entry before it, as earlier versions' ``after-previous`` did,
+    would let it end short of the place its location gives, with zeros
+    between, but the schema makes the place the entry's end ("the
+    location refers to the end of the entry", ``ReferenceLocationType``,
+    XTCE 1.3 schema, line 830), as the Element Description's worked
+    ``containerEnd`` example does (5.3.2.2.4, p. 5-5). Reading it so that
+    it ends exactly at the place would contradict nothing, but isn't
+    built. Under ``end-not-last:fit``
     decoding places the entry its distance back from the end of the data,
     the schema's ``LocationInContainerInBitsType`` (XTCE 1.3, line 585)
     making ``containerEnd`` an offset from the container's end, and reads

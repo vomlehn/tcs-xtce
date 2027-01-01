@@ -1,10 +1,10 @@
-//! Tests of `--resolve-open binary-span` (incomplete 6) applied when the
-//! packet is read, to binary data whose size in bits another value gives
-//! at run time and that need not be whole bytes (the user's decision
-//! Q-175-F2, 2026-12-30), in the generated Rust, C and Python and in the
-//! run-time codec, decoding and encoding. The Makefile generates the Rust
-//! of `tests/mission/binary-span.xtce` under `exact-bits`, `whole-bytes`
-//! and `reject`; its C and Python are generated here.
+//! Tests of binary data whose size in bits another value gives at run
+//! time and that need not be whole bytes (incomplete 6; the user's
+//! decision Q-175-F2, 2026-12-30): it occupies its bits alone, the next
+//! entry following at once, in the generated Rust, C and Python and in
+//! the run-time codec, decoding and encoding. The Makefile generates the
+//! Rust of `tests/mission/binary-span.xtce`; its C and Python are
+//! generated here.
 //!
 //! Each case is a packet's bytes, and what every codec makes of them: the
 //! values decoded, then the bytes encoding those values gives, which are
@@ -12,14 +12,9 @@
 
 mod support;
 
-#[path = "mission/binary_span_exact.rs"]
+/// The mission's Rust.
+#[path = "mission/binary_span.rs"]
 mod exact;
-
-#[path = "mission/binary_span_whole.rs"]
-mod whole;
-
-#[path = "mission/binary_span_reject.rs"]
-mod reject;
 
 use std::process::Command;
 use tcsxtce::packet::{Packet, PacketError};
@@ -30,7 +25,7 @@ use tcsxtce_parse::dynxtce::{self, numbered, Datum, Resolutions};
 /// occupies must be zero (unused-bits, undefined 6).
 const OTHERS: &str = "binary-partial:right-aligned,unused-bits:must-be-zero";
 
-/// A decoding case: the binary-span reading, the packet's container, its
+/// A decoding case: the layout, exact-bits, the packet's container, its
 /// bytes in hexadecimal, and what decoding and encoding again give.
 type Case = (&'static str, &'static str, &'static str, &'static str);
 
@@ -49,36 +44,15 @@ const CASES: &[Case] = &[
     ("exact-bits", "Looked", "01a3", "1 0a 3 01a3"),
     ("exact-bits", "Looked", "03ab30", "3 ab 3 03ab30"),
     ("exact-bits", "Pair", "04ab", "4 0a 0b 04ab"),
-    // Z follows after the rest of X's byte, which must be zero.
-    ("whole-bytes", "Follows", "04a030", "4 0a 3 04a030"),
-    ("whole-bytes", "Follows", "04a530", "error Unused"),
-    ("whole-bytes", "Follows", "08ab30", "8 ab 3 08ab30"),
-    ("whole-bytes", "Ends", "04a0", "4 0a 04a0"),
-    ("whole-bytes", "Looked", "01a030", "1 0a 3 01a030"),
-    ("whole-bytes", "Pair", "04a0b0", "4 0a 0b 04a0b0"),
-    // Refused where the readings place what follows X differently;
-    // taken where X is whole bytes, or ends the packet.
-    ("reject", "Follows", "04a3", "error BinarySpan"),
-    ("reject", "Follows", "08ab30", "8 ab 3 08ab30"),
-    ("reject", "Ends", "04a0", "4 0a 04a0"),
-    ("reject", "Looked", "01a3", "error BinarySpan"),
-    ("reject", "Looked", "03ab30", "3 ab 3 03ab30"),
-    ("reject", "Pair", "04ab", "error BinarySpan"),
-    ("reject", "Pair", "08abcd", "8 ab cd 08abcd"),
 ];
 
-/// An encoding case: the binary-span reading, the packet's container, its
+/// An encoding case: the layout, exact-bits, the packet's container, its
 /// values as in [`CASES`], and what encoding them gives.
 const ENCODED: &[Case] = &[
-    // Under reject, values the readings lay out differently.
-    ("reject", "Follows", "4 0a 3", "encode BinarySpan"),
-    ("reject", "Looked", "1 0a 3", "encode BinarySpan"),
-    ("reject", "Pair", "4 0a 0b", "encode BinarySpan"),
     // X's byte holds bits above its 4.
     ("exact-bits", "Follows", "4 1a 3", "encode OutOfRange"),
     // X's bytes are more than its bits take.
     ("exact-bits", "Follows", "4 0a00 3", "encode BadSize"),
-    ("whole-bytes", "Follows", "4 0a 3", "04a030"),
 ];
 
 /// Gives the bytes of hexadecimal text.
@@ -185,20 +159,12 @@ macro_rules! rust_encode {
 fn the_generated_rust_lays_out_bits_a_value_sizes() {
     for &(reading, packet, data, want) in CASES {
         let data = unhex(data);
-        let got = match reading {
-            "exact-bits" => rust_case!(exact, packet, &data),
-            "whole-bytes" => rust_case!(whole, packet, &data),
-            _ => rust_case!(reject, packet, &data),
-        };
+        let got = rust_case!(exact, packet, &data);
         assert_eq!(got, want, "{reading} {packet}");
     }
     for &(reading, packet, values, want) in ENCODED {
         let v: Vec<&str> = values.split(' ').collect();
-        let got = match reading {
-            "exact-bits" => rust_encode!(exact, packet, v),
-            "whole-bytes" => rust_encode!(whole, packet, v),
-            _ => rust_encode!(reject, packet, v),
-        };
+        let got = rust_encode!(exact, packet, v);
         assert_eq!(got, want, "{reading} {packet} {values}");
     }
 }
@@ -208,7 +174,7 @@ fn the_generated_rust_lays_out_bits_a_value_sizes() {
 /// # Arguments
 ///
 /// * `lang`    - The language: `c` or `python`.
-/// * `reading` - The binary-span reading.
+/// * `reading` - The layout the cases name, for messages.
 ///
 /// # Returns
 ///
@@ -219,10 +185,9 @@ fn the_generated_rust_lays_out_bits_a_value_sizes() {
 /// If tcs-xtce fails.
 fn generate(lang: &str, reading: &str) -> String {
     let mission = support::top().join("tests/mission/binary-span.xtce");
-    let readings = format!("{OTHERS},binary-span:{reading}");
     let out = Command::new(env!("CARGO_BIN_EXE_tcs-xtce"))
         .arg(&mission)
-        .args(["-", "--lang", lang, "--resolve-open", &readings])
+        .args(["-", "--lang", lang, "--resolve-open", OTHERS])
         .output()
         .unwrap();
     let err = String::from_utf8_lossy(&out.stderr);
@@ -231,13 +196,13 @@ fn generate(lang: &str, reading: &str) -> String {
 }
 
 /// The readings in the order the cases name them.
-const READINGS: [&str; 3] = ["exact-bits", "whole-bytes", "reject"];
+const READINGS: [&str; 1] = ["exact-bits"];
 
 /// Lists a reading's cases, decoding ones and then encoding ones.
 ///
 /// # Arguments
 ///
-/// * `reading` - The binary-span reading.
+/// * `reading` - The layout the cases name, for messages.
 ///
 /// # Returns
 ///
@@ -495,7 +460,7 @@ fn the_generated_python_lays_out_bits_a_value_sizes() {
 ///
 /// # Arguments
 ///
-/// * `reading` - The binary-span reading.
+/// * `reading` - The layout the cases name, for messages.
 ///
 /// # Returns
 ///
@@ -503,8 +468,7 @@ fn the_generated_python_lays_out_bits_a_value_sizes() {
 fn runtime(reading: &str) -> dynxtce::Mission {
     let path = support::top().join("tests/mission/binary-span.xtce");
     let doc = std::fs::read_to_string(path).unwrap();
-    let readings = format!("{OTHERS},binary-span:{reading}");
-    let r = Resolutions::parse([readings.as_str()]).unwrap();
+    let r = Resolutions::parse([OTHERS]).unwrap();
     dynxtce::Mission::read_from_with(numbered([doc.as_bytes()]), &r)
         .unwrap_or_else(|e| panic!("{reading}: {e}"))
 }

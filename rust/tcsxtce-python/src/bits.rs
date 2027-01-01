@@ -729,8 +729,7 @@ impl Reader {
     }
 
     /// Reads a little-endian field as Yamcs lays one out, for
-    /// `--match-implementation partial-byte-order:yamcs` and `--resolve-open
-    /// partial-byte-order:lsb-first-fill`.
+    /// `--match-implementation partial-byte-order:yamcs`.
     ///
     /// # Arguments
     ///
@@ -755,7 +754,7 @@ impl Reader {
     }
 
     /// Reads a little-endian field as space_packet_parser reads one, for
-    /// `--resolve-open partial-byte-order:padded-bytes-reversed`.
+    /// `--match-implementation partial-byte-order:spp`.
     ///
     /// # Arguments
     ///
@@ -871,9 +870,9 @@ impl Reader {
         self.with(|r| r.pad(bits, F)).or_raise(field)
     }
 
-    /// Lays out binary data whose size another value gives in bits, just
-    /// read with `binary`, as `--resolve-open binary-span` says
-    /// (incomplete 6) where that size isn't whole bytes.
+    /// Lays out binary data whose size another value gives in bits, just read
+    /// with `binary`, as its mode says (incomplete 6) where that size isn't
+    /// whole bytes.
     ///
     /// # Arguments
     ///
@@ -884,7 +883,7 @@ impl Reader {
     ///
     /// # Errors
     ///
-    /// `PacketError` `BinarySpan` where `binary-span:reject` refuses the
+    /// `PacketError` `BinarySpan` where `SPAN_REJECT` refuses the
     /// packet, `BadSize` for data least significant bit first of more
     /// than a byte that isn't whole bytes, and as `pad`'s.
     fn binary_span(
@@ -1749,8 +1748,8 @@ impl Writer {
     }
 
     /// Lays out binary data whose size another value gives in bits, just
-    /// written with `binary`, as `--resolve-open binary-span` says
-    /// (incomplete 6) where that size isn't whole bytes, as the reader's
+    /// written with `binary`, as its mode says (incomplete 6) where that size
+    /// isn't whole bytes, as the reader's
     /// `binary_span` reads it: under `SPAN_WHOLE` the rest of its last
     /// byte is written as zeros.
     ///
@@ -1925,9 +1924,9 @@ impl Writer {
         Ok(PyBytes::new(py, &out))
     }
 
-    /// Starts laying a container over the containers laid from a bit so
-    /// far, under `--resolve-open dynamic-match:overlay`: saves their bits,
-    /// makes them zeros, and moves to where they start.
+    /// Starts laying a container over the containers laid from a bit so far, as
+    /// the derived containers whose criteria hold are laid (contradictory 22):
+    /// saves their bits, makes them zeros, and moves to where they start.
     ///
     /// # Arguments
     ///

@@ -2509,7 +2509,7 @@ fn transforms_and_a_checksum_are_given_their_inputs() {
 
 #[test]
 fn each_sized_transformed_copy_is_checked_on_its_own() {
-    // repeated-check:each-copy with a size from FlLen, read before the
+    // Each copy checked (undefined 31), its size from FlLen, read before the
     // copies: each copy's sum8 covers its FlA before Flip XORs its two
     // bytes with 0x5A, so 01 01 is 5B 5B on the wire and 12 12 is 48 48.
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
