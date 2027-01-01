@@ -9052,57 +9052,39 @@ const SIGNED_ENC_MAIN: &str = r#"int main(void)
 #[test]
 fn signed_encoding() {
     // What an uncalibrated integer type's signed does where it disagrees
-    // with its encoding (contradictory 54): nothing under keep-raw, the
-    // default; the bits read as the type's sign says under wrap; refused
-    // under reject. A calibrated type's raw value is the encoding's under
-    // every reading. In the generated Python run, the C run, the Rust
-    // emitted and the run-time codec, for parameters and arguments.
-    let got = refused(SIGNED_ENC, "signed-encoding:reject");
-    assert!(got.contains("(contradictory 54)"), "{got}");
-    assert!(got.contains("signed=\"false\""), "{got}");
-    assert!(got.contains("signed-encoding"), "{got}");
+    // with its encoding (contradictory 54): nothing, with no option, as
+    // signed "should not be confused with the encoding type for the raw
+    // value" (XTCE 1.3 schema, line 3664). A calibrated type's raw value
+    // is the encoding's too. In the generated Python run, the C run, the
+    // Rust emitted and the run-time codec, for parameters and arguments.
     // C, calibrated, is packed from its engineering value, which needs
     // its calibrator inverted (undefined 158).
-    for (flags, a, b) in [
-        ("calibrator-inverse:invert", -1, 255),
-        (
-            "signed-encoding:keep-raw,calibrator-inverse:invert",
-            -1,
-            255,
-        ),
-        (
-            "signed-encoding:tcsxtce-0,calibrator-inverse:invert",
-            -1,
-            255,
-        ),
-        ("signed-encoding:wrap,calibrator-inverse:invert", 255, -1),
-    ] {
-        let script = format!(
-            r#"print(vals(sat.P.decode(bytes.fromhex("ffffff"))))
+    let flags = "calibrator-inverse:invert";
+    let (a, b) = (-1, 255);
+    let script = format!(
+        r#"print(vals(sat.P.decode(bytes.fromhex("ffffff"))))
 print(sat.P(a={a}, b={b}, c=255).to_bytes().hex())
 "#
-        );
-        if let Some(got) = in_python(SIGNED_ENC, flags, &script) {
-            assert_eq!(got, [format!("[{a}, {b}, 255]"), "ffffff".into()]);
-        }
-        let g = generated(SIGNED_ENC, flags);
-        let rs = rust::emit(&g, "test.xtce", true);
-        let (ta, tb) = if a < 0 { ("i8", "u8") } else { ("u8", "i8") };
-        assert!(rs.contains(&format!("pub a: {ta},")), "{flags}: {rs}");
-        assert!(rs.contains(&format!("pub b: {tb},")), "{flags}: {rs}");
-        let cs = c::emit(&g, "test.xtce", None).unwrap();
-        let main =
-            SIGNED_ENC_MAIN.replace("SET", &format!("p.a = {a}; p.b = {b};"));
-        if let Some(got) = run_c(&cs, &main) {
-            assert_eq!(got, format!("{a} {b} 255\nffffff\n"), "{flags}");
-        }
-        let m = runtime(SIGNED_ENC, flags);
-        let names = ["/Sat/A", "/Sat/B", "/Sat/C"].map(String::from);
-        let got = unpacked(&m, "/Sat/P", &[0xff; 3], &names, debug);
-        let want = [a, b, 255].map(|v| format!("{:?}", Datum::Int(v.into())));
-        assert_eq!(got, Ok(want.to_vec()), "{flags}");
+    );
+    if let Some(got) = in_python(SIGNED_ENC, flags, &script) {
+        assert_eq!(got, [format!("[{a}, {b}, 255]"), "ffffff".into()]);
     }
-    // Arguments alike.
+    let g = generated(SIGNED_ENC, flags);
+    let rs = rust::emit(&g, "test.xtce", true);
+    assert!(rs.contains("pub a: i8,"), "{rs}");
+    assert!(rs.contains("pub b: u8,"), "{rs}");
+    let cs = c::emit(&g, "test.xtce", None).unwrap();
+    let main = SIGNED_ENC_MAIN.replace("SET", &format!("p.a = {a}; p.b = {b};"));
+    if let Some(got) = run_c(&cs, &main) {
+        assert_eq!(got, format!("{a} {b} 255\nffffff\n"));
+    }
+    let m = runtime(SIGNED_ENC, flags);
+    let names = ["/Sat/A", "/Sat/B", "/Sat/C"].map(String::from);
+    let got = unpacked(&m, "/Sat/P", &[0xff; 3], &names, debug);
+    let want = [a, b, 255].map(|v| format!("{:?}", Datum::Int(v.into())));
+    assert_eq!(got, Ok(want.to_vec()));
+    // Arguments alike: an unsigned type on a twosComplement encoding takes
+    // -1, not 255.
     let cmd = mission(
         "",
         r#"<ArgumentTypeSet><IntegerArgumentType name="UT" signed="false">
@@ -9114,24 +9096,22 @@ print(sat.P(a={a}, b={b}, c=255).to_bytes().hex())
         <ArgumentRefEntry argumentRef="A"/></EntryList>
         </CommandContainer></MetaCommand></MetaCommandSet>"#,
     );
-    let got = refused(&cmd, "signed-encoding:reject");
-    assert!(got.contains("(contradictory 54)"), "{got}");
-    let script = "print(sat.C(a=255).to_bytes().hex())\n";
-    if let Some(got) = in_python(&cmd, "signed-encoding:wrap", script) {
+    let script = "print(sat.C(a=-1).to_bytes().hex())\n";
+    if let Some(got) = in_python(&cmd, "", script) {
         assert_eq!(got, ["ff"]);
     }
-    // A signed type on BCD has no two's complement form under wrap; a
-    // calibrated one is read as its encoding says.
+    // A signed type on BCD reads the digits as they are, as the Element
+    // Description's signed BCD rows allow (660.1-G-2, Table 4-7).
     let bcd = SIGNED_ENC.replace(
         r#"<IntegerDataEncoding sizeInBits="8"/>"#,
         r#"<IntegerDataEncoding sizeInBits="8" encoding="BCD"/>"#,
     );
-    let got = refused(&bcd, "signed-encoding:wrap");
-    assert!(got.contains("no two's complement form"), "{got}");
-    assert!(got.contains("signed-encoding:keep-raw"), "{got}");
-    generated(&bcd, "signed-encoding:keep-raw");
-    // This version's default is keep-raw, as the user approved.
-    assert_eq!(Resolutions::default().get("signed-encoding"), "keep-raw");
+    generated(&bcd, "");
+    // The option that chose among readings is gone.
+    for gone in ["keep-raw", "reject", "wrap", "tcsxtce-0"] {
+        let flag = format!("signed-encoding:{gone}");
+        assert!(Resolutions::parse([flag.as_str()]).is_err(), "{flag}");
+    }
 }
 
 #[test]

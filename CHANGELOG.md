@@ -32,8 +32,8 @@ how to get the old behaviour back where there is a way.
 - Every `--resolve-open` issue now refuses by default what its readings
   would read differently, and the message names the readings that relax
   it. Give `--resolve-open all:tcsxtce-0` for the defaults of 0.8.1, or
-  `ISSUE:READING` for one issue. Two issues keep a reading as their
-  default: `path-scope` (`upward`) and `signed-encoding` (`keep-raw`).
+  `ISSUE:READING` for one issue. `path-scope` keeps a reading as its
+  default, `upward`.
   ([#103](https://github.com/vomlehn/tcs-xtce/pull/103),
   [#143](https://github.com/vomlehn/tcs-xtce/pull/143))
 - The refusal of each issue is named `reject`, and a failure only at run
@@ -756,6 +756,14 @@ how to get the old behaviour back where there is a way.
   is what every version now does, and `--match-implementation
   polynomial-terms:yamcs` still keeps only the last term of an
   exponent, as Yamcs does.
+- An uncalibrated integer type's value is always its encoding's,
+  whatever its `signed` says, and `--resolve-open signed-encoding` is
+  gone with its readings: the schema says `signed` describes the
+  engineering value and is not to be confused with the raw encoding
+  (contradictory 54, in [the issues document][issues]). `keep-raw`,
+  the old default and tcs-xtce 0's reading, is what every version now
+  does; `wrap`, which read the bits as the type's sign said, and
+  `reject` are gone.
 
 ### Added
 

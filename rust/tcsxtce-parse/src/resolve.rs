@@ -49,18 +49,13 @@ pub const NO_REJECT: [&str; 6] = [
 /// in turn, as Yamcs does, although the Element Description reads as
 /// `exact`, an exception the user made to following it and to never
 /// making another implementation's behaviour the default, with a note
-/// asking the XTCE committee to settle the point; `signed-encoding`
-/// (contradictory 54, 2026-12-20) keeps the schema's reading, which
-/// tcs-xtce has always taken, as its refusal would refuse every integer
-/// type whose encoding is unsigned and whose `signed` is left at its
-/// default; `frame-too-long` (undefined 193, 2026-12-31, Q-long-1) cuts a
+/// asking the XTCE committee to settle the point; `frame-too-long` (undefined 193, 2026-12-31, Q-long-1) cuts a
 /// variable frame stream's frame longer than the largest container it
 /// holds to that container's size and decodes it, an exception the user
 /// made to the rule that the most restrictive reading is the default; its
 /// tcsxtce-0 pin gives `reject`, as tcs-xtce 0 dropped such a frame
 /// without a word, which no reading does.
-pub const REJECT_NOT_DEFAULT: [&str; 3] =
-    ["frame-too-long", "path-scope", "signed-encoding"];
+pub const REJECT_NOT_DEFAULT: [&str; 2] = ["frame-too-long", "path-scope"];
 
 /// Rows of [`NOT_IMPLEMENTED`] or [`NOT_BUILT`] by issue: each tag with
 /// its rows, each a resolution and why, as build.rs writes them from the
@@ -1721,7 +1716,6 @@ mod tests {
             let first = match is.tag {
                 "frame-too-long" => "truncate",
                 "path-scope" => "upward",
-                "signed-encoding" => "keep-raw",
                 t => {
                     assert!(!REJECT_NOT_DEFAULT.contains(&t), "{t}");
                     "reject"

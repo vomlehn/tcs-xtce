@@ -14347,41 +14347,29 @@ lines 4075 and 4167) decide only what a document may hold.</p>
 </li>
 <li><p id="reading-contradictory-54"><strong>What</strong> <tt class="docutils literal">signed</tt> <strong>means, and its values</strong> (<a class="reference external" href="xtce-issues.html#contradictory-54">contradictory 54</a>).
 The XML form is not in doubt: tcs-xtce reads <tt class="docutils literal">signed</tt> as the
-schema's <tt class="docutils literal">xs:boolean</tt>, <tt class="docutils literal">true</tt> or <tt class="docutils literal">false</tt>. What it means is
-chosen by <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">signed-encoding</span></tt>, and only for an
-uncalibrated integer type, argument and parameter types alike. A
-calibrated type's <tt class="docutils literal">signed</tt> is the sign of the value its calibrator
-gives, which both sources allow, and its raw value is the encoding's
-under every reading; that covers <tt class="docutils literal">BCD</tt> and <tt class="docutils literal">packedBCD</tt> too, whose
-raw digits are unsigned while a calibrator may give negative values.</p>
-<p>The readings differ only for an uncalibrated type whose <tt class="docutils literal">signed</tt>
-disagrees with its encoding: <tt class="docutils literal"><span class="pre">signed=&quot;false&quot;</span></tt> on a
-<tt class="docutils literal">twosComplement</tt>, <tt class="docutils literal">signMagnitude</tt> or <tt class="docutils literal">onesComplement</tt> encoding,
-or <tt class="docutils literal"><span class="pre">signed=&quot;true&quot;</span></tt>, which is the schema's default, on an
-<tt class="docutils literal">unsigned</tt>, <tt class="docutils literal">BCD</tt> or <tt class="docutils literal">packedBCD</tt> one.</p>
-<ul class="simple">
-<li><tt class="docutils literal"><span class="pre">signed-encoding:keep-raw</span></tt>, the default, follows the schema:
-<tt class="docutils literal">signed</tt> says nothing of the raw value, and the value is the
-encoding's, so that an 8-bit <tt class="docutils literal">twosComplement</tt> <tt class="docutils literal">FF</tt> is -1
-whatever <tt class="docutils literal">signed</tt> says. tcs-xtce 0 read it so, and
-<tt class="docutils literal"><span class="pre">signed-encoding:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it. It is
-the default though <tt class="docutils literal">reject</tt> is offered, an exception the user
-approved to the rule that the most restrictive reading is the
-default: <tt class="docutils literal">reject</tt> would refuse every uncalibrated type on an
-<tt class="docutils literal">unsigned</tt> encoding that leaves <tt class="docutils literal">signed</tt> at its default, which
-is most of them.</li>
-<li><tt class="docutils literal"><span class="pre">signed-encoding:reject</span></tt> refuses such a type, naming the issue.</li>
-<li><tt class="docutils literal"><span class="pre">signed-encoding:wrap</span></tt> lets the type's <tt class="docutils literal">signed</tt> govern, as the
-Element Description ties it to the encoding: the encoding's bits
-are read as unsigned for an unsigned type and as two's complement
-for a signed one, and written the same way, so that <tt class="docutils literal">FF</tt> is 255
-for <tt class="docutils literal"><span class="pre">signed=&quot;false&quot;</span></tt> on a <tt class="docutils literal">twosComplement</tt> encoding, and -1 for
-<tt class="docutils literal"><span class="pre">signed=&quot;true&quot;</span></tt> on an <tt class="docutils literal">unsigned</tt> one. A signed type on a
-<tt class="docutils literal">BCD</tt> or <tt class="docutils literal">packedBCD</tt> encoding is refused, as decimal digits have
-no two's complement form; so is a signed type on a 1-bit encoding
-while <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">signed-one-bit:reject</span></tt> refuses a 1-bit two's
-complement value (<a class="reference external" href="xtce-issues.html#undefined-21">undefined 21</a>).</li>
-</ul>
+schema's <tt class="docutils literal">xs:boolean</tt>, <tt class="docutils literal">true</tt> or <tt class="docutils literal">false</tt>. It describes the
+engineering value, never the raw encoding: an integer type's value is
+its encoding's, whatever <tt class="docutils literal">signed</tt> says, for argument and parameter
+types alike, calibrated or not. An 8-bit <tt class="docutils literal">twosComplement</tt> <tt class="docutils literal">FF</tt> is
+-1 for <tt class="docutils literal"><span class="pre">signed=&quot;false&quot;</span></tt> too, and an <tt class="docutils literal">unsigned</tt> <tt class="docutils literal">FF</tt> is 255 for
+<tt class="docutils literal"><span class="pre">signed=&quot;true&quot;</span></tt>, the schema's default; a signed type on a <tt class="docutils literal">BCD</tt>
+or <tt class="docutils literal">packedBCD</tt> encoding reads its digits as they are. A calibrated
+type's <tt class="docutils literal">signed</tt> is the sign of the value its calibrator gives.</p>
+<p>Why no option: the schema's annotation of <tt class="docutils literal">signed</tt> says it is about
+the engineering value and &quot;should not be confused with the encoding
+type for the raw value&quot; (XTCE 1.3 schema, lines 3617 and 3664; XTCE
+1.2 schema, lines 3464 and 3511), and the specification makes a
+type's attributes hints on how the value is stored (XTCE 1.3,
+6.1.2.1). Reading the raw bits as <tt class="docutils literal">signed</tt> says is the confusion
+the annotation warns against. The Element Description's tables pair
+<tt class="docutils literal">signed</tt> with the encoding, but they also list signed BCD
+encodings (660.1-G-2, Table 4-7, p. 4-112), which reading the bits by
+<tt class="docutils literal">signed</tt> couldn't hold, so they don't make <tt class="docutils literal">signed</tt> govern the
+raw value. Earlier versions had a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for the
+point, <tt class="docutils literal"><span class="pre">signed-encoding</span></tt>, whose default, <tt class="docutils literal"><span class="pre">keep-raw</span></tt>, tcs-xtce 0's
+reading, is what tcs-xtce now always does; its reading <tt class="docutils literal">wrap</tt>, which
+read the encoding's bits as the type's <tt class="docutils literal">signed</tt> says, and its
+<tt class="docutils literal">reject</tt> are gone.</p>
 </li>
 <li><p id="reading-contradictory-55"><strong>A</strong> <tt class="docutils literal"><span class="pre">UTF-16</span></tt> <strong>example without room for its mark</strong> (<a class="reference external" href="xtce-issues.html#contradictory-55">contradictory
 55</a>). tcs-xtce follows the schema: the mark is inside the size, so the
@@ -15697,10 +15685,10 @@ chose to follow Yamcs here, an exception both to following the Element
 Description where XTCE is silent and to never making another
 implementation's behaviour the default, and a note asks the XTCE
 committee to settle the point (<a class="reference internal" href="#reading-undefined-91">reading-undefined-91</a>).
-<tt class="docutils literal"><span class="pre">signed-encoding</span></tt> defaults to <tt class="docutils literal"><span class="pre">keep-raw</span></tt>, the schema's reading,
-which tcs-xtce has always taken, as its refusal would refuse every
-integer type whose encoding is unsigned and whose <tt class="docutils literal">signed</tt> is left at
-its default (<a class="reference internal" href="#reading-contradictory-54">reading-contradictory-54</a>).</p>
+<tt class="docutils literal"><span class="pre">frame-too-long</span></tt> defaults to <tt class="docutils literal">truncate</tt>, cutting a variable frame
+stream's frame longer than the largest container it holds to that
+container's size, an exception the user made to the rule that the most
+restrictive reading is the default (<a class="reference internal" href="#reading-undefined-193">reading-undefined-193</a>).</p>
 <p>A resolution may also be <tt class="docutils literal"><span class="pre">tcsxtce-&lt;major&gt;</span></tt>, which takes the resolution
 that tcs-xtce's major version <tt class="docutils literal">&lt;major&gt;</tt> took by default. Defaults
 change only with a major version, so a mission that names one keeps the
@@ -19317,26 +19305,6 @@ Source: the Element Description, 4.4.5.3.7, p. 4-178.</td>
 <td>A <tt class="docutils literal">VariableFrameStream</tt>'s flag of fewer than 2 bits is refused as
 unsupported (<a class="reference external" href="xtce-issues.html#undefined-29">undefined 29</a>). It is the only resolution, as no
 reasonable reading exists (see <a class="reference internal" href="#reading-undefined-29">reading-undefined-29</a>).</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">signed-encoding</span></tt></td>
-<td><tt class="docutils literal"><span class="pre">keep-raw</span></tt></td>
-<td>An uncalibrated integer type's value is its encoding's, whatever its
-<tt class="docutils literal">signed</tt> says (<a class="reference external" href="xtce-issues.html#contradictory-54">contradictory 54</a>). The default, though <tt class="docutils literal">reject</tt>
-is offered, as the user approved; it was the default before 1.0, and
-<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the XTCE 1.3 schema's annotation of
-<tt class="docutils literal">signed</tt> (line 3664).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>An uncalibrated integer type whose <tt class="docutils literal">signed</tt> disagrees with its
-encoding is refused.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">wrap</tt></td>
-<td>The encoding's bits are read and written as the type's <tt class="docutils literal">signed</tt>
-says: unsigned for an unsigned type, two's complement for a signed
-one; a signed type on a BCD encoding is refused. Source: the Element
-Description's <tt class="docutils literal">signed</tt> (660.1-G-2, 4.3.2.4.4.4, p. 4-86).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">signed-one-bit</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

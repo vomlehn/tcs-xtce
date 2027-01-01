@@ -40,6 +40,8 @@ Locations:
 tcs-xtce's reading: `contradictory 54 in the manual
 <tcs-xtce.html#reading-contradictory-54>`__.
 
-``--resolve-open signed-encoding`` chooses the reading, with the
-resolutions ``keep-raw``, the default, ``reject`` and ``wrap``: see the
-manual.
+Why no option: the schema says ``signed`` is about the engineering value and
+is not to be confused with the raw encoding, and the Element Description's
+own signed BCD rows (Table 4-7, p. 4-112) show that its tables don't make
+``signed`` govern the raw bits, so an integer's value is its encoding's,
+whatever ``signed`` says.

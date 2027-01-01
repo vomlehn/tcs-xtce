@@ -7763,10 +7763,10 @@ chose to follow Yamcs here, an exception both to following the Element
 Description where XTCE is silent and to never making another
 implementation's behaviour the default, and a note asks the XTCE
 committee to settle the point (`reading-undefined-91`_).
-``signed-encoding`` defaults to ``keep-raw``, the schema's reading,
-which tcs-xtce has always taken, as its refusal would refuse every
-integer type whose encoding is unsigned and whose ``signed`` is left at
-its default (`reading-contradictory-54`_).
+``frame-too-long`` defaults to ``truncate``, cutting a variable frame
+stream's frame longer than the largest container it holds to that
+container's size, an exception the user made to the rule that the most
+restrictive reading is the default (`reading-undefined-193`_).
 
 A resolution may also be ``tcsxtce-<major>``, which takes the resolution
 that tcs-xtce's major version ``<major>`` took by default. Defaults
