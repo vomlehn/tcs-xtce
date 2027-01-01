@@ -2541,9 +2541,25 @@ mod tests {
         assert!(!check(&d).has_errors(), "{:?}", check(&d).problems);
         let o = convert(&d, Version::V1_3, &Answers::new());
         assert!(!o.done());
-        assert_eq!(o.needs.len(), 1, "{:?}", o.needs);
+        // Two things are unsaid: the reading of a 1.2 Variable string with
+        // both a size and a TerminationChar (contradictory 7), and the
+        // lookup's defaultValue, which 1.3 needs.
+        let keys: Vec<&str> = o.needs.iter().map(|n| n.key.as_str()).collect();
+        let default = "SpaceSystem[S]/TelemetryMetaData/ParameterTypeSet/\
+            StringParameterType[s]/StringDataEncoding/Variable/\
+            DiscreteLookupList@defaultValue";
+        assert_eq!(
+            keys,
+            ["resolve-open:string-sizes", default],
+            "{:?}",
+            o.needs
+        );
         let mut a = Answers::new();
-        a.insert(o.needs[0].key.clone(), "0".to_string());
+        a.insert(
+            "resolve-open:string-sizes".to_string(),
+            "tag-or-terminator".to_string(),
+        );
+        a.insert(default.to_string(), "0".to_string());
         let o = convert(&d, Version::V1_3, &a);
         assert!(o.done(), "{:?} {:?}", o.refused, o.needs);
         assert!(o.doc.unwrap().write().contains("defaultValue=\"0\""));
