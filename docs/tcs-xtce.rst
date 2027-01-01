@@ -5726,7 +5726,10 @@ Sending a command
    set of a meta-command with no verifiers at all, which the Element
    Description settles: its suspensions start at its release, and its
    parameters to set are made then too, every stage being taken as
-   reached from release. Such a
+   reached from release; and but for a parameter to set at
+   ``complete`` of a meta-command with verifiers but no
+   ``CompleteVerifier``, which the schema settles: it is set once all
+   the command's verifiers have passed. Such a
    meta-command's ``Interlock`` is refused like any other, and under
    ``assumed`` is released when the command is; tcs-xtce 0.8.1 and
    earlier read it so, as they read every such wait (see

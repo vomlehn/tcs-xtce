@@ -626,11 +626,12 @@ impl<'a> Compiler<'a> {
     /// Rejects, as `--resolve-open stage-without-verifier:reject` asks,
     /// an Interlock or an alarm suspension that waits for a stage which
     /// none of the meta-command's verifiers, with its bases', checks
-    /// (incomplete 12), and a parameter to set at such a stage on a
-    /// meta-command that has some verifiers (the user, 2026-12-27,
-    /// Q-180-1), and, as `verifier-restricted:reject` asks, an Interlock
-    /// or an alarm suspension whose stage is reached as a verifier with
-    /// an ArgumentRestrictionList says (undefined 156), and, under
+    /// (incomplete 12), and a parameter to set at such a stage other than
+    /// `complete` on a meta-command that has some verifiers (the user,
+    /// 2026-12-27, Q-180-1, and 2026-12-31, Q-dp-3), and, as
+    /// `verifier-restricted:reject` asks, an Interlock or an alarm
+    /// suspension whose stage is reached as a verifier with an
+    /// ArgumentRestrictionList says (undefined 156), and, under
     /// `verifier-restricted:present-always`, as
     /// `restricted-stage-empty:reject` asks, the same one, as nothing
     /// says what the wait does when the command is sent with argument
@@ -642,7 +643,14 @@ impl<'a> Compiler<'a> {
     /// when; under `stage-without-verifier:assumed` it is reached when the
     /// stage before it is. A parameter to set on a meta-command with no
     /// verifiers at all is never refused here, as the Element Description
-    /// takes such a command to have completed. `release`, which
+    /// takes such a command to have completed; nor is one at `complete`
+    /// on a meta-command with verifiers but no CompleteVerifier, which
+    /// the schema sets once all the command's verifications have passed
+    /// (`ParameterToSetType`, XTCE 1.3 lines 2255 and 2274; the user,
+    /// 2026-12-31, Q-dp-3), a FailedVerifier, which isn't a step in the
+    /// order of stages, not counting. It is walked back like an
+    /// `assumed` one, for the restricted verifiers of the stages before
+    /// it. `release`, which
     /// no verifier checks, and `failed`, which isn't a step in the order
     /// of stages, are never refused here; nor is an alarm suspension of a
     /// meta-command with no verifiers at all, its bases' included, which
@@ -727,11 +735,20 @@ impl<'a> Compiler<'a> {
                 true,
             ));
         }
+        // Whether the meta-command has a verifier of a stage in the order,
+        // which a parameter to set at complete waits for.
+        let staged = verifiers.iter().any(|v| v.stage != "Failed");
         for (what, attribute, stage, setting) in waiting {
             let Some(mut at) = STAGES.iter().position(|(s, _)| *s == stage)
             else {
                 continue;
             };
+            // A parameter to set at complete is set once the command's
+            // verifications have all passed, as the schema says
+            // (incomplete 12; the user, 2026-12-31, Q-dp-3): no missing
+            // verifier refuses it.
+            let missing_refused =
+                missing_refused && !(setting && stage == "complete" && staged);
             loop {
                 let element = STAGES[at].1;
                 let stage_of = &element[..element.len() - "Verifier".len()];

@@ -4,10 +4,13 @@
     waits for, or one of whose alarm suspensions starts at, a stage
     that none of its verifiers, its bases' included, checks is refused
     as unsupported, and so is one with some verifiers one of whose
-    ``ParameterToSet`` is made at such a stage: XTCE takes such a stage
-    as completed only for a parameter to set, and doesn't say when
-    (`incomplete 12`_). ``release``, which no verifier checks, and
-    ``failed`` are never refused under this setting, and nor is an
+    ``ParameterToSet`` is made at such a stage before ``complete``: XTCE
+    takes such a stage as completed only for a parameter to set, and
+    doesn't say when (`incomplete 12`_). A ``ParameterToSet`` at
+    ``complete`` is set once all the command's verifiers have passed, as
+    the schema says, under either resolution. ``release``, which no
+    verifier checks, and ``failed`` are never refused under this
+    setting, and nor is an
     alarm suspension or a ``ParameterToSet`` of a meta-command with no
     verifiers at all, which the Element Description settles. Its
     ``Interlock`` is refused like any other: the Element Description

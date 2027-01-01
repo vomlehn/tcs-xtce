@@ -17,23 +17,43 @@
     settles it, as `Where the Element Description settles a point`_
     says.
 
-    For a ``ParameterToSet`` on a meta-command with some verifiers, an
-    ``Interlock`` and an alarm suspension, which the Element Description
-    doesn't settle, ``--resolve-open stage-without-verifier`` chooses:
-    ``reject``, the default, refuses a meta-command whose ``Interlock``
-    (its own or its nearest base's) waits for such a stage, one of whose
-    alarm suspensions starts at one, or one with verifiers whose
-    ``ParameterToSet`` (its own or a base's) has a
-    ``setOnVerification`` naming one; ``assumed`` takes the stage as
-    reached when the stage before it is, and reports it as given.
-    ``tcsxtce-0`` takes ``assumed``. The Element Description takes such
-    a stage as completed for a parameter to set (4.4.5.3.7), but doesn't
-    say when, which the XTCE 1.3 schema's "after the command has been
-    verified" (``ParameterToSetType``'s annotation, line 2255) doesn't
-    settle either, and so the parameter to set on a command with
-    verifiers is the point's too (the user, 2026-12-27, Q-180-1). A suspension or a
-    parameter to set at ``release``, the default for a suspension, is
-    never refused, and nor is one, or an ``Interlock``, at ``failed``,
+    A ``ParameterToSet`` at ``complete``, given or by default, on a
+    meta-command with verifiers but no ``CompleteVerifier``, its bases'
+    included, is set once all the command's verifiers have passed
+    (``failed`` not being a stage in the order, a ``FailedVerifier``
+    doesn't count as one), and is never refused for the missing
+    verifier (the user, 2026-12-31, Q-dp-3). Why no option: the XTCE 1.3
+    schema sets the parameter "after the command has been verified (all
+    verifications have passed)" (``ParameterToSetType``'s annotation,
+    line 2255), and by default "when the command have all verifications
+    complete" (``setOnVerification``'s annotation, line 2274), and the
+    Element Description (4.4.5.3.7, p. 4-178) takes the stage as
+    completed where no ``CompleteVerifier`` is given, whether the
+    command has other verifiers or none. When the stages are reached in
+    order this is the moment ``assumed`` gives, the last verifier's
+    passing. A stage before it whose every verifier has an
+    ``ArgumentRestrictionList`` is still `reading-undefined-156`_'s.
+
+    For a ``ParameterToSet`` at a stage other than ``complete`` on a
+    meta-command with some verifiers, an ``Interlock`` and an alarm
+    suspension, which no document settles, ``--resolve-open
+    stage-without-verifier`` chooses: ``reject``, the default, refuses a
+    meta-command whose ``Interlock`` (its own or its nearest base's)
+    waits for such a stage, one of whose alarm suspensions starts at
+    one, or one with verifiers whose ``ParameterToSet`` (its own or a
+    base's) has a ``setOnVerification`` naming one before ``complete``;
+    ``assumed`` takes the stage as reached when the stage before it is,
+    and reports it as given. ``tcsxtce-0`` takes ``assumed``. The
+    Element Description takes such a stage as completed for a parameter
+    to set (4.4.5.3.7), but doesn't say when, and the schema's "all
+    verifications have passed" conflicts with taking it when the stage
+    before it is, as later verifications may not have passed by then
+    (the user, 2026-12-27, Q-180-1). A ``ParameterToSet`` at ``complete``
+    on a meta-command whose only verifiers are ``FailedVerifier``
+    elements is left to this setting too, as no verifier it has marks a
+    stage in the order, and its passing would mean the command failed.
+    A suspension or a parameter to set at ``release``, the default for
+    a suspension, is never refused, and nor is one, or an ``Interlock``, at ``failed``,
     which `reading-undefined-154`_ and `reading-undefined-155`_ cover
     for a parameter to set. Nor is an alarm suspension of a meta-command
     with no verifiers at all, its bases' included: the Element

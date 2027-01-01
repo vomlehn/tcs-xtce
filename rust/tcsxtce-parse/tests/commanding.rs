@@ -1378,11 +1378,14 @@ fn a_stage_without_a_verifier_is_read_as_incomplete_12_says() {
 fn a_parameter_to_set_at_a_stage_without_a_verifier_is_incomplete_12s() {
     // Incomplete 12 for a parameter to set (the user, 2026-12-27,
     // Q-180-1): on a meta-command with some verifiers, a ParameterToSet
-    // whose setOnVerification names a stage none of them checks is
-    // refused under stage-without-verifier:reject, the default, naming
-    // the parameter, the stage, the missing verifier and the setting that
-    // relaxes it; assumed reads it, the stage reached when the one before
-    // it is.
+    // whose setOnVerification names a stage before complete that none of
+    // them checks is refused under stage-without-verifier:reject, the
+    // default, naming the parameter, the stage, the missing verifier and
+    // the setting that relaxes it; assumed reads it, the stage reached
+    // when the one before it is. One at complete is set once all the
+    // command's verifiers have passed, as the schema says, under both
+    // (the user, 2026-12-31, Q-dp-3; see
+    // a_parameter_to_set_at_complete_waits_for_every_verifier).
     let reject = "stage-without-verifier:reject";
     let assumed = "stage-without-verifier:assumed";
     let to_set = |at: &str| {
@@ -1395,7 +1398,6 @@ fn a_parameter_to_set_at_a_stage_without_a_verifier_is_incomplete_12s() {
     };
     let accepted = set(&simple("Accepted", "", 1));
     for (at, stage, element) in [
-        ("", "complete", "CompleteVerifier"),
         (r#"setOnVerification="queued""#, "queued", "QueuedVerifier"),
         (
             r#"setOnVerification="received""#,
@@ -1435,8 +1437,9 @@ fn a_parameter_to_set_at_a_stage_without_a_verifier_is_incomplete_12s() {
     assert!(read(&text, &[reject]).is_ok());
     let text = doc(&accepted, &to_set(r#"setOnVerification="release""#));
     assert!(read(&text, &[reject]).is_ok());
-    // A meta-command whose only verifier is a FailedVerifier has
-    // verifiers, so its parameter to set at complete is refused too.
+    // A meta-command whose only verifier is a FailedVerifier has no
+    // verifier of a stage in the order for the parameter to wait for, so
+    // its parameter to set at complete is left to the setting.
     let failed = set(&simple("Failed", "", 1));
     let e = read(&doc(&failed, &to_set("")), &[reject]).err().unwrap();
     assert!(e.contains("CompleteVerifier"), "{e}");
@@ -1444,6 +1447,75 @@ fn a_parameter_to_set_at_a_stage_without_a_verifier_is_incomplete_12s() {
     // A stage whose verifiers all have an ArgumentRestrictionList is
     // undefined 156's and 157's (see
     // a_parameter_to_set_at_a_restricted_stage_is_undefined_156s_and_157s).
+}
+
+#[test]
+fn a_parameter_to_set_at_complete_waits_for_every_verifier() {
+    // Incomplete 12, settled for a parameter to set at complete (the
+    // user, 2026-12-31, Q-dp-3): on a meta-command with verifiers but no
+    // CompleteVerifier, it is set once all the command's verifications
+    // have passed (XTCE 1.3 schema, ParameterToSetType, lines 2255 and
+    // 2274; 660.1-G-2 4.4.5.3.7, p. 4-178), under either resolution and
+    // with the point left at its default.
+    let to_set = |at: &str| {
+        format!(
+            r#"<ParameterToSetList>
+            <ParameterToSet parameterRef="/Sat/T" {at}>
+              <NewValue>5</NewValue></ParameterToSet>
+            </ParameterToSetList>"#
+        )
+    };
+    let accepted = set(&simple("Accepted", "", 1));
+    let both = set(&format!(
+        "{}{}",
+        simple("Accepted", "", 1),
+        simple("Failed", "", 2)
+    ));
+    for verifiers in [&accepted, &both] {
+        for at in ["", r#"setOnVerification="complete""#] {
+            let text = doc(verifiers, &to_set(at));
+            for flags in [
+                &["stage-without-verifier:reject"][..],
+                &["stage-without-verifier:assumed"][..],
+            ] {
+                let (m, c) = read(&text, flags).unwrap();
+                let got: Vec<_> = m
+                    .parameters_to_set(c)
+                    .iter()
+                    .map(|s| s.set_on.as_str())
+                    .collect();
+                assert_eq!(got, ["complete"], "{at} {flags:?}");
+                assert!(m.warnings().is_empty(), "{:?}", m.warnings());
+            }
+        }
+    }
+    // With the point at its default, reject: the readings file's setting
+    // left out.
+    let resolve = Resolutions::parse(COMMANDING.lines().filter(|l| {
+        !l.starts_with('#')
+            && !l.trim().is_empty()
+            && !l.starts_with("stage-without-verifier:")
+    }))
+    .unwrap();
+    let opts = Options {
+        resolve,
+        ..Options::default()
+    };
+    let text = doc(&accepted, &to_set(""));
+    let got = Mission::read_from_opts(numbered([text.as_bytes()]), &opts);
+    assert!(got.is_ok());
+    // An Interlock waiting for complete on the same command is still the
+    // point's, and refused by default.
+    let e = read(
+        &doc(&accepted, "<Interlock/>"),
+        &["stage-without-verifier:reject"],
+    )
+    .err()
+    .unwrap();
+    assert!(
+        e.contains("stage-without-verifier:reject rejects it"),
+        "{e}"
+    );
 }
 
 /// Makes a ParameterToSetList that sets `T` to 5.

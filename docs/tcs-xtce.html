@@ -6003,7 +6003,10 @@ stage before it is, but for the alarm suspensions and parameters to
 set of a meta-command with no verifiers at all, which the Element
 Description settles: its suspensions start at its release, and its
 parameters to set are made then too, every stage being taken as
-reached from release. Such a
+reached from release; and but for a parameter to set at
+<tt class="docutils literal">complete</tt> of a meta-command with verifiers but no
+<tt class="docutils literal">CompleteVerifier</tt>, which the schema settles: it is set once all
+the command's verifiers have passed. Such a
 meta-command's <tt class="docutils literal">Interlock</tt> is refused like any other, and under
 <tt class="docutils literal">assumed</tt> is released when the command is; tcs-xtce 0.8.1 and
 earlier read it so, as they read every such wait (see
@@ -13016,23 +13019,42 @@ successfully, and refuses nothing. Why no option: the specification
 and the schemas leave the point open, and the Element Description
 settles it, as <a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element Description settles a point</a>
 says.</p>
-<p>For a <tt class="docutils literal">ParameterToSet</tt> on a meta-command with some verifiers, an
-<tt class="docutils literal">Interlock</tt> and an alarm suspension, which the Element Description
-doesn't settle, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier</span></tt> chooses:
-<tt class="docutils literal">reject</tt>, the default, refuses a meta-command whose <tt class="docutils literal">Interlock</tt>
-(its own or its nearest base's) waits for such a stage, one of whose
-alarm suspensions starts at one, or one with verifiers whose
-<tt class="docutils literal">ParameterToSet</tt> (its own or a base's) has a
-<tt class="docutils literal">setOnVerification</tt> naming one; <tt class="docutils literal">assumed</tt> takes the stage as
-reached when the stage before it is, and reports it as given.
-<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes <tt class="docutils literal">assumed</tt>. The Element Description takes such
-a stage as completed for a parameter to set (4.4.5.3.7), but doesn't
-say when, which the XTCE 1.3 schema's &quot;after the command has been
-verified&quot; (<tt class="docutils literal">ParameterToSetType</tt>'s annotation, line 2255) doesn't
-settle either, and so the parameter to set on a command with
-verifiers is the point's too (the user, 2026-12-27, Q-180-1). A suspension or a
-parameter to set at <tt class="docutils literal">release</tt>, the default for a suspension, is
-never refused, and nor is one, or an <tt class="docutils literal">Interlock</tt>, at <tt class="docutils literal">failed</tt>,
+<p>A <tt class="docutils literal">ParameterToSet</tt> at <tt class="docutils literal">complete</tt>, given or by default, on a
+meta-command with verifiers but no <tt class="docutils literal">CompleteVerifier</tt>, its bases'
+included, is set once all the command's verifiers have passed
+(<tt class="docutils literal">failed</tt> not being a stage in the order, a <tt class="docutils literal">FailedVerifier</tt>
+doesn't count as one), and is never refused for the missing
+verifier (the user, 2026-12-31, Q-dp-3). Why no option: the XTCE 1.3
+schema sets the parameter &quot;after the command has been verified (all
+verifications have passed)&quot; (<tt class="docutils literal">ParameterToSetType</tt>'s annotation,
+line 2255), and by default &quot;when the command have all verifications
+complete&quot; (<tt class="docutils literal">setOnVerification</tt>'s annotation, line 2274), and the
+Element Description (4.4.5.3.7, p. 4-178) takes the stage as
+completed where no <tt class="docutils literal">CompleteVerifier</tt> is given, whether the
+command has other verifiers or none. When the stages are reached in
+order this is the moment <tt class="docutils literal">assumed</tt> gives, the last verifier's
+passing. A stage before it whose every verifier has an
+<tt class="docutils literal">ArgumentRestrictionList</tt> is still <a class="reference internal" href="#reading-undefined-156">reading-undefined-156</a>'s.</p>
+<p>For a <tt class="docutils literal">ParameterToSet</tt> at a stage other than <tt class="docutils literal">complete</tt> on a
+meta-command with some verifiers, an <tt class="docutils literal">Interlock</tt> and an alarm
+suspension, which no document settles, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">stage-without-verifier</span></tt> chooses: <tt class="docutils literal">reject</tt>, the default, refuses a
+meta-command whose <tt class="docutils literal">Interlock</tt> (its own or its nearest base's)
+waits for such a stage, one of whose alarm suspensions starts at
+one, or one with verifiers whose <tt class="docutils literal">ParameterToSet</tt> (its own or a
+base's) has a <tt class="docutils literal">setOnVerification</tt> naming one before <tt class="docutils literal">complete</tt>;
+<tt class="docutils literal">assumed</tt> takes the stage as reached when the stage before it is,
+and reports it as given. <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes <tt class="docutils literal">assumed</tt>. The
+Element Description takes such a stage as completed for a parameter
+to set (4.4.5.3.7), but doesn't say when, and the schema's &quot;all
+verifications have passed&quot; conflicts with taking it when the stage
+before it is, as later verifications may not have passed by then
+(the user, 2026-12-27, Q-180-1). A <tt class="docutils literal">ParameterToSet</tt> at <tt class="docutils literal">complete</tt>
+on a meta-command whose only verifiers are <tt class="docutils literal">FailedVerifier</tt>
+elements is left to this setting too, as no verifier it has marks a
+stage in the order, and its passing would mean the command failed.
+A suspension or a parameter to set at <tt class="docutils literal">release</tt>, the default for
+a suspension, is never refused, and nor is one, or an <tt class="docutils literal">Interlock</tt>, at <tt class="docutils literal">failed</tt>,
 which <a class="reference internal" href="#reading-undefined-154">reading-undefined-154</a> and <a class="reference internal" href="#reading-undefined-155">reading-undefined-155</a> cover
 for a parameter to set. Nor is an alarm suspension of a meta-command
 with no verifiers at all, its bases' included: the Element
@@ -19620,10 +19642,13 @@ Source: tcs-xtce's own.</td>
 waits for, or one of whose alarm suspensions starts at, a stage
 that none of its verifiers, its bases' included, checks is refused
 as unsupported, and so is one with some verifiers one of whose
-<tt class="docutils literal">ParameterToSet</tt> is made at such a stage: XTCE takes such a stage
-as completed only for a parameter to set, and doesn't say when
-(<a class="reference external" href="xtce-issues.html#incomplete-12">incomplete 12</a>). <tt class="docutils literal">release</tt>, which no verifier checks, and
-<tt class="docutils literal">failed</tt> are never refused under this setting, and nor is an
+<tt class="docutils literal">ParameterToSet</tt> is made at such a stage before <tt class="docutils literal">complete</tt>: XTCE
+takes such a stage as completed only for a parameter to set, and
+doesn't say when (<a class="reference external" href="xtce-issues.html#incomplete-12">incomplete 12</a>). A <tt class="docutils literal">ParameterToSet</tt> at
+<tt class="docutils literal">complete</tt> is set once all the command's verifiers have passed, as
+the schema says, under either resolution. <tt class="docutils literal">release</tt>, which no
+verifier checks, and <tt class="docutils literal">failed</tt> are never refused under this
+setting, and nor is an
 alarm suspension or a <tt class="docutils literal">ParameterToSet</tt> of a meta-command with no
 verifiers at all, which the Element Description settles. Its
 <tt class="docutils literal">Interlock</tt> is refused like any other: the Element Description

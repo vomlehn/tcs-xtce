@@ -9460,12 +9460,25 @@ verifier&quot; (4.4.5.3.5.5). tcs-xtce follows the Element Description, with
 no option, where it settles the point: for a parameter to set of a
 command with no verifiers at all, which it takes to have completed, and
 so to have reached every stage from release, and for an alarm
-suspension of one, which it takes to have been released. For
-an <tt class="docutils literal">Interlock</tt>, of a command with verifiers or without, and for an
-alarm suspension or a parameter to set of a command with some
-verifiers, where the Element Description doesn't say when a stage with
-no verifier is reached, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier</span></tt>
-chooses (the user, 2026-12-27, for a parameter to set).</p>
+suspension of one, which it takes to have been released.</p>
+<p>For a parameter to set at <tt class="docutils literal">complete</tt> of a command with some
+verifiers but no <tt class="docutils literal">CompleteVerifier</tt>, the XTCE 1.3 schema says when:
+<tt class="docutils literal">ParameterToSetType</tt>'s annotation (line 2255) has the parameter set
+&quot;after the command has been verified (all verifications have
+passed)&quot;, and <tt class="docutils literal">setOnVerification</tt>'s (line 2274) says that by default
+it is set when the command's verifications are all complete. With the
+Element Description's 4.4.5.3.7, which takes the stage as completed
+whether the command has other verifiers or none, that settles the case:
+the parameter is set once all the command's verifiers have passed.
+tcs-xtce follows it with no option (the user, 2026-12-31, Q-dp-3).
+The annotation's &quot;all verifications have passed&quot; doesn't fit a stage
+before <tt class="docutils literal">complete</tt>, which may come before later verifications pass.</p>
+<p>For an <tt class="docutils literal">Interlock</tt>, of a command with verifiers or without, and for
+an alarm suspension, or a parameter to set at a stage other than
+<tt class="docutils literal">complete</tt>, of a command with some verifiers, where no document says
+when a stage with no verifier is reached, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">stage-without-verifier</span></tt> chooses (the user, 2026-12-27, for a parameter
+to set).</p>
 <p>A <tt class="docutils literal">failed</tt> stage where no <tt class="docutils literal">FailedVerifier</tt> is given isn't covered
 here: <tt class="docutils literal">failed</tt> isn't a step in the order the other stages follow, and
 a command reaches it in place of the stages after it. For a parameter to
@@ -9478,7 +9491,11 @@ parameters to set.</li>
 <li>XTCE 1.3 schema: <tt class="docutils literal">VerifierSetType</tt>, whose verifiers are each
 optional (line 2420 on); <tt class="docutils literal">InterlockType</tt>'s <tt class="docutils literal">verificationToWaitFor</tt>
 (line 2237); <tt class="docutils literal">ParameterToSetType</tt>'s <tt class="docutils literal">setOnVerification</tt> (line
-2272); <tt class="docutils literal">ParameterToSuspendAlarmsOn</tt>'s <tt class="docutils literal">verifierToTriggerOn</tt> (line
+2272), and its annotation (line 2274), which says that by default the
+parameter is set once the command's verifications are all complete;
+<tt class="docutils literal">ParameterToSetType</tt>'s annotation (line 2255), which sets it &quot;after
+the command has been verified (all verifications have passed)&quot;;
+<tt class="docutils literal">ParameterToSuspendAlarmsOn</tt>'s <tt class="docutils literal">verifierToTriggerOn</tt> (line
 2295).</li>
 <li>XTCE 1.2 specification: not addressed; as XTCE 1.3, p. 15.</li>
 <li>XTCE 1.2 schema: the same, lines 2342 on, 2173, 2208 and 2231.</li>
@@ -9486,7 +9503,8 @@ optional (line 2420 on); <tt class="docutils literal">InterlockType</tt>'s <tt c
 pp. 16-17.</li>
 <li>XTCE 1.1 schema: the same, lines 1087 on, 1074, 1206 and 1228.</li>
 <li>660.1-G-2: 4.4.5.3.7, &quot;ParameterToSetList Element&quot;, p. 4-178, as
-quoted, settles it for a parameter to set; 4.4.5.3.8,
+quoted, settles whether the stage of a parameter to set is reached,
+for a command with other verifiers or none; 4.4.5.3.8,
 &quot;ParametersToSuspendAlarmsOnSet Element&quot;, p. 4-179, for a suspension
 at <tt class="docutils literal">release</tt> only; 4.4.5.3.5.3, &quot;verificationToWaitFor Attribute&quot;,
 p. 4-174, not addressed; 4.4.5.3.5.5, &quot;suspendable Attribute&quot;,
@@ -9499,25 +9517,32 @@ example gives one of the stage it waits for.</li>
 no verifiers: the specification and the schemas leave the point open,
 and the Element Description settles it, so tcs-xtce follows it
 (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description settles a point</a>). Why
+no option for a parameter to set at <tt class="docutils literal">complete</tt> of a command with
+some verifiers: the schema's two annotations say when, and the Element
+Description that the stage is reached, as above. Why
 an option for an <tt class="docutils literal">Interlock</tt> of a command with no verifiers, though
 the Element Description takes such a command to have been released: it
 says so of an alarm suspension, not of an <tt class="docutils literal">Interlock</tt>, which it ties
 to a verifier, and so leaves the point open; the default refuses it,
 and <tt class="docutils literal">assumed</tt> reads it by analogy with 4.4.5.3.7 and 4.4.5.3.8, the
 <tt class="docutils literal">Interlock</tt> released when the command is (the user, 2026-12-25). For
-an <tt class="docutils literal">Interlock</tt>, an alarm suspension or a parameter to set of a
-command with some verifiers, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier</span></tt>
-chooses too: for a parameter to set the Element Description takes the
-stage as completed but doesn't say when, and the XTCE 1.3 schema's
-annotation of <tt class="docutils literal">ParameterToSetType</tt> (line 2255), which has the
-parameter set &quot;after the command has been verified&quot;, doesn't say
-either.</p>
+an <tt class="docutils literal">Interlock</tt>, an alarm suspension or a parameter to set at a stage
+other than <tt class="docutils literal">complete</tt> of a command with some verifiers,
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">stage-without-verifier</span></tt> chooses too: for such a
+parameter to set the Element Description takes the stage as completed
+but doesn't say when, and the XTCE 1.3 schema's annotation of
+<tt class="docutils literal">ParameterToSetType</tt> (line 2255), which has the parameter set once
+&quot;all verifications have passed&quot;, conflicts with taking it when the
+stage before it is reached, as later verifications may not have passed
+by then.</p>
 <p>Text to add, for a committee proposal: the annotation of
 <tt class="docutils literal">InterlockType</tt>'s <tt class="docutils literal">verificationToWaitFor</tt> should say when an
 <tt class="docutils literal">Interlock</tt> is released whose stage no verifier of the command
 checks, and in particular for a command with no verifiers at all; that
 of <tt class="docutils literal">ParameterToSetType</tt>'s <tt class="docutils literal">setOnVerification</tt>, when a parameter is
-set whose stage no verifier of a command with other verifiers checks.</p>
+set whose stage, other than <tt class="docutils literal">complete</tt>, no verifier of a command with
+other verifiers checks, and that for <tt class="docutils literal">complete</tt> it is once every
+other verifier has passed.</p>
 </div>
 <div class="section" id="incomplete-28-a-readonly-parameter-in-a-parametertoset">
 <span id="incomplete-28"></span><h3>Incomplete 28: A <tt class="docutils literal">readOnly</tt> parameter in a <tt class="docutils literal">ParameterToSet</tt></h3>

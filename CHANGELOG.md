@@ -1213,6 +1213,13 @@ how to get the old behaviour back where there is a way.
   does; the manual's table of departures says where Yamcs differs.
   Without it a document that uses `-1` is refused whole, where
   `--skip-unsupported` used to skip only the packets that use it.
+- A `ParameterToSet` at `complete`, given or by default, on a
+  meta-command with verifiers but no `CompleteVerifier` is no longer
+  refused under `--resolve-open stage-without-verifier:reject`: the
+  schema sets it once all the command's verifications have passed
+  (incomplete 12, in [the issues document][issues]; the user's decision,
+  2026-12-31). The point still covers a parameter to set at an earlier
+  stage, an `Interlock` and an alarm suspension.
 
 ### Added
 
