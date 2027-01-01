@@ -205,10 +205,9 @@ each says how to get the old behaviour back where there is a way.</p>
 <li>Every <code>--resolve-open</code> issue now refuses by default what
 its readings would read differently, and the message names the readings
 that relax it. Give <code>--resolve-open all:tcsxtce-0</code> for the
-defaults of 0.8.1, or <code>ISSUE:READING</code> for one issue. Two
-issues keep a reading as their default: <code>path-scope</code>
-(<code>upward</code>) and <code>signed-encoding</code>
-(<code>keep-raw</code>). (<a
+defaults of 0.8.1, or <code>ISSUE:READING</code> for one issue.
+<code>path-scope</code> keeps a reading as its default,
+<code>upward</code>. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/103">#103</a>, <a
 href="https://github.com/vomlehn/tcs-xtce/pull/143">#143</a>)</li>
 <li>The refusal of each issue is named <code>reject</code>, and a
@@ -1062,6 +1061,108 @@ existing <code>partial-byte-order:yamcs</code>;
 carries; <code>repeat-encode</code> reads only a repeated argument, a
 repeated parameter’s copies each encoded from their own values; and
 <code>string-bit-order</code> reads only strings with a size tag.</li>
+<li>An enumeration whose labels’ <code>value</code> to
+<code>maxValue</code> ranges overlap is refused as invalid, not as
+unsupported, and <code>--resolve-open enum-overlap</code> is gone with
+its reading <code>first</code>: the schema’s appinfo on
+<code>EnumerationList</code>, “Check that values do not overlap in the
+mappings”, makes such a document an error (undefined 20, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>). Give each label values no other label has.</li>
+<li>A float type’s <code>sizeInBits</code>, written or left to its
+default of 32, is a hint that never changes a value, and
+<code>--resolve-open float-type-size</code> is gone with its readings:
+the specification and schema call it a hint, and the Element Description
+only recommends a size to authors (ambiguous 25, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>). A type narrower than its encoding is no longer
+refused, and the reading <code>type-size</code>, which rounded a 32-bit
+type’s values to a 32-bit float’s, is gone; <code>encoding-size</code>,
+tcs-xtce 0’s reading, is what every version now does. In Rust,
+<code>VType::single</code> is gone.</li>
+<li>A <code>PolynomialCalibrator</code> with two or more
+<code>Term</code> elements of one <code>exponent</code> adds their
+coefficients, and <code>--resolve-open polynomial-terms</code> is gone
+with its readings: each <code>Term</code> is a term of the polynomial
+expression, whose value is the sum of its terms (contradictory 86, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>). Such a calibrator is no longer refused;
+<code>accumulate</code>, tcs-xtce 0’s reading, is what every version now
+does, and <code>--match-implementation polynomial-terms:yamcs</code>
+still keeps only the last term of an exponent, as Yamcs does.</li>
+<li>An uncalibrated integer type’s value is always its encoding’s,
+whatever its <code>signed</code> says, and
+<code>--resolve-open signed-encoding</code> is gone with its readings:
+the schema says <code>signed</code> describes the engineering value and
+is not to be confused with the raw encoding (contradictory 54, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>). <code>keep-raw</code>, the old default and
+tcs-xtce 0’s reading, is what every version now does; <code>wrap</code>,
+which read the bits as the type’s sign said, and <code>reject</code> are
+gone.</li>
+<li>A spline calibrator follows the schema outside and between its
+points, with fewer <code>--resolve-open</code> points (incomplete 8,
+undefined 96 and ambiguous 6, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>): with <code>extrapolate</code> true a raw value
+outside the points extends the end segment’s interpolation, and
+<code>spline-extrapolate</code> is gone with its readings
+(<code>end-segment</code>, tcs-xtce 0’s, is what every version now does;
+<code>clamp</code> is gone); with <code>extrapolate</code> false such a
+value has none and fails at run time, and <code>spline-outside</code> is
+gone with its reading <code>clamp</code>, which extrapolated where the
+document says not to. Points whose orders differ among 0 and 1 are no
+longer refused under <code>spline-order:reject</code>: a point’s order
+covers the segment from it to the next point, as the schema says of
+order 0; a segment of order above 1 still is. In Rust,
+<code>Spline::clamp</code> and <code>Spline::clamp_range</code> are
+gone.</li>
+<li>Under <code>--resolve-open string-fixed-padding:strip-nul</code> a
+fixed-size UTF-16 or UTF-32 string ends at a whole zero code unit, with
+no option, and <code>nul-width</code> is gone (ambiguous 108, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>): the schema calls its default terminator “null”, a
+character, which read as one zero byte would end almost every UTF-16
+string before its first character.</li>
+<li>A fixed string size counts its size tag and terminator under every
+reading (undefined 12): <code>string-size-includes:counted-apart</code>
+now speaks of <code>maxSizeInBits</code> alone, and
+<code>string-size-includes:reject</code> no longer refuses a fixed-size
+string, as the schema makes <code>FixedValue</code> the string’s whole
+size in its container.</li>
+<li>An XTCE 1.3 <code>Variable</code> string with a
+<code>DynamicValue</code> or <code>DiscreteLookupList</code> and a size
+tag or terminator is read as its schema says, the tag or terminator
+ending it within that allocation, and <code>string-sizes:reject</code>
+no longer refuses it (contradictory 7). An XTCE 1.2 one is asked about
+as it is converted, under <code>string-sizes</code>, as before.</li>
+<li>A binary <code>initialValue</code> shorter than its size is padded
+with zeros at the front, with no option, and
+<code>initial-binary-short</code> is gone (incomplete 2, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>): the schema’s “truncated from the MSB (leftmost)”
+aligns the value as a number, which only zeros at the front leave
+unchanged.</li>
+<li><code>number-format-overflow:all-digits</code> is gone, with
+<code>IntegerOverflow::AllDigits</code> in Rust,
+<code>XTCE_PK_FORMAT_ALL_DIGITS</code> in C and
+<code>overflow="all-digits"</code> in Python (incomplete 13, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>): <code>maximumIntegerDigits</code> is an upper
+bound, which showing every digit would pass. <code>reject</code> and
+<code>value-error</code> stay.</li>
+<li><code>valid-range-inheritance:intersect</code> is gone
+(contradictory 81, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>): XTCE 1.2 and 1.3 have an argument’s ranges define
+the universe of its valid values, and the XTCE 1.1 annotation it came
+from spoke of a <code>ValidRange</code> 1.2 and 1.3 argument types don’t
+have. <code>reject</code>, <code>override</code> and
+<code>prepend</code> stay.</li>
+<li>The issues document says no reading of undefined 165
+(<code>v12-lookup-default</code>) will supply a value where no condition
+of an XTCE 1.2 <code>DiscreteLookupList</code> holds, as no text gives
+one.</li>
 <li>A <code>BlockMetaCommand</code> may have the name of a meta-command
 in its SpaceSystem, and <code>--resolve-open block-names</code> is gone
 with its reading <code>separate</code>, which is now what tcs-xtce
