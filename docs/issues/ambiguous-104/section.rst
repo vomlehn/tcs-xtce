@@ -30,3 +30,9 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 104 in the manual
 <tcs-xtce.html#reading-ambiguous-104>`__.
+
+Why no option: a trigger fires on a "new parameter or container
+instance" (specification, 6.1.2.6.5, p. 11) and "when a Parameter update
+is received" (``TriggerSetType``, line 2764), so every value received
+counts, changed or not. Whether an algorithm's output or a command's
+``ParameterToSet`` counts stays open, and is not reached in tcs-xtce.

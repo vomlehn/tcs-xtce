@@ -2,17 +2,22 @@
 
     ``useCalibratedValue="false"`` **for parameters and commands**
     (`contradictory 38`_). tcs-xtce takes command arguments as it takes
-    parameters: with ``useCalibratedValue="false"``, a comparison reads
-    the raw value (see Criteria under `Supported XTCE`_);
-    ``--resolve-open argument-calibrated:reversed-for-commands`` reverses
-    it for arguments, as the Element Description does (660.1-G-2,
-    3.4.3.2.6 b). Under ``reversed-for-commands`` a comparison without
-    ``useCalibratedValue="false"`` takes its value as the argument's raw
-    value, so a value an enumeration's raw value can't be, such as the
-    label ``ON``, is refused when the document is read; the label's
-    integer value is taken instead.
+    parameters: a comparison reads the calibrated value unless it says
+    ``useCalibratedValue="false"``, when it reads the raw value (see
+    Criteria under `Supported XTCE`_). So a comparison of an enumerated
+    argument is written with its label, such as ``ON``.
 
-    By default tcs-xtce refuses a document that relies on this point as
-    unsupported (``--resolve-open argument-calibrated:reject``); the reading
-    above is ``argument-calibrated:as-telemetry``, which
-    ``argument-calibrated:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
+    Why no option: the XTCE 1.3 schema settles it for arguments. Its
+    ``ArgumentInstanceRefType`` says of ``useCalibratedValue`` that the
+    calibrated value is "the default" (line 1558), and its
+    ``ArgumentComparisonType`` is "Identical to ComparisonType" (line
+    1370). The Element Description's reversed rule for "command
+    parameters" (660.1-G-2, 3.4.3.2.6 b, p. 3-8) is about the
+    ``Comparison`` element's ``parameterRef``, which names a parameter,
+    never an argument, and the Green Book calls the parameters of
+    ``CommandMetaData`` "command parameters" (2.2), so no text reverses
+    it for arguments. Earlier versions had a ``--resolve-open`` option,
+    ``argument-calibrated``, which refused a comparison on a calibrated
+    argument by default; its reading ``as-telemetry``, tcs-xtce 0's, is
+    what tcs-xtce now always does, and its reading
+    ``reversed-for-commands`` is gone.

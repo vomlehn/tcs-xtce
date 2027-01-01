@@ -38,3 +38,10 @@ Locations:
 
 tcs-xtce's reading: `contradictory 70 in the manual
 <tcs-xtce.html#reading-contradictory-70>`__.
+
+Why no option: the schema settles it: no reference pattern allows ``:``
+(``NameReferenceWithPathType``, line 5363;
+``ExpandedNameReferenceWithPathType``, line 5371), and the ``AliasType``
+annotation (line 4475) says an alias is not to be used in a name
+reference. The specification's reserving ``:`` (6.1, p. 5) speaks of
+implementations, not of document content.

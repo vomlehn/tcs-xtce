@@ -10,5 +10,5 @@
 * -
   - ``any-input``
   - A packet that holds one of its inputs runs it, as one that holds a
-    parameter of an ``OnParameterUpdateTrigger`` does, and
-    ``trigger-update`` applies. Source: tcs-xtce's own.
+    parameter of an ``OnParameterUpdateTrigger`` does. Source:
+    tcs-xtce's own.

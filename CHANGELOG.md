@@ -152,9 +152,7 @@ fail; each says how to get the old behaviour back where there is a way.
   (an odd number of hexBinary digits or a `0x` prefix, a size of 0, an
   empty or spaced name, a duplicate name a schema key forbids, a duration
   that is not an `xs:duration`) are refused now. Documents with elements
-  outside the XTCE 1.3 namespace (Yamcs mode) are not checked. A
-  `--resolve-open` reading still decides a value the schema refuses:
-  `alias-refs:namespace` reads a `namespace:alias` reference.
+  outside the XTCE 1.3 namespace (Yamcs mode) are not checked.
   OMG does not allow its schema to be shipped, so download it once from
   https://www.omg.org/spec/XTCE/20250214/SpaceSystem.xsd and save it as
   `~/.local/share/tcs-xtcee/xtce-1.3.xsd`; `--schema-dir DIR` (in Rust
@@ -645,13 +643,63 @@ fail; each says how to get the old behaviour back where there is a way.
   `derivation-order` (undefined 185) says (the user's decision,
   2026-12-31). tcs-xtce already behaved so; its documents now say so,
   and a test pins it.
-- The documents of `--resolve-open empty-context-alarm:no-alarm` now say
-  what it does under each reading of `context-alarms` (contradictory
-  82): it reads an XTCE 1.2 `ContextAlarm` that defines no alarm as an
-  empty 1.3 one, so that under `fall-through` the later matching
-  contexts and the `DefaultAlarm` are tried, where they said later
-  contexts weren't consulted (the user's decision, 2026-12-31). Its
-  behaviour is unchanged, and a test pins it under each reading.
+- Fourteen points the XTCE documents settle, beyond reasonable doubt, no
+  longer have a `--resolve-open` option: tcs-xtce always does what the
+  text says, and the option's name gives an error saying there is no such
+  issue (see "Where the Element Description settles a point" in the
+  [manual][manual], and each point's "Why no option" in
+  [the issues document][issues]). Each did the settled reading under its
+  `tcsxtce-0` pin or one of its readings, so only the default changes:
+  what it refused is now read.
+  - `argument-calibrated` (contradictory 38): a comparison on an argument
+    reads `useCalibratedValue` as on a parameter, the calibrated value
+    by default (`as-telemetry`); `reversed-for-commands` is gone.
+  - `assignment-initial` (undefined 37): a derived meta-command's
+    `ArgumentAssignment` fixes the value whatever its base's
+    `initialValue`, and the run-time codec packs it with no value set.
+  - `check-encode` (undefined 93): encoding computes an error check's
+    field (`compute`); `caller-value` is gone, and with it the run-time
+    codec's `CheckGiven` error (`XTCE_DYN_ERROR_CHECK_GIVEN`, 60, in C,
+    a number now unused). A value set that differs still fails with
+    `Computed`.
+  - `context-alarms`, `context-held-alarm` and `empty-context-alarm`
+    (contradictory 82, incomplete 34): the first `ContextAlarm` whose
+    `ContextMatch` holds gives the level, else the `DefaultAlarm`;
+    `most-severe` and `fall-through` are gone, and with them the point
+    only `fall-through` reached and the alarm-state functions it used
+    (`AlarmState::update_from` and `holds`, `xtce_pk_alarm_update_from`
+    and `xtce_pk_alarm_holds`). An XTCE 1.2 `ContextAlarm` that defines
+    no alarm gives none (`no-alarm`, the user's Q-eca-1);
+    `default-alarm` is gone.
+  - `context-no-match` (undefined 94): with no context matching and no
+    `DefaultCalibrator`, the value is its raw value (`raw`);
+    `runtime-error` is gone.
+  - `trigger-update` (ambiguous 104): every value a packet holds is an
+    update (`every-sample`).
+  - `condition-unplaced-argument` (undefined 171): such a condition
+    compares the value the program gives (`argument-value`);
+    `--match-implementation condition-unplaced-argument:yamcs` stays,
+    and a condition Yamcs reads, on another entry, now compares that
+    value too, where it was refused.
+  - `set-derivation-12` (undefined 183): an XTCE 1.2 `ParameterToSet`'s
+    `Derivation` is read without its `TriggerSet` and
+    `outputParameterRef` (`ignore-trigger`).
+  - `alias-refs` (contradictory 70): a reference with `:` is refused by
+    the schema's check, with no option; `namespace` is gone.
+  - `self-name` (undefined 86): a SpaceSystem named by its own name from
+    inside itself is an unresolved reference, as `self-name:tcsxtce-0`
+    gave; `includes-self` is gone.
+  - `system-alias-path` (undefined 70): a path step that is a
+    SpaceSystem's alias is an unresolved reference (`not-visible`), its
+    message naming the SpaceSystem's name to write.
+  - `block-step-abstract` (undefined 60): a block's step naming an
+    abstract meta-command is an issue in the document rather than
+    unsupported.
+- `--resolve-open restriction-pattern` (undefined 18) keeps only
+  `reject`, for a pattern outside the syntax of string alarms'
+  `matchPattern`: a pattern in that syntax is read with no option, a
+  match anywhere in the string being enough, as the Element
+  Description's examples say; `whole` and `search` are gone.
 - In Rust, `tcsxtce_parse::resolve::DEPARTURES` is a slice,
   `&[Departure]`, rather than an array of 19, so that adding a departure
   changes no count. Code that named its type as an array names it as a
@@ -861,7 +909,7 @@ fail; each says how to get the old behaviour back where there is a way.
     [#245](https://github.com/vomlehn/tcs-xtce/pull/245),
     [#252](https://github.com/vomlehn/tcs-xtce/pull/252),
     [#303](https://github.com/vomlehn/tcs-xtce/pull/303))
-  - alarms: `alarm-kinds`, `context-alarms`, `alarm-context-count`,
+  - alarms: `alarm-kinds`, `alarm-context-count`,
     `change-rate-span`, `change-too-few`, `change-unjudged`,
     `change-sample-span`, `unlisted-enum-alarm`, `multi-range-inside`
     and `custom-alarm-level`;
@@ -888,15 +936,15 @@ fail; each says how to get the old behaviour back where there is a way.
     [#295](https://github.com/vomlehn/tcs-xtce/pull/295))
   - initial values: `initial-binary-size`, `initial-array-count`,
     `initial-binary-short`, `repeat-initial`, `subset-initial`,
-    `absent-initial`, `assignment-initial` and `json-initial`;
+    `absent-initial` and `json-initial`;
     ([#127](https://github.com/vomlehn/tcs-xtce/pull/127),
     [#128](https://github.com/vomlehn/tcs-xtce/pull/128),
     [#155](https://github.com/vomlehn/tcs-xtce/pull/155),
     [#220](https://github.com/vomlehn/tcs-xtce/pull/220),
     [#240](https://github.com/vomlehn/tcs-xtce/pull/240))
   - names and paths: `path-scope`, `name-scope` for aliases and run-time
-    lookups, `parameter-set-ref`, `absolute-path`, `system-alias-path`,
-    `self-name` and `path-short-name`;
+    lookups, `parameter-set-ref`, `absolute-path` and
+    `path-short-name`;
     ([#129](https://github.com/vomlehn/tcs-xtce/pull/129),
     [#154](https://github.com/vomlehn/tcs-xtce/pull/154),
     [#169](https://github.com/vomlehn/tcs-xtce/pull/169),
@@ -904,7 +952,7 @@ fail; each says how to get the old behaviour back where there is a way.
     [#275](https://github.com/vomlehn/tcs-xtce/pull/275))
   - other types and encodings: `float-type-size`, `binary-span`,
     `instance-past`, `negative-size`, `time-operand`, `string-escapes`,
-    `alias-refs`, the `NumberFormat` settings and the batches of the
+    the `NumberFormat` settings and the batches of the
     XTCE review.
     ([#100](https://github.com/vomlehn/tcs-xtce/pull/100),
     [#101](https://github.com/vomlehn/tcs-xtce/pull/101),
@@ -1122,17 +1170,6 @@ fail; each says how to get the old behaviour back where there is a way.
   than 4096 ways of including its conditional entries is refused with a
   message that says so.
   ([#331](https://github.com/vomlehn/tcs-xtce/pull/331))
-- `--resolve-open context-held-alarm` (incomplete 34): under
-  `context-alarms:fall-through`, whether a context that raised the alarm
-  and waits for its own `minConformance` samples in limits judges the
-  next sample in its limits (`alarm-state`), or lets it fall through to
-  the definitions after it (`sample`). By default (`reject`, which
-  `all:tcsxtce-0` gives too) an alarm whose `ContextAlarm` has a
-  `minConformance` above 1 and is followed by another definition is
-  refused. The runtimes' alarm state remembers which definition gave the
-  level: `AlarmState::update_from` and `holds` in Rust and Python,
-  `xtce_pk_alarm_update_from` and `xtce_pk_alarm_holds` in C.
-  ([#339](https://github.com/vomlehn/tcs-xtce/pull/339))
 - Four `--resolve-open` issues of reading an XTCE 1.2 document, each
   refusing by default what XTCE 1.2 leaves open (undefined 180 to 183):
   `repeat-offset-12` (`contiguous`), a `RepeatEntry` with no `Offset`;

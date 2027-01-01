@@ -586,12 +586,9 @@ one.
 
 So a document is either valid against the schema, or not read at all:
 what tcs-xtce says of a document's meaning is said only of one the
-schema allows. There is one exception, which is asked for: a
-``--resolve-open`` reading that takes a value the schema refuses has
-the reading, not the schema, decide it. That is
-``alias-refs:namespace``, which reads a reference with ``:`` as naming
-an item through an alias (`contradictory 70`_, and its reading in the
-list below).
+schema allows. So a reference with ``:``, which the schema's patterns
+refuse, is never read as naming an item through an alias
+(`contradictory 70`_, and its reading in the list below).
 
 Where tcs-xtce's own reader refuses the document at an element the
 schema refuses too, its words are given for that place instead of the
@@ -838,7 +835,7 @@ from 1.3's and nothing says which a 1.2 document means, the point is a
 ``--resolve-open`` issue of its own, its default, ``reject``, refusing
 the document and naming the readings that allow it (see `Resolving open
 issues: --resolve-open`_, the issues whose names start ``v12-`` or end
-``-12``, ``container-order`` and ``empty-context-alarm``). Each difference
+``-12`` and ``container-order``). Each difference
 between the versions, and how it is read, is listed in `the differences
 between XTCE versions <xtce-version-differences.html>`__. A refusal also
 names ``tcs-xtcee convert FILE --to 1.3``, which converts the document
@@ -2488,8 +2485,7 @@ formats the message.
        or a binary value is too short, or a string has fewer or more
        characters than its ``SizeRangeInCharacters`` allows (under
        ``--resolve-open size-range:characters``), or doesn't match its
-       ``restrictionPattern`` (under ``--resolve-open
-       restriction-pattern:whole`` or ``search``)
+       ``restrictionPattern`` (`undefined 18`_)
    * - ``InvalidString``
      - A string isn't valid in its character set, or contains its
        termination character
@@ -2497,9 +2493,7 @@ formats the message.
      - A string or binary value is longer than its encoding allows
    * - ``Calibration``
      - A value is outside the range of a spline calibrator without
-       extrapolation, or no context calibrator's criteria hold for it and
-       its encoding has no default calibrator, under ``--resolve-open
-       context-no-match:runtime-error`` (`undefined 94`_)
+       extrapolation
    * - ``NotInvertible``
      - Encoding a field from its engineering value through a calibrator
        that can't be inverted, or, by default, through a telemetry
@@ -2566,10 +2560,9 @@ formats the message.
      - Decoding reaches an include condition that compares an argument
        it doesn't hold there: with ``--resolve-open
        forward-condition:given-value``, one whose entry comes after the
-       condition in the command (`contradictory 79`_); with
-       ``--resolve-open condition-unplaced-argument:argument-value``, one
-       no entry places, where decoding a command that has such an
-       argument always fails (`undefined 171`_). Such a command can be
+       condition in the command (`contradictory 79`_); or one no entry
+       places, where decoding a command that has such an argument always
+       fails (`undefined 171`_). Such a command can be
        built but not decoded (``XTCE_PK_UNDECODABLE``, 23, in C)
    * - ``Unformattable``
      - A value can't be shown as text as its type's ``NumberFormat``
@@ -4754,8 +4747,9 @@ Strings
    A ``SizeRangeInCharacters`` is taken under ``--resolve-open
    size-range:characters`` only, as the least and most characters a
    value may have (see `contradictory 8`_). A ``restrictionPattern`` is
-   taken under ``--resolve-open restriction-pattern:whole`` or
-   ``search`` only, as a regular expression the value must match (see
+   a regular expression a part of the value must match, as the Element
+   Description's examples have it, in the syntax of a string alarm's
+   ``matchPattern``; one outside that syntax is refused (see
    `reading-undefined-18`_).
 
 Booleans
@@ -4916,12 +4910,11 @@ Error detection
    leaves it out, with a warning. A document converted from XTCE 1.2,
    which had no ``parameterRef``, needs one added for the check to be
    made. Decoding computes the check and fails with ``BadChecksum`` if the
-   field differs. Who fills in the field when encoding is as
-   ``--resolve-open check-encode`` says (`reading-undefined-93`_): by
-   default, and under ``check-encode:compute``, the field is not a field
-   of the generated struct, and encoding computes it once the packet is
-   written; under ``check-encode:caller-value`` it is a field like any
-   other, and encoding writes the value the program gives. It must be an uncalibrated
+   field differs. Encoding computes the field, as the field holds the
+   check (`reading-undefined-93`_): it is not a field of the generated
+   struct, and encoding computes it once the packet is written; the
+   run-time codec refuses a value the program sets that differs from the
+   one computed. It must be an uncalibrated
    unsigned binary integer, big or little endian in whole bytes, or, with
    ``--resolve-open check-field:raw-bits``, any value on an
    ``IntegerDataEncoding`` most significant bit first, whose raw bits hold
@@ -5919,10 +5912,9 @@ Indirect entries
 
 Alarms
    A parameter type's ``DefaultAlarm`` and ``ContextAlarmList``. The
-   ``ContextAlarm`` elements whose ``ContextMatch`` holds pick a
-   definition, as ``--resolve-open context-alarms`` reads them (the
-   first, by default refused where the readings differ; see
-   `contradictory 82`_), else the ``DefaultAlarm`` applies (with none,
+   first ``ContextAlarm`` whose ``ContextMatch`` holds gives the
+   definition (see `contradictory 82`_), else the ``DefaultAlarm``
+   applies (with none,
    ``--resolve-open context-none-active`` says whether the value is
    normal or has no level; see `incomplete 42`_); the level a
    definition gives is the most severe of
@@ -6899,12 +6891,11 @@ Initial values
    initial-binary-short:pad`` pads it with zeros at the front
    (`incomplete 2`_).
 
-   A value the application sets replaces the ``initialValue``. What a
-   packet gives a parameter with one that it leaves out, and which a
-   derived meta-command sends where its ``ArgumentAssignment`` gives
-   another value than its base's argument's ``initialValue``, are open in
-   XTCE, and refused by default (``--resolve-open absent-initial`` and
-   ``assignment-initial``, see `reading-undefined-37`_).
+   A value the application sets replaces the ``initialValue``, and so
+   does a derived meta-command's ``ArgumentAssignment``, which it sends.
+   What a packet gives a parameter with one that it leaves out is open
+   in XTCE, and refused by default (``--resolve-open absent-initial``,
+   see `reading-undefined-37`_).
 
    An array's or an aggregate's ``initialValue`` is JSON, as XTCE 1.3
    gives it, such as ``[1, 2, 3]`` or ``{"First": 1, "Second": 7}``,
@@ -7286,7 +7277,6 @@ Not a codec's work
      the inputs as they are then.
    * Readings of open points that need a processor, which
      ``--resolve-open`` refuses as not implemented:
-     ``trigger-update:changed-value`` (`reading-ambiguous-104`_),
      ``alarm-reevaluation:any-named`` (`reading-incomplete-17`_),
      every reading but ``reject`` of the ``no-value-yet`` contexts
      (`reading-undefined-129`_), and
@@ -8095,11 +8085,10 @@ that depart differently.
        A warning, which Yamcs doesn't give, names each such condition's
        meta-command, entry and argument when the document is read.
        Checked at Yamcs 5.14.2. Such a condition on another entry is
-       refused as unsupported; Yamcs leaves the condition of an
+       read as XTCE says; Yamcs leaves the condition of an
        ``ArgumentRefEntry`` that compares a placed argument out too, which
-       is not copied. Without it, ``--resolve-open
-       condition-unplaced-argument`` says what such a condition gives
-       (`reading-undefined-171`_); the two can't both be given.
+       is not copied. Without it, such a condition compares the value the
+       program gives the argument (`reading-undefined-171`_).
    * - ``constant-changed``
      - ``yamcs``
      - Delivers the value a packet holds of a parameter whose

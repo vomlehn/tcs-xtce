@@ -46,3 +46,10 @@ Locations:
 
 tcs-xtce's reading: `undefined 37 in the manual
 <tcs-xtce.html#reading-undefined-37>`__.
+
+Why no option for an assignment against a base's ``initialValue``: the
+schema has an ``ArgumentAssignment`` restrict "otherwise general
+arguments" to specific values (lines 1343 and 1348), and the Element
+Description has the values "set during the inheritance process"
+(4.4.5.2.3.3, p. 4-163), so the assignment fixes the value and the
+``initialValue`` is only where it starts.

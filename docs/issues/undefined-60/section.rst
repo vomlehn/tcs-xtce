@@ -35,5 +35,10 @@ Locations:
 tcs-xtce's reading: `undefined 60 in the manual
 <tcs-xtce.html#reading-undefined-60>`__.
 
+Why no option for a step naming an abstract meta-command: abstract
+meta-commands "are not instantiated, rather only used as bases to
+inherit from" (``MetaCommandType``, line 2102), and a step is a command
+to send (line 2023), so the step is an issue in the document.
+
 Differences between XTCE versions that bear on it: `1213-091
 <xtce-version-differences.html#v1213-091>`__.

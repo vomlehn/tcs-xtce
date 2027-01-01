@@ -1,24 +1,20 @@
 94. .. _reading-undefined-94:
 
-    **No context and no default calibrator** (`undefined 94`_). An
-    encoding's ``DefaultCalibrator`` applies "when no Context Calibrators
-    are provided or evaluate to true" (XTCE 1.3 schema,
-    ``IntegerDataEncodingType``, line 4148), but it is optional, and
-    nothing says what the engineering value is where there is none and
-    no context matches. Under ``--resolve-open context-no-match:raw``,
-    tcs-xtce 0's reading, it is the raw value, as for a type with no
-    calibrator (a time's units, scale and offset still apply). Under
-    ``context-no-match:runtime-error`` decoding and encoding refuse the
-    value with ``Calibration``.
+    **No context and no default calibrator** (`undefined 94`_). Where an
+    encoding's context calibrators don't match and it has no
+    ``DefaultCalibrator``, the engineering value is the raw value, as for
+    a type with no calibrator (a time's units, scale and offset still
+    apply); encoding such a value sends it as it is.
 
-    By default tcs-xtce refuses as unsupported an encoding with context
-    calibrators and no ``DefaultCalibrator`` (``--resolve-open
-    context-no-match:reject``), unless its contexts always match: as far
-    as tcs-xtce can tell, where one context compares a value that is
-    never absent with a constant by ``==`` and another compares it with
-    the same constant by ``!=``. Contexts that cover every value in some
-    other way, such as by ranges, are refused all the same. The reading
-    of tcs-xtce 0 is ``context-no-match:raw``, which
-    ``context-no-match:tcsxtce-0`` and ``all:tcsxtce-0`` give too.
+    Why no option: the XTCE 1.3 schema settles it. ``ContextMatchType``
+    (line 4714) says a context that doesn't match leaves the default in
+    use, and the ``DefaultCalibrator`` is optional, so with none nothing
+    calibrates the value. For XTCE 1.2, whose ``ContextMatchType`` lacks
+    that sentence, the Green Book has contexts say when calibrations are
+    active (660.1-G-2, 3.4.3.7, p. 3-16), so an inactive one calibrates
+    nothing, and no text makes it an error. Earlier versions had a
+    ``--resolve-open`` option, ``context-no-match``, which refused such
+    an encoding by default; its reading ``raw``, tcs-xtce 0's, is what
+    tcs-xtce now always does, and its reading ``runtime-error`` is gone.
     `Contradictory 13`_, a context that replaces the default with
     nothing, is near it.

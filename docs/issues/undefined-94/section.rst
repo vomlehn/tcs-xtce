@@ -41,3 +41,9 @@ Locations:
 
 tcs-xtce's reading: `undefined 94 in the manual
 <tcs-xtce.html#reading-undefined-94>`__.
+
+Why no option: the XTCE 1.3 schema's ``ContextMatchType`` (line 4714)
+leaves the default in use where no context matches, and the
+``DefaultCalibrator`` is optional, so with none nothing calibrates the
+value; for XTCE 1.2 the Green Book's contexts saying when calibrations
+are active (3.4.3.7, p. 3-16) carries the same reading.

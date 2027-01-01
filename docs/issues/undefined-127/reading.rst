@@ -9,7 +9,6 @@
      ``trigger-none:tcsxtce-0`` and ``all:tcsxtce-0`` give it too. Under
      ``trigger-none:any-input`` a packet that holds one of its inputs
      runs it, as though each input were the parameter of an
-     ``OnParameterUpdateTrigger``, so that ``trigger-update`` says
-     whether every value the packet holds is an update (see
-     `reading-ambiguous-104`_), and ``algorithm-loop`` counts its inputs
+     ``OnParameterUpdateTrigger``, every value the packet holds being an
+     update (see `reading-ambiguous-104`_), and ``algorithm-loop`` counts its inputs
      among its triggers (see `reading-undefined-130`_).

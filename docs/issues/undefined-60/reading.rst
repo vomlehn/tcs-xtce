@@ -6,12 +6,20 @@
     The step's values are checked against the arguments' types, and two
     for one argument are an issue.
 
-    *A step naming an abstract meta-command.* A step is a meta-command to
-    send, and the schema says abstract ones are "not instantiated" (XTCE
-    1.3 schema, ``MetaCommandType``'s ``abstract`` attribute). tcs-xtce
-    refuses such a step as unsupported (``--resolve-open
-    block-step-abstract:reject``, its only resolution): no reading is
-    reasonable, as an abstract meta-command can't be sent.
+    *A step naming an abstract meta-command.* tcs-xtce refuses such a
+    step as an issue in the document, naming a concrete meta-command to
+    use instead.
+
+    Why no option: the schema settles it. A step is a meta-command with
+    the argument values to send (XTCE 1.3 schema,
+    ``MetaCommandStepType``, line 2023), and abstract meta-commands "are
+    not instantiated, rather only used as bases to inherit from"
+    (``MetaCommandType``'s ``abstract``, line 2102); the Element
+    Description agrees that such a meta-command is not itself a concrete
+    command (660.1-G-2, 4.4.5.2.2, p. 4-162). Earlier versions refused
+    it as unsupported, with a ``--resolve-open`` option,
+    ``block-step-abstract``, whose only resolution was ``reject``; it is
+    gone.
 
     *Where a step's argument values come from.* The schema says a block
     "contains argument values fully specified" (XTCE 1.3 schema,

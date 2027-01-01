@@ -764,12 +764,13 @@ alarm with no alarm definition does</li>
 <li>default-alarm: fall back to the default alarm</li>
 </ul>
 <p>Decided: a new open point, empty-context-alarm, with the three readings
-above, reject the default (the user, 2026-12-17). Under no-alarm the
-context behaves as an empty 1.3 one does under each reading of
-context-alarms (the user, 2026-12-31, Q-eca-1): the level is normal
-under first-active, and under most-severe unless another matching
-context raises one; under fall-through the later matching contexts and
-then the DefaultAlarm are tried.</p>
+above, reject the default (the user, 2026-12-17); under no-alarm the
+context behaves as an empty 1.3 one does (the user, 2026-12-31,
+Q-eca-1). Settled since: no-alarm, with no option, as a matching
+context takes precedence over the default and enables its own alarm
+definition (XTCE 1.2 schema, lines 951 and 5783), and the first
+context whose match holds gives the level (contradictory 82): the
+level is normal, and nothing after it is consulted.</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>.</p>
 </li>
 <li><p id="v1213-148"><strong>1213-148</strong> <tt class="docutils literal"><span class="pre">.../ContextAlarmList/ContextAlarm</span></tt> (in
@@ -790,12 +791,13 @@ alarm with no alarm definition does</li>
 <li>default-alarm: fall back to the default alarm</li>
 </ul>
 <p>Decided: a new open point, empty-context-alarm, with the three readings
-above, reject the default (the user, 2026-12-17). Under no-alarm the
-context behaves as an empty 1.3 one does under each reading of
-context-alarms (the user, 2026-12-31, Q-eca-1): the level is normal
-under first-active, and under most-severe unless another matching
-context raises one; under fall-through the later matching contexts and
-then the DefaultAlarm are tried.</p>
+above, reject the default (the user, 2026-12-17); under no-alarm the
+context behaves as an empty 1.3 one does (the user, 2026-12-31,
+Q-eca-1). Settled since: no-alarm, with no option, as a matching
+context takes precedence over the default and enables its own alarm
+definition (XTCE 1.2 schema, lines 951 and 5783), and the first
+context whose match holds gives the level (contradictory 82): the
+level is normal, and nothing after it is consulted.</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>.</p>
 </li>
 <li><p id="v1213-157"><strong>1213-157</strong> <tt class="docutils literal"><span class="pre">.../ContextAlarmList/ContextAlarm</span></tt> (in
@@ -816,12 +818,13 @@ alarm with no alarm definition does</li>
 <li>default-alarm: fall back to the default alarm</li>
 </ul>
 <p>Decided: a new open point, empty-context-alarm, with the three readings
-above, reject the default (the user, 2026-12-17). Under no-alarm the
-context behaves as an empty 1.3 one does under each reading of
-context-alarms (the user, 2026-12-31, Q-eca-1): the level is normal
-under first-active, and under most-severe unless another matching
-context raises one; under fall-through the later matching contexts and
-then the DefaultAlarm are tried.</p>
+above, reject the default (the user, 2026-12-17); under no-alarm the
+context behaves as an empty 1.3 one does (the user, 2026-12-31,
+Q-eca-1). Settled since: no-alarm, with no option, as a matching
+context takes precedence over the default and enables its own alarm
+definition (XTCE 1.2 schema, lines 951 and 5783), and the first
+context whose match holds gives the level (contradictory 82): the
+level is normal, and nothing after it is consulted.</p>
 <p>Related issue: <a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>.</p>
 </li>
 <li><p id="v1213-175"><strong>1213-175</strong> <tt class="docutils literal"><span class="pre">.../FixedFrameStream/ServiceRef</span></tt> (in <tt class="docutils literal">ServiceRefType</tt>);

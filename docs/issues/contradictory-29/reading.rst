@@ -3,10 +3,7 @@
     **Where an unqualified name is looked for** (`contradictory 29`_).
     tcs-xtce searches upward for an unqualified name, as the Element
     Description says (``--resolve-open name-scope:local`` looks in its
-    SpaceSystem alone, as the schema says). An unqualified
-    ``namespace:alias`` reference, read so under ``--resolve-open
-    alias-refs:namespace``, is a name too, and is looked for in the same
-    places. The run-time codec's lookups of an unqualified name
+    SpaceSystem alone, as the schema says). The run-time codec's lookups of an unqualified name
     (``Mission::parameter`` and the like) follow the reading the mission
     was read with, and under ``reject`` refuse one found only in an
     enclosing SpaceSystem with a ``LookupError`` that says why. Where a

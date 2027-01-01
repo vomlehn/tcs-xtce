@@ -24,6 +24,7 @@
     ``ab[1]c``, which only the pattern allows, is refused too, as the
     document is read, under every reading, with no setting to relax it
     (`undefined 143`_). A reference with ``:`` is
-    ``--resolve-open alias-refs``'s (see `reading-contradictory-70`_). The
+    refused by the schema's pattern whatever this point's reading (see
+    `reading-contradictory-70`_). The
     check doesn't rest on a schema validator's reading of the pattern:
     libxml2's takes ``a[1]x``.

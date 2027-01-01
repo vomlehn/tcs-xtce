@@ -1,15 +1,19 @@
 70. .. _reading-undefined-70:
 
     **A SpaceSystem's alias as a step of a reference path**
-    (`undefined 70`_). By default tcs-xtce rejects as unsupported a
-    reference whose path has a step that names no SpaceSystem but is the
-    alias of one at that place, written alone or after its
-    ``nameSpace`` and ``:``, naming the SpaceSystem; name it by its name
-    instead (``--resolve-open system-alias-path:reject``, as tcs-xtce 0
-    did, which ``system-alias-path:tcsxtce-0`` and ``all:tcsxtce-0`` give
-    too). Under ``system-alias-path:not-visible`` such a step names
-    nothing, as the Green Book's note at 3.4.2.5 (p. 3-5) says, "Aliases
-    are not visible to NameReferences", so the reference is unresolved, an
-    issue in the document, which ``--skip-unsupported`` doesn't skip.
-    Otherwise a SpaceSystem's ``AliasSet`` is ignored: a step that is no
-    SpaceSystem's name or alias names nothing, as before.
+    (`undefined 70`_). A step names a SpaceSystem by its name only: a
+    step that names no SpaceSystem but is the alias of one at that place
+    names nothing, so the reference is unresolved, an issue in the
+    document, whose message names the SpaceSystem and the name to write.
+    Otherwise a SpaceSystem's ``AliasSet`` is ignored. A step written
+    with its alias's ``nameSpace`` and ``:`` is refused earlier, by the
+    check against the schema (`reading-contradictory-70`_).
+
+    Why no option: the Element Description settles it. It forms a path's
+    items "from the @name of SpaceSystem" (660.1-G-2, 3.3.1, p. 3-2) and
+    says "Aliases are not visible to NameReferences" (3.4.2.5, p. 3-5),
+    as `Where the Element Description settles a point`_ says tcs-xtce
+    then follows. Earlier versions had a ``--resolve-open`` option,
+    ``system-alias-path``, which refused such a reference as unsupported
+    by default; its reading ``not-visible`` is what tcs-xtce now always
+    does.

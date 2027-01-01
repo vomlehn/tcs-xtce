@@ -7,7 +7,7 @@
     that, and needs no option; how a boolean ``initialValue`` written
     ``true`` or ``1`` is read is ``boolean-values``' point
     (`reading-ambiguous-8`_). Three points are left open, each with an
-    option of its own.
+    option of its own, and a fourth is settled.
 
     *An argument with no value* (``argument-no-value``). tcs-xtce: a
     field starts with its ``initialValue`` and is sent so until the
@@ -122,26 +122,22 @@
     unsupported (``--resolve-open initial-in-history:reject``), with the
     container and those derived from it.
 
-    *A base's initialValue against an assignment*
-    (``assignment-initial``). A meta-command derived from another may
-    give an argument of its base a value with an ``ArgumentAssignment``
-    other than the one the argument starts with, its own
-    ``initialValue`` or its type's. XTCE doesn't say whether the
-    assignment fixes the value, the ``initialValue`` being only where it
-    starts, or whether the two disagree. tcs-xtce: the assignment fixes
-    the value, which the derived meta-command sends; a value the
-    application sets for the argument must still be the assigned one.
-    tcs-xtce 0's generated code read it so; its run-time codec refused
-    to pack such a command, saying, for example, that ``/Sat/Base#K is
-    0, but /Sat/D requires K = 7``, until the application set the
-    assigned value. The readings differ only where the two values
-    differ; an assignment of the value the argument starts with is
-    taken.
+    *A base's initialValue against an assignment.* A meta-command
+    derived from another may give an argument of its base a value with an
+    ``ArgumentAssignment`` other than the one the argument starts with,
+    its own ``initialValue`` or its type's. tcs-xtce: the assignment
+    fixes the value, which the derived meta-command sends, in the
+    generated code and the run-time codec alike; a value the application
+    sets for the argument must still be the assigned one.
 
-    By default tcs-xtce refuses such a meta-command as unsupported
-    (``--resolve-open assignment-initial:reject``), with those derived
-    from it; the reading above is
-    ``assignment-initial:assignment-wins``, which
-    ``assignment-initial:tcsxtce-0`` and ``all:tcsxtce-0`` give too, but
-    there the run-time codec refuses to pack the ``initialValue``
-    against the assignment, as tcs-xtce 0 did.
+    Why no option: XTCE settles it. The schema has an assignment restrict
+    "otherwise general arguments" to specific values
+    (``ArgumentAssignmentListType``, XTCE 1.3 schema, lines 1343 and
+    1348), the Element Description has the values "set during the
+    inheritance process" (660.1-G-2, 4.4.5.2.3.3, p. 4-163), and an
+    ``initialValue`` is only the value an argument starts with. Earlier
+    versions had a ``--resolve-open`` option, ``assignment-initial``,
+    which refused such a meta-command by default; its reading
+    ``assignment-wins``, tcs-xtce 0's, is what tcs-xtce now always does,
+    with the run-time codec no longer refusing to pack the
+    ``initialValue`` against the assignment, as tcs-xtce 0's did.

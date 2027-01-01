@@ -26,7 +26,7 @@
      Under ``algorithm-output-value:raw`` the double is the raw value, and
      the output parameter type's calibrator gives the engineering value,
      as decoding a value of the type does: a context calibrator chooses by
-     the packet's values, as ``context-no-match``, ``calibrator-this``,
+     the packet's values, as `reading-undefined-94`_, ``calibrator-this``,
      ``calibration-precision`` and the spline issues say, and the
      calibrator may read any value the packet holds and doesn't compute.
      The double is calibrated as it is, unrounded, whatever the type's
@@ -38,9 +38,7 @@
      them or its ``ValidRange``, and an enumeration's named by the label
      that lists the double rounded, as `reading-undefined-48`_ says. A
      calibrator that gives no value, such as a spline the double is
-     outside of that doesn't extrapolate, or context calibrators none of
-     whose criteria hold under ``context-no-match:runtime-error``, makes
-     the output fail with ``Calibration``, and it has no value: in Rust a
+     outside of that doesn't extrapolate, makes the output fail with ``Calibration``, and it has no value: in Rust a
      ``pk::Derived::Failed`` of ``OutputError::Calibration``, in C an
      ``error`` of ``XTCE_PK_CALIBRATION``, and in Python the
      ``PacketError`` ``Calibration``, returned, not raised. The type is

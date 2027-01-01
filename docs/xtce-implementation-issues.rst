@@ -358,8 +358,9 @@ The condition of an argument's entry is never read
    whatever its condition compares; it reads that of a
    ``ParameterRefEntry`` or a ``ContainerRefEntry``, and skips an
    ``ArrayArgumentRefEntry`` whole (line 2556). Where the condition
-   compares an argument no entry places, what it gives is open in XTCE
-   (`undefined 171 <xtce-issues.html#undefined-171>`__);
+   compares an argument no entry places, XTCE has it compare the value
+   the command is built with (`undefined 171
+   <xtce-issues.html#undefined-171>`__);
    ``--match-implementation condition-unplaced-argument:yamcs`` copies
    Yamcs's leaving the condition out there, and only there. Checked at
    Yamcs 5.14.2.

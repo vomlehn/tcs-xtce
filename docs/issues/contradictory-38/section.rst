@@ -44,3 +44,14 @@ Locations:
 
 tcs-xtce's reading: `contradictory 38 in the manual
 <tcs-xtce.html#reading-contradictory-38>`__.
+
+Why no option: for arguments the schema settles it:
+``ArgumentInstanceRefType`` makes the calibrated value "the default"
+(line 1558), and ``ArgumentComparisonType`` is "Identical to
+ComparisonType" (line 1370). The Element Description's rule for
+"command parameters" (3.4.3.2.6 b, p. 3-8) speaks of the ``Comparison``
+element, whose ``parameterRef`` names a parameter, and the Green Book
+uses "command parameters" for the ``ParameterSet`` of
+``CommandMetaData`` (2.2), so it doesn't reach arguments. For such
+command parameters it does contradict the schema; tcs-xtce reads them
+as it reads any parameter.

@@ -46,3 +46,10 @@ Locations:
 
 tcs-xtce's reading: `undefined 86 in the manual
 <tcs-xtce.html#reading-undefined-86>`__.
+
+Why no option: an unqualified reference "refers to an item in the
+SpaceSystem the reference is used in" (``NameReferenceWithPathType``,
+line 5360), no SpaceSystem is an item of itself, and the Element
+Description's upward search (3.3.1 a), p. 3-2) looks at the items of
+the SpaceSystems above in turn, of which the root is none; so a
+SpaceSystem is found by its name only from the one above it.

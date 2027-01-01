@@ -40,10 +40,10 @@ Locations:
 tcs-xtce's reading: `undefined 171 in the manual
 <tcs-xtce.html#reading-undefined-171>`__.
 
-The point is open, with ``--resolve-open condition-unplaced-argument``:
-``reject`` (the default) refuses such a condition; ``argument-value``
-compares the value the program gives the argument when it builds the
-command, and decoding such a command fails with ``Undecodable``. Yamcs
+Why no option: the schema settles it: an argument reference "is always
+resolved locally to the metacommand" (``ArgumentInstanceRefType``, line
+1549), so the condition compares the value the command is built with,
+and decoding such a command fails with ``Undecodable``. Yamcs
 5.14.2 never reads the ``IncludeCondition`` of an ``ArgumentRefEntry`` or
 a ``FixedValueEntry``, so that the entry is always there
 (``--match-implementation condition-unplaced-argument:yamcs``). Not

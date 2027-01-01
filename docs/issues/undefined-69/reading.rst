@@ -18,9 +18,7 @@
     parameter declared there or another ``ParameterRef`` with the same
     name is an issue; a ``ParameterRef`` naming another is followed to
     the parameter at the end of the chain, and a chain that loops is
-    refused, naming each link. One that names the parameter through an
-    alias's namespace (``--resolve-open alias-refs:namespace``) is not
-    implemented, as its name isn't known until it is resolved. The
+    refused, naming each link. The
     Element Description says a SpaceSystem holding a ``MetaCommandRef``
     "acts as if" the meta-command were its own (660.1-G-2, 4.4.5.4.2, p.
     4-180), which this reading carries over to a ``ParameterRef`` by

@@ -31,14 +31,19 @@ Locations:
   ``BooleanContextAlarmListType`` (line 5908),
   ``StringContextAlarmListType`` (line 6257) and
   ``TimeContextAlarmListType`` (line 6301).
+* XTCE 1.3 schema, precedence: each parameter type's
+  ``ContextAlarmList`` (lines 988, 1009, 1233 and 1254): a context in
+  effect "takes precedence over the default alarms", and of several "the
+  first one that appears will take precedence"; XTCE 1.2 schema, the
+  same (lines 951, 972, 1196 and 1217).
 * XTCE 1.3 schema, an empty context: ``ContextMatchType``'s annotation
   (line 4714) says a match may have an "empty context change", which replaces
   the default with nothing. Every ``ContextAlarm`` has a ``ContextMatch`` of
   that type, and an alarm's content is all optional (``AlarmType``'s choice,
   line 5805; ``NumericAlarmType``'s ranges, lines 6180 to 6190), so a
   ``ContextAlarm`` with only its ``ContextMatch`` is valid, and when it holds
-  the default isn't used: this bears on ``context-alarms:fall-through``, which
-  goes on to the default when a context raises no level.
+  the default isn't used, as a context that passed on to the default when
+  it raises no level would have it.
 * XTCE 1.2 schema: the same of ``EnumerationContextAlarmListType``
   (annotation, line 927), ``NumericContextAlarmListType`` (line 986),
   ``BinaryContextAlarmListType`` (line 5495) and
@@ -61,6 +66,15 @@ Locations:
 
 tcs-xtce's reading: `contradictory 82 in the manual
 <tcs-xtce.html#reading-contradictory-82>`__.
+
+Why no option: the schema settles it: a context whose ``ContextMatch``
+holds is in effect and "takes precedence over the default alarms", and
+of several "the first one that appears will take precedence" (the
+``ContextAlarmList`` annotations above), as the Green Book's "The first
+context to evaluate to 'true' is used" (4.3.2.3.2) says too. Its
+4.3.2.3.4 says how to find which contexts are active, not how their
+levels combine. The if-then-else analogy (p. 4-54) calls the final else
+the ``DefaultCalibrator`` where it means the ``DefaultAlarm``.
 
 Differences between XTCE versions that bear on it: `1213-141
 <xtce-version-differences.html#v1213-141>`__, `1213-148

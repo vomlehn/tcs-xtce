@@ -4,18 +4,13 @@
     schema's annotation of ``disabled`` (on ``AlarmType``, the only
     source that speaks of it) has a disabled alarm definition leave the
     parameter's alarm empty and cut short the context matches after it
-    and the default, so that no alarm is active. So, under every reading
-    of `contradictory 82`_, a disabled ``ContextAlarm`` whose
-    ``ContextMatch`` holds and that the search reaches ends the search
-    with no alarm: under ``context-alarms:most-severe`` that holds even
-    when other contexts whose matches hold raise levels, and under
-    ``context-alarms:fall-through`` neither the contexts after it nor the
-    default are tried. What the annotation leaves open is whether a
+    and the default, so that no alarm is active. So a disabled
+    ``ContextAlarm`` whose ``ContextMatch`` holds, the first to hold
+    (`contradictory 82`_), ends the search with no alarm. What the annotation leaves open is whether a
     disabled context whose own ``ContextMatch`` doesn't hold cuts short
     the rest too. tcs-xtce: it disables the parameter's alarm only when
     it is chosen, the first context in list order whose ``ContextMatch``
-    holds, or, under ``most-severe`` and ``fall-through``, any context
-    whose ``ContextMatch`` holds and that the search reaches;
+    holds;
     ``--resolve-open alarm-disabled:reached`` disables it whenever the
     search reaches the disabled context, whether or not its match holds.
     A context is reached when it is evaluated, in list order, before the

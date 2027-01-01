@@ -14,8 +14,8 @@
     part of it may, as Python's ``re.search`` finds one: the pattern may
     start anywhere unless it begins with ``^``, and end anywhere unless it
     ends with ``$``, which also matches before a newline that ends the
-    string, as ``restriction-pattern:search`` reads a
-    ``restrictionPattern``. The Element Description's example supports
+    string, as a ``restrictionPattern`` is read
+    (`reading-undefined-18`_). The Element Description's example supports
     it (660.1-G-2, 4.3.2.4.2.9.4, p. 4-74): a string type restricted to
     "strings that start with 'REDALERT'" has a critical alarm with
     ``matchPattern="SHIELDS DOWN TO"``, which can be raised only if a

@@ -44,6 +44,12 @@ Locations:
 tcs-xtce's reading: `undefined 183 in the manual
 <tcs-xtce.html#reading-undefined-183>`__.
 
+Why no option: XTCE 1.2's ``ParameterToSet`` is a parameter set once the
+command reaches a state (specification 6.1.3.2.9, p. 15), and its
+``Derivation`` sets "the Parameter value" after the command is verified
+(schema, lines 2191 and 2199), so the trigger and another output have
+no part in it.
+
 Differences between XTCE versions that bear on it: `1213-098
 <xtce-version-differences.html#v1213-098>`__ and `1213-105
 <xtce-version-differences.html#v1213-105>`__.

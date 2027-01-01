@@ -37,3 +37,9 @@ Locations:
 
 tcs-xtce's reading: `undefined 70 in the manual
 <tcs-xtce.html#reading-undefined-70>`__.
+
+Why no option: the Element Description forms a path's items "from the
+@name of SpaceSystem" (3.3.1, p. 3-2) and says "Aliases are not visible
+to NameReferences" (3.4.2.5, p. 3-5), so such a step names nothing
+(`where the Element Description settles a point
+<tcs-xtce.html#where-the-element-description-settles-a-point>`__).

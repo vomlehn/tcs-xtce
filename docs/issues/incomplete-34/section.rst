@@ -52,6 +52,7 @@ context whose criteria hold, then the default), so the point doesn't
 arise there.
 
 tcs-xtce's reading: `incomplete 34 in the manual
-<tcs-xtce.html#reading-incomplete-34>`__, ``--resolve-open
-context-held-alarm``, with the resolutions ``reject``, the default,
-``sample`` and ``alarm-state``.
+<tcs-xtce.html#reading-incomplete-34>`__: not reached, as the first
+context whose ``ContextMatch`` holds always judges the sample
+(`contradictory 82`_), so none passes a sample on while holding the
+alarm.

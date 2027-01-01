@@ -2827,6 +2827,11 @@ where there is none.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-94">undefined 94 in the manual</a>.</p>
+<p>Why no option: the XTCE 1.3 schema's <tt class="docutils literal">ContextMatchType</tt> (line 4714)
+leaves the default in use where no context matches, and the
+<tt class="docutils literal">DefaultCalibrator</tt> is optional, so with none nothing calibrates the
+value; for XTCE 1.2 the Green Book's contexts saying when calibrations
+are active (3.4.3.7, p. 3-16) carries the same reading.</p>
 </div>
 <div class="section" id="undefined-14-rounding-to-an-integer">
 <span id="undefined-14"></span><h3>Undefined 14: Rounding to an integer</h3>
@@ -2991,11 +2996,17 @@ and 2133), the same annotation; <tt class="docutils literal">StringAlarmType</tt
 <li>660.1-G-2: 4.3.2.4.2.4, &quot;RestrictionPattern Attribute&quot;, p. 4-69: &quot;used
 to restrict the string with this regular expression&quot;; its examples use
 anchored patterns, <tt class="docutils literal"><span class="pre">restrictionPattern=&quot;^PSU-B:&quot;</span></tt> (4.3.2.2.3.3.2,
-p. 4-20) and <tt class="docutils literal">&quot;^REDALERT&quot;</tt> (4.3.2.4.2.9.4, &quot;defaultAlarmLevel
-Attribute&quot;, p. 4-74), without saying how they match.</li>
+p. 4-20), &quot;Only strings that start with 'PSU-B:'&quot;, and <tt class="docutils literal">&quot;^REDALERT&quot;</tt>
+(4.3.2.4.2.9.4, &quot;defaultAlarmLevel Attribute&quot;, p. 4-74), restricted to
+strings that start with it.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-18">undefined 18 in the manual</a>.</p>
+<p>Why no option for the match: the Element Description's examples settle
+that a part of the string may match (4.3.2.2.3.3.2, p. 4-20;
+4.3.2.4.2.9.4, p. 4-74), so tcs-xtce follows them (<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element
+Description settles a point</a>). The
+syntax stays open.</p>
 </div>
 <div class="section" id="undefined-19-numbers-and-times-held-as-text">
 <span id="undefined-19"></span><h3>Undefined 19: Numbers and times held as text</h3>
@@ -4911,6 +4922,12 @@ in the ParameterType&quot;.</li>
 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-37">undefined 37 in the manual</a>.</p>
+<p>Why no option for an assignment against a base's <tt class="docutils literal">initialValue</tt>: the
+schema has an <tt class="docutils literal">ArgumentAssignment</tt> restrict &quot;otherwise general
+arguments&quot; to specific values (lines 1343 and 1348), and the Element
+Description has the values &quot;set during the inheritance process&quot;
+(4.4.5.2.3.3, p. 4-163), so the assignment fixes the value and the
+<tt class="docutils literal">initialValue</tt> is only where it starts.</p>
 </div>
 <div class="section" id="undefined-38-criteria-other-than-on-a-command">
 <span id="undefined-38"></span><h3>Undefined 38: Criteria other than <tt class="docutils literal">==</tt> on a command</h3>
@@ -5349,13 +5366,15 @@ parameter that &quot;is calculated by the system and inserted into the
 EntryList&quot;, though no error check of its container names it.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema (not addressed).</li>
 </ul>
-<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-93">undefined 93 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">check-encode</span></tt>, with the resolutions <tt class="docutils literal">reject</tt> (the run-time codec
-refuses to encode a packet whose check field the program set), the
-default, <tt class="docutils literal">compute</tt> (the encoder computes the check and writes it into
-the field, and refuses a value given for the field that differs, as
-tcs-xtce 0 did) and <tt class="docutils literal"><span class="pre">caller-value</span></tt> (the field holds the value it is
-given). Decoding verifies the check under every reading.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-93">undefined 93 in the manual</a>: the encoder computes the check
+and writes it into the field, and refuses a value given for the field
+that differs; decoding verifies the check.</p>
+<p>Why no option: the schema settles it: the <tt class="docutils literal">parameterRef</tt> annotations
+of <tt class="docutils literal">ChecksumType</tt>, <tt class="docutils literal">CRCType</tt>, <tt class="docutils literal">ParityType</tt> and <tt class="docutils literal">XORType</tt> (lines
+2543, 3972, 4218 and 5720) say the parameter holds the check computed
+over the container. The Element Description's example command, its
+checksum &quot;calculated by the system and inserted&quot; (9.3.2.2, p. 9-6),
+agrees.</p>
 </div>
 <div class="section" id="undefined-97-a-value-given-for-an-entry-left-out">
 <span id="undefined-97"></span><h3>Undefined 97: A value given for an entry left out</h3>
@@ -6223,6 +6242,10 @@ well&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-60">undefined 60 in the manual</a>.</p>
+<p>Why no option for a step naming an abstract meta-command: abstract
+meta-commands &quot;are not instantiated, rather only used as bases to
+inherit from&quot; (<tt class="docutils literal">MetaCommandType</tt>, line 2102), and a step is a command
+to send (line 2023), so the step is an issue in the document.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-091">1213-091</a>.</p>
 </div>
 <div class="section" id="undefined-61-what-a-metacommandref-imports">
@@ -6430,10 +6453,10 @@ argument references; nothing of an argument no entry places.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-171">undefined 171 in the manual</a>.</p>
-<p>The point is open, with <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">condition-unplaced-argument</span></tt>:
-<tt class="docutils literal">reject</tt> (the default) refuses such a condition; <tt class="docutils literal"><span class="pre">argument-value</span></tt>
-compares the value the program gives the argument when it builds the
-command, and decoding such a command fails with <tt class="docutils literal">Undecodable</tt>. Yamcs
+<p>Why no option: the schema settles it: an argument reference &quot;is always
+resolved locally to the metacommand&quot; (<tt class="docutils literal">ArgumentInstanceRefType</tt>, line
+1549), so the condition compares the value the command is built with,
+and decoding such a command fails with <tt class="docutils literal">Undecodable</tt>. Yamcs
 5.14.2 never reads the <tt class="docutils literal">IncludeCondition</tt> of an <tt class="docutils literal">ArgumentRefEntry</tt> or
 a <tt class="docutils literal">FixedValueEntry</tt>, so that the entry is always there
 (<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">condition-unplaced-argument:yamcs</span></tt>). Not
@@ -6766,6 +6789,11 @@ parameter is set once the stage is reached, from a <tt class="docutils literal">
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-183">undefined 183 in the manual</a>.</p>
+<p>Why no option: XTCE 1.2's <tt class="docutils literal">ParameterToSet</tt> is a parameter set once the
+command reaches a state (specification 6.1.3.2.9, p. 15), and its
+<tt class="docutils literal">Derivation</tt> sets &quot;the Parameter value&quot; after the command is verified
+(schema, lines 2191 and 2199), so the trigger and another output have
+no part in it.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-098">1213-098</a> and <a class="reference external" href="xtce-version-differences.html#v1213-105">1213-105</a>.</p>
 </div>
 </div>
@@ -7277,6 +7305,10 @@ a step name nothing.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-70">undefined 70 in the manual</a>.</p>
+<p>Why no option: the Element Description forms a path's items &quot;from the
+&#64;name of SpaceSystem&quot; (3.3.1, p. 3-2) and says &quot;Aliases are not visible
+to NameReferences&quot; (3.4.2.5, p. 3-5), so such a step names nothing
+(<a class="reference external" href="tcs-xtce.html#where-the-element-description-settles-a-point">where the Element Description settles a point</a>).</p>
 </div>
 <div class="section" id="undefined-77-comparing-a-whole-array-or-aggregate">
 <span id="undefined-77"></span><h3>Undefined 77: Comparing a whole array or aggregate</h3>
@@ -7595,6 +7627,12 @@ NameReference.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-86">undefined 86 in the manual</a>.</p>
+<p>Why no option: an unqualified reference &quot;refers to an item in the
+SpaceSystem the reference is used in&quot; (<tt class="docutils literal">NameReferenceWithPathType</tt>,
+line 5360), no SpaceSystem is an item of itself, and the Element
+Description's upward search (3.3.1 a), p. 3-2) looks at the items of
+the SpaceSystems above in turn, of which the root is none; so a
+SpaceSystem is found by its name only from the one above it.</p>
 </div>
 <div class="section" id="undefined-88-a-checksum-field-as-an-algorithm-s-input">
 <span id="undefined-88"></span><h3>Undefined 88: A checksum field as an algorithm's input</h3>
@@ -9762,9 +9800,10 @@ in it, or of a sample in that context's limits.</li>
 <tt class="docutils literal">minConformance</tt> (its <tt class="docutils literal">ParameterAlarmChecker</tt> takes the first
 context whose criteria hold, then the default), so the point doesn't
 arise there.</p>
-<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-34">incomplete 34 in the manual</a>, <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">context-held-alarm</span></tt>, with the resolutions <tt class="docutils literal">reject</tt>, the default,
-<tt class="docutils literal">sample</tt> and <tt class="docutils literal"><span class="pre">alarm-state</span></tt>.</p>
+<p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-34">incomplete 34 in the manual</a>: not reached, as the first
+context whose <tt class="docutils literal">ContextMatch</tt> holds always judges the sample
+(<a class="reference internal" href="#contradictory-82">contradictory 82</a>), so none passes a sample on while holding the
+alarm.</p>
 </div>
 <div class="section" id="incomplete-38-a-periodic-trigger-s-rate-that-isn-t-a-finite-number-above-0">
 <span id="incomplete-38"></span><h3>Incomplete 38: A periodic trigger's rate that isn't a finite number above 0</h3>
@@ -11067,6 +11106,11 @@ a new value&quot;; <tt class="docutils literal">TriggerSetType</tt>'s <tt class=
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-104">ambiguous 104 in the manual</a>.</p>
+<p>Why no option: a trigger fires on a &quot;new parameter or container
+instance&quot; (specification, 6.1.2.6.5, p. 11) and &quot;when a Parameter update
+is received&quot; (<tt class="docutils literal">TriggerSetType</tt>, line 2764), so every value received
+counts, changed or not. Whether an algorithm's output or a command's
+<tt class="docutils literal">ParameterToSet</tt> counts stays open, and is not reached in tcs-xtce.</p>
 </div>
 <div class="section" id="ambiguous-105-an-oncontainerupdatetrigger-on-a-base-container">
 <span id="ambiguous-105"></span><h3>Ambiguous 105: An <tt class="docutils literal">OnContainerUpdateTrigger</tt> on a base container</h3>
@@ -12612,14 +12656,19 @@ the same of <tt class="docutils literal">EnumerationContextAlarmListType</tt> (a
 <tt class="docutils literal">BooleanContextAlarmListType</tt> (line 5908),
 <tt class="docutils literal">StringContextAlarmListType</tt> (line 6257) and
 <tt class="docutils literal">TimeContextAlarmListType</tt> (line 6301).</li>
+<li>XTCE 1.3 schema, precedence: each parameter type's
+<tt class="docutils literal">ContextAlarmList</tt> (lines 988, 1009, 1233 and 1254): a context in
+effect &quot;takes precedence over the default alarms&quot;, and of several &quot;the
+first one that appears will take precedence&quot;; XTCE 1.2 schema, the
+same (lines 951, 972, 1196 and 1217).</li>
 <li>XTCE 1.3 schema, an empty context: <tt class="docutils literal">ContextMatchType</tt>'s annotation
 (line 4714) says a match may have an &quot;empty context change&quot;, which replaces
 the default with nothing. Every <tt class="docutils literal">ContextAlarm</tt> has a <tt class="docutils literal">ContextMatch</tt> of
 that type, and an alarm's content is all optional (<tt class="docutils literal">AlarmType</tt>'s choice,
 line 5805; <tt class="docutils literal">NumericAlarmType</tt>'s ranges, lines 6180 to 6190), so a
 <tt class="docutils literal">ContextAlarm</tt> with only its <tt class="docutils literal">ContextMatch</tt> is valid, and when it holds
-the default isn't used: this bears on <tt class="docutils literal"><span class="pre">context-alarms:fall-through</span></tt>, which
-goes on to the default when a context raises no level.</li>
+the default isn't used, as a context that passed on to the default when
+it raises no level would have it.</li>
 <li>XTCE 1.2 schema: the same of <tt class="docutils literal">EnumerationContextAlarmListType</tt>
 (annotation, line 927), <tt class="docutils literal">NumericContextAlarmListType</tt> (line 986),
 <tt class="docutils literal">BinaryContextAlarmListType</tt> (line 5495) and
@@ -12641,6 +12690,14 @@ statements&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-82">contradictory 82 in the manual</a>.</p>
+<p>Why no option: the schema settles it: a context whose <tt class="docutils literal">ContextMatch</tt>
+holds is in effect and &quot;takes precedence over the default alarms&quot;, and
+of several &quot;the first one that appears will take precedence&quot; (the
+<tt class="docutils literal">ContextAlarmList</tt> annotations above), as the Green Book's &quot;The first
+context to evaluate to 'true' is used&quot; (4.3.2.3.2) says too. Its
+4.3.2.3.4 says how to find which contexts are active, not how their
+levels combine. The if-then-else analogy (p. 4-54) calls the final else
+the <tt class="docutils literal">DefaultCalibrator</tt> where it means the <tt class="docutils literal">DefaultAlarm</tt>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-141">1213-141</a>, <a class="reference external" href="xtce-version-differences.html#v1213-148">1213-148</a>, <a class="reference external" href="xtce-version-differences.html#v1213-157">1213-157</a>.</p>
 </div>
 <div class="section" id="contradictory-83-whether-a-run-of-alarm-samples-crosses-a-change-of-context">
@@ -14452,6 +14509,16 @@ useCalibratedValue is 'true'.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-38">contradictory 38 in the manual</a>.</p>
+<p>Why no option: for arguments the schema settles it:
+<tt class="docutils literal">ArgumentInstanceRefType</tt> makes the calibrated value &quot;the default&quot;
+(line 1558), and <tt class="docutils literal">ArgumentComparisonType</tt> is &quot;Identical to
+ComparisonType&quot; (line 1370). The Element Description's rule for
+&quot;command parameters&quot; (3.4.3.2.6 b, p. 3-8) speaks of the <tt class="docutils literal">Comparison</tt>
+element, whose <tt class="docutils literal">parameterRef</tt> names a parameter, and the Green Book
+uses &quot;command parameters&quot; for the <tt class="docutils literal">ParameterSet</tt> of
+<tt class="docutils literal">CommandMetaData</tt> (2.2), so it doesn't reach arguments. For such
+command parameters it does contradict the schema; tcs-xtce reads them
+as it reads any parameter.</p>
 </div>
 <div class="section" id="contradictory-46-integer-constants-in-a-comparison">
 <span id="contradictory-46"></span><h3>Contradictory 46: Integer constants in a comparison</h3>
@@ -14582,6 +14649,12 @@ p. 5, as XTCE 1.2.</li>
 <li>660.0-B-2: as XTCE 1.2, p. 15 (no contradiction).</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-70">contradictory 70 in the manual</a>.</p>
+<p>Why no option: the schema settles it: no reference pattern allows <tt class="docutils literal">:</tt>
+(<tt class="docutils literal">NameReferenceWithPathType</tt>, line 5363;
+<tt class="docutils literal">ExpandedNameReferenceWithPathType</tt>, line 5371), and the <tt class="docutils literal">AliasType</tt>
+annotation (line 4475) says an alias is not to be used in a name
+reference. The specification's reserving <tt class="docutils literal">:</tt> (6.1, p. 5) speaks of
+implementations, not of document content.</p>
 </div>
 <div class="section" id="contradictory-71-spanofinterestinsamples-for-a-change-per-second">
 <span id="contradictory-71"></span><h3>Contradictory 71: <tt class="docutils literal">spanOfInterestInSamples</tt> for a change per second</h3>

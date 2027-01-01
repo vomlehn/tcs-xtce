@@ -30,9 +30,17 @@ Locations:
 * 660.1-G-2: 4.3.2.4.2.4, "RestrictionPattern Attribute", p. 4-69: "used
   to restrict the string with this regular expression"; its examples use
   anchored patterns, ``restrictionPattern="^PSU-B:"`` (4.3.2.2.3.3.2,
-  p. 4-20) and ``"^REDALERT"`` (4.3.2.4.2.9.4, "defaultAlarmLevel
-  Attribute", p. 4-74), without saying how they match.
+  p. 4-20), "Only strings that start with 'PSU-B:'", and ``"^REDALERT"``
+  (4.3.2.4.2.9.4, "defaultAlarmLevel Attribute", p. 4-74), restricted to
+  strings that start with it.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
 tcs-xtce's reading: `undefined 18 in the manual
 <tcs-xtce.html#reading-undefined-18>`__.
+
+Why no option for the match: the Element Description's examples settle
+that a part of the string may match (4.3.2.2.3.3.2, p. 4-20;
+4.3.2.4.2.9.4, p. 4-74), so tcs-xtce follows them (`where the Element
+Description settles a point
+<tcs-xtce.html#where-the-element-description-settles-a-point>`__). The
+syntax stays open.

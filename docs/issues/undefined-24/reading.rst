@@ -25,7 +25,7 @@
     entries, after entries of a fixed size, with the same type: the two
     then read the same bits the same way. An entry at another place, of
     another type, or after one whose size varies, counts as a different
-    value. This is the test ``context-alarms:reject`` uses too. One with
+    value. One with
     no criteria may hold with any.
 
     ``first``, tcs-xtce 0's reading, tries the containers derived from one
