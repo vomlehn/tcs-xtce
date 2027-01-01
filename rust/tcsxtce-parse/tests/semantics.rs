@@ -1332,9 +1332,8 @@ fn overlapping_labels_are_refused_as_invalid() {
     let why = e.render(Spelling::CommandLine);
     assert!(why.contains("must not overlap"), "{why}");
     // The old reading that took the label listed first is gone.
-    let old_reading = tcsxtce_parse::dynxtce::Resolutions::parse([
-        "enum-overlap:first",
-    ]);
+    let old_reading =
+        tcsxtce_parse::dynxtce::Resolutions::parse(["enum-overlap:first"]);
     assert!(old_reading.is_err());
     // A value attribute given twice is refused the same way.
     let twice =

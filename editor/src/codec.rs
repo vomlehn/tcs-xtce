@@ -581,10 +581,7 @@ mod tests {
         assert!(e.contains("boolean-value:reject rejects it"), "{e}");
         // Its boolean read, the rounding is still asked for.
         let boolean = Readings::parse(
-            [
-                "boolean-value:boolean",
-                "unlisted-enum:runtime-error",
-            ],
+            ["boolean-value:boolean", "unlisted-enum:runtime-error"],
             [],
             [],
         )

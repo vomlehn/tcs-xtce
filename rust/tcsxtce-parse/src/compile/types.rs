@@ -1064,7 +1064,10 @@ fn reject_spline_orders(orders: &[i64], where_: &str) -> Result<()> {
 ///
 /// The terms: as given, or, where the later wins, only the last of
 /// those of one exponent, in its place.
-fn polynomial_terms(terms: Vec<(f64, i64)>, last_wins: bool) -> Vec<(f64, i64)> {
+fn polynomial_terms(
+    terms: Vec<(f64, i64)>,
+    last_wins: bool,
+) -> Vec<(f64, i64)> {
     if !last_wins {
         return terms;
     }
@@ -5103,7 +5106,8 @@ impl Compiler<'_> {
                 let terms = p.term.iter().map(|t| (t.coefficient, t.exponent));
                 // --match-implementation polynomial-terms:yamcs keeps only
                 // the last term of an exponent, as Yamcs does.
-                let last_wins = self.resolve.departs("polynomial-terms").is_some();
+                let last_wins =
+                    self.resolve.departs("polynomial-terms").is_some();
                 let terms = polynomial_terms(terms.collect(), last_wins);
                 Ok(Calibrator::Poly(Polynomial { terms }))
             }
@@ -5168,12 +5172,9 @@ impl Compiler<'_> {
                     }
                 }
                 if let Some(w) = repeated {
-                    if let Err(why) = step_limits(
-                        &pts,
-                        uniform,
-                        extrapolate,
-                        reading,
-                    ) {
+                    if let Err(why) =
+                        step_limits(&pts, uniform, extrapolate, reading)
+                    {
                         return unsupported(format!(
                             "{where_}: a SplineCalibrator with two \
                              SplinePoints at raw value {}, {why} (undefined \

@@ -2749,6 +2749,12 @@ accounted for in the size&quot;.</li>
 <li>660.0-B-2: as XTCE 1.2, p. 17; and through Annex A, the XTCE 1.2
 schema.</li>
 </ul>
+<p>Partly settled: a fixed size counts the size tag and the terminator.
+<tt class="docutils literal">FixedValue</tt>'s annotation makes it the string's size in its container
+(XTCE 1.3 schema, line 4232), and the Element Description says the string
+fits within the &quot;box&quot; of <tt class="docutils literal">FixedValue</tt> (4.3.2.2.5.5.5 and 4.3.2.2.5.5.6,
+p. 4-29). What <tt class="docutils literal">maxSizeInBits</tt> counts, and what a size tag counts, stay
+open.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-12">undefined 12 in the manual</a>.</p>
 </div>
 <div class="section" id="undefined-13-values-that-a-boolean-or-enumeration-doesn-t-list">
@@ -3050,8 +3056,10 @@ encodings as &quot;Integer and String likely&quot;.</li>
 <span id="undefined-20"></span><h3>Undefined 20: Enumeration ranges that overlap</h3>
 <p>An <tt class="docutils literal">Enumeration</tt>'s <tt class="docutils literal">value</tt> to <tt class="docutils literal">maxValue</tt> is an inclusive range of
 raw values, but nothing says which label a raw value in two ranges has.
-The schema says the list's values &quot;cannot be duplicated&quot;, without saying
-whether that covers ranges.</p>
+The schema's documentation says the list's values &quot;cannot be
+duplicated&quot;, without saying whether that covers ranges; its appinfo, which
+states the rules a valid document must meet beyond what the schema language
+can, settles it.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
@@ -3060,10 +3068,14 @@ and 5690): &quot;If max value is given, the label maps to a range where value
 is less than or equal to maxValue. The range is inclusive.&quot;;
 <tt class="docutils literal">EnumeratedDataType</tt>'s <tt class="docutils literal">EnumerationList</tt> (lines 3503 and 3505):
 &quot;Unordered list of label/value pairs where values cannot be
-duplicated.&quot;</li>
+duplicated.&quot;; the appinfo of both <tt class="docutils literal">EnumerationList</tt> elements (lines
+3483 and 3506): &quot;Check that values do not overlap in the mappings.&quot;</li>
 <li>XTCE 1.2 specification: not addressed.</li>
 <li>XTCE 1.2 schema: the same annotations: <tt class="docutils literal">maxValue</tt> (lines 5328 and
-5330), <tt class="docutils literal">EnumerationList</tt> (lines 3350 and 3352).</li>
+5330), <tt class="docutils literal">EnumerationList</tt> (lines 3350 and 3352), and its appinfo (lines
+3330 and 3353).</li>
+<li>XTCE 1.3 specification: 6.3, p. 16: a valid document must validate with
+the schema and with the rules its appinfo annotations state.</li>
 <li>XTCE 1.1 specification: not addressed; Annex A, p. 74,
 <tt class="docutils literal">ValueEnumerationType</tt> has no <tt class="docutils literal">maxValue</tt>.</li>
 <li>XTCE 1.1 schema: not addressed; <tt class="docutils literal">ValueEnumerationType</tt> (line 2965)
@@ -3074,6 +3086,10 @@ label&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-20">undefined 20 in the manual</a>.</p>
+<p>Why no option: the appinfo's &quot;do not overlap in the mappings&quot; makes
+overlapping ranges an error in the document, as a range maps every value in
+it, and &quot;Unordered&quot; leaves no first label to prefer, so tcs-xtce refuses them
+as invalid.</p>
 </div>
 <div class="section" id="undefined-21-a-1-bit-signed-integer">
 <span id="undefined-21"></span><h3>Undefined 21: A 1-bit signed integer</h3>
@@ -3478,10 +3494,13 @@ out gives.</li>
 <span id="undefined-96"></span><h3>Undefined 96: A value outside a spline that doesn't extrapolate</h3>
 <p>A spline calibrator's <tt class="docutils literal">extrapolate</tt> is false by default, and the
 documents say only what happens when it is true: the calibration then
-goes on past the end points. Nothing says what a raw value outside the
-points is when it is false: an error, or the nearer end point's
-calibrated value. Only such a value relies on the point, not the
-document.</p>
+goes on past the end points. Nothing says in so many words what a raw value
+outside the points is when it is false: an error, or the nearer end point's
+calibrated value. Read closely, the schema settles most of it, as its
+definition of extrapolation, the closest outside point extending with its
+interpolation, covers the nearer end point's value; what is left unsaid is
+whether having no value is an error or a value marked invalid. Only such a
+value relies on the point, not the document.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
@@ -3504,6 +3523,10 @@ specified spline will be extrapolated&quot;, nothing on false.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-96">undefined 96 in the manual</a>.</p>
+<p>Why no option: the schema's definition of extrapolation, the closest outside
+point and its interpolation extending beyond the points, covers the nearer
+end point's value too, so with <tt class="docutils literal">extrapolate</tt> false a value outside the
+points has none, and decoding or encoding it fails.</p>
 </div>
 <div class="section" id="undefined-98-a-float-value-too-large-for-its-encoding">
 <span id="undefined-98"></span><h3>Undefined 98: A float value too large for its encoding</h3>
@@ -3989,6 +4012,9 @@ from the first true condition is returned&quot;; nothing on a list where no
 condition is true.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Partly settled: no text supplies a value where no condition is true, so
+every reading that supplies one (0, or the first or last lookup's value)
+has no source; what follows from having no value stays open.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-undefined-165">undefined 165 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-047">1213-047</a>.</p>
 </div>
@@ -8429,6 +8455,9 @@ annotation.</li>
 <li>660.1-G-2: not addressed.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Settled: the annotation's &quot;truncated from the MSB (leftmost)&quot; aligns the
+value at its right end, as a number, and only zeros at the front keep
+such a number's value; tcs-xtce pads so, with no option.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-2">incomplete 2 in the manual</a>.</p>
 </div>
 <div class="section" id="incomplete-3-a-value-of-a-type-without-a-data-encoding-in-a-packet">
@@ -8607,8 +8636,10 @@ instead. Nor does either say what a value outside the points is when
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
-<li>XTCE 1.3 schema: <tt class="docutils literal">SplineCalibratorType</tt> (line 2900), its
-<tt class="docutils literal">extrapolate</tt> (line 2918), whose annotation (line 2920) says
+<li>XTCE 1.3 schema: <tt class="docutils literal">SplineCalibratorType</tt> (line 2900), whose
+annotation (line 2902) says its values are &quot;interpolated and/or
+extrapolated&quot;; its <tt class="docutils literal">extrapolate</tt> (line 2918), whose annotation (line
+2920) says
 &quot;Extrapolation allows the closest outside point and the associated
 interpolation to extend outside of the range of the points in the
 spline function&quot;.</li>
@@ -8624,6 +8655,12 @@ extrapolated&quot;.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-8">incomplete 8 in the manual</a>.</p>
+<p>Why no option: read closely, the schema settles it: the interpolation, not
+the end point's value alone, extends outside the points, at both ends, as
+the calibrator's annotation (&quot;interpolated and/or extrapolated&quot;) and the
+Element Description's &quot;the end points&quot;, plural, agree. A flat line from the
+end point would extend the point without its interpolation, so tcs-xtce
+extends the end segment.</p>
 </div>
 <div class="section" id="incomplete-11-showing-a-value-as-text-by-its-numberformat">
 <span id="incomplete-11"></span><h3>Incomplete 11: Showing a value as text by its <tt class="docutils literal">NumberFormat</tt></h3>
@@ -8704,6 +8741,9 @@ drops the others), or an error.</p>
 p. 4-86.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Partly settled: <tt class="docutils literal">maximumIntegerDigits</tt> is an &quot;upper bound&quot; (XTCE 1.3
+schema, line 5415), so showing every digit is ruled out; whether the
+value is refused, or its leading digits dropped, stays open.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-incomplete-13">incomplete 13 in the manual</a>.</p>
 </div>
 <div class="section" id="incomplete-14-a-minimumintegerdigits-of-0">
@@ -10087,16 +10127,22 @@ would be quadratic and in this special case, 3 points would be required&quot;
 3 points&quot; (<tt class="docutils literal">SplinePointType</tt>), and &quot;two: a quadratic spline&quot; in the
 Element Description. A least-squares fit, a spline and interpolation
 through neighbouring points give different values between the points.
-Nor is it said which segments a point's own <tt class="docutils literal">order</tt> covers.</p>
+Nor is it said outright which segments a point's own <tt class="docutils literal">order</tt> covers,
+though for orders 0 and 1 the schema settles it: order 0 is flat &quot;from the
+defined point (inclusive) to the next point (exclusive)&quot;, and only the same
+rule for order 1, &quot;linear interpolation between two points&quot;, gives every
+segment one order.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: not addressed.</li>
 <li>XTCE 1.3 schema: <tt class="docutils literal">SplineCalibratorType</tt> (line 2900), its <tt class="docutils literal">order</tt>
 (line 2913), annotation (line 2915): &quot;Order 2 would be quadratic and in
 this special case, 3 points would be required, etc.&quot;; <tt class="docutils literal">SplinePointType</tt>
-(line 5591), its <tt class="docutils literal">order</tt> (line 5595), annotation (line 5597): &quot;Order 2
-is quadratic fit and requires at least 3 points (unusual case)&quot; and &quot;may
-be used to override the interpolation order for this point&quot;.</li>
+(line 5591), its <tt class="docutils literal">order</tt> (line 5595), annotation (line 5597): &quot;Order 0
+is a flat line from the defined point (inclusive) to the next point
+(exclusive)&quot;, &quot;Order 2 is quadratic fit and requires at least 3 points
+(unusual case)&quot; and &quot;may be used to override the interpolation order for
+this point&quot;.</li>
 <li>XTCE 1.2 specification: not addressed.</li>
 <li>XTCE 1.2 schema: the same annotations, <tt class="docutils literal">SplineCalibratorType</tt> (lines
 2757, 2770 and 2772) and <tt class="docutils literal">SplinePointType</tt> (lines 5236, 5240 and 5242).</li>
@@ -10113,6 +10159,10 @@ also be set here.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-6">ambiguous 6 in the manual</a>.</p>
+<p>Partly settled: points whose orders differ among 0 and 1 have no option, as
+the order-0 rule, a point's order covering the segment from it to the next
+point, is the only one that gives every segment one order; tcs-xtce reads
+them so. Orders above 1 stay open under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">spline-order</span></tt>.</p>
 </div>
 <div class="section" id="ambiguous-7-an-array-s-startingindex">
 <span id="ambiguous-7"></span><h3>Ambiguous 7: An array's <tt class="docutils literal">StartingIndex</tt></h3>
@@ -10309,6 +10359,11 @@ under the second only those a 32-bit float holds exactly, up to 2 to
 the 24th; a calibrator can give a value beyond any float narrower than
 a double. The Element Description's own table gives the default 32 to
 an integer encoding of any size.</p>
+<p>Read closely, the sources don't disagree: the Element Description's
+&quot;should match or exceed&quot; is a recommendation to a document's author, and
+it never says that a narrower size rounds or refuses a value, while the
+specification and the schema say that the size is a hint and that an
+implementation may hold values in larger formats.</p>
 <p>Locations:</p>
 <ul class="simple">
 <li>XTCE 1.3 specification: 6.1.2.1, &quot;ParameterTypeSet&quot;, p. 8: a type's
@@ -10341,6 +10396,10 @@ gives the default 32 to an integer encoding of any size.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-25">ambiguous 25 in the manual</a>.</p>
+<p>Why no option: the specification and the schema make the size a hint, and
+the Element Description gives authors a recommendation without saying that
+a narrower size changes a value, so tcs-xtce takes the value the encoding and
+calibrator give, whatever the size.</p>
 </div>
 <div class="section" id="ambiguous-108-what-a-nul-is-in-utf-16-and-utf-32">
 <span id="ambiguous-108"></span><h3>Ambiguous 108: What a NUL is in UTF-16 and UTF-32</h3>
@@ -10389,6 +10448,11 @@ terminator is the two bytes <tt class="docutils literal">0000</tt>, with nothing
 character set.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Settled: the annotation's &quot;null&quot; names a character, and reading it as a
+byte found anywhere would make the default terminator unusable in
+UTF-16 and UTF-32, which the same schema offers; the Element
+Description's own example is <tt class="docutils literal">0000</tt>. tcs-xtce reads the NUL as a whole
+zero code unit, with no option.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-ambiguous-108">ambiguous 108 in the manual</a>.</p>
 </div>
 <div class="section" id="ambiguous-103-the-fraction-digits-without-maximumfractiondigits">
@@ -11547,6 +11611,13 @@ TerminationChar and LeadingSize are set.&quot;; 4.3.2.2.5.5.7, &quot;Variable&qu
 syntax allows it.&quot;</li>
 <li>660.0-B-2: as XTCE 1.2, p. 17, and through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Partly settled for XTCE 1.3: its <tt class="docutils literal">VariableStringType</tt> makes a
+<tt class="docutils literal">DynamicValue</tt> or <tt class="docutils literal">DiscreteLookupList</tt> an optional allocation beside
+a required <tt class="docutils literal">LeadingSize</tt> or <tt class="docutils literal">TerminationChar</tt>, encoded or decoded
+within it (lines 4299 and 4314), so the Element Description's rule,
+written for XTCE 1.2's <tt class="docutils literal">VariableStringType</tt>, would leave that
+allocation no use there. A fixed string with both a size tag and a
+terminator, and an XTCE 1.2 <tt class="docutils literal">Variable</tt> string, stay open.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-7">contradictory 7 in the manual</a>.</p>
 <p>Differences between XTCE versions that bear on it: <a class="reference external" href="xtce-version-differences.html#v1213-053">1213-053</a>.</p>
 </div>
@@ -12412,9 +12483,11 @@ p. 4-118.</li>
 schema.</li>
 </ul>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-54">contradictory 54 in the manual</a>.</p>
-<p><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">signed-encoding</span></tt> chooses the reading, with the
-resolutions <tt class="docutils literal"><span class="pre">keep-raw</span></tt>, the default, <tt class="docutils literal">reject</tt> and <tt class="docutils literal">wrap</tt>: see the
-manual.</p>
+<p>Why no option: the schema says <tt class="docutils literal">signed</tt> is about the engineering value and
+is not to be confused with the raw encoding, and the Element Description's
+own signed BCD rows (Table 4-7, p. 4-112) show that its tables don't make
+<tt class="docutils literal">signed</tt> govern the raw bits, so an integer's value is its encoding's,
+whatever <tt class="docutils literal">signed</tt> says.</p>
 </div>
 <div class="section" id="contradictory-55-a-utf-16-example-without-room-for-its-mark">
 <span id="contradictory-55"></span><h3>Contradictory 55: A <tt class="docutils literal"><span class="pre">UTF-16</span></tt> example without room for its mark</h3>
@@ -12589,6 +12662,11 @@ element. Child items are to be prefixed to any parent content, or the
 child gets the parent's content if it is not specified.&quot;</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
 </ul>
+<p>Partly settled: the XTCE 1.1 reading, that an argument type's ranges
+further bound its base type's, is none in 1.2 and 1.3, whose argument
+ranges &quot;define the universe of valid values&quot; (XTCE 1.3 schema, line
+3804). Whether they replace the base type's ranges or come before them
+stays open.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-81">contradictory 81 in the manual</a>.</p>
 </div>
 <div class="section" id="contradictory-86-a-polynomial-s-terms-by-place-or-by-exponent">
@@ -12609,14 +12687,19 @@ is usually laid out, not a rule: read as a rule, it would make the
 required <tt class="docutils literal">exponent</tt> meaningless, as every term's power would be known
 from its place alone. So no reading by place is offered, and a list with
 powers missing, with gaps or out of order is read by exponent.</p>
-<p>What no source says is what two or more terms of one exponent in one
-polynomial mean: the annotation's reading has none, as each place has
-its own power, and nothing else addresses it. Their coefficients may
-add, as the terms of a written polynomial do, or the last may replace
-the earlier ones, as a later setting replaces an earlier one. That part
-is undefined, and <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">polynomial-terms</span></tt> gives a choice of
-readings: <tt class="docutils literal">accumulate</tt> and <tt class="docutils literal">override</tt>. <tt class="docutils literal"><span class="pre">--match-implementation</span>
-<span class="pre">polynomial-terms:yamcs</span></tt> takes <tt class="docutils literal">override</tt>, as Yamcs does.</p>
+<p>No source addresses two or more terms of one exponent in one polynomial
+directly: the annotation's reading by place has none, as each place has
+its own power. Their coefficients might add, as the terms of a written
+polynomial do, or the last might replace the earlier ones, as a later
+setting replaces an earlier one. Read closely, the sources settle it: each
+<tt class="docutils literal">Term</tt> is &quot;A single term in the polynomial function&quot; and <tt class="docutils literal">TermType</tt> is
+&quot;A term in a polynomial expression&quot;, the specification calls the
+calibrator &quot;simply a polynomial expression&quot;, and the Element Description
+calls each <tt class="docutils literal">Term</tt> a term of the equation. A polynomial expression's value
+is the sum of its terms, so every term counts and the coefficients add;
+replacing one would discard a term the document lists, which nothing
+permits. <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">polynomial-terms:yamcs</span></tt> keeps only the
+last, as Yamcs does.</p>
 <p>Other implementations, as their code reads (checked 2026-12-19), all
 take a term's power from its <tt class="docutils literal">exponent</tt>, none from its place, and
 differ on terms of one exponent:</p>
@@ -12639,11 +12722,14 @@ polynomial expression, with an example; 6.3, &quot;The Schema&quot;, p. 16,
 makes the schema normative.</li>
 <li>XTCE 1.3 schema: <tt class="docutils literal">PolynomialCalibratorType</tt> (line 2883), its
 annotation (line 2885), which gives the powers by place, as described
-above; <tt class="docutils literal">TermType</tt> (line 5611), whose <tt class="docutils literal">exponent</tt> (line 5620) is a
-required non-negative integer.</li>
+above; its <tt class="docutils literal">Term</tt> element (line 2892): &quot;A single term in the
+polynomial function.&quot;; <tt class="docutils literal">TermType</tt> (line 5611), &quot;A term in a
+polynomial expression.&quot; (line 5613), whose <tt class="docutils literal">exponent</tt> (line 5620) is
+a required non-negative integer.</li>
 <li>XTCE 1.2 specification: not addressed beyond the schema.</li>
 <li>XTCE 1.2 schema: the same, <tt class="docutils literal">PolynomialCalibratorType</tt> (line 2740),
-its annotation (line 2742), and <tt class="docutils literal">TermType</tt> (line 5256), its
+its annotation (line 2742), its <tt class="docutils literal">Term</tt> element (line 2749), and
+<tt class="docutils literal">TermType</tt> (line 5256), its annotation (line 5258) and its
 <tt class="docutils literal">exponent</tt> (line 5265).</li>
 <li>XTCE 1.1 specification: 7.2.2, &quot;Polynomial&quot;, p. 16, the same as 1.3's
 6.2.2; A.2, &quot;Schema Text&quot;, p. 50, reprints the 1.1 schema's annotation
@@ -12655,7 +12741,8 @@ polynomial expression, with an example, and its <tt class="docutils literal">Ter
 has a required <tt class="docutils literal">exponent</tt> (line 2882), a <tt class="docutils literal">double</tt> there.</li>
 <li>660.1-G-2: 4.3.2.2.6.3.1, &quot;General&quot; (of <tt class="docutils literal">PolynomialCalibrator</tt>),
 pp. 4-42 and 4-43: the polynomial is a series of terms, each with a
-coefficient and an exponent; 4.3.2.2.6.3.3.3, &quot;exponent Attribute&quot;, p.
+coefficient and an exponent; 4.3.2.2.6.3.3.1, p. 4-44: each <tt class="docutils literal">Term</tt> is
+a single term of the equation; 4.3.2.2.6.3.3.3, &quot;exponent Attribute&quot;, p.
 4-44: an exponent is a non-negative integer, with an example of five
 terms of exponents 0 to 4, given in order.</li>
 <li>660.0-B-2: through Annex A, the XTCE 1.2 schema.</li>
@@ -12666,6 +12753,10 @@ XTCE 1.1 (line 1595) and into XTCE 1.3 (line 2885), should give each
 term's power by its <tt class="docutils literal">exponent</tt>, and say whether two terms may have
 one exponent and, if so, what they mean.</p>
 <p>tcs-xtce's reading: <a class="reference external" href="tcs-xtce.html#reading-contradictory-86">contradictory 86 in the manual</a>.</p>
+<p>Why no option: each <tt class="docutils literal">Term</tt> is a term of a polynomial expression, whose
+value is the sum of its terms, so tcs-xtce adds the coefficients of terms of
+one exponent; Yamcs's reading is <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">polynomial-terms:yamcs</span></tt>.</p>
 </div>
 <div class="section" id="contradictory-82-which-of-an-alarm-s-contexts-gives-its-level">
 <span id="contradictory-82"></span><h3>Contradictory 82: Which of an alarm's contexts gives its level</h3>

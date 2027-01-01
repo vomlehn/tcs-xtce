@@ -603,14 +603,12 @@ fn prepend_refuses_ranges_on_another_kind_of_value() {
         r#"<ValidRangeSet><ValidRange minInclusive="2"
              maxInclusive="20"/></ValidRangeSet>"#,
     );
-    for (reading, table, schema) in [
-        (
-            "prepend",
-            "base-type-merge:table-rules,valid-range-inheritance:prepend",
-            "base-type-merge:replace-or-merge,\
+    for (reading, table, schema) in [(
+        "prepend",
+        "base-type-merge:table-rules,valid-range-inheritance:prepend",
+        "base-type-merge:replace-or-merge,\
              valid-range-inheritance:prepend",
-        ),
-    ] {
+    )] {
         for (text, flags, refused) in [
             (&written, table, true),
             (&written, schema, true),

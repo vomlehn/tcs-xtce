@@ -928,4 +928,3 @@ fn size(
     }
     Ok(n as i64)
 }
-

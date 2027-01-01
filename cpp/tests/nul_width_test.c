@@ -2,9 +2,9 @@
  * --resolve-open string-fixed-padding:strip-nul (ambiguous 108): a
  * fixed-size UTF-16 or UTF-32 string ends at its first whole zero code
  * unit, aligned to the code units, when decoding, and a shorter string is
- * written followed by one and zeros.  S16 is a UTF-16BE string of three code units, S32 a
- * UTF-32LE string of two.  The Makefile builds this file both as C and
- * as C++.
+ * written followed by one and zeros.  S16 is a UTF-16BE string of
+ * three code units, S32 a UTF-32LE string of two.  The Makefile builds
+ * this file both as C and as C++.
  */
 #include <stdio.h>
 #include <string.h>

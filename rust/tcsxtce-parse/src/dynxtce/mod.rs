@@ -2725,13 +2725,8 @@ impl Mission {
                 })
                 .map_err(|e| c.locate(e, &key, p.at).marked())
                 .and_then(|(vt, init)| {
-                    let init = fitted_start(
-                        &pkey,
-                        &vt,
-                        init,
-                        &model.nodes,
-                        &c.recs,
-                    )?;
+                    let init =
+                        fitted_start(&pkey, &vt, init, &model.nodes, &c.recs)?;
                     Ok((vt, init))
                 })
                 .and_then(|(vt, init)| {

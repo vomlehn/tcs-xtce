@@ -1377,7 +1377,8 @@ fn polynomial_terms_of_one_exponent_add() {
     // values held as integers round the inverse calibrator's raw value
     // (undefined 14). Raw 2 is 2 + 4 * 2 when the coefficients add,
     // 2 + 3 * 2 when the last stands.
-    for (matched, want) in [(None, 10.0), (Some(c"polynomial-terms:yamcs"), 8.0)]
+    for (matched, want) in
+        [(None, 10.0), (Some(c"polynomial-terms:yamcs"), 8.0)]
     {
         let docs = [xtce_dyn_document {
             name: None,

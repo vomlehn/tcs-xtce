@@ -3570,7 +3570,10 @@ fn a_float_type_size_never_changes_a_value_in_the_run_time_codec() {
     store
         .set(m.argument(c, "A").unwrap(), Datum::Float(0.1))
         .unwrap();
-    assert_eq!(m.pack(c, &store, &mut out).unwrap(), unhex("3fb999999999999a"));
+    assert_eq!(
+        m.pack(c, &store, &mut out).unwrap(),
+        unhex("3fb999999999999a")
+    );
     // An integer encoding a 32-bit float can't hold exactly, and a
     // calibrator that gives a value beyond its range.
     let doc = float_type_doc(r#" sizeInBits="32""#, &int_enc(32, false));
@@ -8011,8 +8014,10 @@ fn polynomial_terms() {
     // --match-implementation polynomial-terms:yamcs keeps only the last
     // of an exponent, as Yamcs 5.14.2 does: 2 + 3x, with all:tcsxtce-0
     // too.
-    for flags in ["polynomial-terms:yamcs", "all:tcsxtce-0,polynomial-terms:yamcs"]
-    {
+    for flags in [
+        "polynomial-terms:yamcs",
+        "all:tcsxtce-0,polynomial-terms:yamcs",
+    ] {
         spline_values(&twice, flags, &[0, 2], &["2.0", "8.0"]);
         rust_terms(&twice, flags, "(2.0, 0), (3.0, 1)");
     }
@@ -9044,7 +9049,8 @@ print(sat.P(a={a}, b={b}, c=255).to_bytes().hex())
     assert!(rs.contains("pub a: i8,"), "{rs}");
     assert!(rs.contains("pub b: u8,"), "{rs}");
     let cs = c::emit(&g, "test.xtce", None).unwrap();
-    let main = SIGNED_ENC_MAIN.replace("SET", &format!("p.a = {a}; p.b = {b};"));
+    let main =
+        SIGNED_ENC_MAIN.replace("SET", &format!("p.a = {a}; p.b = {b};"));
     if let Some(got) = run_c(&cs, &main) {
         assert_eq!(got, format!("{a} {b} 255\nffffff\n"));
     }
