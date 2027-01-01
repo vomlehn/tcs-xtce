@@ -1370,41 +1370,30 @@ const TWO_LINEAR_TERMS: &[u8] = b"<SpaceSystem \
     </TelemetryMetaData></SpaceSystem>";
 
 #[test]
-fn polynomial_terms_of_one_exponent_follow_the_reading() {
-    // Refused by default; float values held as integers round the
-    // inverse calibrator's raw value (undefined 14).
-    let docs = [xtce_dyn_document {
-        name: None,
-        text: c_slice::Ref::from(TWO_LINEAR_TERMS),
-    }];
-    let mut m = ManuallyDrop::new(None);
-    let mut e = ManuallyDrop::new(None);
-    let r = xtce_dyn_mission_read_resolved(
-        c_slice::Ref::from(&docs[..]),
-        Some(c"calibrated-rounding:half-up".into()),
-        (&mut m).into(),
-        Some((&mut e).into()),
-    );
-    assert!(ManuallyDrop::into_inner(m).is_none());
-    assert_eq!(r.error, XTCE_DYN_ERROR_MODEL_UNSUPPORTED);
-    let e = ManuallyDrop::into_inner(e).expect("a read error");
-    let why = text(&e);
-    xtce_dyn_read_error_free(Some(e));
-    assert!(why.contains("both have exponent 1"), "{why}");
-    assert!(why.contains("polynomial-terms"), "{why}");
-    // Raw 2 is 2 + 4 * 2 when the coefficients add, 2 + 3 * 2 when the
-    // last stands.
-    for (reading, want) in [
-        (
-            c"polynomial-terms:accumulate,calibrated-rounding:half-up",
-            10.0,
-        ),
-        (
-            c"polynomial-terms:override,calibrated-rounding:half-up",
-            8.0,
-        ),
-    ] {
-        let mission = read_resolved(TWO_LINEAR_TERMS, reading);
+fn polynomial_terms_of_one_exponent_add() {
+    // Contradictory 86: each Term is a term of the polynomial, so two of
+    // one exponent both count, with no option, and
+    // polynomial-terms:yamcs keeps only the last, as Yamcs does. Float
+    // values held as integers round the inverse calibrator's raw value
+    // (undefined 14). Raw 2 is 2 + 4 * 2 when the coefficients add,
+    // 2 + 3 * 2 when the last stands.
+    for (matched, want) in [(None, 10.0), (Some(c"polynomial-terms:yamcs"), 8.0)]
+    {
+        let docs = [xtce_dyn_document {
+            name: None,
+            text: c_slice::Ref::from(TWO_LINEAR_TERMS),
+        }];
+        let mission = made(|o| {
+            xtce_dyn_mission_read_match(
+                c_slice::Ref::from(&docs[..]),
+                Some(c"calibrated-rounding:half-up".into()),
+                matched.map(Into::into),
+                0,
+                None,
+                o,
+                None,
+            )
+        });
         let mi = &*mission;
         let t = parameter_type(mi, c"/Sat/T");
         let mut space = made(|o| xtce_dyn_value_space_new(mi, t, o));

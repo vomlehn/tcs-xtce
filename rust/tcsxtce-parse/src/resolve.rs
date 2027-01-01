@@ -445,9 +445,9 @@ pub const DEPARTURES: &[Departure] = &[
     Departure {
         tag: "polynomial-terms",
         implementations: &[("yamcs", "override")],
-        statement: "nothing: what two terms of one exponent in a \
-                    polynomial mean is left open (contradictory 86), and \
-                    this copies the reading Yamcs takes",
+        statement: "each Term is a term of the polynomial, so two of one \
+                    exponent both count and their coefficients add \
+                    (contradictory 86)",
     },
     Departure {
         tag: "spline-point-order",
@@ -460,9 +460,8 @@ pub const DEPARTURES: &[Departure] = &[
 /// The issues whose resolution does what a departure's implementation
 /// does, so that `--resolve-open` and `--match-implementation` may both
 /// give them: each the tag, the resolution and the implementation.
-const AGREEING: [(&str, &str, &str); 3] = [
+const AGREEING: [(&str, &str, &str); 2] = [
     ("aggregate-array", "allow", "yamcs"),
-    ("polynomial-terms", "override", "yamcs"),
     ("spline-point-order", "step-above", "yamcs"),
 ];
 

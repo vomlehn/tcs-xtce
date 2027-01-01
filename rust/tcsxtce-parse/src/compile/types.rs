@@ -1046,69 +1046,40 @@ fn reject_spline_orders(orders: &[i64], where_: &str) -> Result<()> {
     rejected("spline-order", where_, &what)
 }
 
-/// Reads a polynomial calibrator's terms by their exponents, as
-/// `polynomial-terms` says for two or more of one exponent (contradictory
-/// 86). Each term's power is its exponent, whatever its place in the
-/// list: terms may be missing, and come in any order.
+/// Reads a polynomial calibrator's terms by their exponents
+/// (contradictory 86). Each term's power is its exponent, whatever its
+/// place in the list: terms may be missing, and come in any order. Each
+/// Term is a term of the polynomial, so two of one exponent both count
+/// and their coefficients add, unless `--match-implementation
+/// polynomial-terms:yamcs` copies Yamcs, which keeps only the last.
 ///
 /// # Arguments
 ///
-/// * `terms`   - Each term's (coefficient, exponent), in the order the
-///               document gives them.
-/// * `reading` - The `polynomial-terms` reading, or `override` where
-///               `--match-implementation polynomial-terms:yamcs` copies
-///               Yamcs.
-/// * `where_`  - What the calibrator belongs to, for the message.
+/// * `terms`      - Each term's (coefficient, exponent), in the order the
+///                  document gives them.
+/// * `last_wins`  - Whether a later term of an exponent replaces an
+///                  earlier one, as Yamcs reads them.
 ///
 /// # Returns
 ///
-/// The terms: as given, under `accumulate`, where every term counts and
-/// so the coefficients of one exponent add; under `override`, only
-/// the last of those of one exponent, in its place.
-///
-/// # Errors
-///
-/// Unsupported, under `reject`, if two terms have one exponent.
-fn polynomial_terms(
-    terms: Vec<(f64, i64)>,
-    reading: &str,
-    where_: &str,
-) -> Result<Vec<(f64, i64)>> {
+/// The terms: as given, or, where the later wins, only the last of
+/// those of one exponent, in its place.
+fn polynomial_terms(terms: Vec<(f64, i64)>, last_wins: bool) -> Vec<(f64, i64)> {
+    if !last_wins {
+        return terms;
+    }
     // The index of the last term of each exponent.
     let mut last: std::collections::HashMap<i64, usize> =
         std::collections::HashMap::new();
-    let mut repeat = None;
     for (i, &(_, e)) in terms.iter().enumerate() {
-        if let Some(j) = last.insert(e, i) {
-            repeat.get_or_insert((j, i, e));
-        }
+        last.insert(e, i);
     }
-    let Some((first, second, e)) = repeat else {
-        return Ok(terms);
-    };
-    match reading {
-        "accumulate" => Ok(terms),
-        "override" => Ok(terms
-            .iter()
-            .enumerate()
-            .filter(|&(i, t)| last[&t.1] == i)
-            .map(|(_, &t)| t)
-            .collect()),
-        _ => rejected(
-            "polynomial-terms",
-            where_,
-            &format!(
-                "a PolynomialCalibrator whose Terms {} and {} both have \
-                 exponent {e}, and XTCE doesn't say whether their \
-                 coefficients add or the later replaces the earlier \
-                 (contradictory 86); Yamcs keeps the later, which \
-                 \x01--match-implementation polynomial-terms:yamcs \
-                 copies",
-                first + 1,
-                second + 1
-            ),
-        ),
-    }
+    terms
+        .iter()
+        .enumerate()
+        .filter(|&(i, t)| last[&t.1] == i)
+        .map(|(_, &t)| t)
+        .collect()
 }
 
 /// Rejects, as `spline-point-order:reject` asks, a spline whose points
@@ -5275,9 +5246,7 @@ impl Compiler<'_> {
     /// Invalid, if a spline has fewer than two points, or a math operation
     /// is invalid; Cycle, under `calibrator-this:calibrated`, if a math
     /// operation uses a ThisParameterOperand, the value it computes;
-    /// unsupported, under `polynomial-terms:reject`, if two of
-    /// a polynomial's terms have one exponent, under
-    /// `calibrator-this:reject`, if a math
+    /// unsupported, under `calibrator-this:reject`, if a math
     /// operation uses a ThisParameterOperand, under `spline-order:reject`,
     /// if a spline's order is above 1 or its points' orders differ, under
     /// `spline-point-order:reject`, if its points aren't in increasing
@@ -5307,14 +5276,10 @@ impl Compiler<'_> {
                     )?;
                 }
                 let terms = p.term.iter().map(|t| (t.coefficient, t.exponent));
-                // --match-implementation polynomial-terms:yamcs reads
-                // them as override does; --resolve-open can't give the
-                // issue another resolution with it.
-                let reading = self
-                    .resolve
-                    .departs("polynomial-terms")
-                    .unwrap_or_else(|| self.resolve.get("polynomial-terms"));
-                let terms = polynomial_terms(terms.collect(), reading, where_)?;
+                // --match-implementation polynomial-terms:yamcs keeps only
+                // the last term of an exponent, as Yamcs does.
+                let last_wins = self.resolve.departs("polynomial-terms").is_some();
+                let terms = polynomial_terms(terms.collect(), last_wins);
                 Ok(Calibrator::Poly(Polynomial { terms }))
             }
             x::CalibratorChoice::SplineCalibrator(s) => {

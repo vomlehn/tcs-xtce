@@ -21,14 +21,19 @@ required ``exponent`` meaningless, as every term's power would be known
 from its place alone. So no reading by place is offered, and a list with
 powers missing, with gaps or out of order is read by exponent.
 
-What no source says is what two or more terms of one exponent in one
-polynomial mean: the annotation's reading has none, as each place has
-its own power, and nothing else addresses it. Their coefficients may
-add, as the terms of a written polynomial do, or the last may replace
-the earlier ones, as a later setting replaces an earlier one. That part
-is undefined, and ``--resolve-open polynomial-terms`` gives a choice of
-readings: ``accumulate`` and ``override``. ``--match-implementation
-polynomial-terms:yamcs`` takes ``override``, as Yamcs does.
+No source addresses two or more terms of one exponent in one polynomial
+directly: the annotation's reading by place has none, as each place has
+its own power. Their coefficients might add, as the terms of a written
+polynomial do, or the last might replace the earlier ones, as a later
+setting replaces an earlier one. Read closely, the sources settle it: each
+``Term`` is "A single term in the polynomial function" and ``TermType`` is
+"A term in a polynomial expression", the specification calls the
+calibrator "simply a polynomial expression", and the Element Description
+calls each ``Term`` a term of the equation. A polynomial expression's value
+is the sum of its terms, so every term counts and the coefficients add;
+replacing one would discard a term the document lists, which nothing
+permits. ``--match-implementation polynomial-terms:yamcs`` keeps only the
+last, as Yamcs does.
 
 Other implementations, as their code reads (checked 2026-12-19), all
 take a term's power from its ``exponent``, none from its place, and
@@ -52,11 +57,14 @@ Locations:
   makes the schema normative.
 * XTCE 1.3 schema: ``PolynomialCalibratorType`` (line 2883), its
   annotation (line 2885), which gives the powers by place, as described
-  above; ``TermType`` (line 5611), whose ``exponent`` (line 5620) is a
-  required non-negative integer.
+  above; its ``Term`` element (line 2892): "A single term in the
+  polynomial function."; ``TermType`` (line 5611), "A term in a
+  polynomial expression." (line 5613), whose ``exponent`` (line 5620) is
+  a required non-negative integer.
 * XTCE 1.2 specification: not addressed beyond the schema.
 * XTCE 1.2 schema: the same, ``PolynomialCalibratorType`` (line 2740),
-  its annotation (line 2742), and ``TermType`` (line 5256), its
+  its annotation (line 2742), its ``Term`` element (line 2749), and
+  ``TermType`` (line 5256), its annotation (line 5258) and its
   ``exponent`` (line 5265).
 * XTCE 1.1 specification: 7.2.2, "Polynomial", p. 16, the same as 1.3's
   6.2.2; A.2, "Schema Text", p. 50, reprints the 1.1 schema's annotation
@@ -68,7 +76,8 @@ Locations:
   has a required ``exponent`` (line 2882), a ``double`` there.
 * 660.1-G-2: 4.3.2.2.6.3.1, "General" (of ``PolynomialCalibrator``),
   pp. 4-42 and 4-43: the polynomial is a series of terms, each with a
-  coefficient and an exponent; 4.3.2.2.6.3.3.3, "exponent Attribute", p.
+  coefficient and an exponent; 4.3.2.2.6.3.3.1, p. 4-44: each ``Term`` is
+  a single term of the equation; 4.3.2.2.6.3.3.3, "exponent Attribute", p.
   4-44: an exponent is a non-negative integer, with an example of five
   terms of exponents 0 to 4, given in order.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
@@ -81,3 +90,8 @@ one exponent and, if so, what they mean.
 
 tcs-xtce's reading: `contradictory 86 in the manual
 <tcs-xtce.html#reading-contradictory-86>`__.
+
+Why no option: each ``Term`` is a term of a polynomial expression, whose
+value is the sum of its terms, so tcs-xtce adds the coefficients of terms of
+one exponent; Yamcs's reading is ``--match-implementation
+polynomial-terms:yamcs``.

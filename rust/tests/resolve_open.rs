@@ -8015,12 +8015,8 @@ fn rust_terms(doc: &str, flags: &'static str, want: &str) {
 fn polynomial_terms() {
     // A term's power is its exponent, whatever its place: a lone term of
     // exponent 1, exponents 0 and 2 with none of 1, and terms out of
-    // order are read so under every reading, reject too.
-    for flags in [
-        "polynomial-terms:reject",
-        "polynomial-terms:accumulate",
-        "polynomial-terms:override",
-    ] {
+    // order are read so, and as Yamcs reads them.
+    for flags in ["", "polynomial-terms:yamcs"] {
         let lone = term_doc(&[(0.5, 1)]);
         spline_values(&lone, flags, &[4, 9], &["2.0", "4.5"]);
         let gap = term_doc(&[(1.0, 0), (1.0, 2)]);
@@ -8028,83 +8024,33 @@ fn polynomial_terms() {
         let mixed = term_doc(&[(2.0, 2), (3.0, 0), (1.0, 1)]);
         spline_values(&mixed, flags, &[0, 2], &["3.0", "13.0"]);
     }
-    let lone = term_doc(&[(0.5, 1)]);
-    generated(&lone, "");
-    // Contradictory 86: terms 1 and 3 both of exponent 1. Refused by
-    // default, naming the terms, the exponent and the readings.
+    // Contradictory 86: terms 1 and 3 both of exponent 1. Each Term is "a
+    // single term in the polynomial function" (XTCE 1.3 schema, line
+    // 2892), and a polynomial's value is the sum of its terms, so both
+    // count: 2 + (1 + 3)x, with no option.
     let twice = term_doc(&[(1.0, 1), (2.0, 0), (3.0, 1)]);
-    let why = refused(&twice, "polynomial-terms:reject");
-    assert!(why.contains("Terms 1 and 3 both have exponent 1"), "{why}");
-    assert!(why.contains("(contradictory 86)"), "{why}");
-    assert!(why.contains("accumulate, override"), "{why}");
-    assert_default_rejects(&twice, "polynomial-terms");
-    match try_compile_with(&[&twice], &Options::current("")) {
-        Err(Error::Unsupported(m)) => {
-            let why = m.render(Spelling::CommandLine);
-            assert!(why.contains("polynomial-terms:reject rejects it"));
-        }
-        other => panic!("by default {:?}", other.err()),
+    spline_values(&twice, "", &[0, 2], &["2.0", "10.0"]);
+    rust_terms(&twice, "", "(1.0, 1), (2.0, 0), (3.0, 1)");
+    for gone in ["reject", "accumulate", "override", "tcsxtce-0"] {
+        let flag = format!("polynomial-terms:{gone}");
+        let e = Resolutions::parse([flag.as_str()])
+            .unwrap_err()
+            .render(Spelling::CommandLine);
+        assert!(e.contains("--match-implementation"), "{flag}: {e}");
     }
-    // accumulate, tcs-xtce 0's reading: 2 + (1 + 3)x; override:
-    // 2 + 3x.
-    for (flags, want) in [
-        ("polynomial-terms:accumulate", ["2.0", "10.0"]),
-        ("polynomial-terms:tcsxtce-0", ["2.0", "10.0"]),
-        ("polynomial-terms:override", ["2.0", "8.0"]),
-    ] {
-        spline_values(&twice, flags, &[0, 2], &want);
-    }
-    rust_terms(
-        &twice,
-        "polynomial-terms:accumulate",
-        "(1.0, 1), (2.0, 0), (3.0, 1)",
-    );
-    rust_terms(&twice, "polynomial-terms:override", "(2.0, 0), (3.0, 1)");
-    // The refusal names the departure that copies Yamcs too.
-    let why = refused(&twice, "polynomial-terms:reject");
-    assert!(
-        why.contains("--match-implementation polynomial-terms:yamcs"),
-        "{why}"
-    );
-    // --match-implementation polynomial-terms:yamcs reads them as
-    // override, as Yamcs 5.14.2 does, alone or with override, which
-    // agrees with it.
-    for flags in [
-        "polynomial-terms:yamcs",
-        "polynomial-terms:override,polynomial-terms:yamcs",
-    ] {
+    // --match-implementation polynomial-terms:yamcs keeps only the last
+    // of an exponent, as Yamcs 5.14.2 does: 2 + 3x, with all:tcsxtce-0
+    // too.
+    for flags in ["polynomial-terms:yamcs", "all:tcsxtce-0,polynomial-terms:yamcs"]
+    {
         spline_values(&twice, flags, &[0, 2], &["2.0", "8.0"]);
         rust_terms(&twice, flags, "(2.0, 0), (3.0, 1)");
     }
-    // It takes precedence over all:tcsxtce-0, which pins every issue at
-    // once, but a resolution given to polynomial-terms itself that
-    // disagrees with it is refused as giving the issue twice.
-    spline_values(
-        &twice,
-        "all:tcsxtce-0,polynomial-terms:yamcs",
-        &[0, 2],
-        &["2.0", "8.0"],
-    );
-    for flag in [
-        "polynomial-terms:reject",
-        "polynomial-terms:accumulate",
-        "polynomial-terms:tcsxtce-0",
-    ] {
-        let mut r = Resolutions::parse([flag]).unwrap();
-        let got = r
-            .match_implementations(["polynomial-terms:yamcs"])
-            .unwrap_err()
-            .render(Spelling::CommandLine);
-        assert!(got.contains("given to --resolve-open too"), "{flag}: {got}");
-    }
-    // Each reading inverts its own line in encoding, where
-    // calibrator-inverse:invert inverts it (undefined 158).
+    // Each reads its own line in encoding, where calibrator-inverse:invert
+    // inverts it (undefined 158).
     for (flags, v) in [
-        (
-            "polynomial-terms:accumulate,calibrator-inverse:invert",
-            "10.0",
-        ),
-        ("polynomial-terms:override,calibrator-inverse:invert", "8.0"),
+        ("calibrator-inverse:invert", "10.0"),
+        ("calibrator-inverse:invert,polynomial-terms:yamcs", "8.0"),
     ] {
         let script =
             format!("print(attempt(lambda: sat.P(v={v}).to_bytes().hex()))\n");
@@ -8112,12 +8058,11 @@ fn polynomial_terms() {
             assert_eq!(got, ["02"], "{flags}");
         }
     }
-    // Three of one exponent: the last alone under override.
+    // Three of one exponent: all add, or the last alone as Yamcs reads
+    // them.
     let thrice = term_doc(&[(1.0, 1), (5.0, 1), (3.0, 1)]);
-    let why = refused(&thrice, "polynomial-terms:reject");
-    assert!(why.contains("Terms 1 and 2 both have exponent 1"), "{why}");
-    spline_values(&thrice, "polynomial-terms:accumulate", &[2], &["18.0"]);
-    spline_values(&thrice, "polynomial-terms:override", &[2], &["6.0"]);
+    spline_values(&thrice, "", &[2], &["18.0"]);
+    spline_values(&thrice, "polynomial-terms:yamcs", &[2], &["6.0"]);
 }
 
 /// Builds a document whose container P holds M, an 8-bit unsigned

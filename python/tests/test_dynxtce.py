@@ -689,9 +689,11 @@ class DynamicTest(unittest.TestCase):
 
     def test_polynomial_terms_of_one_exponent(self):
         # Contradictory 86: X is 2 + 1x + 3x, two terms of exponent 1.
-        # Refused by default; 2 + 4x under accumulate and 2 + 3x under
-        # override. A lone term of exponent 2 is read by its
-        # exponent under each.
+        # Each Term is a term of the polynomial, so the terms add: 2 + 4x,
+        # with no option; match_implementation polynomial-terms:yamcs
+        # gives 2 + 3x, a later term replacing an earlier one, as Yamcs
+        # does. A lone term of exponent 2 is read by its exponent under
+        # each.
         def doc(terms):
             """Builds a document whose container P holds X, of type T.
 
@@ -716,25 +718,22 @@ class DynamicTest(unittest.TestCase):
                     b"</SequenceContainer></ContainerSet>"
                     b"</TelemetryMetaData></SpaceSystem>" % terms)
 
-        def decoded(text, reading):
+        def decoded(text, match):
             """Decodes a packet of raw value 2 with the run-time codec.
 
             Args:
-                text:    The document.
-                reading: The polynomial-terms reading.
+                text:  The document.
+                match: The --match-implementation values.
 
             Returns:
                 X's value.
             """
             # Encoding X rounds the inverse to an integer (undefined 14),
-            # a square is computed by libm's pow (undefined 22), and T,
-            # which leaves sizeInBits to its default, holds what its
-            # calibrator gives (ambiguous 25).
+            # and a square is computed by libm's pow (undefined 22).
             m = Mission([text],
-                        resolve_open=["polynomial-terms:" + reading,
-                                      "calibrated-rounding:half-up",
-                                      "calibration-precision:libm",
-                                      "float-type-size:encoding-size"])
+                        resolve_open=["calibrated-rounding:half-up",
+                                      "calibration-precision:libm"],
+                        match_implementation=match)
             scratch, store = m.scratch(), m.store()
             m.unpack(m.container(m.top, "/Sat/P"), bytes([2]), scratch)
             store.commit(scratch)
@@ -743,15 +742,11 @@ class DynamicTest(unittest.TestCase):
         twice = doc(b'<Term coefficient="1" exponent="1"/>'
                     b'<Term coefficient="2" exponent="0"/>'
                     b'<Term coefficient="3" exponent="1"/>')
-        with self.assertRaisesRegex(ValueError,
-                                    "(?s)unsupported XTCE constructs:.*Terms 1 "
-                                    "and 3 both have exponent 1"):
-            Mission([twice], resolve_open=["calibrated-rounding:half-up"])
-        self.assertEqual(decoded(twice, "accumulate"), 10.0)
-        self.assertEqual(decoded(twice, "override"), 8.0)
+        self.assertEqual(decoded(twice, []), 10.0)
+        self.assertEqual(decoded(twice, ["polynomial-terms:yamcs"]), 8.0)
         square = doc(b'<Term coefficient="0.5" exponent="2"/>')
-        for reading in ("reject", "accumulate", "override"):
-            self.assertEqual(decoded(square, reading), 2.0)
+        for match in ([], ["polynomial-terms:yamcs"]):
+            self.assertEqual(decoded(square, match), 2.0)
 
     def test_a_sync_pattern_longer_than_its_length(self):
         # Contradictory 43: 1ACFFC1D with a patternLengthInBits of 8.

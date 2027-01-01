@@ -1051,6 +1051,16 @@ refused, and the reading <code>type-size</code>, which rounded a 32-bit
 type’s values to a 32-bit float’s, is gone; <code>encoding-size</code>,
 tcs-xtce 0’s reading, is what every version now does. In Rust,
 <code>VType::single</code> is gone.</li>
+<li>A <code>PolynomialCalibrator</code> with two or more
+<code>Term</code> elements of one <code>exponent</code> adds their
+coefficients, and <code>--resolve-open polynomial-terms</code> is gone
+with its readings: each <code>Term</code> is a term of the polynomial
+expression, whose value is the sum of its terms (contradictory 86, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>). Such a calibrator is no longer refused;
+<code>accumulate</code>, tcs-xtce 0’s reading, is what every version now
+does, and <code>--match-implementation polynomial-terms:yamcs</code>
+still keeps only the last term of an exponent, as Yamcs does.</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>
