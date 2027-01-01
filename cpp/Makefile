@@ -429,7 +429,7 @@ $(BUILD)/hook_failures_test_cxx: tests/hook_failures_test.c $(HF_DEPS) \
 	$(CXX) $(CXXSTD) $(CXXFLAGS) $(WARN) -Iinclude -Itests -x c++ $< \
 		-x none $(PARSE_LIBS) -o $@
 
-# The codecs generated with --resolve-open float-type-size:type-size.
+# The codecs of float types whose sizeInBits is narrower than their encoding.
 FTS_DEPS := tests/mission/float_type_size.h include/tcsxtce.h $(TCSXTCE_LIB)
 
 $(BUILD)/float_type_size_test: tests/float_type_size_test.c $(FTS_DEPS) \

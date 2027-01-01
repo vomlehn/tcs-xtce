@@ -14,8 +14,8 @@ mod xtce;
 
 mod support;
 
-/// The mission's Rust, generated with `calibrated-rounding:half-up`,
-/// `calibrator-inverse:invert` and `float-type-size:encoding-size`.
+/// The mission's Rust, generated with `calibrated-rounding:half-up` and
+/// `calibrator-inverse:invert`.
 #[path = "mission/negative_raw.rs"]
 mod neg;
 
@@ -35,16 +35,9 @@ const READINGS: [&str; 4] = [
     "calibrated-rounding:toward-zero",
 ];
 
-/// The reading every use of the mission needs: its float types, which
-/// leave sizeInBits to its default of 32, given the values their
-/// calibrators make (ambiguous 25). Without it the whole document is
-/// refused, decoding and encoding alike. The mission's Rust and C are
-/// generated with it too.
-const SIZE: &str = "float-type-size:encoding-size";
-
-/// The reading packing these values from their engineering values needs,
-/// with [`SIZE`]: their calibrators inverted (undefined 158). The
-/// mission's Rust and C are generated with it too.
+/// The reading packing these values from their engineering values needs:
+/// their calibrators inverted (undefined 158). The mission's Rust and C
+/// are generated with it too.
 const INVERT: &str = "calibrator-inverse:invert";
 
 /// Volts whose raw value, in counts of 0.01 V, rounds below 0 under every
@@ -108,7 +101,7 @@ fn the_generated_python_refuses_a_raw_value_below_zero() {
     ));
     for flags in READINGS {
         let opts = Options {
-            resolve: vec![flags, INVERT, SIZE],
+            resolve: vec![flags, INVERT],
             current: true,
             ..Options::default()
         };
@@ -128,7 +121,7 @@ fn the_generated_python_refuses_a_raw_value_below_zero() {
 #[test]
 fn the_run_time_codec_refuses_a_raw_value_below_zero() {
     for flags in READINGS {
-        let r = Resolutions::parse([flags, INVERT, SIZE]).unwrap();
+        let r = Resolutions::parse([flags, INVERT]).unwrap();
         let m = dynxtce::Mission::read_from_with(
             [("negative-raw.xtce", doc().as_bytes())],
             &r,
@@ -196,7 +189,7 @@ for raw in {raws:?}:
     );
     for flags in READINGS {
         let opts = Options {
-            resolve: vec![flags, SIZE],
+            resolve: vec![flags],
             current: true,
             ..Options::default()
         };
@@ -214,7 +207,7 @@ for raw in {raws:?}:
 #[test]
 fn the_run_time_codec_refuses_a_decoded_value_below_zero() {
     for flags in READINGS {
-        let r = Resolutions::parse([flags, SIZE]).unwrap();
+        let r = Resolutions::parse([flags]).unwrap();
         let m = dynxtce::Mission::read_from_with(
             [("negative-raw.xtce", doc().as_bytes())],
             &r,

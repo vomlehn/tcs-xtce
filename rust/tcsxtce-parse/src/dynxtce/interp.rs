@@ -1992,7 +1992,6 @@ fn read_into(
     } else {
         read_plain(r, vt, dst, vals, inner, bufs)?;
     }
-    single(vt, dst)?;
     check_chars(vt, dst)?;
     let rules = vals.rules();
     if !rules.accept_out_of_range {
@@ -7085,27 +7084,6 @@ pub(crate) fn chars_allowed(vt: &VType, s: &str) -> bool {
         })
 }
 
-/// Holds a float value at single precision where its type asks it, as
-/// `--resolve-open float-type-size:type-size` reads a sizeInBits of 32,
-/// written or left to its default (ambiguous 25), as decoding and
-/// encoding both do: rounded to the nearest 32-bit IEEE 754 value, ties
-/// to even.
-///
-/// # Arguments
-///
-/// * `vt` - The type.
-/// * `v`  - The value, rounded in place.
-///
-/// # Errors
-///
-/// OutOfRange, if it is finite and beyond a 32-bit float's range.
-fn single(vt: &VType, v: &mut Val) -> pk::Result<()> {
-    if let (true, Val::Float(x)) = (vt.single, &mut *v) {
-        *x = pk::float_fit(*x, 32, F)? as f32 as f64;
-    }
-    Ok(())
-}
-
 /// Checks a value against its type's valid ranges, as encoding does.
 ///
 /// # Arguments
@@ -7271,17 +7249,6 @@ fn write_val(
         }
         return write_raw(w, vt, v, vals.rules());
     }
-    // A float held at single precision is rounded first, and checked as
-    // it is encoded; a float's value is copied without allocating.
-    let held;
-    let v = if vt.single {
-        let mut x = v.clone();
-        single(vt, &mut x)?;
-        held = x;
-        &held
-    } else {
-        v
-    };
     check_valid(vt, v)?;
     check_chars(vt, v)?;
     if !vals.rules().accept_unlisted {

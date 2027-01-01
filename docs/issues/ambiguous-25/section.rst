@@ -20,6 +20,12 @@ the 24th; a calibrator can give a value beyond any float narrower than
 a double. The Element Description's own table gives the default 32 to
 an integer encoding of any size.
 
+Read closely, the sources don't disagree: the Element Description's
+"should match or exceed" is a recommendation to a document's author, and
+it never says that a narrower size rounds or refuses a value, while the
+specification and the schema say that the size is a hint and that an
+implementation may hold values in larger formats.
+
 Locations:
 
 * XTCE 1.3 specification: 6.1.2.1, "ParameterTypeSet", p. 8: a type's
@@ -53,3 +59,8 @@ Locations:
 
 tcs-xtce's reading: `ambiguous 25 in the manual
 <tcs-xtce.html#reading-ambiguous-25>`__.
+
+Why no option: the specification and the schema make the size a hint, and
+the Element Description gives authors a recommendation without saying that
+a narrower size changes a value, so tcs-xtce takes the value the encoding and
+calibrator give, whatever the size.

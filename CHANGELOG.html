@@ -1040,6 +1040,17 @@ its reading <code>first</code>: the schema’s appinfo on
 mappings”, makes such a document an error (undefined 20, in <a
 href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
 issues document</a>). Give each label values no other label has.</li>
+<li>A float type’s <code>sizeInBits</code>, written or left to its
+default of 32, is a hint that never changes a value, and
+<code>--resolve-open float-type-size</code> is gone with its readings:
+the specification and schema call it a hint, and the Element Description
+only recommends a size to authors (ambiguous 25, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>). A type narrower than its encoding is no longer
+refused, and the reading <code>type-size</code>, which rounded a 32-bit
+type’s values to a 32-bit float’s, is gone; <code>encoding-size</code>,
+tcs-xtce 0’s reading, is what every version now does. In Rust,
+<code>VType::single</code> is gone.</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>

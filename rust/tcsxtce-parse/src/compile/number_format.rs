@@ -317,7 +317,7 @@ impl Compiler<'_> {
                 }
                 _ => 0,
             },
-            float_bits: float_bits(&self.resolve, vt),
+            float_bits: float_bits(vt),
         };
         check(&f, &domain, type_size, where_)?;
         Ok(Some(f))
@@ -582,27 +582,22 @@ fn check(
 
 /// Gives the size of the float a value of a type is, whose shortest
 /// digits `number-format-unbounded:shortest` shows: 32 for a single
-/// precision value, either the type's own under `--resolve-open
-/// float-type-size:type-size`, or, under the other readings, one of a
-/// 32-bit IEEE 754 encoding with no calibrator; 64 otherwise.
+/// precision value, one of a 32-bit IEEE 754 encoding with no calibrator;
+/// 64 otherwise. A float type's own sizeInBits is a hint, which never
+/// changes its value (ambiguous 25).
 ///
 /// # Arguments
 ///
-/// * `r`  - The readings in force.
 /// * `vt` - The compiled type.
 ///
 /// # Returns
 ///
 /// The size.
-fn float_bits(r: &crate::resolve::Resolutions, vt: &VType) -> u32 {
-    let single = if r.is("float-type-size", "type-size") {
-        vt.single
-    } else {
-        matches!(
-            (&vt.enc, &vt.calibrator),
-            (Encoding::Float(e), None) if e.bits == 32 && e.fmt == "IEEE754"
-        )
-    };
+fn float_bits(vt: &VType) -> u32 {
+    let single = matches!(
+        (&vt.enc, &vt.calibrator),
+        (Encoding::Float(e), None) if e.bits == 32 && e.fmt == "IEEE754"
+    );
     if single {
         32
     } else {

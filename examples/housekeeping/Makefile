@@ -40,17 +40,14 @@ RT_LIBS := $(RT_LIB) $(shell pkg-config --libs libxml-2.0) -lm -lpthread \
 # true or false (ambiguous 22), and decoding refuses a raw value of it
 # other than 0 or 1, which its 4 bits can hold (undefined 13). Its
 # programs encode telemetry from engineering values, which inverts the
-# calibrators (undefined 158). Its float types leave sizeInBits to its
-# default, 32, and their calibrators decide their values, as tcs-xtce 0
-# read them (ambiguous 25).
+# calibrators (undefined 158).
 PARSE   := cd $(TOP) && $(abspath $(TCS_XTCE)) \
            examples/housekeeping/$(XML) \
            --source-name examples/housekeeping/$(XML) \
            --resolve-open calibrated-rounding:half-up \
            --resolve-open boolean-value:boolean \
            --resolve-open unlisted-enum:runtime-error \
-           --resolve-open calibrator-inverse:invert \
-           --resolve-open float-type-size:encoding-size
+           --resolve-open calibrator-inverse:invert
 
 .PHONY: all
 all: run lto

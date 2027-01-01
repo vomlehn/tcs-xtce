@@ -3077,13 +3077,6 @@ pub struct VType {
     /// scale and offset, which aren't a calibrator, are still inverted.
     /// Not in the dump: the mission's resolutions say so.
     pub refuse_inverse: bool,
-    /// Whether it is a float whose value is held at single precision, as
-    /// `--resolve-open float-type-size:type-size` reads a sizeInBits of
-    /// 32, written or left to its default (ambiguous 25): a value decoded
-    /// or encoded is rounded to the nearest 32-bit IEEE 754 value, and a
-    /// finite one beyond that format's range is refused as out of range.
-    /// Not in the dump: the mission's resolutions say so.
-    pub single: bool,
     /// How an integer or float type's value is shown as text: its
     /// ToString's NumberFormat, with the readings in force; `None`
     /// for a type without one. Not in the dump: it changes no bit of a
@@ -3172,7 +3165,6 @@ impl VType {
             bool_text: false,
             bool_raw: false,
             refuse_inverse: false,
-            single: false,
             format: None,
             units: Vec::new(),
             size_in_bits: None,

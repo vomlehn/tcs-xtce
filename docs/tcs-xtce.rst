@@ -3837,10 +3837,9 @@ Floats
    (about 1.8E308), which a double would hold as an infinity, is refused
    with ``OutOfRange`` when it is decoded, in the run-time codec and the
    generated code; an infinity or a NaN in the packet is decoded as it
-   is. A type whose ``sizeInBits`` is 32, written or left to its
-   default, holds its values at single precision under
-   ``--resolve-open float-type-size:type-size``
-   (see `reading-ambiguous-25`_), still in a double.
+   is. A float type's own ``sizeInBits``, written or left to its
+   default of 32, is a hint that changes no value (see
+   `reading-ambiguous-25`_).
 
 Times
    A time written in a document, an ``xs:duration`` for a relative time
@@ -7324,13 +7323,10 @@ Ignored, without a warning
    value to use internally, and the encoding gives the sizes in the
    packet. So is an integer type's own ``sizeInBits``, apart from its
    encoding's. A float type's
-   ``sizeInBits``, which the schema calls a hint too, is read as
-   `reading-ambiguous-25`_ says: by default one narrower than what the
-   type may have to hold, written or left to its default of 32, is
-   refused, and otherwise it changes nothing unless ``--resolve-open
-   float-type-size:type-size`` is given
-   (see Floats under Limitations: engineering values are 64-bit
-   doubles).
+   ``sizeInBits``, which the schema calls a hint too, changes nothing
+   either, written or left to its default of 32, as
+   `reading-ambiguous-25`_ says (see Floats under Limitations:
+   engineering values are 64-bit doubles).
 
    So is what names, groups or describes items without changing a bit
    of a packet:

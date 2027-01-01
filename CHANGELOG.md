@@ -738,6 +738,15 @@ how to get the old behaviour back where there is a way.
   mappings", makes such a document an error (undefined 20, in
   [the issues document][issues]). Give each label values no other label
   has.
+- A float type's `sizeInBits`, written or left to its default of 32, is
+  a hint that never changes a value, and `--resolve-open
+  float-type-size` is gone with its readings: the specification and
+  schema call it a hint, and the Element Description only recommends a
+  size to authors (ambiguous 25, in [the issues document][issues]). A
+  type narrower than its encoding is no longer refused, and the reading
+  `type-size`, which rounded a 32-bit type's values to a 32-bit float's,
+  is gone; `encoding-size`, tcs-xtce 0's reading, is what every version
+  now does. In Rust, `VType::single` is gone.
 
 ### Added
 

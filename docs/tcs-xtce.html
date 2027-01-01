@@ -4176,10 +4176,9 @@ format. A finite 80-bit or 128-bit IEEE value beyond a double's range
 (about 1.8E308), which a double would hold as an infinity, is refused
 with <tt class="docutils literal">OutOfRange</tt> when it is decoded, in the run-time codec and the
 generated code; an infinity or a NaN in the packet is decoded as it
-is. A type whose <tt class="docutils literal">sizeInBits</tt> is 32, written or left to its
-default, holds its values at single precision under
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">float-type-size:type-size</span></tt>
-(see <a class="reference internal" href="#reading-ambiguous-25">reading-ambiguous-25</a>), still in a double.</dd>
+is. A float type's own <tt class="docutils literal">sizeInBits</tt>, written or left to its
+default of 32, is a hint that changes no value (see
+<a class="reference internal" href="#reading-ambiguous-25">reading-ambiguous-25</a>).</dd>
 <dt>Times</dt>
 <dd>A time written in a document, an <tt class="docutils literal">xs:duration</tt> for a relative time
 or an <tt class="docutils literal">xs:dateTime</tt> for an absolute one, is counted in seconds whose
@@ -7571,13 +7570,10 @@ for being reported: the schema calls it a hint about the size of the
 value to use internally, and the encoding gives the sizes in the
 packet. So is an integer type's own <tt class="docutils literal">sizeInBits</tt>, apart from its
 encoding's. A float type's
-<tt class="docutils literal">sizeInBits</tt>, which the schema calls a hint too, is read as
-<a class="reference internal" href="#reading-ambiguous-25">reading-ambiguous-25</a> says: by default one narrower than what the
-type may have to hold, written or left to its default of 32, is
-refused, and otherwise it changes nothing unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">float-type-size:type-size</span></tt> is given
-(see Floats under Limitations: engineering values are 64-bit
-doubles).</p>
+<tt class="docutils literal">sizeInBits</tt>, which the schema calls a hint too, changes nothing
+either, written or left to its default of 32, as
+<a class="reference internal" href="#reading-ambiguous-25">reading-ambiguous-25</a> says (see Floats under Limitations:
+engineering values are 64-bit doubles).</p>
 <p>So is what names, groups or describes items without changing a bit
 of a packet:</p>
 <ul class="last">
@@ -13410,35 +13406,29 @@ raw value, the value being calibrated, and this point doesn't arise.</p>
 </ol>
 <ol class="arabic" start="25">
 <li><p id="reading-ambiguous-25"><strong>What a float type's</strong> <tt class="docutils literal">sizeInBits</tt> <strong>means</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-25">ambiguous 25</a>).
-By default tcs-xtce refuses as unsupported a float parameter or
-argument type whose <tt class="docutils literal">sizeInBits</tt> is narrower than what the type may
-have to hold, where the readings differ (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">float-type-size:reject</span></tt>): narrower than a float encoding, such as 32
-with a 64-bit encoding; with an integer encoding, and no calibrator,
-whose largest magnitude is beyond the integers the float holds
-exactly, 2 to the 24th for 32 bits and the 53rd for 64, so that a
-25-bit two's complement or 28-bit packed BCD encoding passes for 32;
-or below 64 with a calibrator, or for a number held as text, either
-of which can give a value beyond any narrower float. A type that
-leaves the size out has its default, 32, as though written (the
-user, 2026-12-23), so that a float type with a 64-bit encoding and no
-<tt class="docutils literal">sizeInBits</tt> is refused; one with no encoding at all, such as a
-local parameter's, is never refused, as the size changes nothing
-there that the other readings would take otherwise (the user,
-2026-12-23).</p>
-<p><tt class="docutils literal"><span class="pre">float-type-size:encoding-size</span></tt> takes the size as the schema's
-hint: the encoding or the calibration decides, and the value is a
-double, as tcs-xtce 0 read it; <tt class="docutils literal"><span class="pre">float-type-size:tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. <tt class="docutils literal"><span class="pre">float-type-size:type-size</span></tt> takes the
-size, written or left to its default, as real, as the Element
-Description does: with 32, a
-value decoded or encoded is rounded to the nearest 32-bit IEEE 754
-value, ties to even, and a finite one beyond that format's range is
-refused with <tt class="docutils literal">OutOfRange</tt>, decoding and encoding, in the generated
-Rust, C and Python and in the run-time codec. Its valid ranges are
-checked on the rounded value, and a raw value set as it is isn't
-rounded. With 64 or 128 the value is a double, as tcs-xtce holds
-every float.</p>
+tcs-xtce takes a float parameter or argument type's <tt class="docutils literal">sizeInBits</tt>,
+written or left to its default of 32, as a hint that never changes a
+value: the encoding and the calibrator decide it, and it is held as a
+double, as tcs-xtce holds every float. A 32-bit type in a 64-bit
+float encoding keeps 0.1 at double precision, and 1e300, beyond a
+32-bit float's range, is kept, decoding and encoding; nothing is
+refused for a size narrower than what the type may have to hold.</p>
+<p>Why no option: the specification says a type's attributes,
+<tt class="docutils literal">sizeInBits</tt> among them, &quot;provide hints&quot; on the precision needed,
+and that a ground system may hold values in formats &quot;larger than the
+specified characteristics&quot; (XTCE 1.3, 6.1.2.1); the schema calls the
+attribute an &quot;Optional hint&quot; about the size to use internally (XTCE
+1.3 schema, <tt class="docutils literal">FloatDataType</tt>'s <tt class="docutils literal">sizeInBits</tt>, line 3586, and
+<tt class="docutils literal">ArgumentFloatDataType</tt>'s, line 3544). The Element Description only
+recommends that a document's author choose a size that matches or
+exceeds what the encoding needs (660.1-G-2, 4.3.2.4.6.3, p. 4-95), and
+never says that a narrower size changes the value, so it doesn't
+contradict them. Earlier versions had a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for
+the point, <tt class="docutils literal"><span class="pre">float-type-size</span></tt>, which refused such a type by default;
+its reading <tt class="docutils literal"><span class="pre">encoding-size</span></tt>, tcs-xtce 0's, is what tcs-xtce now
+always does, and its reading <tt class="docutils literal"><span class="pre">type-size</span></tt>, which rounded a 32-bit
+type's values to a 32-bit float's and refused those beyond its range,
+is gone, as it took a hint for a rule.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="108">
@@ -13478,10 +13468,10 @@ notation its fewest digits, so that the double nearest 1e23 is
 <tt class="docutils literal">1E23</tt>. The digits are those of the float the value is: a single
 precision value's own fewest digits, so that the 32-bit float
 nearest 0.1 is <tt class="docutils literal">0.1</tt>, not the double's <tt class="docutils literal">0.10000000149011612</tt>. A
-value is single precision where the type's <tt class="docutils literal">sizeInBits</tt> is 32 under
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">float-type-size:type-size</span></tt>, or, under its other
-readings, where it is held in a 32-bit <tt class="docutils literal">IEEE754</tt> encoding with no
-calibrator; the runtimes' formats say so with a float size of 32,
+value is single precision where it is held in a 32-bit <tt class="docutils literal">IEEE754</tt>
+encoding with no calibrator, whatever the type's <tt class="docutils literal">sizeInBits</tt>, a
+hint (<a class="reference internal" href="#reading-ambiguous-25">reading-ambiguous-25</a>); the runtimes' formats say so with a
+float size of 32,
 and show a value that isn't a single precision one as the double it
 is. The reading is tcs-xtce's own, applied
 alike in the generated Rust, C and Python and in the run-time
@@ -17763,28 +17753,6 @@ Element Description lists every size for every format
 <td><tt class="docutils literal"><span class="pre">any-listed-size</span></tt></td>
 <td>Such a size is taken, as the Element Description lists it, and laid
 out as tcs-xtce lays out its format at that size.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">float-type-size</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A float type whose <tt class="docutils literal">sizeInBits</tt> is narrower than what it may
-have to hold -- than a float encoding, than an integer encoding
-without a calibrator whose values it can't all hold exactly, or
-below 64 with a calibrator or held as text -- is refused as
-unsupported (<a class="reference external" href="xtce-issues.html#ambiguous-25">ambiguous 25</a>). A size left out is the default, 32,
-as though written; a type with no encoding is never refused.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">encoding-size</span></tt></td>
-<td>The size is a hint, and the encoding or calibration decides. It
-was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the
-XTCE schema.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">type-size</span></tt></td>
-<td>The size, written or left to its default of 32, is real: a
-32-bit type's value is rounded to a 32-bit float's precision, and
-one beyond its range is refused with <tt class="docutils literal">OutOfRange</tt> when it is
-decoded or encoded. Source: the Element Description.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">foreign-command-container</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

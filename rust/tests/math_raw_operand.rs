@@ -32,12 +32,9 @@ use tcsxtce_parse::dynxtce::{self, numbered, Algorithm, Datum, Resolutions};
 use xtce::{compile_with, Options};
 
 /// The readings the document is read with: a float held as an integer
-/// needs one for how it is rounded when it is encoded, packing X from its
-/// engineering value needs its calibrator inverted (undefined 158), and
-/// its float types, which leave sizeInBits to its default of 32, need
-/// their calibrators to decide (ambiguous 25).
-const FLAGS: &str = "calibrated-rounding:half-up,calibrator-inverse:invert,\
-                     float-type-size:encoding-size";
+/// needs one for how it is rounded when it is encoded, and packing X from
+/// its engineering value needs its calibrator inverted (undefined 158).
+const FLAGS: &str = "calibrated-rounding:half-up,calibrator-inverse:invert";
 
 /// The packet decoded: X's raw value 5, then Y's 9.
 const PACKET: [u8; 2] = [5, 9];

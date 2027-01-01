@@ -1,10 +1,10 @@
 /* Tests of the codecs generated from tests/mission/float-type-size.xtce
- * with --resolve-open float-type-size:type-size (ambiguous 25): F and A,
- * 32-bit float types in 64-bit encodings, are rounded to a 32-bit float's
- * value and refused beyond its range, decoding and encoding; W, a 128-bit
- * IEEE field, is refused when it holds a finite value beyond a double's
- * range, and keeps an infinity.  The Makefile builds this file both as C
- * and as C++.
+ * (ambiguous 25): F and A, 32-bit float types in 64-bit encodings, keep
+ * the encoding's double value, decoding and encoding, as a float type's
+ * sizeInBits is a hint (XTCE 1.3 schema, FloatDataType's sizeInBits,
+ * line 3586); W, a 128-bit IEEE field, is refused when it holds a finite
+ * value beyond a double's range, and keeps an infinity.  The Makefile
+ * builds this file both as C and as C++.
  */
 #include <math.h>
 #include <stdio.h>
@@ -106,19 +106,24 @@ int main(void)
 {
 	fts_P p;
 	double got = 0;
-	const double tenth = (double)0.1f;
-	/* 0.1 is rounded to a 32-bit float's; 1e300 is beyond its range. */
+	/* 0.1 keeps its double value, not a 32-bit float's, and 1e300,
+	 * beyond a 32-bit float's range, is kept too: sizeInBits="32" is a
+	 * hint. */
 	CHECK(decode(0.1, 0, 0, &p) == XTCE_PK_OK);
-	CHECK(p.f == tenth && p.w_ == 0);
-	CHECK(decode(1e300, 0, 0, &p) == XTCE_PK_OUT_OF_RANGE);
-	CHECK(decode(-1e300, 0, 0, &p) == XTCE_PK_OUT_OF_RANGE);
+	CHECK(p.f == 0.1 && p.f != (double)0.1f && p.w_ == 0);
+	CHECK(decode(1e300, 0, 0, &p) == XTCE_PK_OK);
+	CHECK(p.f == 1e300);
+	CHECK(decode(-1e300, 0, 0, &p) == XTCE_PK_OK);
+	CHECK(p.f == -1e300);
 	CHECK(encode(0.1, &got) == XTCE_PK_OK);
-	CHECK(got == tenth);
-	CHECK(encode(1e300, &got) == XTCE_PK_OUT_OF_RANGE);
+	CHECK(got == 0.1);
+	CHECK(encode(1e300, &got) == XTCE_PK_OK);
+	CHECK(got == 1e300);
 	CHECK(encode_command(0.1, &got) == XTCE_PK_OK);
-	CHECK(got == tenth);
-	CHECK(encode_command(-1e300, &got) == XTCE_PK_OUT_OF_RANGE);
-	/* An infinity is kept, as it is in the 32-bit format. */
+	CHECK(got == 0.1);
+	CHECK(encode_command(-1e300, &got) == XTCE_PK_OK);
+	CHECK(got == -1e300);
+	/* An infinity is kept. */
 	CHECK(decode(INFINITY, 0, 0, &p) == XTCE_PK_OK);
 	CHECK(isinf(p.f));
 	/* W of 2 to the 1024th (exponent 0x43ff) is past a double's range;

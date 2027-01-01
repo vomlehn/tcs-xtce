@@ -16,10 +16,10 @@
      ``1E23``. The digits are those of the float the value is: a single
      precision value's own fewest digits, so that the 32-bit float
      nearest 0.1 is ``0.1``, not the double's ``0.10000000149011612``. A
-     value is single precision where the type's ``sizeInBits`` is 32 under
-     ``--resolve-open float-type-size:type-size``, or, under its other
-     readings, where it is held in a 32-bit ``IEEE754`` encoding with no
-     calibrator; the runtimes' formats say so with a float size of 32,
+     value is single precision where it is held in a 32-bit ``IEEE754``
+     encoding with no calibrator, whatever the type's ``sizeInBits``, a
+     hint (`reading-ambiguous-25`_); the runtimes' formats say so with a
+     float size of 32,
      and show a value that isn't a single precision one as the double it
      is. The reading is tcs-xtce's own, applied
      alike in the generated Rust, C and Python and in the run-time
