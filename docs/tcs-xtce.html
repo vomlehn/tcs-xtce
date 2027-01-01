@@ -1023,12 +1023,9 @@ alone, <tt class="docutils literal">mission.xtce:27: ...</tt>, with no column ra
 one.</p>
 <p>So a document is either valid against the schema, or not read at all:
 what tcs-xtce says of a document's meaning is said only of one the
-schema allows. There is one exception, which is asked for: a
-<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> reading that takes a value the schema refuses has
-the reading, not the schema, decide it. That is
-<tt class="docutils literal"><span class="pre">alias-refs:namespace</span></tt>, which reads a reference with <tt class="docutils literal">:</tt> as naming
-an item through an alias (<a class="reference external" href="xtce-issues.html#contradictory-70">contradictory 70</a>, and its reading in the
-list below).</p>
+schema allows. So a reference with <tt class="docutils literal">:</tt>, which the schema's patterns
+refuse, is never read as naming an item through an alias
+(<a class="reference external" href="xtce-issues.html#contradictory-70">contradictory 70</a>, and its reading in the list below).</p>
 <p>Where tcs-xtce's own reader refuses the document at an element the
 schema refuses too, its words are given for that place instead of the
 schema's, since they say more of what was found, such as where a
@@ -1253,10 +1250,9 @@ from 1.3's and nothing says which a 1.2 document means, the point is a
 <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> issue of its own, its default, <tt class="docutils literal">reject</tt>, refusing
 the document and naming the readings that allow it (see <a class="reference internal" href="#resolving-open-issues-resolve-open">Resolving open
 issues: --resolve-open</a>, the issues whose names start <tt class="docutils literal">v12-</tt> or end
-<tt class="docutils literal"><span class="pre">-12</span></tt>, <tt class="docutils literal"><span class="pre">container-order</span></tt>, <tt class="docutils literal"><span class="pre">empty-context-alarm</span></tt> and, for a
-<tt class="docutils literal">Variable</tt> string with both a size and an end, <tt class="docutils literal"><span class="pre">string-sizes</span></tt>). Each
-difference
-between the versions, and how it is read, is listed in <a class="reference external" href="xtce-version-differences.html">the differences
+<tt class="docutils literal"><span class="pre">-12</span></tt>, <tt class="docutils literal"><span class="pre">container-order</span></tt> and, for a <tt class="docutils literal">Variable</tt> string with both
+a size and an end, <tt class="docutils literal"><span class="pre">string-sizes</span></tt>). Each difference between the
+versions, and how it is read, is listed in <a class="reference external" href="xtce-version-differences.html">the differences
 between XTCE versions</a>. A refusal also
 names <tt class="docutils literal"><span class="pre">tcs-xtcee</span> convert FILE <span class="pre">--to</span> 1.3</tt>, which converts the document
 for good, asking for what it can't decide.</p>
@@ -2891,8 +2887,7 @@ the end of the fields before it</td>
 or a binary value is too short, or a string has fewer or more
 characters than its <tt class="docutils literal">SizeRangeInCharacters</tt> allows (under
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-range:characters</span></tt>), or doesn't match its
-<tt class="docutils literal">restrictionPattern</tt> (under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">restriction-pattern:whole</span></tt> or <tt class="docutils literal">search</tt>)</td>
+<tt class="docutils literal">restrictionPattern</tt> (<a class="reference external" href="xtce-issues.html#undefined-18">undefined 18</a>)</td>
 </tr>
 <tr><td><tt class="docutils literal">InvalidString</tt></td>
 <td>A string isn't valid in its character set, or contains its
@@ -2903,9 +2898,7 @@ termination character</td>
 </tr>
 <tr><td><tt class="docutils literal">Calibration</tt></td>
 <td>A value is outside the range of a spline calibrator without
-extrapolation, or no context calibrator's criteria hold for it and
-its encoding has no default calibrator, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">context-no-match:runtime-error</span></tt> (<a class="reference external" href="xtce-issues.html#undefined-94">undefined 94</a>)</td>
+extrapolation</td>
 </tr>
 <tr><td><tt class="docutils literal">NotInvertible</tt></td>
 <td>Encoding a field from its engineering value through a calibrator
@@ -2985,10 +2978,9 @@ given, where one must end it: a size a <tt class="docutils literal">DynamicValue
 <td>Decoding reaches an include condition that compares an argument
 it doesn't hold there: with <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">forward-condition:given-value</span></tt>, one whose entry comes after the
-condition in the command (<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>); with
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">condition-unplaced-argument:argument-value</span></tt>, one
-no entry places, where decoding a command that has such an
-argument always fails (<a class="reference external" href="xtce-issues.html#undefined-171">undefined 171</a>). Such a command can be
+condition in the command (<a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>); or one no entry
+places, where decoding a command that has such an argument always
+fails (<a class="reference external" href="xtce-issues.html#undefined-171">undefined 171</a>). Such a command can be
 built but not decoded (<tt class="docutils literal">XTCE_PK_UNDECODABLE</tt>, 23, in C)</td>
 </tr>
 <tr><td><tt class="docutils literal">Unformattable</tt></td>
@@ -5048,8 +5040,9 @@ UTF-8. In the demo, <tt class="docutils literal">Reply</tt> has <tt class="docut
 <p class="last">A <tt class="docutils literal">SizeRangeInCharacters</tt> is taken under <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">size-range:characters</span></tt> only, as the least and most characters a
 value may have (see <a class="reference external" href="xtce-issues.html#contradictory-8">contradictory 8</a>). A <tt class="docutils literal">restrictionPattern</tt> is
-taken under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">restriction-pattern:whole</span></tt> or
-<tt class="docutils literal">search</tt> only, as a regular expression the value must match (see
+a regular expression a part of the value must match, as the Element
+Description's examples have it, in the syntax of a string alarm's
+<tt class="docutils literal">matchPattern</tt>; one outside that syntax is refused (see
 <a class="reference internal" href="#reading-undefined-18">reading-undefined-18</a>).</p>
 </dd>
 <dt>Booleans</dt>
@@ -5203,12 +5196,11 @@ default, as no XTCE document says which field then holds its value
 leaves it out, with a warning. A document converted from XTCE 1.2,
 which had no <tt class="docutils literal">parameterRef</tt>, needs one added for the check to be
 made. Decoding computes the check and fails with <tt class="docutils literal">BadChecksum</tt> if the
-field differs. Who fills in the field when encoding is as
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-encode</span></tt> says (<a class="reference internal" href="#reading-undefined-93">reading-undefined-93</a>): by
-default, and under <tt class="docutils literal"><span class="pre">check-encode:compute</span></tt>, the field is not a field
-of the generated struct, and encoding computes it once the packet is
-written; under <tt class="docutils literal"><span class="pre">check-encode:caller-value</span></tt> it is a field like any
-other, and encoding writes the value the program gives. It must be an uncalibrated
+field differs. Encoding computes the field, as the field holds the
+check (<a class="reference internal" href="#reading-undefined-93">reading-undefined-93</a>): it is not a field of the generated
+struct, and encoding computes it once the packet is written; the
+run-time codec refuses a value the program sets that differs from the
+one computed. It must be an uncalibrated
 unsigned binary integer, big or little endian in whole bytes, or, with
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-field:raw-bits</span></tt>, any value on an
 <tt class="docutils literal">IntegerDataEncoding</tt> most significant bit first, whose raw bits hold
@@ -6170,10 +6162,9 @@ to a member or element whose candidates differ in their layout.</p>
 </dd>
 <dt>Alarms</dt>
 <dd><p class="first">A parameter type's <tt class="docutils literal">DefaultAlarm</tt> and <tt class="docutils literal">ContextAlarmList</tt>. The
-<tt class="docutils literal">ContextAlarm</tt> elements whose <tt class="docutils literal">ContextMatch</tt> holds pick a
-definition, as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-alarms</span></tt> reads them (the
-first, by default refused where the readings differ; see
-<a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>), else the <tt class="docutils literal">DefaultAlarm</tt> applies (with none,
+first <tt class="docutils literal">ContextAlarm</tt> whose <tt class="docutils literal">ContextMatch</tt> holds gives the
+definition (see <a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>), else the <tt class="docutils literal">DefaultAlarm</tt>
+applies (with none,
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-none-active</span></tt> says whether the value is
 normal or has no level; see <a class="reference external" href="xtce-issues.html#incomplete-42">incomplete 42</a>); the level a
 definition gives is the most severe of
@@ -7145,12 +7136,11 @@ size: as the binary types' annotation says, &quot;extra bits are truncated
 from the MSB (leftmost)&quot;. A value shorter than its field is padded
 with zeros at the front, which that alignment implies (<a class="reference external" href="xtce-issues.html#incomplete-2">incomplete
 2</a>).</p>
-<p>A value the application sets replaces the <tt class="docutils literal">initialValue</tt>. What a
-packet gives a parameter with one that it leaves out, and which a
-derived meta-command sends where its <tt class="docutils literal">ArgumentAssignment</tt> gives
-another value than its base's argument's <tt class="docutils literal">initialValue</tt>, are open in
-XTCE, and refused by default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">absent-initial</span></tt> and
-<tt class="docutils literal"><span class="pre">assignment-initial</span></tt>, see <a class="reference internal" href="#reading-undefined-37">reading-undefined-37</a>).</p>
+<p>A value the application sets replaces the <tt class="docutils literal">initialValue</tt>, and so
+does a derived meta-command's <tt class="docutils literal">ArgumentAssignment</tt>, which it sends.
+What a packet gives a parameter with one that it leaves out is open
+in XTCE, and refused by default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">absent-initial</span></tt>,
+see <a class="reference internal" href="#reading-undefined-37">reading-undefined-37</a>).</p>
 <p>An array's or an aggregate's <tt class="docutils literal">initialValue</tt> is JSON, as XTCE 1.3
 gives it, such as <tt class="docutils literal">[1, 2, 3]</tt> or <tt class="docutils literal">{&quot;First&quot;: 1, &quot;Second&quot;: 7}</tt>,
 read strictly as RFC 8259 defines it (see <a class="reference external" href="xtce-issues.html#undefined-53">undefined 53</a>): a number
@@ -7530,7 +7520,6 @@ the inputs as they are then.</p>
 </li>
 <li>Readings of open points that need a processor, which
 <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> refuses as not implemented:
-<tt class="docutils literal"><span class="pre">trigger-update:changed-value</span></tt> (<a class="reference internal" href="#reading-ambiguous-104">reading-ambiguous-104</a>),
 <tt class="docutils literal"><span class="pre">alarm-reevaluation:any-named</span></tt> (<a class="reference internal" href="#reading-incomplete-17">reading-incomplete-17</a>),
 every reading but <tt class="docutils literal">reject</tt> of the <tt class="docutils literal"><span class="pre">no-value-yet</span></tt> contexts
 (<a class="reference internal" href="#reading-undefined-129">reading-undefined-129</a>), and
@@ -8342,25 +8331,21 @@ The reading of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">unli
 </li>
 </ol>
 <ol class="arabic" start="94">
-<li><p id="reading-undefined-94"><strong>No context and no default calibrator</strong> (<a class="reference external" href="xtce-issues.html#undefined-94">undefined 94</a>). An
-encoding's <tt class="docutils literal">DefaultCalibrator</tt> applies &quot;when no Context Calibrators
-are provided or evaluate to true&quot; (XTCE 1.3 schema,
-<tt class="docutils literal">IntegerDataEncodingType</tt>, line 4148), but it is optional, and
-nothing says what the engineering value is where there is none and
-no context matches. Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-no-match:raw</span></tt>,
-tcs-xtce 0's reading, it is the raw value, as for a type with no
-calibrator (a time's units, scale and offset still apply). Under
-<tt class="docutils literal"><span class="pre">context-no-match:runtime-error</span></tt> decoding and encoding refuse the
-value with <tt class="docutils literal">Calibration</tt>.</p>
-<p>By default tcs-xtce refuses as unsupported an encoding with context
-calibrators and no <tt class="docutils literal">DefaultCalibrator</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">context-no-match:reject</span></tt>), unless its contexts always match: as far
-as tcs-xtce can tell, where one context compares a value that is
-never absent with a constant by <tt class="docutils literal">==</tt> and another compares it with
-the same constant by <tt class="docutils literal">!=</tt>. Contexts that cover every value in some
-other way, such as by ranges, are refused all the same. The reading
-of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">context-no-match:raw</span></tt>, which
-<tt class="docutils literal"><span class="pre">context-no-match:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.
+<li><p id="reading-undefined-94"><strong>No context and no default calibrator</strong> (<a class="reference external" href="xtce-issues.html#undefined-94">undefined 94</a>). Where an
+encoding's context calibrators don't match and it has no
+<tt class="docutils literal">DefaultCalibrator</tt>, the engineering value is the raw value, as for
+a type with no calibrator (a time's units, scale and offset still
+apply); encoding such a value sends it as it is.</p>
+<p>Why no option: the XTCE 1.3 schema settles it. <tt class="docutils literal">ContextMatchType</tt>
+(line 4714) says a context that doesn't match leaves the default in
+use, and the <tt class="docutils literal">DefaultCalibrator</tt> is optional, so with none nothing
+calibrates the value. For XTCE 1.2, whose <tt class="docutils literal">ContextMatchType</tt> lacks
+that sentence, the Green Book has contexts say when calibrations are
+active (660.1-G-2, 3.4.3.7, p. 3-16), so an inactive one calibrates
+nothing, and no text makes it an error. Earlier versions had a
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option, <tt class="docutils literal"><span class="pre">context-no-match</span></tt>, which refused such
+an encoding by default; its reading <tt class="docutils literal">raw</tt>, tcs-xtce 0's, is what
+tcs-xtce now always does, and its reading <tt class="docutils literal"><span class="pre">runtime-error</span></tt> is gone.
 <a class="reference external" href="xtce-issues.html#contradictory-13">Contradictory 13</a>, a context that replaces the default with
 nothing, is near it.</p>
 </li>
@@ -8449,14 +8434,26 @@ p. 3-9, only recommends one). It refuses an
 and a plain number, which is neither form (see Criteria under
 <a class="reference internal" href="#supported-xtce">Supported XTCE</a>).</p>
 </li>
-<li><p id="reading-undefined-18"><strong>The regular expressions of string types</strong> (<a class="reference external" href="xtce-issues.html#undefined-18">undefined 18</a>).
-tcs-xtce rejects <tt class="docutils literal">restrictionPattern</tt> by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">restriction-pattern:reject</span></tt>). <tt class="docutils literal"><span class="pre">restriction-pattern:whole</span></tt> reads it
-in the syntax of string alarms (see <a class="reference internal" href="#reading-undefined-40">reading-undefined-40</a>), matching
-the whole string, and <tt class="docutils literal"><span class="pre">restriction-pattern:search</span></tt> the same,
-matching anywhere in it; under either, decoding and encoding refuse a
-value that doesn't match with <tt class="docutils literal">OutOfRange</tt>, and an <tt class="docutils literal">initialValue</tt>
-that doesn't is refused.</p>
+<li><p id="reading-undefined-18"><strong>The regular expressions of string types</strong> (<a class="reference external" href="xtce-issues.html#undefined-18">undefined 18</a>). A
+<tt class="docutils literal">restrictionPattern</tt> is read in the syntax of string alarms (see
+<a class="reference internal" href="#reading-undefined-40">reading-undefined-40</a>), and a match anywhere in the string is
+enough, as Python's <tt class="docutils literal">re.search</tt> finds one: <tt class="docutils literal">^</tt> anchors it at the
+start, and <tt class="docutils literal">$</tt> at the end or before a newline that ends the
+string. Decoding and encoding refuse a value that doesn't match with
+<tt class="docutils literal">OutOfRange</tt>, and an <tt class="docutils literal">initialValue</tt> that doesn't is refused. A
+pattern that uses what that syntax doesn't have is refused as
+unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">restriction-pattern:reject</span></tt>, the only
+resolution for now), as XTCE gives the syntax nowhere.</p>
+<p>Why no option for the match: the Element Description settles it. Its
+examples say that <tt class="docutils literal"><span class="pre">restrictionPattern=&quot;^PSU-B:&quot;</span></tt> allows &quot;Only
+strings that start with 'PSU-B:'&quot; (660.1-G-2, 4.3.2.2.3.3.2, p. 4-20)
+and that <tt class="docutils literal">&quot;^REDALERT&quot;</tt> restricts a type to strings that start with
+it (4.3.2.4.2.9.4, p. 4-74), which a pattern matching the whole
+string would make false. Earlier versions offered <tt class="docutils literal">whole</tt> and
+<tt class="docutils literal">search</tt> as readings of <tt class="docutils literal"><span class="pre">restriction-pattern</span></tt>; <tt class="docutils literal">search</tt> is what
+tcs-xtce now always does, and <tt class="docutils literal">whole</tt> is gone. That <tt class="docutils literal">$</tt> also
+matches before a final newline is <tt class="docutils literal">re.search</tt>'s choice, which
+nothing in XTCE settles.</p>
 </li>
 <li><p id="reading-undefined-19"><strong>Numbers and times held as text</strong> (<a class="reference external" href="xtce-issues.html#undefined-19">undefined 19</a>). tcs-xtce
 refuses an integer or float type held as text by default
@@ -9076,7 +9073,7 @@ one value where each lies the same number of bits after the base's
 entries, after entries of a fixed size, with the same type: the two
 then read the same bits the same way. An entry at another place, of
 another type, or after one whose size varies, counts as a different
-value. This is the test <tt class="docutils literal"><span class="pre">context-alarms:reject</span></tt> uses too. One with
+value. One with
 no criteria may hold with any.</p>
 <p><tt class="docutils literal">first</tt>, tcs-xtce 0's reading, tries the containers derived from one
 in document order (with several documents, in the order they are
@@ -9620,7 +9617,7 @@ type's. That a value the application sets replaces it is settled by
 that, and needs no option; how a boolean <tt class="docutils literal">initialValue</tt> written
 <tt class="docutils literal">true</tt> or <tt class="docutils literal">1</tt> is read is <tt class="docutils literal"><span class="pre">boolean-values</span></tt>' point
 (<a class="reference internal" href="#reading-ambiguous-8">reading-ambiguous-8</a>). Three points are left open, each with an
-option of its own.</p>
+option of its own, and a fourth is settled.</p>
 <p><em>An argument with no value</em> (<tt class="docutils literal"><span class="pre">argument-no-value</span></tt>). tcs-xtce: a
 field starts with its <tt class="docutils literal">initialValue</tt> and is sent so until the
 application sets it; one with no <tt class="docutils literal">initialValue</tt> starts zero (or
@@ -9726,28 +9723,24 @@ differ only on a parameter with an <tt class="docutils literal">initialValue</tt
 of a parameter with an <tt class="docutils literal">initialValue</tt> from the table as
 unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">initial-in-history:reject</span></tt>), with the
 container and those derived from it.</p>
-<p><em>A base's initialValue against an assignment</em>
-(<tt class="docutils literal"><span class="pre">assignment-initial</span></tt>). A meta-command derived from another may
-give an argument of its base a value with an <tt class="docutils literal">ArgumentAssignment</tt>
-other than the one the argument starts with, its own
-<tt class="docutils literal">initialValue</tt> or its type's. XTCE doesn't say whether the
-assignment fixes the value, the <tt class="docutils literal">initialValue</tt> being only where it
-starts, or whether the two disagree. tcs-xtce: the assignment fixes
-the value, which the derived meta-command sends; a value the
-application sets for the argument must still be the assigned one.
-tcs-xtce 0's generated code read it so; its run-time codec refused
-to pack such a command, saying, for example, that <tt class="docutils literal">/Sat/Base#K is
-0, but /Sat/D requires K = 7</tt>, until the application set the
-assigned value. The readings differ only where the two values
-differ; an assignment of the value the argument starts with is
-taken.</p>
-<p>By default tcs-xtce refuses such a meta-command as unsupported
-(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">assignment-initial:reject</span></tt>), with those derived
-from it; the reading above is
-<tt class="docutils literal"><span class="pre">assignment-initial:assignment-wins</span></tt>, which
-<tt class="docutils literal"><span class="pre">assignment-initial:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too, but
-there the run-time codec refuses to pack the <tt class="docutils literal">initialValue</tt>
-against the assignment, as tcs-xtce 0 did.</p>
+<p><em>A base's initialValue against an assignment.</em> A meta-command
+derived from another may give an argument of its base a value with an
+<tt class="docutils literal">ArgumentAssignment</tt> other than the one the argument starts with,
+its own <tt class="docutils literal">initialValue</tt> or its type's. tcs-xtce: the assignment
+fixes the value, which the derived meta-command sends, in the
+generated code and the run-time codec alike; a value the application
+sets for the argument must still be the assigned one.</p>
+<p>Why no option: XTCE settles it. The schema has an assignment restrict
+&quot;otherwise general arguments&quot; to specific values
+(<tt class="docutils literal">ArgumentAssignmentListType</tt>, XTCE 1.3 schema, lines 1343 and
+1348), the Element Description has the values &quot;set during the
+inheritance process&quot; (660.1-G-2, 4.4.5.2.3.3, p. 4-163), and an
+<tt class="docutils literal">initialValue</tt> is only the value an argument starts with. Earlier
+versions had a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option, <tt class="docutils literal"><span class="pre">assignment-initial</span></tt>,
+which refused such a meta-command by default; its reading
+<tt class="docutils literal"><span class="pre">assignment-wins</span></tt>, tcs-xtce 0's, is what tcs-xtce now always does,
+with the run-time codec no longer refusing to pack the
+<tt class="docutils literal">initialValue</tt> against the assignment, as tcs-xtce 0's did.</p>
 </li>
 <li><p id="reading-undefined-38"><strong>Criteria other than</strong> <tt class="docutils literal">==</tt> <strong>on a command</strong> (<a class="reference external" href="xtce-issues.html#undefined-38">undefined 38</a>).
 tcs-xtce: an <tt class="docutils literal">==</tt> comparison with a constant that a
@@ -10166,31 +10159,29 @@ took one digit from every 4 bits; <tt class="docutils literal"><span class="pre"
 </ol>
 <ol class="arabic" start="93">
 <li><p id="reading-undefined-93"><strong>Who fills in an error check's field when encoding</strong>
-(<a class="reference external" href="xtce-issues.html#undefined-93">undefined 93</a>). Decoding computes the check and refuses a packet
-whose field differs, with <tt class="docutils literal">BadChecksum</tt>, under every reading: the
-point is about encoding only. Refusing a document isn't offered, as
-it would refuse nearly every document with a check, telemetry as well
-as commands, though only encoding relies on the point.</p>
-<p>By default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">check-encode:reject</span></tt>) the generated
-code has no field for the check and computes it, as there is nothing
-the program could give; the run-time codec computes it where the
-program leaves the field unset, and refuses to pack where the program
-set it, with <tt class="docutils literal">CheckGiven</tt> (<tt class="docutils literal">XTCE_DYN_ERROR_CHECK_GIVEN</tt> in C),
-whatever the value, as only there do the readings differ.</p>
-<p><tt class="docutils literal"><span class="pre">check-encode:compute</span></tt> computes the check and writes it into the
-field, as the example command of 660.1-G-2 (9.3.2.2, p. 9-6) says of
-its checksum, that the system calculates it and inserts it; the
-run-time codec takes a value the program set that agrees with the one
-computed, and refuses one that differs with <tt class="docutils literal">Computed</tt>. tcs-xtce 0
-did this; <tt class="docutils literal"><span class="pre">check-encode:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it.</p>
-<p><tt class="docutils literal"><span class="pre">check-encode:caller-value</span></tt> writes the value the program gives, as
-for any other field: the generated struct has a field for it, and the
-run-time codec refuses a packet whose field is unset with <tt class="docutils literal">Unset</tt>.
-It is for a program that computes the check itself, or that sends a
-wrong one on purpose, to test a receiver. Source: the XTCE 1.3
-schema's annotation of the <tt class="docutils literal">parameterRef</tt> of <tt class="docutils literal">ChecksumType</tt>,
-<tt class="docutils literal">CRCType</tt>, <tt class="docutils literal">ParityType</tt> and <tt class="docutils literal">XORType</tt>, which says that not
-every implementation creates the field from the definition.</p>
+(<a class="reference external" href="xtce-issues.html#undefined-93">undefined 93</a>). Encoding computes the check and writes it into the
+field: the generated code has no field for the check, and the
+run-time codec computes it where the program leaves the field unset,
+takes a value the program set that agrees with the one computed, and
+refuses one that differs with <tt class="docutils literal">Computed</tt> (<tt class="docutils literal">XTCE_DYN_ERROR_COMPUTED</tt>
+in C). Decoding computes the check and refuses a packet whose field
+differs, with <tt class="docutils literal">BadChecksum</tt>.</p>
+<p>Why no option: the schema settles it. The annotation of the
+<tt class="docutils literal">parameterRef</tt> of <tt class="docutils literal">ChecksumType</tt>, <tt class="docutils literal">CRCType</tt>, <tt class="docutils literal">ParityType</tt> and
+<tt class="docutils literal">XORType</tt> (XTCE 1.3 schema, lines 2543, 3972, 4218 and 5720) says
+the parameter holds the value of the check computed over the
+container, so a field holding another value contradicts it; its
+remark that not every implementation creates the field explains why
+the attribute may be left out, not what the field holds. The Element
+Description's example command agrees: the system works out its
+checksum and puts it in the packet (660.1-G-2, 9.3.2.2, p. 9-6). Earlier
+versions had a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option, <tt class="docutils literal"><span class="pre">check-encode</span></tt>, which by
+default refused to pack where the program set the field
+(<tt class="docutils literal">CheckGiven</tt>, <tt class="docutils literal">XTCE_DYN_ERROR_CHECK_GIVEN</tt>, now gone); its
+reading <tt class="docutils literal">compute</tt>, tcs-xtce 0's, is what tcs-xtce now always does,
+and its reading <tt class="docutils literal"><span class="pre">caller-value</span></tt>, writing what the program gives, is
+gone: sending a wrong check on purpose, to test a receiver, departs
+from XTCE rather than reading it.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="142">
@@ -10644,12 +10635,19 @@ SpaceSystem, and <tt class="docutils literal">issuing</tt> the derived meta-comm
 <tt class="docutils literal">MetaCommandRef</tt>, which is followed to the meta-command it imports.
 The step's values are checked against the arguments' types, and two
 for one argument are an issue.</p>
-<p><em>A step naming an abstract meta-command.</em> A step is a meta-command to
-send, and the schema says abstract ones are &quot;not instantiated&quot; (XTCE
-1.3 schema, <tt class="docutils literal">MetaCommandType</tt>'s <tt class="docutils literal">abstract</tt> attribute). tcs-xtce
-refuses such a step as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">block-step-abstract:reject</span></tt>, its only resolution): no reading is
-reasonable, as an abstract meta-command can't be sent.</p>
+<p><em>A step naming an abstract meta-command.</em> tcs-xtce refuses such a
+step as an issue in the document, naming a concrete meta-command to
+use instead.</p>
+<p>Why no option: the schema settles it. A step is a meta-command with
+the argument values to send (XTCE 1.3 schema,
+<tt class="docutils literal">MetaCommandStepType</tt>, line 2023), and abstract meta-commands &quot;are
+not instantiated, rather only used as bases to inherit from&quot;
+(<tt class="docutils literal">MetaCommandType</tt>'s <tt class="docutils literal">abstract</tt>, line 2102); the Element
+Description agrees that such a meta-command is not itself a concrete
+command (660.1-G-2, 4.4.5.2.2, p. 4-162). Earlier versions refused
+it as unsupported, with a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option,
+<tt class="docutils literal"><span class="pre">block-step-abstract</span></tt>, whose only resolution was <tt class="docutils literal">reject</tt>; it is
+gone.</p>
 <p><em>Where a step's argument values come from.</em> The schema says a block
 &quot;contains argument values fully specified&quot; (XTCE 1.3 schema,
 <tt class="docutils literal">BlockMetaCommandType</tt>, line 1782), and the Element Description that
@@ -10798,41 +10796,48 @@ checking at once where a window has no start (Yamcs's
 </ol>
 <ol class="arabic" start="171">
 <li><p id="reading-undefined-171"><strong>A command's condition on an argument no entry places</strong>
-(<a class="reference external" href="xtce-issues.html#undefined-171">undefined 171</a>). A command container entry's
-<tt class="docutils literal">IncludeCondition</tt> whose <tt class="docutils literal">Comparison</tt>, <tt class="docutils literal">ComparisonList</tt> or
-<tt class="docutils literal">BooleanExpression</tt> compares an argument of the meta-command, or
-of a base meta-command, that no entry of the command places is
-refused as unsupported by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">condition-unplaced-argument:reject</span></tt>), the refusal naming the
-meta-command, the entry and the argument. Before this point it was
-refused too, as a criterion on an argument &quot;not decoded before it&quot;,
-which remains the refusal where an entry of another entry list, such
-as a container the command includes, places the argument after the
-condition.</p>
-<p><tt class="docutils literal"><span class="pre">argument-value</span></tt> compares, when the command is built, the value
-the program gives the argument, or the one it gets from the rules
-for an argument with no value (<tt class="docutils literal"><span class="pre">argument-no-value</span></tt>); the generated
-codecs keep the argument as a field of the command, as they keep
-any other. Decoding such a command fails with <tt class="docutils literal">Undecodable</tt>,
-naming the condition, whether or not decoding would reach it, as the
-packet never holds the value; a command derived from such a
-meta-command fails the same way. An <tt class="docutils literal">ArgumentAssignment</tt> to such
-an argument in a derived meta-command fixes it, as it fixes any
-argument: the condition compares the value assigned, the generated
-codecs give the derived command no field for it, and decoding still
-fails with <tt class="docutils literal">Undecodable</tt>. Each command is judged by its own
-packet: a derived meta-command that places, in an entry of its own,
-an argument a base meta-command's condition compares holds it after
-the condition, which is <a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>'s (see
-<a class="reference internal" href="#reading-contradictory-79">reading-contradictory-79</a>), while the base alone stays this
-point's.</p>
+(<a class="reference external" href="xtce-issues.html#undefined-171">undefined 171</a>). A command container entry's <tt class="docutils literal">IncludeCondition</tt>
+whose <tt class="docutils literal">Comparison</tt>, <tt class="docutils literal">ComparisonList</tt> or <tt class="docutils literal">BooleanExpression</tt>
+compares an argument of the meta-command, or of a base
+meta-command, that no entry of the command places compares, when the
+command is built, the value the program gives the argument, or the
+one it gets from the rules for an argument with no value
+(<tt class="docutils literal"><span class="pre">argument-no-value</span></tt>); the generated codecs keep the argument as a
+field of the command, as they keep any other. Decoding such a
+command fails with <tt class="docutils literal">Undecodable</tt>, naming the condition, whether or
+not decoding would reach it, as the packet never holds the value; a
+command derived from such a meta-command fails the same way. An
+<tt class="docutils literal">ArgumentAssignment</tt> to such an argument in a derived meta-command
+fixes it, as it fixes any argument: the condition compares the value
+assigned, the generated codecs give the derived command no field for
+it, and decoding still fails with <tt class="docutils literal">Undecodable</tt>. Each command is
+judged by its own packet: a derived meta-command that places, in an
+entry of its own, an argument a base meta-command's condition
+compares holds it after the condition, which is <a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a>'s
+(see <a class="reference internal" href="#reading-contradictory-79">reading-contradictory-79</a>), while the base alone stays this
+point's. Where an entry of another entry list, such as a container
+the command includes, places the argument after the condition, it is
+refused, as a criterion on an argument &quot;not decoded before it&quot;.</p>
+<p>Why no option: the schema settles it. An argument reference &quot;is
+always resolved locally to the metacommand&quot; (XTCE 1.3 schema,
+<tt class="docutils literal">ArgumentInstanceRefType</tt>, line 1549), and arguments are local to
+it (line 1569) and supplied by an operator or automation software
+(XTCE 1.3 specification, 6.1.3.2.2, pp. 14-15), so the value compared
+is the one the command is built with, placed or not; the schema uses
+argument values no entry places elsewhere too, in the
+<tt class="docutils literal">ArgumentRestrictionList</tt> (lines 1941 and 2373). Nothing requires a
+command to be decodable from its bytes alone. Earlier versions had a
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option, <tt class="docutils literal"><span class="pre">condition-unplaced-argument</span></tt>, which
+refused such a condition by default (the user, 2026-12-26); its
+reading <tt class="docutils literal"><span class="pre">argument-value</span></tt> is what tcs-xtce now always does.</p>
 <p><tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">condition-unplaced-argument:yamcs</span></tt> leaves
 the condition of an <tt class="docutils literal">ArgumentRefEntry</tt> or a <tt class="docutils literal">FixedValueEntry</tt>
 out, as Yamcs 5.14.2 does, which never reads it, so that the entry
 is always there; each such condition gives a warning when the
 document is read, naming the meta-command, the entry and the
 argument. Yamcs reads the condition of other entries, and so under
-it such a condition on another entry is refused as unsupported.</p>
+it such a condition on another entry compares the value given, as
+XTCE says.</p>
 </li>
 <li><p id="reading-undefined-172"><strong>An argument assigned twice in one list</strong> (<a class="reference external" href="xtce-issues.html#undefined-172">undefined 172</a>). A
 <tt class="docutils literal">BaseMetaCommand</tt>'s <tt class="docutils literal">ArgumentAssignmentList</tt>, or a
@@ -10956,21 +10961,29 @@ the argument's member, as for a parameter, as XTCE 1.3 says. An
 XTCE 1.3 one is read as XTCE 1.3 says.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="183">
-<li><p id="reading-undefined-183"><strong>An XTCE 1.2 ParameterToSet's Derivation</strong> (<a class="reference external" href="xtce-issues.html#undefined-183">undefined 183</a>). By
-default tcs-xtce refuses as unsupported an XTCE 1.2 <tt class="docutils literal">ParameterToSet</tt>
-with a <tt class="docutils literal">Derivation</tt> (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">set-derivation-12:reject</span></tt>;
-see <a class="reference internal" href="#reading-xtce-1-2">Reading XTCE 1.2</a>). <tt class="docutils literal"><span class="pre">set-derivation-12:ignore-trigger</span></tt> takes
-the <tt class="docutils literal">Derivation</tt>'s <tt class="docutils literal">TriggerSet</tt> and <tt class="docutils literal">outputParameterRef</tt> as
-meaning nothing there and leaves them out: the expression is
-evaluated when the <tt class="docutils literal">ParameterToSet</tt> is made, and its value set into
-its own <tt class="docutils literal">parameterRef</tt> alone, as XTCE 1.3 has it. A
-<tt class="docutils literal">ThisParameterOperand</tt> in it, which XTCE 1.2 calls the calibrator's
-value, takes the reading of <tt class="docutils literal"><span class="pre">calibrator-this</span></tt> (<a class="reference external" href="xtce-issues.html#ambiguous-5">ambiguous 5</a>):
-refused by default, the parameter's raw value under
-<tt class="docutils literal"><span class="pre">calibrator-this:raw</span></tt>, and its calibrated value, as XTCE 1.3
-reads the operand there, under <tt class="docutils literal"><span class="pre">calibrator-this:calibrated</span></tt>. An
-XTCE 1.3 <tt class="docutils literal">Derivation</tt> has neither part.</p>
+<ol class="arabic" start="183">
+<li><p id="reading-undefined-183"><strong>An XTCE 1.2 ParameterToSet's Derivation</strong> (<a class="reference external" href="xtce-issues.html#undefined-183">undefined 183</a>). An
+XTCE 1.2 <tt class="docutils literal">ParameterToSet</tt> with a <tt class="docutils literal">Derivation</tt> is read with the
+<tt class="docutils literal">Derivation</tt>'s <tt class="docutils literal">TriggerSet</tt> and <tt class="docutils literal">outputParameterRef</tt> left out
+(see <a class="reference internal" href="#reading-xtce-1-2">Reading XTCE 1.2</a>): the expression is evaluated when the
+<tt class="docutils literal">ParameterToSet</tt> is made, and its value set into its own
+<tt class="docutils literal">parameterRef</tt> alone, as XTCE 1.3 has it. Each part left out is
+listed by <tt class="docutils literal"><span class="pre">--list-dropped</span></tt>. A <tt class="docutils literal">ThisParameterOperand</tt> in it,
+which XTCE 1.2 calls the calibrator's value, takes the reading of
+<tt class="docutils literal"><span class="pre">calibrator-this</span></tt> (<a class="reference external" href="xtce-issues.html#ambiguous-5">ambiguous 5</a>): refused by default, the
+parameter's raw value under <tt class="docutils literal"><span class="pre">calibrator-this:raw</span></tt>, and its
+calibrated value, as XTCE 1.3 reads the operand there, under
+<tt class="docutils literal"><span class="pre">calibrator-this:calibrated</span></tt>.</p>
+<p>Why no option: XTCE 1.2 settles it. Its specification makes a
+<tt class="docutils literal">ParameterToSet</tt> a parameter whose value is set once the command
+reaches a state (6.1.3.2.9, p. 15), and its schema has the
+<tt class="docutils literal">Derivation</tt> set &quot;the Parameter value&quot; after the command is
+verified (XTCE 1.2 schema, lines 2191 and 2199), so neither a
+trigger nor another output has a part in it; the Green Book's
+example has neither (660.1-G-2, 4.4.5.3.7, p. 4-178). Earlier
+versions had a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option, <tt class="docutils literal"><span class="pre">set-derivation-12</span></tt>,
+which refused such a <tt class="docutils literal">ParameterToSet</tt> by default; its reading
+<tt class="docutils literal"><span class="pre">ignore-trigger</span></tt> is what tcs-xtce now always does.</p>
 </li>
 </ol>
 </div>
@@ -10990,8 +11003,8 @@ read, the whole string must match. Under <tt class="docutils literal"><span clas
 part of it may, as Python's <tt class="docutils literal">re.search</tt> finds one: the pattern may
 start anywhere unless it begins with <tt class="docutils literal">^</tt>, and end anywhere unless it
 ends with <tt class="docutils literal">$</tt>, which also matches before a newline that ends the
-string, as <tt class="docutils literal"><span class="pre">restriction-pattern:search</span></tt> reads a
-<tt class="docutils literal">restrictionPattern</tt>. The Element Description's example supports
+string, as a <tt class="docutils literal">restrictionPattern</tt> is read
+(<a class="reference internal" href="#reading-undefined-18">reading-undefined-18</a>). The Element Description's example supports
 it (660.1-G-2, 4.3.2.4.2.9.4, p. 4-74): a string type restricted to
 &quot;strings that start with 'REDALERT'&quot; has a critical alarm with
 <tt class="docutils literal"><span class="pre">matchPattern=&quot;SHIELDS</span> DOWN TO&quot;</tt>, which can be raised only if a
@@ -11380,7 +11393,7 @@ gave it, is an issue in the document. A raw value, under
 <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>, is the number encoded.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="69">
+<ol class="arabic" start="69">
 <li><p id="reading-undefined-69"><strong>What a ParameterSet's ParameterRef includes</strong> (<a class="reference external" href="xtce-issues.html#undefined-69">undefined 69</a>).
 By default, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">parameter-set-ref:reject</span></tt>, tcs-xtce
 refuses as unsupported a reference, in telemetry or in commanding,
@@ -11399,9 +11412,7 @@ any parameter reference is; the name must be free there, so a
 parameter declared there or another <tt class="docutils literal">ParameterRef</tt> with the same
 name is an issue; a <tt class="docutils literal">ParameterRef</tt> naming another is followed to
 the parameter at the end of the chain, and a chain that loops is
-refused, naming each link. One that names the parameter through an
-alias's namespace (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alias-refs:namespace</span></tt>) is not
-implemented, as its name isn't known until it is resolved. The
+refused, naming each link. The
 Element Description says a SpaceSystem holding a <tt class="docutils literal">MetaCommandRef</tt>
 &quot;acts as if&quot; the meta-command were its own (660.1-G-2, 4.4.5.4.2, p.
 4-180), which this reading carries over to a <tt class="docutils literal">ParameterRef</tt> by
@@ -11414,18 +11425,21 @@ name (<tt class="docutils literal"><span class="pre">Mission::parameter</span></
 path only, under every reading.</p>
 </li>
 <li><p id="reading-undefined-70"><strong>A SpaceSystem's alias as a step of a reference path</strong>
-(<a class="reference external" href="xtce-issues.html#undefined-70">undefined 70</a>). By default tcs-xtce rejects as unsupported a
-reference whose path has a step that names no SpaceSystem but is the
-alias of one at that place, written alone or after its
-<tt class="docutils literal">nameSpace</tt> and <tt class="docutils literal">:</tt>, naming the SpaceSystem; name it by its name
-instead (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">system-alias-path:reject</span></tt>, as tcs-xtce 0
-did, which <tt class="docutils literal"><span class="pre">system-alias-path:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
-too). Under <tt class="docutils literal"><span class="pre">system-alias-path:not-visible</span></tt> such a step names
-nothing, as the Green Book's note at 3.4.2.5 (p. 3-5) says, &quot;Aliases
-are not visible to NameReferences&quot;, so the reference is unresolved, an
-issue in the document, which <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> doesn't skip.
-Otherwise a SpaceSystem's <tt class="docutils literal">AliasSet</tt> is ignored: a step that is no
-SpaceSystem's name or alias names nothing, as before.</p>
+(<a class="reference external" href="xtce-issues.html#undefined-70">undefined 70</a>). A step names a SpaceSystem by its name only: a
+step that names no SpaceSystem but is the alias of one at that place
+names nothing, so the reference is unresolved, an issue in the
+document, whose message names the SpaceSystem and the name to write.
+Otherwise a SpaceSystem's <tt class="docutils literal">AliasSet</tt> is ignored. A step written
+with its alias's <tt class="docutils literal">nameSpace</tt> and <tt class="docutils literal">:</tt> is refused earlier, by the
+check against the schema (<a class="reference internal" href="#reading-contradictory-70">reading-contradictory-70</a>).</p>
+<p>Why no option: the Element Description settles it. It forms a path's
+items &quot;from the &#64;name of SpaceSystem&quot; (660.1-G-2, 3.3.1, p. 3-2) and
+says &quot;Aliases are not visible to NameReferences&quot; (3.4.2.5, p. 3-5),
+as <a class="reference internal" href="#where-the-element-description-settles-a-point">Where the Element Description settles a point</a> says tcs-xtce
+then follows. Earlier versions had a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option,
+<tt class="docutils literal"><span class="pre">system-alias-path</span></tt>, which refused such a reference as unsupported
+by default; its reading <tt class="docutils literal"><span class="pre">not-visible</span></tt> is what tcs-xtce now always
+does.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="77">
@@ -11482,43 +11496,28 @@ runs. Give an input decoded before the algorithm runs, or a
 <tt class="docutils literal">Constant</tt>.</p>
 </li>
 <li><p id="reading-undefined-86"><strong>A SpaceSystem named by its own name</strong> (<a class="reference external" href="xtce-issues.html#undefined-86">undefined 86</a>). A
-SpaceSystem other than the root is found by its name alone from
-inside itself or below it under every reading, as an item of the
-SpaceSystem above it. Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">self-name:includes-self</span></tt>
-each SpaceSystem the search looks in counts itself as a node of the
-tree searched, after its own items, as the Green Book's 3.3.1 a) (p.
-3-2) may be read: the root <tt class="docutils literal">T</tt> is then found as <tt class="docutils literal">T</tt> from inside
-it or below it, and under <tt class="docutils literal"><span class="pre">name-scope:local</span></tt> the SpaceSystem a
-reference is in is found by its own name. <tt class="docutils literal"><span class="pre">name-scope:reject</span></tt> still
-refuses a SpaceSystem so found that encloses the reference.</p>
-<p>By default tcs-xtce refuses as unsupported an unqualified SpaceSystem
-reference that only the name of a SpaceSystem the search looks in
-matches (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">self-name:reject</span></tt>): name it by its path,
-such as <tt class="docutils literal">/T</tt>. tcs-xtce 0 left such a reference unresolved, an issue
-in the document, which <tt class="docutils literal"><span class="pre">self-name:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>
-give too; that isn't a reading of its own, as it differs from
-<tt class="docutils literal">reject</tt> only in the kind of refusal.</p>
-<p>The same holds for a relative path's first step. A path is taken
-from the SpaceSystem it is written in, and under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">path-scope:upward</span></tt> from each one enclosing it too, up to the top of
-the tree; a step names an item of the SpaceSystem it is taken from.
-Under <tt class="docutils literal"><span class="pre">includes-self</span></tt> the SpaceSystem the path is written in counts
-itself, after its own items, so inside the root <tt class="docutils literal">T</tt> the path
-<tt class="docutils literal">T/P</tt> names <tt class="docutils literal">/T/P</tt>, and inside <tt class="docutils literal">/T/S</tt> the path <tt class="docutils literal">S/P</tt> names
-<tt class="docutils literal">/T/S/P</tt>, under every <tt class="docutils literal"><span class="pre">path-scope</span></tt> reading. A SpaceSystem
-enclosing it needs no such counting: from the one above it, the same
-path names the same item, which is why <tt class="docutils literal"><span class="pre">path-scope:upward</span></tt> finds
-those paths under either reading of this point, and why, from inside
-<tt class="docutils literal">/T/S</tt>, <tt class="docutils literal">T/P</tt> names nothing under <tt class="docutils literal"><span class="pre">path-scope:exact</span></tt>, which
-takes the path from <tt class="docutils literal">/T/S</tt> alone. Under <tt class="docutils literal">reject</tt> such a path is
-refused as unsupported where the readings differ, under
-<tt class="docutils literal"><span class="pre">path-scope:exact</span></tt> or <tt class="docutils literal">reject</tt>, naming the absolute path to write
-instead; under <tt class="docutils literal"><span class="pre">path-scope:upward</span></tt> it is taken.
-<tt class="docutils literal"><span class="pre">self-name:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> leave the first step
-unread so, as tcs-xtce 0
-did: unresolved under <tt class="docutils literal"><span class="pre">path-scope:exact</span></tt>, refused as
-<tt class="docutils literal"><span class="pre">path-scope:reject</span></tt> says, and found from the top of the tree under
-<tt class="docutils literal"><span class="pre">path-scope:upward</span></tt>.</p>
+SpaceSystem is found by its name only as an item of the SpaceSystem
+above it, never from inside itself. So a SpaceSystem other than the
+root is found by its name alone from inside itself or below it, as an
+item of the one above it, while the root <tt class="docutils literal">T</tt> named <tt class="docutils literal">T</tt> from inside
+it is an unresolved reference, an issue in the document: name it by
+its path, <tt class="docutils literal">/T</tt>. The same holds for a relative path's first step: a
+step names an item of the SpaceSystem the path is taken from, so
+inside the root <tt class="docutils literal">T</tt> the path <tt class="docutils literal">T/P</tt> names nothing under
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-scope:exact</span></tt>, nor does <tt class="docutils literal">S/P</tt> inside
+<tt class="docutils literal">/T/S</tt>; under <tt class="docutils literal"><span class="pre">path-scope:upward</span></tt>, which takes the path from each
+SpaceSystem enclosing it too, the one above finds it.</p>
+<p>Why no option: the schema and the Element Description settle it. An
+unqualified reference &quot;refers to an item in the SpaceSystem the
+reference is used in&quot; (XTCE 1.3 schema, <tt class="docutils literal">NameReferenceWithPathType</tt>,
+line 5360; XTCE 1.2 schema, line 5013), and no SpaceSystem is an item
+of itself; the Element Description's search goes on to the
+SpaceSystems above it (660.1-G-2, 3.3.1 a), p. 3-2), looking at their
+items in turn, and the root is an item of none. Earlier versions had
+a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option, <tt class="docutils literal"><span class="pre">self-name</span></tt>, which refused such a
+reference as unsupported by default; the unresolved reference its
+pin <tt class="docutils literal"><span class="pre">self-name:tcsxtce-0</span></tt> gave, tcs-xtce 0's, is what tcs-xtce now
+always does, and its reading <tt class="docutils literal"><span class="pre">includes-self</span></tt> is gone.</p>
 </li>
 </ol>
 <ol class="arabic" start="89">
@@ -11653,7 +11652,7 @@ tcs-xtce 0's reading, which <tt class="docutils literal"><span class="pre">algor
 <p>Under <tt class="docutils literal"><span class="pre">algorithm-output-value:raw</span></tt> the double is the raw value, and
 the output parameter type's calibrator gives the engineering value,
 as decoding a value of the type does: a context calibrator chooses by
-the packet's values, as <tt class="docutils literal"><span class="pre">context-no-match</span></tt>, <tt class="docutils literal"><span class="pre">calibrator-this</span></tt>,
+the packet's values, as <a class="reference internal" href="#reading-undefined-94">reading-undefined-94</a>, <tt class="docutils literal"><span class="pre">calibrator-this</span></tt>,
 <tt class="docutils literal"><span class="pre">calibration-precision</span></tt> and the spline issues say, and the
 calibrator may read any value the packet holds and doesn't compute.
 The double is calibrated as it is, unrounded, whatever the type's
@@ -11665,9 +11664,7 @@ an uncalibrated one is: an integer's rounded into its own
 them or its <tt class="docutils literal">ValidRange</tt>, and an enumeration's named by the label
 that lists the double rounded, as <a class="reference internal" href="#reading-undefined-48">reading-undefined-48</a> says. A
 calibrator that gives no value, such as a spline the double is
-outside of that doesn't extrapolate, or context calibrators none of
-whose criteria hold under <tt class="docutils literal"><span class="pre">context-no-match:runtime-error</span></tt>, makes
-the output fail with <tt class="docutils literal">Calibration</tt>, and it has no value: in Rust a
+outside of that doesn't extrapolate, makes the output fail with <tt class="docutils literal">Calibration</tt>, and it has no value: in Rust a
 <tt class="docutils literal"><span class="pre">pk::Derived::Failed</span></tt> of <tt class="docutils literal"><span class="pre">OutputError::Calibration</span></tt>, in C an
 <tt class="docutils literal">error</tt> of <tt class="docutils literal">XTCE_PK_CALIBRATION</tt>, and in Python the
 <tt class="docutils literal">PacketError</tt> <tt class="docutils literal">Calibration</tt>, returned, not raised. The type is
@@ -11870,9 +11867,8 @@ an algorithm in a packet that holds one of its inputs, naming it
 <tt class="docutils literal"><span class="pre">trigger-none:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. Under
 <tt class="docutils literal"><span class="pre">trigger-none:any-input</span></tt> a packet that holds one of its inputs
 runs it, as though each input were the parameter of an
-<tt class="docutils literal">OnParameterUpdateTrigger</tt>, so that <tt class="docutils literal"><span class="pre">trigger-update</span></tt> says
-whether every value the packet holds is an update (see
-<a class="reference internal" href="#reading-ambiguous-104">reading-ambiguous-104</a>), and <tt class="docutils literal"><span class="pre">algorithm-loop</span></tt> counts its inputs
+<tt class="docutils literal">OnParameterUpdateTrigger</tt>, every value the packet holds being an
+update (see <a class="reference internal" href="#reading-ambiguous-104">reading-ambiguous-104</a>), and <tt class="docutils literal"><span class="pre">algorithm-loop</span></tt> counts its inputs
 among its triggers (see <a class="reference internal" href="#reading-undefined-130">reading-undefined-130</a>).</p>
 </li>
 </ol>
@@ -13044,47 +13040,19 @@ runs, which tcs-xtce's monitors never do. A
 (see <a class="reference internal" href="#not-implemented">Not implemented</a>).</p>
 </li>
 </ol>
-<ol class="arabic" start="34">
+<ol class="arabic simple" start="34">
 <li><p id="reading-incomplete-34"><strong>A sample in limits while a context that raised the alarm waits to
-clear it</strong> (<a class="reference external" href="xtce-issues.html#incomplete-34">incomplete 34</a>). The issue arises only under
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-alarms:fall-through</span></tt> (<a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>),
-and is read by <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-held-alarm</span></tt>. By default,
-<tt class="docutils literal"><span class="pre">context-held-alarm:reject</span></tt>, an alarm is refused as unsupported
-where an enabled <tt class="docutils literal">ContextAlarm</tt> has a <tt class="docutils literal">minConformance</tt> above 1
-and another <tt class="docutils literal">ContextAlarm</tt> or a <tt class="docutils literal">DefaultAlarm</tt> follows it, as
-only there can the readings give different levels. The refusal is
-reached only once <tt class="docutils literal"><span class="pre">alarm-context-count</span></tt> is given a reading other
-than <tt class="docutils literal">reject</tt> (<a class="reference external" href="xtce-issues.html#contradictory-83">contradictory 83</a>), as that refuses such an alarm
-first. <tt class="docutils literal"><span class="pre">context-held-alarm:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give
-<tt class="docutils literal">reject</tt> too: tcs-xtce 0 had no fall-through.</p>
-<p>Under <tt class="docutils literal"><span class="pre">context-held-alarm:sample</span></tt> each sample falls through on its
-own level: a context whose criteria hold and that raises nothing for
-the sample passes it on, whether or not it raised the alarm before.
-The <tt class="docutils literal">minConformance</tt> then counted is that of the definition whose
-level is given, as for every sample under <tt class="docutils literal"><span class="pre">fall-through</span></tt>.</p>
-<p>Under <tt class="docutils literal"><span class="pre">context-held-alarm:alarm-state</span></tt>, as the Green Book's
-4.3.2.3.4 (p. 4-53) has the search stop at a context &quot;in the alarm
-state&quot;, a context whose criteria hold, that gave the level now
-reported and raised it, and for which one more sample in limits would
-still leave its <tt class="docutils literal">minConformance</tt> unmet, judges the sample itself:
-the alarm stays raised, the sample counts towards that
-<tt class="docutils literal">minConformance</tt>, and the definitions after it are not tried. The
-sample that meets the <tt class="docutils literal">minConformance</tt> clears the context's alarm
-and, the context no longer being in the alarm state, falls through
-to the definitions after it, whose level is reported. A sample out
-of the context's limits is judged by the context under both
-readings. A context holds the alarm only while its criteria hold: a
-sample for which they don't goes to the definitions after it, as
-under <tt class="docutils literal">sample</tt>. Unmonitored, a sample's level is its own and the
-two readings agree.</p>
-<p>The monitor's alarm state remembers which definition gave the level
-reported, to tell which context holds the alarm: the Rust runtime's
-<tt class="docutils literal"><span class="pre">AlarmState::arm</span></tt>, set by <tt class="docutils literal"><span class="pre">AlarmState::update_from</span></tt> and read by
-<tt class="docutils literal"><span class="pre">AlarmState::holds</span></tt>; the C runtime's <tt class="docutils literal">xtce_pk_alarm_state.arm</tt>,
-<tt class="docutils literal">xtce_pk_alarm_update_from</tt> and <tt class="docutils literal">xtce_pk_alarm_holds</tt>; and the
-Python <tt class="docutils literal">AlarmState</tt>'s <tt class="docutils literal">update_from</tt> and <tt class="docutils literal">holds</tt>. The generated
-Rust, C and Python call them under <tt class="docutils literal"><span class="pre">alarm-state</span></tt>, as does the
-run-time codec.</p>
+clear it</strong> (<a class="reference external" href="xtce-issues.html#incomplete-34">incomplete 34</a>). Not reached: the point arose only
+where an in-effect <tt class="docutils literal">ContextAlarm</tt> that raised nothing passed a
+sample on to the definitions after it, and the first context whose
+<tt class="docutils literal">ContextMatch</tt> holds now always judges the sample
+(<a class="reference internal" href="#reading-contradictory-82">reading-contradictory-82</a>). Earlier versions had a
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option, <tt class="docutils literal"><span class="pre">context-held-alarm</span></tt>, with the monitor
+functions it used (<tt class="docutils literal"><span class="pre">AlarmState::update_from</span></tt> and
+<tt class="docutils literal"><span class="pre">AlarmState::holds</span></tt>, <tt class="docutils literal">xtce_pk_alarm_update_from</tt> and
+<tt class="docutils literal">xtce_pk_alarm_holds</tt>); they are gone with the reading that reached
+it. Whether a run of samples counted towards a <tt class="docutils literal">minConformance</tt>
+carries across a change of context is <a class="reference external" href="xtce-issues.html#contradictory-83">contradictory 83</a>.</p>
 </li>
 </ol>
 <ol class="arabic simple" start="38">
@@ -13760,18 +13728,13 @@ and its reading <tt class="docutils literal"><span class="pre">bound-normal</spa
 schema's annotation of <tt class="docutils literal">disabled</tt> (on <tt class="docutils literal">AlarmType</tt>, the only
 source that speaks of it) has a disabled alarm definition leave the
 parameter's alarm empty and cut short the context matches after it
-and the default, so that no alarm is active. So, under every reading
-of <a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>, a disabled <tt class="docutils literal">ContextAlarm</tt> whose
-<tt class="docutils literal">ContextMatch</tt> holds and that the search reaches ends the search
-with no alarm: under <tt class="docutils literal"><span class="pre">context-alarms:most-severe</span></tt> that holds even
-when other contexts whose matches hold raise levels, and under
-<tt class="docutils literal"><span class="pre">context-alarms:fall-through</span></tt> neither the contexts after it nor the
-default are tried. What the annotation leaves open is whether a
+and the default, so that no alarm is active. So a disabled
+<tt class="docutils literal">ContextAlarm</tt> whose <tt class="docutils literal">ContextMatch</tt> holds, the first to hold
+(<a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>), ends the search with no alarm. What the annotation leaves open is whether a
 disabled context whose own <tt class="docutils literal">ContextMatch</tt> doesn't hold cuts short
 the rest too. tcs-xtce: it disables the parameter's alarm only when
 it is chosen, the first context in list order whose <tt class="docutils literal">ContextMatch</tt>
-holds, or, under <tt class="docutils literal"><span class="pre">most-severe</span></tt> and <tt class="docutils literal"><span class="pre">fall-through</span></tt>, any context
-whose <tt class="docutils literal">ContextMatch</tt> holds and that the search reaches;
+holds;
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alarm-disabled:reached</span></tt> disables it whenever the
 search reaches the disabled context, whether or not its match holds.
 A context is reached when it is evaluated, in list order, before the
@@ -13856,24 +13819,26 @@ tcs-xtce 0 read it; <tt class="docutils literal"><span class="pre">multi-range-i
 refuses the document instead.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="104">
+<ol class="arabic" start="104">
 <li><p id="reading-ambiguous-104"><strong>What counts as an update for an</strong> <tt class="docutils literal">OnParameterUpdateTrigger</tt>
-(<a class="reference external" href="xtce-issues.html#ambiguous-104">ambiguous 104</a>). By default tcs-xtce refuses as unsupported an
-algorithm that a packet triggers only by holding the parameter of
-one of its <tt class="docutils literal">OnParameterUpdateTrigger</tt> elements, naming it
-(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">trigger-update:reject</span></tt>); one the packet's
-container triggers too is run, as every reading runs it. With
-<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> that packet leaves it out. Under
-<tt class="docutils literal"><span class="pre">trigger-update:every-sample</span></tt>, tcs-xtce 0's reading, every value
-the packet holds is an update, so each packet that holds the
-parameter runs the algorithm; <tt class="docutils literal"><span class="pre">trigger-update:tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. <tt class="docutils literal"><span class="pre">trigger-update:changed-value</span></tt>,
-only a value that differs from the last, is refused as not
-implemented: it needs the value an earlier packet held, which a
-codec, decoding each packet alone, doesn't keep. Whether an
-algorithm's output, or a command's <tt class="docutils literal">ParameterToSet</tt>, counts as an
-update has no reading yet: an output triggers no algorithm in a
-packet, and tcs-xtce sets no parameter for a command.</p>
+(<a class="reference external" href="xtce-issues.html#ambiguous-104">ambiguous 104</a>). Every value of the parameter a packet holds is an
+update, whether or not it differs from the last, so each packet that
+holds the parameter runs the algorithm.</p>
+<p>Why no option: the texts settle it for a value received. The XTCE
+1.3 specification makes triggers events such as a &quot;new parameter or
+container instance&quot; (6.1.2.6.5, p. 11), an instance being an
+occurrence of the value rather than a distinct value, and the
+schema fires the trigger &quot;when a Parameter update is received&quot;
+(<tt class="docutils literal">TriggerSetType</tt>, XTCE 1.3 schema, line 2764) and when the
+parameter is &quot;updated (processed) with a new value&quot;
+(<tt class="docutils literal">OnParameterUpdateTriggerType</tt>, line 2707). Earlier versions had a
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option, <tt class="docutils literal"><span class="pre">trigger-update</span></tt>, which refused such an
+algorithm by default; its reading <tt class="docutils literal"><span class="pre">every-sample</span></tt>, tcs-xtce 0's, is
+what tcs-xtce now always does, and its reading <tt class="docutils literal"><span class="pre">changed-value</span></tt> is
+gone. Whether an algorithm's output, or a command's
+<tt class="docutils literal">ParameterToSet</tt>, counts as an update the texts leave open, but it
+is not reached: an output triggers no algorithm in a packet, and
+tcs-xtce sets no parameter for a command.</p>
 </li>
 <li><p id="reading-ambiguous-105"><strong>An</strong> <tt class="docutils literal">OnContainerUpdateTrigger</tt> <strong>on a base container</strong>
 (<a class="reference external" href="xtce-issues.html#ambiguous-105">ambiguous 105</a>). By default tcs-xtce refuses as
@@ -15113,10 +15078,7 @@ array or an aggregate.</p>
 <li><p id="reading-contradictory-29"><strong>Where an unqualified name is looked for</strong> (<a class="reference external" href="xtce-issues.html#contradictory-29">contradictory 29</a>).
 tcs-xtce searches upward for an unqualified name, as the Element
 Description says (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">name-scope:local</span></tt> looks in its
-SpaceSystem alone, as the schema says). An unqualified
-<tt class="docutils literal">namespace:alias</tt> reference, read so under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">alias-refs:namespace</span></tt>, is a name too, and is looked for in the same
-places. The run-time codec's lookups of an unqualified name
+SpaceSystem alone, as the schema says). The run-time codec's lookups of an unqualified name
 (<tt class="docutils literal"><span class="pre">Mission::parameter</span></tt> and the like) follow the reading the mission
 was read with, and under <tt class="docutils literal">reject</tt> refuse one found only in an
 enclosing SpaceSystem with a <tt class="docutils literal">LookupError</tt> that says why. Where a
@@ -15227,7 +15189,8 @@ name, and a name directly after an index of a one-character name
 <tt class="docutils literal">ab[1]c</tt>, which only the pattern allows, is refused too, as the
 document is read, under every reading, with no setting to relax it
 (<a class="reference external" href="xtce-issues.html#undefined-143">undefined 143</a>). A reference with <tt class="docutils literal">:</tt> is
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alias-refs</span></tt>'s (see <a class="reference internal" href="#reading-contradictory-70">reading-contradictory-70</a>). The
+refused by the schema's pattern whatever this point's reading (see
+<a class="reference internal" href="#reading-contradictory-70">reading-contradictory-70</a>). The
 check doesn't rest on a schema validator's reading of the pattern:
 libxml2's takes <tt class="docutils literal">a[1]x</tt>.</p>
 </li>
@@ -15283,19 +15246,24 @@ the reading of tcs-xtce 0 is <tt class="docutils literal"><span class="pre">vali
 <ol class="arabic" start="38">
 <li><p id="reading-contradictory-38"><tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> <strong>for parameters and commands</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-38">contradictory 38</a>). tcs-xtce takes command arguments as it takes
-parameters: with <tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>, a comparison reads
-the raw value (see Criteria under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>);
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-calibrated:reversed-for-commands</span></tt> reverses
-it for arguments, as the Element Description does (660.1-G-2,
-3.4.3.2.6 b). Under <tt class="docutils literal"><span class="pre">reversed-for-commands</span></tt> a comparison without
-<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> takes its value as the argument's raw
-value, so a value an enumeration's raw value can't be, such as the
-label <tt class="docutils literal">ON</tt>, is refused when the document is read; the label's
-integer value is taken instead.</p>
-<p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">argument-calibrated:reject</span></tt>); the reading
-above is <tt class="docutils literal"><span class="pre">argument-calibrated:as-telemetry</span></tt>, which
-<tt class="docutils literal"><span class="pre">argument-calibrated:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+parameters: a comparison reads the calibrated value unless it says
+<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt>, when it reads the raw value (see
+Criteria under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). So a comparison of an enumerated
+argument is written with its label, such as <tt class="docutils literal">ON</tt>.</p>
+<p>Why no option: the XTCE 1.3 schema settles it for arguments. Its
+<tt class="docutils literal">ArgumentInstanceRefType</tt> says of <tt class="docutils literal">useCalibratedValue</tt> that the
+calibrated value is &quot;the default&quot; (line 1558), and its
+<tt class="docutils literal">ArgumentComparisonType</tt> is &quot;Identical to ComparisonType&quot; (line
+1370). The Element Description's reversed rule for &quot;command
+parameters&quot; (660.1-G-2, 3.4.3.2.6 b, p. 3-8) is about the
+<tt class="docutils literal">Comparison</tt> element's <tt class="docutils literal">parameterRef</tt>, which names a parameter,
+never an argument, and the Green Book calls the parameters of
+<tt class="docutils literal">CommandMetaData</tt> &quot;command parameters&quot; (2.2), so no text reverses
+it for arguments. Earlier versions had a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option,
+<tt class="docutils literal"><span class="pre">argument-calibrated</span></tt>, which refused a comparison on a calibrated
+argument by default; its reading <tt class="docutils literal"><span class="pre">as-telemetry</span></tt>, tcs-xtce 0's, is
+what tcs-xtce now always does, and its reading
+<tt class="docutils literal"><span class="pre">reversed-for-commands</span></tt> is gone.</p>
 </li>
 </ol>
 <ol class="arabic" start="46">
@@ -15330,22 +15298,24 @@ p. 16), whose enumeration decides the values (XTCE 1.3 schema,
 <tt class="docutils literal">ValidationStatusType</tt>, line 5668), and tcs-xtce computes nothing from the
 <tt class="docutils literal">Header</tt>, so none of its output depends on the meaning.</p>
 </li>
-<li><p id="reading-contradictory-70"><strong>Aliases in references</strong> (<a class="reference external" href="xtce-issues.html#contradictory-70">contradictory 70</a>). tcs-xtce follows the
-XTCE 1.3 schema and the Element Description: no reference names an
-item through an alias, and a reference with <tt class="docutils literal">:</tt> names nothing,
-which is an issue; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">alias-refs:namespace</span></tt> reads it
-as <tt class="docutils literal">namespace:alias</tt>, as the XTCE 1.3 specification allows.</p>
-<p>The check of every document against the XTCE 1.3 schema, which comes
+<li><p id="reading-contradictory-70"><strong>Aliases in references</strong> (<a class="reference external" href="xtce-issues.html#contradictory-70">contradictory 70</a>). No reference names
+an item through an alias: a reference with <tt class="docutils literal">:</tt> is refused by the
+check of every document against the XTCE 1.3 schema, which comes
 before reading it (see <a class="reference internal" href="#checking-documents-against-omg-s-schema">Checking documents against OMG's schema</a>),
-refuses a reference with <tt class="docutils literal">:</tt> by default, naming
-<tt class="docutils literal"><span class="pre">alias-refs:namespace</span></tt>. Under <tt class="docutils literal"><span class="pre">alias-refs:namespace</span></tt>, the check
-leaves to the reader each reference the schema's pattern refuses
-only for its aliases: one that has a <tt class="docutils literal">:</tt> and that the pattern
-allows once each step's <tt class="docutils literal">namespace:</tt> is read as one character of a
-name, so that <tt class="docutils literal">ops:v2:T1</tt> is judged as <tt class="docutils literal">NT1</tt>. Whether an alias of
-one character may have an index or a member after it is left to
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-short-name</span></tt> (<a class="reference external" href="xtce-issues.html#contradictory-89">contradictory 89</a>), as for any
-name.</p>
+with a message saying that names have no <tt class="docutils literal">:</tt> and that a reference
+names an item by its name.</p>
+<p>Why no option: the schema settles it. Every reference type's pattern
+leaves out <tt class="docutils literal">:</tt> (XTCE 1.3 schema, <tt class="docutils literal">NameReferenceWithPathType</tt>, line
+5363, and <tt class="docutils literal">ExpandedNameReferenceWithPathType</tt>, line 5371; XTCE 1.2
+schema, <tt class="docutils literal">NameReferenceType</tt>, line 5016), so such a reference is not
+valid XTCE, and the <tt class="docutils literal">AliasType</tt> annotation says an alias is not to
+be used in a name reference (XTCE 1.3 schema, line 4475). The XTCE
+1.3 specification's reserving <tt class="docutils literal">:</tt> for implementations to separate
+names from aliases (6.1, p. 5) speaks of implementations, not of
+what a document may hold. Earlier versions had a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>
+option, <tt class="docutils literal"><span class="pre">alias-refs</span></tt>, whose default refused such a reference too;
+its reading <tt class="docutils literal">namespace</tt>, which read it as <tt class="docutils literal">namespace:alias</tt>
+against the schema, is gone.</p>
 </li>
 <li><p id="reading-contradictory-71"><tt class="docutils literal">spanOfInterestInSamples</tt> <strong>for a change per second</strong> (<a class="reference external" href="xtce-issues.html#contradictory-71">contradictory
 71</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">change-rate-span:samples</span></tt>, tcs-xtce 0's
@@ -15439,62 +15409,42 @@ before tcs-xtce 1.0.</p>
 </ol>
 <ol class="arabic" start="82">
 <li><p id="reading-contradictory-82"><strong>Which of an alarm's contexts gives its level</strong> (<a class="reference external" href="xtce-issues.html#contradictory-82">contradictory
-82</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-alarms:first-active</span></tt>,
-tcs-xtce 0's reading, the first <tt class="docutils literal">ContextAlarm</tt> whose
-<tt class="docutils literal">ContextMatch</tt> holds gives the level, and the <tt class="docutils literal">DefaultAlarm</tt> only
-when none holds, as the Green Book's 4.3.2.3.2 (p. 4-46) says, &quot;The
-first context to evaluate to 'true' is used&quot;, and as the schema has
-the contexts processed &quot;in list order&quot;. Under
-<tt class="docutils literal"><span class="pre">context-alarms:most-severe</span></tt> the level is the most severe that any
-context whose <tt class="docutils literal">ContextMatch</tt> holds gives, as the Green Book's
-4.3.2.3.4 (p. 4-53) has them &quot;all ... evaluated to determine if they
-are active&quot;; the default applies only when none holds. Under
-<tt class="docutils literal"><span class="pre">context-alarms:fall-through</span></tt>, when a context whose
-<tt class="docutils literal">ContextMatch</tt> holds raises no level, the next such context is
-tried, and then the default, as the same 4.3.2.3.4 goes on: &quot;if none
-of them are active or in the alarm state, the default alarm should be
-considered next&quot;. A monitored parameter's <tt class="docutils literal">minViolations</tt> and
-<tt class="docutils literal">minConformance</tt> are those of the definition whose level is given:
-under <tt class="docutils literal"><span class="pre">most-severe</span></tt>, the first of those giving the most severe
-level; under <tt class="docutils literal"><span class="pre">fall-through</span></tt>, the last one tried. Under every
-reading, a disabled <tt class="docutils literal">ContextAlarm</tt> (<tt class="docutils literal"><span class="pre">disabled=&quot;true&quot;</span></tt>) whose
-<tt class="docutils literal">ContextMatch</tt> holds, and that the search reaches, ends the search
-with no alarm, as the XTCE 1.3 schema's annotation of <tt class="docutils literal">disabled</tt>
-has it cut short the remaining contexts and the default: so under
-<tt class="docutils literal"><span class="pre">most-severe</span></tt> it gives no alarm even when other contexts whose
-matches hold raise levels, and under <tt class="docutils literal"><span class="pre">fall-through</span></tt> neither the
-contexts after it nor the default are tried. Whether one whose match
-doesn't hold does too is <a class="reference external" href="xtce-issues.html#ambiguous-14">ambiguous 14</a>.</p>
-<p>By default tcs-xtce refuses as unsupported an alarm the readings may
-give different levels (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">context-alarms:reject</span></tt>): one
-with an enabled <tt class="docutils literal">ContextAlarm</tt> and a <tt class="docutils literal">DefaultAlarm</tt>, as
-<tt class="docutils literal"><span class="pre">fall-through</span></tt> alone goes on to the default when the context raises
-nothing, and one with two <tt class="docutils literal">ContextAlarm</tt> elements whose
-<tt class="docutils literal">ContextMatch</tt> may hold at once, the first of them enabled. A
-disabled context whose match holds gives no alarm under every
-reading, so it is accepted with a default, and before another
-context. Two can't hold at once, and are accepted, when their
-comparisons of some one parameter with constants leave no value
-that meets them all, as contexts chosen by a mode do, or ranges that
-don't overlap: the test <a class="reference internal" href="#reading-undefined-24">reading-undefined-24</a> describes. tcs-xtce
-looks no further, so other criteria that exclude each other are
-refused too. The reading of tcs-xtce 0 is
-<tt class="docutils literal"><span class="pre">context-alarms:first-active</span></tt>, which <tt class="docutils literal"><span class="pre">context-alarms:tcsxtce-0</span></tt>
-and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+82</a>). The first <tt class="docutils literal">ContextAlarm</tt> whose <tt class="docutils literal">ContextMatch</tt> holds gives
+the level, and the <tt class="docutils literal">DefaultAlarm</tt> only when none holds, whatever
+level that context gives, none included. A monitored parameter's
+<tt class="docutils literal">minViolations</tt> and <tt class="docutils literal">minConformance</tt> are those of the definition
+that gives the level. A disabled <tt class="docutils literal">ContextAlarm</tt>
+(<tt class="docutils literal"><span class="pre">disabled=&quot;true&quot;</span></tt>) whose <tt class="docutils literal">ContextMatch</tt> holds gives no alarm, as
+the XTCE 1.3 schema's annotation of <tt class="docutils literal">disabled</tt> has it cut short the
+remaining contexts and the default; whether one whose match doesn't
+hold does too is <a class="reference external" href="xtce-issues.html#ambiguous-14">ambiguous 14</a>.</p>
+<p>Why no option: the schema settles it. Each parameter type's
+<tt class="docutils literal">ContextAlarmList</tt> says a context in effect &quot;takes precedence over
+the default alarms&quot; and, of several in effect, &quot;the first one that
+appears will take precedence&quot; (XTCE 1.3 schema, lines 988, 1009,
+1233 and 1254; XTCE 1.2 schema, lines 951, 972, 1196 and 1217), and
+a context is in effect when its <tt class="docutils literal">ContextMatch</tt> holds. The Green
+Book agrees: &quot;The first context to evaluate to 'true' is used&quot;
+(660.1-G-2, 4.3.2.3.2, p. 4-47). Its 4.3.2.3.4 (p. 4-53) is about
+finding which contexts are active, not about how their levels
+combine. Earlier versions had a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option,
+<tt class="docutils literal"><span class="pre">context-alarms</span></tt>, which refused by default an alarm the readings
+could give different levels; its reading <tt class="docutils literal"><span class="pre">first-active</span></tt>, tcs-xtce
+0's, is what tcs-xtce now always does, and its readings
+<tt class="docutils literal"><span class="pre">most-severe</span></tt> and <tt class="docutils literal"><span class="pre">fall-through</span></tt> are gone, with
+<tt class="docutils literal"><span class="pre">context-held-alarm</span></tt> (<a class="reference external" href="xtce-issues.html#incomplete-34">incomplete 34</a>), which only
+<tt class="docutils literal"><span class="pre">fall-through</span></tt> reached.</p>
 <p>An XTCE 1.2 <tt class="docutils literal">ContextAlarm</tt> that defines no alarm, in a type whose
-<tt class="docutils literal">DefaultAlarm</tt> defines one, is refused as unsupported by default
-(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">empty-context-alarm:reject</span></tt>; see <a class="reference internal" href="#reading-xtce-1-2">Reading XTCE
-1.2</a>), as XTCE 1.2 doesn't say what it gives when its context
-matches. <tt class="docutils literal"><span class="pre">empty-context-alarm:no-alarm</span></tt> reads it as XTCE 1.3 does
-a <tt class="docutils literal">ContextAlarm</tt> that defines no alarm (the user, 2026-12-31,
-Q-eca-1): where its context matches it raises no level, so under
-<tt class="docutils literal"><span class="pre">first-active</span></tt> the value is in no alarm and nothing after it is
-consulted, under <tt class="docutils literal"><span class="pre">most-severe</span></tt> the <tt class="docutils literal">DefaultAlarm</tt> isn't consulted
-and any other matching context's level stands, and under
-<tt class="docutils literal"><span class="pre">fall-through</span></tt> the later matching contexts and then the
-<tt class="docutils literal">DefaultAlarm</tt> are tried. <tt class="docutils literal"><span class="pre">empty-context-alarm:default-alarm</span></tt>
-gives it the <tt class="docutils literal">DefaultAlarm</tt>'s conditions, and it is then evaluated
-as any other context.</p>
+<tt class="docutils literal">DefaultAlarm</tt> defines one, is read as XTCE 1.3 reads a
+<tt class="docutils literal">ContextAlarm</tt> that defines no alarm (the user, 2026-12-31,
+Q-eca-1): where its context matches the value is in no alarm and
+nothing after it is consulted. A matching context &quot;takes precedence
+over the default alarms&quot;, and a true match &quot;enables the use of this
+alarm definition&quot; (XTCE 1.2 schema, line 5783), the context's own,
+so it isn't given the default's. Earlier versions had a
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for it, <tt class="docutils literal"><span class="pre">empty-context-alarm</span></tt>; its
+reading <tt class="docutils literal"><span class="pre">no-alarm</span></tt> is what tcs-xtce now always does, and its
+reading <tt class="docutils literal"><span class="pre">default-alarm</span></tt> is gone.</p>
 </li>
 <li><p id="reading-contradictory-83"><strong>Whether a run of alarm samples crosses a change of context</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-83">contradictory 83</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
@@ -15946,46 +15896,6 @@ Source: tcs-xtce's own, as decoding calibrates a raw value.</td>
 <td>They are one algorithm in each SpaceSystem, known by the
 qualified name.</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">alias-refs</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>No reference names an item through an alias, as the Element
-Description says; a name with <tt class="docutils literal">:</tt> names nothing, an issue
-(<a class="reference external" href="xtce-issues.html#contradictory-70">contradictory 70</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">namespace</tt></td>
-<td>A reference's last name with <tt class="docutils literal">:</tt>, which XTCE 1.3 reserves for
-alias namespaces, is <tt class="docutils literal">namespace:alias</tt>, split at the last <tt class="docutils literal">:</tt>,
-and names the item in that SpaceSystem that has that alias in that
-namespace, as an <tt class="docutils literal">AliasSet</tt> gives it: <tt class="docutils literal">ops:v2:T1</tt> is alias
-<tt class="docutils literal">T1</tt> of namespace <tt class="docutils literal">ops:v2</tt>. A path before it, and the upward
-search for a name alone, work as for names. An alias with <tt class="docutils literal">/</tt>
-or <tt class="docutils literal">:</tt> can't be named this way. Two items of the kind referred
-to with the same alias are refused as ambiguous. Arguments, named
-within their meta-command, aren't named through aliases.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">argument-calibrated</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A comparison on an argument whose raw value isn't its value -- one with a
-calibrator, an enumeration, a boolean held as text, a time -- is
-rejected.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">as-telemetry</span></tt></td>
-<td>A comparison reads an argument's raw value with
-<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> and its calibrated value otherwise, as for
-a parameter, as the schema says (<a class="reference external" href="xtce-issues.html#contradictory-38">contradictory 38</a>). It was the default
-before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">reversed-for-commands</span></tt></td>
-<td>A comparison reads an argument's calibrated value with
-<tt class="docutils literal"><span class="pre">useCalibratedValue=&quot;false&quot;</span></tt> and its raw value otherwise, as the
-Element Description (3.4.3.2.6) says of command parameters.
-Parameters, and an algorithm's inputs, are read as before. A
-comparison on an enumeration argument whose value is a label, such
-as <tt class="docutils literal">ON</tt>, is refused when read, as the raw value is an integer.</td>
-</tr>
 <tr><td><tt class="docutils literal"><span class="pre">argument-no-value</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A concrete meta-command that sends an argument with no starting
@@ -16022,21 +15932,6 @@ default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</sp
 <td>The first dimension changes fastest, for every array of the
 mission. Source: the Green Book, 4.3.4.8.9.1 (p. 4-146), &quot;by
 agreement&quot;.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">assignment-initial</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A meta-command whose <tt class="docutils literal">ArgumentAssignment</tt> gives an argument of
-its base another value than the argument's <tt class="docutils literal">initialValue</tt>, its
-own or its type's, is refused as unsupported, with those derived
-from it (<a class="reference external" href="xtce-issues.html#undefined-37">undefined 37</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">assignment-wins</span></tt></td>
-<td>The assignment fixes the value, which the meta-command sends; the
-<tt class="docutils literal">initialValue</tt> is only where the argument starts. It was the
-default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it, though the run-time
-codec then refuses to pack the <tt class="docutils literal">initialValue</tt> against the
-assignment, as tcs-xtce 0's did. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">assignment-parts-inherited</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -16316,14 +16211,6 @@ default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</sp
 <td>The steps' packets, in order and with nothing between them, are
 one packet. Source: the Element Description's &quot;sent as one unit&quot;
 (4.4.5.4.3, p. 4-180).</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">block-step-abstract</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A <tt class="docutils literal">BlockMetaCommand</tt>'s step that names an abstract meta-command is
-refused as unsupported (<a class="reference external" href="xtce-issues.html#undefined-60">undefined 60</a>). It is the only
-resolution, as no reading is reasonable: an abstract meta-command
-isn't instantiated, so it can't be sent (see
-<a class="reference internal" href="#reading-undefined-60">reading-undefined-60</a>).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">block-step-override</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -16736,28 +16623,6 @@ decoding and written on encoding.</td>
 as unsupported, as nothing says how the decimal digits are held in
 binary data (<a class="reference external" href="xtce-issues.html#undefined-141">undefined 141</a>). The only resolution.</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">check-encode</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>The run-time codec refuses to pack a packet whose error check field
-the program set, with <tt class="docutils literal">CheckGiven</tt>, as XTCE doesn't say whether
-the encoder computes the field or writes the value given
-(<a class="reference external" href="xtce-issues.html#undefined-93">undefined 93</a>); one left unset is computed, and generated code
-computes it. Decoding verifies the check.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">compute</tt></td>
-<td>Encoding computes the check and writes it into the field; the
-run-time codec refuses a value set for it that differs. It was the
-default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the example
-command of 660.1-G-2, 9.3.2.2, p. 9-6, whose checksum &quot;is calculated
-by the system&quot;.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">caller-value</span></tt></td>
-<td>Encoding writes the value the program gives, and the generated
-struct has a field for it. Source: the schema's annotation of an
-error check's <tt class="docutils literal">parameterRef</tt> (XTCE 1.3 schema, line 2543).</td>
-</tr>
 <tr><td><tt class="docutils literal"><span class="pre">check-field</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A checksum field that isn't an uncalibrated unsigned binary integer,
@@ -17128,19 +16993,6 @@ it. Source: the schema, &quot;Bitwise not operation&quot;.</td>
 schema, &quot;The result of this can only be 0 or 1&quot; (XTCE 1.3 schema, line
 5160).</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">condition-unplaced-argument</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A command entry's <tt class="docutils literal">IncludeCondition</tt> that compares an argument no
-entry of the command places is refused as unsupported, as XTCE
-doesn't say what the comparison gives (<a class="reference external" href="xtce-issues.html#undefined-171">undefined 171</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">argument-value</span></tt></td>
-<td>The comparison tests the value the program gives the argument when
-it builds the command; decoding such a command fails with
-<tt class="docutils literal">Undecodable</tt>, as the packet doesn't hold the value. Source:
-tcs-xtce's own.</td>
-</tr>
 <tr><td><tt class="docutils literal"><span class="pre">constant-changed</span></tt></td>
 <td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
 <td>Decoding a packet that holds a value of a parameter whose
@@ -17235,73 +17087,6 @@ segment's size back at the container's end.</td>
 first is short, taking only the bits of the container it holds,
 down to none, as under <tt class="docutils literal"><span class="pre">first-bits</span></tt>. Source: 660.1-G-2 4.3.4.8.6, which cuts a segment's size back at
 the container's end.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">context-alarms</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>An alarm with a <tt class="docutils literal">ContextAlarm</tt> and a <tt class="docutils literal">DefaultAlarm</tt>, or with
-two <tt class="docutils literal">ContextAlarm</tt> elements whose <tt class="docutils literal">ContextMatch</tt> may hold at
-once, is rejected, as the readings may give it different levels
-(<a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">first-active</span></tt></td>
-<td>The first context whose <tt class="docutils literal">ContextMatch</tt> holds gives the level,
-else the default. Source: the Green Book, 4.3.2.3.2 (p. 4-46),
-and the schema's &quot;in list order&quot;. It was the default before 1.0;
-<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">most-severe</span></tt></td>
-<td>The most severe level of all contexts whose <tt class="docutils literal">ContextMatch</tt>
-holds, else the default's. Source: the Green Book, 4.3.2.3.4 (p.
-4-53).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">fall-through</span></tt></td>
-<td>The first context whose <tt class="docutils literal">ContextMatch</tt> holds and that raises a
-level gives it; when none does, the default. Source: the Green
-Book, 4.3.2.3.4 (p. 4-53).</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">context-held-alarm</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>Under <tt class="docutils literal"><span class="pre">context-alarms:fall-through</span></tt>, an alarm with an enabled
-<tt class="docutils literal">ContextAlarm</tt> whose <tt class="docutils literal">minConformance</tt> is above 1, followed by
-another <tt class="docutils literal">ContextAlarm</tt> or a <tt class="docutils literal">DefaultAlarm</tt>, is refused as
-unsupported, as XTCE doesn't say whether a sample in that context's
-limits, while the alarm it raised waits to clear, falls through
-(<a class="reference external" href="xtce-issues.html#incomplete-34">incomplete 34</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">sample</tt></td>
-<td>Each sample falls through on its own level: a context that raises
-nothing for it passes it on, whether or not it raised the alarm.
-Source: the fall-through of <a class="reference external" href="xtce-issues.html#contradictory-82">contradictory 82</a>, applied to each
-sample.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">alarm-state</span></tt></td>
-<td>A context whose criteria hold and that holds the alarm raised,
-waiting for its <tt class="docutils literal">minConformance</tt> samples in limits, judges the
-sample itself, until that <tt class="docutils literal">minConformance</tt> is met. Source: 660.1-G-2,
-4.3.2.3.4, p. 4-53, &quot;active or in the alarm state&quot;.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">context-no-match</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>An encoding with context calibrators and no <tt class="docutils literal">DefaultCalibrator</tt>
-is refused as unsupported, unless its contexts always match: one
-compares a value that is never absent with a constant by <tt class="docutils literal">==</tt>,
-another with the same constant by <tt class="docutils literal">!=</tt> (<a class="reference external" href="xtce-issues.html#undefined-94">undefined 94</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">raw</tt></td>
-<td>Where no context matches, the engineering value is the raw value,
-as for a type with no calibrator. It was the default before 1.0;
-<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
-<td>Where no context matches, decoding and encoding refuse the value
-with <tt class="docutils literal">Calibration</tt>. Source: tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">context-none-active</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -17638,33 +17423,6 @@ alone where none does. Encoding fails with <tt class="docutils literal">BadOverl
 their bits differ. Source: the Green Book, 4.3.4.8.5.2 c) (p.
 4-143) and 5.5 (pp. 5-15 and 5-16); refusing bits that differ is
 tcs-xtce's own.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">empty-context-alarm</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>An XTCE 1.2 <tt class="docutils literal">ContextAlarm</tt> that defines no alarm is refused as
-unsupported where its type's <tt class="docutils literal">DefaultAlarm</tt> defines one, as XTCE 1.2
-doesn't say what it gives when its context matches (<a class="reference external" href="xtce-issues.html#contradictory-82">contradictory
-82</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">no-alarm</span></tt></td>
-<td>The context gives what an XTCE 1.3 <tt class="docutils literal">ContextAlarm</tt> that defines no
-alarm gives (the user, 2026-12-31, Q-eca-1): where its context
-matches, it raises no level. Under <tt class="docutils literal"><span class="pre">context-alarms:first-active</span></tt>
-the value is then in no alarm, and neither later contexts nor the
-<tt class="docutils literal">DefaultAlarm</tt> are consulted; under <tt class="docutils literal"><span class="pre">context-alarms:most-severe</span></tt>
-the <tt class="docutils literal">DefaultAlarm</tt> isn't consulted, and the level is the most
-severe any other matching context gives, normal where none raises
-one; under <tt class="docutils literal"><span class="pre">context-alarms:fall-through</span></tt> the later matching
-contexts and then the <tt class="docutils literal">DefaultAlarm</tt> are tried, and the first to
-raise a level gives it.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">default-alarm</span></tt></td>
-<td>Where its context matches, it gives what the <tt class="docutils literal">DefaultAlarm</tt> gives: the
-conversion copies the <tt class="docutils literal">DefaultAlarm</tt>'s conditions into it, and the
-context is then evaluated as any other under the
-<tt class="docutils literal"><span class="pre">context-alarms</span></tt> reading.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">encoding-check</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -19362,23 +19120,14 @@ with <tt class="docutils literal">NotGiven</tt> where it isn't. Source: tcs-xtce
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">restriction-pattern</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A string type's <tt class="docutils literal">restrictionPattern</tt> is refused as unsupported,
-so that <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> skips the packets that use it, as
-XTCE gives it no syntax and doesn't say whether it matches the
-whole string (<a class="reference external" href="xtce-issues.html#undefined-18">undefined 18</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">whole</tt></td>
-<td>It is a regular expression of the syntax string alarms' are read
-with (see <a class="reference internal" href="#reading-undefined-40">reading-undefined-40</a>), and must match the whole
-string: decoding and encoding refuse a value that doesn't with
-<tt class="docutils literal">OutOfRange</tt>, and an <tt class="docutils literal">initialValue</tt> that doesn't is refused.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">search</tt></td>
-<td>The same, but a match anywhere in the string is enough, as with
-Python's <tt class="docutils literal">re.search</tt>: <tt class="docutils literal">^</tt> anchors it at the start, and <tt class="docutils literal">$</tt> at
-the end or before a newline that ends the string.</td>
+<td>A string type's <tt class="docutils literal">restrictionPattern</tt> that uses what the syntax
+read for it doesn't have -- the syntax of a string alarm's
+<tt class="docutils literal">matchPattern</tt> (see <a class="reference internal" href="#reading-undefined-40">reading-undefined-40</a>) -- is refused as
+unsupported, naming what was found, so that <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt>
+skips the packets that use it, as XTCE doesn't say which regular
+expressions these are (<a class="reference external" href="xtce-issues.html#undefined-18">undefined 18</a>). It is the only resolution
+for now. A pattern in that syntax is read with no option: a match
+anywhere in the string is enough.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">segment-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -19423,23 +19172,6 @@ the field's places the bits it covers run up to (<a class="reference external" h
 goes in the segments as any segmented value does (see
 <a class="reference internal" href="#reading-undefined-83">reading-undefined-83</a>).</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">self-name</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>An unqualified SpaceSystem reference that only the name of a
-SpaceSystem the search looks in matches, such as <tt class="docutils literal">T</tt> inside the
-root <tt class="docutils literal">T</tt>, is rejected (<a class="reference external" href="xtce-issues.html#undefined-86">undefined 86</a>), and so is a relative
-path whose first step only the SpaceSystem it is written in
-matches, such as <tt class="docutils literal">T/P</tt> inside <tt class="docutils literal">T</tt>, where the readings differ.
-<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> refuses either as tcs-xtce 0 did: the reference as
-unresolved, an issue in the document, and the path as
-<tt class="docutils literal"><span class="pre">path-scope</span></tt> says.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">includes-self</span></tt></td>
-<td>Each SpaceSystem searched counts itself as a node of the tree, so
-the reference names it, and a path's first step may name it.
-Source: the Green Book, 3.3.1 a) (p. 3-2).</td>
-</tr>
 <tr><td><tt class="docutils literal"><span class="pre">sending-inheritance</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A meta-command along whose chain of base meta-commands, its own
@@ -19461,21 +19193,6 @@ the Element Description's Table 4-20 (4.4.5.2.3.4, p. 4-164).</td>
 base's first, then its own. Source: the schema's
 <tt class="docutils literal">TransmissionConstraintListType</tt> (XTCE 1.3, line 2394; 1.2, line
 2320; 1.1, line 1013).</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">set-derivation-12</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>An XTCE 1.2 <tt class="docutils literal">ParameterToSet</tt> with a <tt class="docutils literal">Derivation</tt> is refused as
-unsupported, as XTCE 1.2 gives one only as a
-<tt class="docutils literal">TriggeredMathOperationType</tt>, whose required <tt class="docutils literal">TriggerSet</tt> and
-<tt class="docutils literal">outputParameterRef</tt> mean nothing there (<a class="reference external" href="xtce-issues.html#undefined-183">undefined 183</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">ignore-trigger</span></tt></td>
-<td>The <tt class="docutils literal">TriggerSet</tt> and <tt class="docutils literal">outputParameterRef</tt> are left out: the
-expression is evaluated when the <tt class="docutils literal">ParameterToSet</tt> is made, and its
-value set into the <tt class="docutils literal">ParameterToSet</tt>'s own parameter alone, as XTCE
-1.3 has it. A <tt class="docutils literal">ThisParameterOperand</tt> in it takes
-<tt class="docutils literal"><span class="pre">calibrator-this</span></tt>'s reading.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">set-on-failed</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -19956,18 +19673,6 @@ octets.</td>
 default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the schema,
 <tt class="docutils literal">SyncPatternType</tt>'s <tt class="docutils literal">patternLengthInBits</tt>.</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">system-alias-path</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A reference whose path uses a SpaceSystem's alias as a step is
-rejected, as XTCE doesn't say whether a step may be one
-(<a class="reference external" href="xtce-issues.html#undefined-70">undefined 70</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">not-visible</span></tt></td>
-<td>Such a step names nothing, so the reference is unresolved, an
-issue in the document. Source: the Green Book, 3.4.2.5, its note
-(p. 3-5).</td>
-</tr>
 <tr><td><tt class="docutils literal"><span class="pre">telemetry-command-container</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A telemetry <tt class="docutils literal">ContainerRefEntry</tt> or <tt class="docutils literal">BaseContainer</tt> that names a
@@ -20131,25 +19836,8 @@ takes it. Source: tcs-xtce's own.</td>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">any-input</span></tt></td>
 <td>A packet that holds one of its inputs runs it, as one that holds a
-parameter of an <tt class="docutils literal">OnParameterUpdateTrigger</tt> does, and
-<tt class="docutils literal"><span class="pre">trigger-update</span></tt> applies. Source: tcs-xtce's own.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">trigger-update</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>An algorithm that a packet triggers only by holding a parameter of
-one of its <tt class="docutils literal">OnParameterUpdateTrigger</tt> elements is refused as
-unsupported, as XTCE doesn't say whether a value equal to the last
-one is an update (<a class="reference external" href="xtce-issues.html#ambiguous-104">ambiguous 104</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">every-sample</span></tt></td>
-<td>Every value the packet holds is an update. It was the default
-before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: tcs-xtce's own.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">changed-value</span></tt></td>
-<td>Only a value that differs from the last is. Not implemented: it
-needs a processor (see <a class="reference internal" href="#reading-ambiguous-104">reading-ambiguous-104</a>).</td>
+parameter of an <tt class="docutils literal">OnParameterUpdateTrigger</tt> does. Source:
+tcs-xtce's own.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">undefined-arithmetic</span></tt></td>
 <td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
@@ -20859,11 +20547,10 @@ reads that of a <tt class="docutils literal">ParameterRefEntry</tt> or a <tt cla
 A warning, which Yamcs doesn't give, names each such condition's
 meta-command, entry and argument when the document is read.
 Checked at Yamcs 5.14.2. Such a condition on another entry is
-refused as unsupported; Yamcs leaves the condition of an
+read as XTCE says; Yamcs leaves the condition of an
 <tt class="docutils literal">ArgumentRefEntry</tt> that compares a placed argument out too, which
-is not copied. Without it, <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">condition-unplaced-argument</span></tt> says what such a condition gives
-(<a class="reference internal" href="#reading-undefined-171">reading-undefined-171</a>); the two can't both be given.</td>
+is not copied. Without it, such a condition compares the value the
+program gives the argument (<a class="reference internal" href="#reading-undefined-171">reading-undefined-171</a>).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">constant-changed</span></tt></td>
 <td><tt class="docutils literal">yamcs</tt></td>
