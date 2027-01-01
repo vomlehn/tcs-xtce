@@ -578,7 +578,7 @@ follows the new <code>--resolve-open frame-too-long</code> (undefined
 refuses, the frame is cut to that container’s size and its first bits
 decoded; under <code>reject</code>, pushing the input that completes it
 fails with the new error <code>FrameTooLong</code>
-(<code>XTCE_PK_FRAME_TOO_LONG</code>, 42, in C, and
+(<code>XTCE_PK_FRAME_TOO_LONG</code>, 41, in C, and
 <code>XTCE_DYN_ERROR_FRAME_TOO_LONG</code>, 89, from the C run-time
 codec’s <code>xtce_dyn_deframer_push</code>), naming the stream and the
 most bits a frame may have. 0.8.1 dropped such a frame without a word,
@@ -917,15 +917,13 @@ value can name; it refused nothing there.</li>
 <li>Under <code>--resolve-open binary-partial:right-aligned</code>
 (which <code>all:tcsxtce-0</code> gives), binary data whose size another
 value gives may be any number of bits, where it failed with
-<code>BadSize</code> unless whole bytes; <code>binary-span</code>
-(incomplete 6) applies to it as each packet is read, and its default,
-<code>reject</code>, refuses a packet whose size isn’t whole bytes where
-the readings lay it out differently, with the new error
-<code>BinarySpan</code> (<code>XTCE_PK_BINARY_SPAN</code>, 41, in C).
-Where such a size need not be whole bytes, the value giving it is a
-field the application sets when encoding, in generated code and the
-run-time codec alike, rather than one worked out from the data’s length;
-a size always a multiple of 8 bits is worked out as before. Give
+<code>BadSize</code> unless whole bytes; as each packet is read, such
+data occupies only its bits, the next entry following at once, as the
+schema’s <code>SizeInBits</code> says (incomplete 6). Where such a size
+need not be whole bytes, the value giving it is a field the application
+sets when encoding, in generated code and the run-time codec alike,
+rather than one worked out from the data’s length; a size always a
+multiple of 8 bits is worked out as before. Give
 <code>binary-partial:reject</code> for the old behaviour.</li>
 <li><code>--resolve-open alarm-reevaluation</code> is never reached for
 the ValidityCondition of a parameter that no container holds, whatever
@@ -1031,6 +1029,38 @@ are gone.</li>
 adding a departure changes no count. Code that named its type as an
 array names it as a slice; its elements, their order and
 <code>DEPARTURES.len()</code> are as before.</li>
+<li>Points the XTCE texts settle have no <code>--resolve-open</code>
+option any more; tcs-xtce does what the texts say, and giving a removed
+tag is an error naming it (each point’s page in the manual cites the
+passages): <code>binary-span</code> (incomplete 6: binary data occupies
+its <code>SizeInBits</code> exactly), <code>bit-order-scope</code> (a
+least significant bit first value’s bits ordered within each byte),
+<code>mixed-bit-order</code> (fields of different bit order share an
+octet), <code>derived-check-span</code> (a derived container’s check
+covers it from its start), <code>dynamic-match</code> (derived
+containers laid over one another), <code>repeat-back-location</code> (a
+RepeatEntry placed from the end by its last copy),
+<code>repeated-check</code> (each copy checked on its own),
+<code>segment-order</code> (the first segment holds the most significant
+bits), <code>subset-initial</code> (a subset’s initial value by
+zero-based indices) and <code>utf-byte-order</code> (a byte order mark,
+with <code>--match-implementation utf-byte-order</code> as before).</li>
+<li><code>--resolve-open fixed-value-short</code> is gone: a
+FixedValueEntry whose <code>binaryValue</code> is shorter than its size
+has its leading bits zero, with a warning, and
+<code>--match-implementation fixed-value-short:yamcs</code> refuses it,
+as Yamcs 5.14.2 does.</li>
+<li>Readings the texts rule out are gone from points that stay open:
+<code>partial-byte-order</code> keeps <code>reject</code> and
+<code>octet-groups</code>, its <code>padded-bytes-reversed</code>
+becoming <code>--match-implementation partial-byte-order:spp</code>
+(space_packet_parser 6.2.0) and its <code>lsb-first-fill</code> the
+existing <code>partial-byte-order:yamcs</code>;
+<code>end-self-sized</code> keeps <code>reject</code> alone;
+<code>non-abstract-base:base</code> refuses a hierarchy a stream
+carries; <code>repeat-encode</code> reads only a repeated argument, a
+repeated parameter’s copies each encoded from their own values; and
+<code>string-bit-order</code> reads only strings with a size tag.</li>
 <li>An enumeration whose labels’ <code>value</code> to
 <code>maxValue</code> ranges overlap is refused as invalid, not as
 unsupported, and <code>--resolve-open enum-overlap</code> is gone with
@@ -1136,6 +1166,63 @@ one.</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>
+<li><p><code>--resolve-open multi-range-outside:normal</code> (undefined
+43) reads a value that no range of an <code>AlarmMultiRanges</code>
+covers as normal, as the schema’s picture of the inside form draws it
+(XTCE 1.3 schema, line 6162, “+normal”).</p></li>
+<li><p><code>--resolve-open crc-direction:reflect-both</code> (undefined
+51) reads a CRC’s <code>direction="leastSignificantBitFirst"</code> as
+the usual reflected CRC, reflecting both the data and the remainder.
+<code>crc-direction:reject</code>, the default, now also refuses
+<code>leastSignificantBitFirst</code> alone on a CRC of 2 bits or more,
+where <code>reflect-both</code> differs from the other readings; give
+<code>crc-direction:cancel</code>, its <code>tcsxtce-0</code> reading,
+to read it as before.</p></li>
+<li><p><code>--resolve-open time-zone:epoch-scale</code> (undefined 17)
+reads a date and time without a zone, for a time counted from the TAI,
+GPS or J2000 epoch, as a time of the epoch’s own scale, with no leap
+seconds.</p></li>
+<li><p><code>--resolve-open compare-kinds:numeric</code> (undefined 79)
+compares an integer with a float exactly, in the run-time codec and
+generated Rust and C (Python compares so already), and two integers of
+different types as their values. <code>compare-kinds:reject</code>, the
+default, now also refuses two integers of different types, which
+tcs-xtce compared with no option.</p></li>
+<li><p><code>--resolve-open compare-kinds:same-kind</code> (undefined
+79) compares two integers of different types as their values, as
+<code>numeric</code> does, and refuses an integer with a float, as
+<code>reject</code> does: what tcs-xtce did before 1.0.
+<code>compare-kinds:tcsxtce-0</code> and <code>all:tcsxtce-0</code> give
+it.</p></li>
+<li><p><code>--resolve-open sync-check:within-frames</code> (ambiguous
+10): Check goes back to Lock at one good marker within
+<code>checkToLockGoodFrames</code> frames, as the schema’s annotation
+words it, in the run-time codec and generated Rust, C and Python. The
+runtimes’ stream specs, <code>FrameSpec</code> in Rust,
+<code>xtce_pk_frame_spec</code> in C and <code>FrameSync</code> in
+Python, gain <code>check_within</code> for the reading; in C it follows
+<code>check_relock</code>, so a spec written with positional
+initializers needs it. The synchronizer’s state, <code>FrameState</code>
+in Rust and <code>xtce_pk_frame_sync</code> in C, gains
+<code>missed</code>, after <code>fails</code>.</p></li>
+<li><p>Readings offered but not built yet, each refused as not
+implemented yet when given: <code>v12-variable-string:fills-size</code>
+(undefined 166), <code>size-absent:last-value</code> (undefined 72),
+<code>raw-text:text</code> (undefined</p>
+<ol start="19" type="1">
+<li>and <code>hook-input-order:previous-value</code> (undefined
+85).</li>
+</ol></li>
+<li><p><code>--resolve-open modulo-sign:euclidean</code> (contradictory
+30) reads <code>%</code> as the Euclidean remainder, never below zero,
+the pair of the schema’s <code>div</code> (“Euclidean division
+quotient”): <code>-7 % -3</code> is 2. It runs in the run-time codec and
+generated Rust, C and Python through a new runtime operator,
+<code>EuclidMod</code> (<code>XTCE_PK_OP_EUCLID_MOD</code> in C,
+<code>"emod"</code> in Python). <code>modulo-sign:reject</code>, the
+default, now also refuses a <code>%</code> whose operands may both be
+below zero, where floored and truncated agree but Euclidean
+doesn’t.</p></li>
 <li><p><code>make refresh</code> brings everything generated up to date
 after merging main or switching branches: the bindings and the test
 missions’ code, the Python extension modules, <code>libtcsxtce</code>
