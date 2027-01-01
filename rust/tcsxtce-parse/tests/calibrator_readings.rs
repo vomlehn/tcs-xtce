@@ -311,13 +311,11 @@ fn yamcs(text: &str, flags: &str) -> Result<Mission, String> {
 }
 
 /// The readings of the other open points that meta-command C, with a
-/// calibrated float argument type held as an integer, with no
-/// sizeInBits, reaches: the type's size (ambiguous 25), how its raw value
-/// is rounded (undefined 14), a value outside its ValidRange (contradictory
-/// 34) and an argument sent with no value (undefined 37), for the tests
-/// that read it with this version's defaults otherwise.
-const OTHER_POINTS: [&str; 4] = [
-    "float-type-size:encoding-size",
+/// calibrated float argument type held as an integer, reaches: how its
+/// raw value is rounded (undefined 14), a value outside its ValidRange
+/// (contradictory 34) and an argument sent with no value (undefined 37),
+/// for the tests that read it with this version's defaults otherwise.
+const OTHER_POINTS: [&str; 3] = [
     "calibrated-rounding:half-up",
     "valid-range:runtime-error",
     "argument-no-value:zero",
