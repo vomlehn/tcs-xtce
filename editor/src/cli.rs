@@ -620,12 +620,12 @@ mod tests {
     fn empty_match_implementation_values_and_items_are_refused() {
         for (bad, says) in [
             (
-                "--match-implementation=aggregate-array:yamcs,,\
+                "--match-implementation=alarm-bounds:yamcs,,\
                  json-initial:yamcs",
                 "item 2",
             ),
-            ("--match-implementation=,aggregate-array:yamcs", "item 1"),
-            ("--match-implementation=aggregate-array:yamcs,", "item 2"),
+            ("--match-implementation=,alarm-bounds:yamcs", "item 1"),
+            ("--match-implementation=alarm-bounds:yamcs,", "item 2"),
             ("--match-implementation=", "a value is empty"),
         ] {
             let o = Opening::parse(&args(&[bad])).unwrap();

@@ -677,12 +677,9 @@ mod tests {
     fn empty_match_implementation_values_and_items_are_refused() {
         let none: [&str; 0] = [];
         for (bad, says) in [
-            (
-                "aggregate-array:yamcs,,json-initial:yamcs",
-                "item 2 is empty",
-            ),
-            (",aggregate-array:yamcs", "item 1 is empty"),
-            ("aggregate-array:yamcs,", "item 2 is empty"),
+            ("alarm-bounds:yamcs,,json-initial:yamcs", "item 2 is empty"),
+            (",alarm-bounds:yamcs", "item 1 is empty"),
+            ("alarm-bounds:yamcs,", "item 2 is empty"),
             ("", "a value is empty"),
         ] {
             let e = Readings::parse(none, [bad], none).unwrap_err();
@@ -696,11 +693,11 @@ mod tests {
                 Err(e) => assert!(e.contains(says), "{bad}: {e}"),
             }
         }
-        let r = Readings::parse_lines("", "\naggregate-array:yamcs\n\n", "")
-            .unwrap();
-        assert_eq!(r.match_implementation, ["aggregate-array:yamcs"]);
-        let e = Readings::parse_lines("", "aggregate-array:yamcs,\n", "")
-            .unwrap_err();
+        let r =
+            Readings::parse_lines("", "\nalarm-bounds:yamcs\n\n", "").unwrap();
+        assert_eq!(r.match_implementation, ["alarm-bounds:yamcs"]);
+        let e =
+            Readings::parse_lines("", "alarm-bounds:yamcs,\n", "").unwrap_err();
         assert!(e.contains("item 2 is empty"), "{e}");
     }
 
