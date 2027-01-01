@@ -589,9 +589,9 @@ fn prepend_refuses_ranges_on_another_kind_of_value() {
     // Contradictory 81 with 9: putting D's ranges on calibrated values
     // before B's on raw ones, in one set that applies to one kind of value,
     // means nothing, so valid-range-inheritance:prepend refuses it under
-    // either base-type-merge reading, naming another resolution. Under prepend it
-    // was a silent wrong answer: one set's ranges were checked against the
-    // other kind of value.
+    // either base-type-merge reading, naming another resolution. Under
+    // prepend it was a silent wrong answer: one set's ranges were checked
+    // against the other kind of value.
     let written = raw_based_ranges(
         r#"<ValidRangeSet validRangeAppliesToCalibrated="true">
              <ValidRange minInclusive="10" maxInclusive="20"/>

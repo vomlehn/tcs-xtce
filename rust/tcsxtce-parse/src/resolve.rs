@@ -48,10 +48,11 @@ pub const NO_REJECT: [&str; 5] = [
 /// in turn, as Yamcs does, although the Element Description reads as
 /// `exact`, an exception the user made to following it and to never
 /// making another implementation's behaviour the default, with a note
-/// asking the XTCE committee to settle the point; `frame-too-long` (undefined 193, 2026-12-31, Q-long-1) cuts a
-/// variable frame stream's frame longer than the largest container it
-/// holds to that container's size and decodes it, an exception the user
-/// made to the rule that the most restrictive reading is the default; its
+/// asking the XTCE committee to settle the point; `frame-too-long`
+/// (undefined 193, 2026-12-31, Q-long-1) cuts a variable frame stream's
+/// frame longer than the largest container it holds to that container's
+/// size and decodes it, an exception the user made to the rule that the
+/// most restrictive reading is the default; its
 /// tcsxtce-0 pin gives `reject`, as tcs-xtce 0 dropped such a frame
 /// without a word, which no reading does.
 pub const REJECT_NOT_DEFAULT: [&str; 2] = ["frame-too-long", "path-scope"];

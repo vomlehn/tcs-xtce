@@ -12089,9 +12089,7 @@ significant, aligned at its right end; only zeros at the front leave
 such a number unchanged, where zeros at the end would give one
 <tt class="docutils literal">hexBinary</tt> two numbers in fields of two widths. Nor is refusing it
 a reading: the schema's limit on an <tt class="docutils literal">initialValue</tt> (line 1106) is on
-values that exceed the type, not on shorter ones. Earlier versions
-had an option, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">initial-binary-short</span></tt>, whose default
-refused such a value; it is gone, and giving it is an error.</p>
+values that exceed the type, not on shorter ones.</p>
 </li>
 <li><p id="reading-incomplete-3"><strong>A value of a type without a data encoding in a packet</strong>
 (<a class="reference external" href="xtce-issues.html#incomplete-3">incomplete 3</a>). tcs-xtce takes such a type where no packet lays
@@ -13341,9 +13339,7 @@ encodings. The Element Description's own example terminator is the
 two bytes <tt class="docutils literal">0000</tt> (660.1-G-2, 4.3.2.2.5.5.5, p. 4-29). Whether that
 default applies at all to a string with no <tt class="docutils literal">TerminationChar</tt>
 stays open, as <a class="reference internal" href="#reading-contradictory-73">reading-contradictory-73</a>
-(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-fixed-padding</span></tt>). Earlier versions had an
-option, <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">nul-width</span></tt>, whose default refused such a
-string; it is gone, and giving it is an error.</p>
+(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">string-fixed-padding</span></tt>).</p>
 </li>
 </ol>
 <ol class="arabic simple" start="103">

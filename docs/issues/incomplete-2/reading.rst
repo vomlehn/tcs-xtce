@@ -12,6 +12,4 @@
    such a number unchanged, where zeros at the end would give one
    ``hexBinary`` two numbers in fields of two widths. Nor is refusing it
    a reading: the schema's limit on an ``initialValue`` (line 1106) is on
-   values that exceed the type, not on shorter ones. Earlier versions
-   had an option, ``--resolve-open initial-binary-short``, whose default
-   refused such a value; it is gone, and giving it is an error.
+   values that exceed the type, not on shorter ones.

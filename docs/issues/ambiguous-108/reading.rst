@@ -22,6 +22,4 @@
      two bytes ``0000`` (660.1-G-2, 4.3.2.2.5.5.5, p. 4-29). Whether that
      default applies at all to a string with no ``TerminationChar``
      stays open, as `reading-contradictory-73`_
-     (``--resolve-open string-fixed-padding``). Earlier versions had an
-     option, ``--resolve-open nul-width``, whose default refused such a
-     string; it is gone, and giving it is an error.
+     (``--resolve-open string-fixed-padding``).
