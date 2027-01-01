@@ -1082,6 +1082,14 @@ how to get the old behaviour back where there is a way.
   Python). `modulo-sign:reject`, the default, now also refuses a `%`
   whose operands may both be below zero, where floored and truncated
   agree but Euclidean doesn't.
+- A test that every pattern of the XTCE 1.3 and 1.2 schemas is enforced
+  by libxml2's schema check as XML Schema defines it, measured on strings
+  made from each pattern against a strict translation into the `regex`
+  crate. libxml2 2.15.2 mis-enforces only
+  `ExpandedNameReferenceWithPathType`'s pattern, and the test checks that
+  tcs-xtce's reader refuses what libxml2 wrongly lets through, or leaves
+  it to `--resolve-open path-short-name`; it fails on any new
+  disagreement.
 - `make refresh` brings everything generated up to date after merging
   main or switching branches: the bindings and the test missions' code,
   the Python extension modules, `libtcsxtce` and the HTML pages, which a

@@ -634,6 +634,21 @@ patterns (it takes ``a[1]x`` too, which the pattern refuses), so the
 decision is tcs-xtce's own reader's, not libxml2's: the reader refuses
 every reference the pattern refuses but this case.
 
+That is a defect of libxml2's (2.15.2) in matching patterns, not a
+reading of the schema: in a group repeated with ``*`` whose content is
+a literal followed by a parenthesized group repeated with ``*`` or
+``+``, libxml2 skips the literal, so that ``(a(b)*)*`` matches ``b``.
+The test ``rust/tcsxtce-parse/tests/schema_patterns.rs`` measures it for
+every pattern of the XTCE 1.3 and 1.2 schemas: it checks short strings
+made from each pattern with libxml2, as the schema check does, and
+holds each verdict against the pattern translated into the ``regex``
+crate's finite-automaton engine. The only pattern libxml2 mis-enforces
+is ``ExpandedNameReferenceWithPathType``'s, and tcs-xtce's reader
+refuses every such reference libxml2 lets through, except the
+one-character name, which ``--resolve-open path-short-name`` decides.
+The test fails on any other disagreement, and on any reference the
+reader would then take.
+
 Nothing is fetched from the network while checking: libxml2 reads each
 document without network access, expands no entity and loads no DTD,
 and the schema of XML's own namespace, which OMG's schema imports, is

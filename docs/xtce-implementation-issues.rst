@@ -510,7 +510,12 @@ References with a path matched wrongly
    <xtce-issues.html#contradictory-89>`__), and so is ``a[1]x``, which
    matches neither. ``a[]``, ``a.`` and ``a..b`` are refused, as they
    should be. Python's ``re.fullmatch`` refuses ``a[1]`` and ``a[1]x``,
-   as XML Schema reads the pattern.
+   as XML Schema reads the pattern. The cause is general: in a group
+   repeated with ``*`` whose content is a literal followed by a
+   parenthesized group repeated with ``*`` or ``+``, libxml2 skips the
+   literal, so that ``(a(b)*)*`` matches ``b``. No other pattern of the
+   XTCE 1.3 or 1.2 schema is affected, as tcs-xtce's test
+   ``rust/tcsxtce-parse/tests/schema_patterns.rs`` measures.
 
 Public documents
 ================
