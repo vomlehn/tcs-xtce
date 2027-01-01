@@ -811,6 +811,9 @@ how to get the old behaviour back where there is a way.
   ranges define the universe of its valid values, and the XTCE 1.1
   annotation it came from spoke of a `ValidRange` 1.2 and 1.3 argument
   types don't have. `reject`, `override` and `prepend` stay.
+- The issues document says no reading of undefined 165
+  (`v12-lookup-default`) will supply a value where no condition of an
+  XTCE 1.2 `DiscreteLookupList` holds, as no text gives one.
 
 ### Added
 

@@ -31,6 +31,10 @@ Locations:
   condition is true.
 * 660.0-B-2: through Annex A, the XTCE 1.2 schema.
 
+Partly settled: no text supplies a value where no condition is true, so
+every reading that supplies one (0, or the first or last lookup's value)
+has no source; what follows from having no value stays open.
+
 tcs-xtce's reading: `undefined 165 in the manual
 <tcs-xtce.html#reading-undefined-165>`__.
 
