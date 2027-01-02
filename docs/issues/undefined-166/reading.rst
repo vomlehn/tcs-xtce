@@ -5,7 +5,12 @@
      XTCE 1.2 ``Variable`` string with neither a ``LeadingSize`` nor a
      ``TerminationChar`` (``--resolve-open v12-variable-string:reject``;
      see `Reading XTCE 1.2`_). ``v12-variable-string:terminator-00`` ends
-     it at a 00 terminator, ``TerminationChar``'s default.
+     it at a 00 terminator, ``TerminationChar``'s default; the string
+     then has the size its ``DynamicValue`` or ``DiscreteLookupList``
+     gives and a terminator too, so it is also asked about under
+     ``string-sizes``, as a written ``TerminationChar`` is, and is
+     refused unless ``string-sizes:tag-or-terminator`` is given as well
+     (`contradictory 7`_).
      ``v12-variable-string:fills-size``, which would make the string's
      content the whole size its ``DynamicValue`` or ``DiscreteLookupList``
      gives, isn't built yet: XTCE 1.3, into which tcs-xtce converts the
