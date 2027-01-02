@@ -1240,6 +1240,15 @@ how to get the old behaviour back where there is a way.
   container a command includes as well, where 0.8.1 didn't inherit
   it, but for `whole-packet`, which gives them none, as 0.8.1 did (the
   user's decision, 2027-01-01).
+- A base's `SizeInBits` no longer pads its part of a command that
+  extends it: a base meta-command's `CommandContainer`, or a container a
+  `CommandContainer` names as its `BaseContainer`, is padded to its size
+  only where it is itself the packet, as a telemetry base is (ambiguous
+  9, in [the issues document][issues]; CCSDS 660.1-G-2, 4.4.5.2.3.4 c)
+  and 4.4.5.2.4.9; the user's decisions, 2027-01-01 and 2027-01-02).
+  0.8.1 padded it; the new `--resolve-open base-size-pads:padded`, which
+  `tcsxtce-0` takes, does so too, and `base-size-pads:reject` refuses a
+  command whose base's size would pad its part.
 - A `ParameterToSet` at `complete`, given or by default, on a
   meta-command with verifiers but no `CompleteVerifier` is no longer
   refused under `--resolve-open stage-without-verifier:reject`: the

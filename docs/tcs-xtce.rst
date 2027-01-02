@@ -5596,7 +5596,12 @@ Commands
    ``--resolve-open command-criteria:checked``, as XTCE doesn't say what
    is sent for them; see `undefined 38`_). A ``SizeInBits`` pads a
    command, or an
-   included container, as in telemetry. The demo's ``Stamp`` includes
+   included container, as in telemetry: a base meta-command's
+   ``CommandContainer``, and a container a ``CommandContainer`` extends,
+   is padded to its size only where it is itself the packet, not in its
+   part of a command that extends it (``--resolve-open
+   base-size-pads``; see `reading-ambiguous-9`_). The
+   demo's ``Stamp`` includes
    ``Trailer``, which extends ``TrailerBase`` with a ``TrailerKind`` of
    7, which encoding writes, and is padded to 16 bytes, its
    ``SizeInBits`` of 72 counting its own entries, after the 7 bytes its
@@ -7904,6 +7909,10 @@ committee to settle the point (`reading-undefined-91`_).
 stream's frame longer than the largest container it holds to that
 container's size, an exception the user made to the rule that the most
 restrictive reading is the default (`reading-undefined-193`_).
+``base-size-pads`` defaults to ``not-padded``: a base's ``SizeInBits``
+doesn't pad its part of a command that extends it, as XTCE's documents
+settle the point; its ``padded`` serves only its ``tcsxtce-0`` pin,
+giving what tcs-xtce 0 did (`reading-ambiguous-9`_).
 
 A resolution may also be ``tcsxtce-<major>``, which takes the resolution
 that tcs-xtce's major version ``<major>`` took by default. Defaults

@@ -57,9 +57,17 @@ pub const NO_REJECT: [&str; 5] = [
 /// without a word, which no reading does; `array-order` (contradictory
 /// 50, 2026-12-31) lays an array out row by row, as the schema says the
 /// document means, its other settings serving only data exchanged under
-/// an agreement made outside the document.
-pub const REJECT_NOT_DEFAULT: [&str; 3] =
-    ["array-order", "frame-too-long", "path-scope"];
+/// an agreement made outside the document; `base-size-pads` (ambiguous 9,
+/// the user's decisions Q-dp-26, 2027-01-01, and Q-dp-27, 2027-01-02)
+/// doesn't pad a command's part that a base container gives up to the
+/// base's SizeInBits, as XTCE's documents settle it, its `padded` offered
+/// only so that its tcsxtce-0 pin gives what tcs-xtce 0 did.
+pub const REJECT_NOT_DEFAULT: [&str; 4] = [
+    "array-order",
+    "base-size-pads",
+    "frame-too-long",
+    "path-scope",
+];
 
 /// Rows of [`NOT_IMPLEMENTED`] or [`NOT_BUILT`] by issue: each tag with
 /// its rows, each a resolution and why, as build.rs writes them from the
@@ -1818,6 +1826,7 @@ mod tests {
             // approved it.
             let first = match is.tag {
                 "array-order" => "row-major",
+                "base-size-pads" => "not-padded",
                 "frame-too-long" => "truncate",
                 "path-scope" => "upward",
                 t => {

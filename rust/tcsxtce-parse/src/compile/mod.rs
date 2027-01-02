@@ -1402,6 +1402,16 @@ pub struct Compiler<'a> {
     pub(crate) node_edc: HashMap<usize, Option<(Bin<'a>, Key)>>,
     /// The containers that others derive from, once found.
     pub(crate) derived: Option<HashSet<Key>>,
+    /// The meta-commands whose CommandContainer another meta-command's
+    /// CommandContainer extends, through its BaseMetaCommands, once
+    /// found: the padding up to such a one's SizeInBits is there only
+    /// when it is the packet (`--resolve-open base-size-pads`).
+    pub(crate) mc_extended: Option<HashSet<Key>>,
+    /// Whether the padding up to the SizeInBits of each meta-command's
+    /// CommandContainer that another's extends is anything, by its
+    /// node's address, which `base-size-pads:reject` refuses in the
+    /// commands that extend it.
+    pub(crate) mc_padded: HashMap<usize, bool>,
     /// The containers reached only as candidates of an included abstract
     /// container, which aren't packets of their own, once found.
     pub(crate) candidates: Option<HashSet<Key>>,
@@ -1652,6 +1662,8 @@ impl<'a> Compiler<'a> {
             seg_marks: HashMap::new(),
             recs: crate::model::Records::default(),
             node_edc: HashMap::new(),
+            mc_extended: None,
+            mc_padded: HashMap::new(),
             ahead: HashSet::new(),
             tc_family: false,
             restricting: false,

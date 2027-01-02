@@ -362,6 +362,37 @@ pub(super) fn base_check_transform<T>(
     )
 }
 
+/// The tag of the point whether the SizeInBits of a container a command's
+/// container extends pads that container's part of the command is, for
+/// `--resolve-open` (the user's decisions Q-dp-26, 2027-01-01, and
+/// Q-dp-27, 2027-01-02): settled, as it doesn't, with a reading that
+/// pads it only so that `tcsxtce-0` gives what tcs-xtce 0 did.
+const BASE_SIZE_PADS: &str = "base-size-pads";
+
+/// Says why `--resolve-open base-size-pads:reject` refuses a command
+/// whose container extends a container with a SizeInBits its entries
+/// don't fill, for [`crate::resolve::rejected`].
+///
+/// # Arguments
+///
+/// * `name` - The container extended, as the message names it.
+///
+/// # Returns
+///
+/// The text.
+fn base_pads_text(name: &str) -> String {
+    format!(
+        "its container, or one it includes, extends {name}, whose \
+         SizeInBits its entries don't fill; a \
+         base's size counts only where the base is itself the packet, not \
+         in its part of a command that extends it, as for telemetry, since \
+         CommandContainer inheritance follows the same rules (660.1-G-2, \
+         4.4.5.2.3.4 c) and 4.4.5.2.4.9; the user's decisions Q-dp-26 and \
+         Q-dp-27), which not-padded reads; tcs-xtce 0 padded the base's \
+         part up to its size, which padded reads"
+    )
+}
+
 /// What a CommandContainer's BaseContainer names.
 enum CcBase {
     /// It has no BaseContainer.
@@ -2052,6 +2083,20 @@ impl<'a> Compiler<'a> {
                 node.get_mut(&mut self.recs).base = None;
             }
         }
+        // A base's padding up to its own SizeInBits counts only where the
+        // base is the packet, not in the part of this command that is the
+        // base's, as --resolve-open base-size-pads reads it (the user's
+        // decisions Q-dp-26, 2027-01-01, and Q-dp-27, 2027-01-02).
+        if let Some(b) = &base {
+            if mc.command_container.is_some() {
+                self.refuse_base_pads(b, &where_)?;
+            } else if self.resolve.is(BASE_SIZE_PADS, "not-padded") {
+                // Without a CommandContainer of its own, its packet is its
+                // base's container, whose padding is then its own too.
+                let pad = b.get(&self.recs).own_items.clone();
+                node.get_mut(&mut self.recs).own_items = pad;
+            }
+        }
         // A check in the container its CommandContainer extends, its
         // BaseMetaCommand's or a base of that, may or may not cover its own
         // entries (undefined 81).
@@ -2207,7 +2252,7 @@ impl<'a> Compiler<'a> {
                 let at = Measure::from(0, own_mark);
                 let pad =
                     self.tc_size_pad(be, &all, at, &where_, &values, path)?;
-                node.get_mut(&mut self.recs).items.extend(pad);
+                self.place_mc_pad(node, key, pad);
             }
         }
         self.settle_unplaced(node, &where_)?;
@@ -3932,12 +3977,18 @@ impl<'a> Compiler<'a> {
                 in_commands,
             )?);
         }
+        // One a CommandContainer extends isn't the packet: its size pads
+        // its part of the command only as base-size-pads says (the user's
+        // decision Q-dp-27, 2027-01-02).
+        let name = qname(ckey);
+        let extended = base.then_some(name.as_str());
         if be.is_none() {
             // A size it inherits, under inherited-size:inherit-literally
             // or whole-packet (ambiguous 9).
             let at = Measure::from(m, own_mark);
-            let pad =
-                self.tc_size_pad(sz.be, &inner, at, where_, values, &sz.path)?;
+            let pad = self.base_pad(extended, where_, |c| {
+                c.tc_size_pad(sz.be, &inner, at, where_, values, &sz.path)
+            })?;
             inner.extend(pad);
         }
         let mut out = self.pad_and_wrap(
@@ -3951,6 +4002,7 @@ impl<'a> Compiler<'a> {
             ckey,
             before,
             &ak,
+            extended,
         )?;
         if !base {
             out.extend(
@@ -4050,27 +4102,27 @@ impl<'a> Compiler<'a> {
     }
 
     /// Puts a Mark at the start of a command container's own entries,
-    /// where its own SizeInBits counts those only, not those it extends
-    /// (the user's decision Q-dp-4, 2026-12-31, on 660.1-G-2, 9.3.2.5,
-    /// p. 9-7).
+    /// where its SizeInBits counts those only, not those it extends (the
+    /// user's decision Q-dp-4, 2026-12-31, on 660.1-G-2, 9.3.2.5, p. 9-7),
+    /// as its own does and an inherited one does under
+    /// `--resolve-open inherited-size:inherit-literally`.
     ///
     /// # Arguments
     ///
-    /// * `inherits` - Whether it extends entries.
-    /// * `be`       - Its BinaryEncoding.
-    /// * `inner`    - Its items so far, those it extends; the Mark is put
-    ///                after them.
+    /// * `counts_own` - Whether it extends entries and its size counts its
+    ///                  own entries only.
+    /// * `inner`      - Its items so far, those it extends; the Mark is
+    ///                  put after them.
     ///
     /// # Returns
     ///
     /// The Mark's id, or `None` where there is none.
     fn own_tc_mark(
         &mut self,
-        inherits: bool,
-        be: Bin<'a>,
+        counts_own: bool,
         inner: &mut Vec<Item>,
     ) -> Option<i64> {
-        if !inherits || !be_sizes(be) {
+        if !counts_own {
             return None;
         }
         let id = self.next_id();
@@ -4084,18 +4136,21 @@ impl<'a> Compiler<'a> {
     ///
     /// # Arguments
     ///
-    /// * `be`     - The container's BinaryEncoding.
-    /// * `inner`  - Its items.
-    /// * `m`      - The id of the Mark at its start.
-    /// * `own`    - The id of the Mark at the start of its own entries,
-    ///              among `inner`, where its size counts those only (the
-    ///              user's decision Q-dp-4, 2026-12-31).
-    /// * `where_` - What the command is, for error messages.
-    /// * `values` - The values encoded by its end.
-    /// * `path`   - The key of the SpaceSystem it is in.
-    /// * `key`    - The container's key, or its meta-command's.
-    /// * `start`  - How many of `values` were encoded before it.
-    /// * `ak`     - Finds an argument its transform names.
+    /// * `be`       - The container's BinaryEncoding.
+    /// * `inner`    - Its items.
+    /// * `m`        - The id of the Mark at its start.
+    /// * `own`      - The id of the Mark at the start of its own entries,
+    ///                among `inner`, where its size counts those only (the
+    ///                user's decision Q-dp-4, 2026-12-31).
+    /// * `where_`   - What the command is, for error messages.
+    /// * `values`   - The values encoded by its end.
+    /// * `path`     - The key of the SpaceSystem it is in.
+    /// * `key`      - The container's key, or its meta-command's.
+    /// * `start`    - How many of `values` were encoded before it.
+    /// * `ak`       - Finds an argument its transform names.
+    /// * `extended` - Its name, where a CommandContainer extends it,
+    ///                whose padding is then as [`Compiler::base_pad`]
+    ///                gives it; `None` for one included.
     ///
     /// # Returns
     ///
@@ -4103,7 +4158,8 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// As [`Compiler::tc_size_pad`] and [`Compiler::wrap_transform`].
+    /// As [`Compiler::tc_size_pad`], [`Compiler::base_pad`] and
+    /// [`Compiler::wrap_transform`].
     #[allow(clippy::too_many_arguments)] // a command's parts and context
     fn pad_and_wrap(
         &mut self,
@@ -4117,9 +4173,12 @@ impl<'a> Compiler<'a> {
         key: &Key,
         start: usize,
         ak: &dyn Fn(&str) -> Result<String>,
+        extended: Option<&str>,
     ) -> Result<Vec<Item>> {
         let at = Measure::from(m, own);
-        let pad = self.tc_size_pad(be, &inner, at, where_, values, path)?;
+        let pad = self.base_pad(extended, where_, |c| {
+            c.tc_size_pad(be, &inner, at, where_, values, path)
+        })?;
         let mut items = vec![Item::Mark(Mark { id: m })];
         items.extend(inner);
         items.extend(pad);
@@ -4283,6 +4342,175 @@ impl<'a> Compiler<'a> {
     fn mc_owner(&self, ref_: &str, path: &Key) -> Option<Key> {
         let k = self.mcc_key(ref_, path).ok().flatten()?;
         self.mc_containers.get(&k).cloned()
+    }
+
+    /// Gives the padding up to the SizeInBits of a container a command's
+    /// CommandContainer extends, a base meta-command's CommandContainer
+    /// or a container of a CommandContainerSet or of telemetry, as
+    /// `--resolve-open base-size-pads` reads it. The point is settled (the
+    /// user's decisions Q-dp-26, 2027-01-01, and Q-dp-27, 2027-01-02): a
+    /// base's size counts only where the base is itself the packet, not in
+    /// its part of a command that extends it, as for telemetry, since the
+    /// Element Description says CommandContainer inheritance follows the
+    /// same rules as container inheritance (660.1-G-2, 4.4.5.2.3.4 c), p.
+    /// 4-164, and 4.4.5.2.4.9, p. 4-168), and Yamcs 5.14.2 pads no
+    /// command's base (`MetaCommandContainerProcessor.encode`, which
+    /// never reads a container's size). `not-padded`, the default, gives
+    /// none, without making it; `reject` refuses a container whose padding
+    /// would be anything; `padded`, which tcs-xtce 0 read and `tcsxtce-0`
+    /// gives, pads it.
+    ///
+    /// # Arguments
+    ///
+    /// * `extended` - The container's name, where a CommandContainer
+    ///                extends it; `None` for one included, whose padding
+    ///                is always made.
+    /// * `where_`   - What the command is, for the refusal.
+    /// * `pad`      - Makes the padding.
+    ///
+    /// # Returns
+    ///
+    /// The padding to put after its entries.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, under `base-size-pads:reject` where the padding would
+    /// be anything; and as `pad`.
+    fn base_pad(
+        &mut self,
+        extended: Option<&str>,
+        where_: &str,
+        pad: impl FnOnce(&mut Self) -> Result<Vec<Item>>,
+    ) -> Result<Vec<Item>> {
+        let Some(name) = extended else {
+            return pad(self);
+        };
+        match self.resolve.get(BASE_SIZE_PADS) {
+            "padded" => pad(self),
+            "reject" => {
+                if pad(self)?.is_empty() {
+                    return Ok(Vec::new());
+                }
+                crate::resolve::rejected(
+                    BASE_SIZE_PADS,
+                    where_,
+                    &base_pads_text(name),
+                )
+            }
+            _ => Ok(Vec::new()),
+        }
+    }
+
+    /// Refuses, under `--resolve-open base-size-pads:reject`, a command
+    /// whose container extends a base meta-command's CommandContainer
+    /// whose padding up to its SizeInBits is anything: the readings of
+    /// [`Compiler::base_pad`] differ on it.
+    ///
+    /// # Arguments
+    ///
+    /// * `base`   - The node of its BaseMetaCommand.
+    /// * `where_` - What the command is, for the refusal.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, as above.
+    fn refuse_base_pads(
+        &self,
+        base: &Shared<Node>,
+        where_: &str,
+    ) -> Result<()> {
+        if !self.resolve.is(BASE_SIZE_PADS, "reject") {
+            return Ok(());
+        }
+        for n in base.chain(&self.recs) {
+            if self.mc_padded.get(&n.index()) == Some(&true) {
+                let name = format!(
+                    "the CommandContainer of {}",
+                    n.get(&self.recs).key
+                );
+                return crate::resolve::rejected(
+                    BASE_SIZE_PADS,
+                    where_,
+                    &base_pads_text(&name),
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// Puts the padding up to the SizeInBits of a meta-command's
+    /// CommandContainer in its node: after its items, or, where another
+    /// meta-command's container extends it and `--resolve-open
+    /// base-size-pads:not-padded` holds, in its `own_items`, there only
+    /// when it is the packet, as a telemetry container's is.
+    ///
+    /// # Arguments
+    ///
+    /// * `node` - The meta-command's node.
+    /// * `key`  - Its key.
+    /// * `pad`  - The padding.
+    fn place_mc_pad(&mut self, node: &Shared<Node>, key: &Key, pad: Vec<Item>) {
+        let extended = self.extended_mcs().contains(key);
+        if extended {
+            self.mc_padded.insert(node.index(), !pad.is_empty());
+        }
+        let own = extended && self.resolve.is(BASE_SIZE_PADS, "not-padded");
+        let n = node.get_mut(&mut self.recs);
+        if own {
+            n.own_items = pad;
+        } else {
+            n.items.extend(pad);
+        }
+    }
+
+    /// Finds the meta-commands whose CommandContainer another
+    /// meta-command's CommandContainer extends, as [`Compiler::tc_build`]
+    /// takes it: one with a BaseContainer naming its BaseMetaCommand's
+    /// container, or, under `--match-implementation
+    /// command-container-base:yamcs`, with none; and every meta-command up
+    /// the chain of BaseMetaCommands from there. References that name
+    /// nothing are left out here, and refused where they are compiled.
+    ///
+    /// # Returns
+    ///
+    /// Their keys.
+    fn extended_mcs(&mut self) -> &HashSet<Key> {
+        if self.mc_extended.is_none() {
+            let yamcs =
+                self.resolve.departs("command-container-base").is_some();
+            let mut out = HashSet::new();
+            for (_, (path, mc)) in self.mcs.iter() {
+                let (Some(cc), Some(b)) =
+                    (&mc.command_container, &mc.base_meta_command)
+                else {
+                    continue;
+                };
+                let extends = match &cc.base_container {
+                    Some(bc) => {
+                        matches!(
+                            self.mcc_key(&bc.container_ref, path),
+                            Ok(Some(_))
+                        )
+                    }
+                    None => yamcs,
+                };
+                if !extends {
+                    continue;
+                }
+                let mut at = self.mc_key(&b.meta_command_ref, path).ok();
+                while let Some(k) = at {
+                    if !out.insert(k.clone()) {
+                        break;
+                    }
+                    let (kpath, kmc) = self.mcs.get(&k).unwrap();
+                    at = kmc.base_meta_command.as_ref().and_then(|b| {
+                        self.mc_key(&b.meta_command_ref, kpath).ok()
+                    });
+                }
+            }
+            self.mc_extended = Some(out);
+        }
+        self.mc_extended.as_ref().unwrap()
     }
 
     /// Finds what a meta-command's CommandContainer extends.
@@ -4573,7 +4801,7 @@ impl<'a> Compiler<'a> {
                 &entries, be, &scope, &path, where_, values, &stack, key,
             )?);
         } else {
-            own_mark = self.own_tc_mark(inherits, be, &mut inner);
+            own_mark = self.own_tc_mark(inherits && be_sizes(be), &mut inner);
             inner.extend(self.tc_items(
                 &entries,
                 be,
@@ -4598,6 +4826,7 @@ impl<'a> Compiler<'a> {
                 bools: BoolForm::XsBoolean,
             },
         )?);
+        let name = format!("the CommandContainer of {}", qname(key));
         let mut out = self.pad_and_wrap(
             if own { None } else { be },
             inner,
@@ -4609,6 +4838,7 @@ impl<'a> Compiler<'a> {
             key,
             start,
             &ak,
+            (!assign).then_some(name.as_str()),
         )?;
         if assign {
             // A container a command includes: its checks cover it.

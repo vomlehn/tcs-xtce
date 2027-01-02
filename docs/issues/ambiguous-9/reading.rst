@@ -20,9 +20,40 @@
    from the packet's start, and gives a repeated copy of a container and
    a container a command includes or extends no size, as neither is a
    packet and tcs-xtce 0 gave them none, so that its pin reproduces
-   0.8.1 (the user's decision Q-dp-25, 2027-01-01). A concrete container that others derive
-   from is padded to its own size when it is the packet, under every
-   reading (see Containers under `Supported XTCE`_). An abstract
+   0.8.1 (the user's decision Q-dp-25, 2027-01-01).
+
+   A base's own ``SizeInBits`` doesn't pad the base's part inside a
+   derived container, telemetry's or a command's: the derived
+   container's entries start where the base's last entry ends, and the
+   base's size counts only where the base is itself the packet, under
+   every reading of ``inherited-size`` (the user's decisions Q-dp-26,
+   2027-01-01, for telemetry, and Q-dp-27, 2027-01-02, for commands). So
+   a concrete container that others derive from is padded to its own
+   size when it is the packet, no derived container matching (see
+   Containers under `Supported XTCE`_), and so are a base meta-command's
+   ``CommandContainer`` and a container a ``CommandContainer`` extends,
+   as CommandContainer inheritance follows the same rules (4.4.5.2.3.4
+   c) and 4.4.5.2.4.9). Why it is settled, the default rather than a
+   refusal: the annotation of a container's
+   ``SizeInBits`` (XTCE 1.3 schema, line 3904; 1.2 has none) gives it as
+   the number of bits "this container occupies on the stream being
+   encoded/decoded" (quoted), which speaks only of a container that is
+   the whole of what is encoded, not of its part inside another; Table
+   4-19 (p. 4-153) says only that the size is inherited; and the readers
+   of it agree: Yamcs 5.14.2 starts the containers that inherit from a
+   base at the position the base's entries reached
+   (``SequenceContainerProcessor.extract``, lines 99 to 118, commit
+   be5f7d1) and pads no command's base, as
+   ``MetaCommandContainerProcessor.encode`` (lines 38 to 111) measures a
+   command by where its entries end, never by a container's size (both
+   read, not copied), and tcs-xtce 0.8.1 read telemetry so. tcs-xtce
+   0.8.1 padded a command's base part up to the base's size:
+   ``--resolve-open base-size-pads:padded`` does so too, offered only so
+   that its ``tcsxtce-0`` pin gives what 0.8.1 did, and
+   ``base-size-pads:reject`` refuses a command whose base's size would
+   pad its part.
+
+   An abstract
    container included with the containers derived from it
    (`reading-contradictory-22`_) whose size they inherit is read under
    ``whole-packet`` only, the size then counting the included container
