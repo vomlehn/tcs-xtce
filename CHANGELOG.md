@@ -1087,9 +1087,9 @@ how to get the old behaviour back where there is a way.
   made from each pattern against a strict translation into the `regex`
   crate. libxml2 2.15.2 mis-enforces only
   `ExpandedNameReferenceWithPathType`'s pattern, and the test checks that
-  tcs-xtce's reader refuses what libxml2 wrongly lets through, or leaves
-  it to `--resolve-open path-short-name`; it fails on any new
-  disagreement.
+  tcs-xtce's reader refuses what libxml2 wrongly lets through, except a
+  one-character name before an index or a member, which it takes as
+  valid; it fails on any new disagreement.
 - `make refresh` brings everything generated up to date after merging
   main or switching branches: the bindings and the test missions' code,
   the Python extension modules, `libtcsxtce` and the HTML pages, which a

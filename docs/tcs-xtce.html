@@ -1023,7 +1023,7 @@ alone, <tt class="docutils literal">mission.xtce:27: ...</tt>, with no column ra
 one.</p>
 <p>So a document is either valid against the schema, or not read at all:
 what tcs-xtce says of a document's meaning is said only of one the
-schema allows. So a reference with <tt class="docutils literal">:</tt>, which the schema's patterns
+schema allows, with the one deliberate departure below. So a reference with <tt class="docutils literal">:</tt>, which the schema's patterns
 refuse, is never read as naming an item through an alias
 (<a class="reference external" href="xtce-issues.html#contradictory-70">contradictory 70</a>, and its reading in the list below).</p>
 <p>Where tcs-xtce's own reader refuses the document at an element the
@@ -1044,12 +1044,28 @@ Reading it refuses it, naming the element (an earlier XTCE version's
 document is converted to 1.3 with tcs-xtcee), unless
 <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">element-namespace:yamcs</span></tt> reads elements by
 their names alone, as Yamcs does; then it is read unchecked.</p>
-<p>libxml2 accepts a reference to an array's entry or an aggregate's member
-whose name is one character long, such as <tt class="docutils literal">T[2]</tt> or <tt class="docutils literal">T.m</tt>, which the
-schema's pattern, read literally, refuses and the schema's description
-of the type allows; the check leaves it to <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">path-short-name</span></tt>, which refuses it by default as the document is read
-(<a class="reference external" href="xtce-issues.html#contradictory-89">contradictory 89</a>).</p>
+<p>One departure from the schema's patterns is deliberate: a
+<tt class="docutils literal">parameterRef</tt> or <tt class="docutils literal">outputParameterRef</tt> with an index or a member
+after a name of one character, such as <tt class="docutils literal">T[2]</tt>, <tt class="docutils literal">T.m</tt> or <tt class="docutils literal">S/T[2]</tt>,
+is valid, though the pattern of <tt class="docutils literal">ExpandedNameReferenceWithPathType</tt>
+(XTCE 1.3 schema, line 5371), read as XML Schema reads a pattern,
+refuses it. Everything else in XTCE allows it: the type's annotation
+(line 5368), which says arrays and aggregates are possible and that
+the name is a <tt class="docutils literal">NameType</tt>, which may be one character; the same
+reference without a path, <tt class="docutils literal">ExpandedNameReferenceNoPathType</tt> (line
+5355), whose pattern allows <tt class="docutils literal">T[2]</tt>; the specification's Note on Names
+(XTCE 1.3, 6.1, p. 5); and the Element Description (CCSDS 660.1-G-2,
+3.3.3.2, p. 3-3). The pattern refuses it only by how it is built: its
+group for indexes and members begins with a second name, so a name of
+one character can't come before an index or a member. Where the
+normative texts conflict, the Element Description breaks the tie, so
+tcs-xtce excuses the pattern's refusal of exactly this case, always,
+and reads the reference like any other; every other value the pattern
+refuses is still refused (<a class="reference internal" href="#reading-contradictory-89">reading-contradictory-89</a>). libxml2 2.15.2
+accepts these values anyway, through a fault in how it matches such
+patterns (it takes <tt class="docutils literal">a[1]x</tt> too, which the pattern refuses), so the
+decision is tcs-xtce's own reader's, not libxml2's: the reader refuses
+every reference the pattern refuses but this case.</p>
 <p>That is a defect of libxml2's (2.15.2) in matching patterns, not a
 reading of the schema: in a group repeated with <tt class="docutils literal">*</tt> whose content is
 a literal followed by a parenthesized group repeated with <tt class="docutils literal">*</tt> or
@@ -1060,8 +1076,9 @@ made from each pattern with libxml2, as the schema check does, and
 holds each verdict against the pattern translated into the <tt class="docutils literal">regex</tt>
 crate's finite-automaton engine. The only pattern libxml2 mis-enforces
 is <tt class="docutils literal">ExpandedNameReferenceWithPathType</tt>'s, and tcs-xtce's reader
-refuses every such reference libxml2 lets through, except the
-one-character name, which <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-short-name</span></tt> decides.
+refuses every such reference libxml2 lets through, except a
+one-character name before an index or a member, which it takes as valid
+(<a class="reference internal" href="#reading-contradictory-89">reading-contradictory-89</a>).
 The test fails on any other disagreement, and on any reference the
 reader would then take.</p>
 <p>Nothing is fetched from the network while checking: libxml2 reads each
@@ -1520,7 +1537,8 @@ reads back as a NaN, without its sign and payload</td>
 </tr>
 <tr><td>Enumeration</td>
 <td>Its label; a value no label has exactly is written as its number,
-which <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">enum-number</span></tt> decides about</td>
+which reads back as no value, as XTCE gives a value as a label
+(<a class="reference internal" href="#reading-contradictory-10">reading-contradictory-10</a>)</td>
 <td>A value that no form reads back as</td>
 </tr>
 <tr><td>Boolean</td>
@@ -2686,9 +2704,8 @@ Decoding a kind reads the root's entries, then tries each child in
 document order and takes the first whose criteria match; the messages
 of a container are tried after the containers derived from it. It repeats
 this down the tree and returns the deepest match. If the deepest match
-is abstract, decoding fails with <tt class="docutils literal">NoMatch</tt>, unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">abstract-packet:pack</span></tt> makes it a packet (see
-<a class="reference internal" href="#reading-contradictory-61">reading-contradictory-61</a>).</p>
+is abstract, decoding fails with <tt class="docutils literal">NoMatch</tt>, as an abstract container is
+never a packet (see <a class="reference internal" href="#reading-contradictory-61">reading-contradictory-61</a>).</p>
 <p>Encoding checks every criterion that involves a field (for example the
 demo's <tt class="docutils literal">Temperature &lt; 40</tt> for <tt class="docutils literal">ScienceHousekeeping</tt>). It writes the
 fixed values and fails with <tt class="docutils literal">Mismatch</tt> if a criterion doesn't hold.</p>
@@ -4564,10 +4581,9 @@ The argument stays one the application sets. XTCE says the count
 decoding and encoding with
 <tt class="docutils literal">BadSize</tt>, as does encoding an empty list for a count computed from
 it. A <tt class="docutils literal">Count</tt> is the number of entries, as XTCE 1.3 has it (&quot;A
-Count of 1 indicates no repetition&quot;); <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">repeat-count:count-extra</span></tt> reads it as the Element Description does,
-the number of repeats after the first, so 1 is two entries and 0 is
-one (<a class="reference external" href="xtce-issues.html#contradictory-15">contradictory 15</a>), for segment entries as for the rest.</dd>
+Count of 1 indicates no repetition&quot;; <a class="reference internal" href="#reading-contradictory-15">reading-contradictory-15</a>),
+for segment entries as for the rest; an XTCE 1.2 document's is read
+as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeat-count-12</span></tt> says.</dd>
 <dt>Sizes and counts from other fields</dt>
 <dd><tt class="docutils literal">DynamicValue</tt> with <tt class="docutils literal">ParameterInstanceRef</tt> (instance 0) or, in
 argument types, <tt class="docutils literal">ArgumentInstanceRef</tt>, and an optional
@@ -5052,9 +5068,8 @@ Description's examples have it, in the syntax of a string alarm's
 <dd>An <tt class="docutils literal">IntegerDataEncoding</tt> (zero is false, anything else true), or a
 <tt class="docutils literal">StringDataEncoding</tt> in any of the layouts above, which holds
 <tt class="docutils literal">oneStringValue</tt> or <tt class="docutils literal">zeroStringValue</tt> (<tt class="docutils literal">True</tt> and <tt class="docutils literal">False</tt> by
-default, or <tt class="docutils literal">true</tt> and <tt class="docutils literal">false</tt> with <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">boolean-strings:lowercase</span></tt>: see <a class="reference external" href="xtce-issues.html#contradictory-39">contradictory 39</a>). Encoding writes the
-string for the value. Decoding fails with <tt class="docutils literal">OutOfRange</tt> for any other
+default, the schema's: see <a class="reference internal" href="#reading-contradictory-39">reading-contradictory-39</a>). Encoding writes
+the string for the value. Decoding fails with <tt class="docutils literal">OutOfRange</tt> for any other
 string; a fixed field's content ends at its terminator, so bytes after it
 don't matter. The two strings must differ and fit the encoding. In the demo,
 <tt class="docutils literal">Reply</tt> has <tt class="docutils literal">Answer</tt>, which is <tt class="docutils literal">yes</tt> or <tt class="docutils literal">no</tt> in 4 bytes. A comparison
@@ -5150,11 +5165,10 @@ then those of every concrete container derived from it whose
 <tt class="docutils literal">RestrictionCriteria</tt> hold, laid over one another, as the Element
 Description says, or the abstract one's alone when none does (see
 <a class="reference internal" href="#reading-contradictory-22">reading-contradictory-22</a>). A concrete container is included as
-itself. Whether a derived container's own <tt class="docutils literal">SizeInBits</tt> counts in
-the extent of the containers laid over one another is
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">union-size</span></tt>'s reading (<a class="reference internal" href="#reading-incomplete-41">reading-incomplete-41</a>):
-refused by default, and under <tt class="docutils literal"><span class="pre">union-size:declared-size</span></tt> each
-one's extent is its own size, the containers ending at the furthest.
+itself. A derived container's own <tt class="docutils literal">SizeInBits</tt> is its extent, the
+containers ending at the furthest (<a class="reference internal" href="#reading-incomplete-41">reading-incomplete-41</a>); where
+its entries may run past its size, that is <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">union-size</span></tt>'s reading, refused by default.
 A size where the abstract container, or one it derives from, has a
 <tt class="docutils literal">SizeInBits</tt> too is refused as unsupported.</p>
 <p class="last">A <tt class="docutils literal">BinaryEncoding</tt> with a <tt class="docutils literal">SizeInBits</tt> makes a telemetry container,
@@ -5658,14 +5672,13 @@ own, the one it extends). Without a <tt class="docutils literal">BaseContainer</
 Description says (4.4.5.2.3.4: &quot;Its CommandContainer is only inherited
 if the BaseContainer is explicitly set&quot;), the command's container is
 its own entries alone, though it keeps the base meta-command's
-arguments and assignments; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-container-base:extend</span></tt>
-makes it extend the base meta-command's container anyway, as Yamcs reads
-it. A <tt class="docutils literal">BaseMetaCommand</tt> with no <tt class="docutils literal">ArgumentAssignmentList</tt> is
-taken only under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-assignments:optional</span></tt>, as
-XTCE's schema and its annotation disagree on whether the list is
-required (see <a class="reference external" href="xtce-issues.html#contradictory-24">contradictory 24</a>). A meta-command with a
-<tt class="docutils literal">BaseMetaCommand</tt> and no <tt class="docutils literal">CommandContainer</tt> is its base's
-container. The container
+arguments and assignments (<a class="reference internal" href="#reading-contradictory-25">reading-contradictory-25</a>);
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">command-container-base:yamcs</span></tt> makes it
+extend the base meta-command's container anyway, as Yamcs does. A
+<tt class="docutils literal">BaseMetaCommand</tt> with no <tt class="docutils literal">ArgumentAssignmentList</tt> assigns none
+of its base's arguments (see <a class="reference internal" href="#reading-contradictory-24">reading-contradictory-24</a>). A
+meta-command with a <tt class="docutils literal">BaseMetaCommand</tt> and no <tt class="docutils literal">CommandContainer</tt>
+is its base's container. The container
 may hold <tt class="docutils literal">ArgumentRefEntry</tt>, <tt class="docutils literal">ArrayArgumentRefEntry</tt>,
 <tt class="docutils literal">ParameterRefEntry</tt>, <tt class="docutils literal">ArrayParameterRefEntry</tt> and
 <tt class="docutils literal">FixedValueEntry</tt> (of any size; as XTCE says, a value larger than
@@ -5772,11 +5785,14 @@ that meta-command is its <tt class="docutils literal">BaseMetaCommand</tt>: anyw
 refused, as the container is private to its meta-command (see
 <a class="reference internal" href="#reading-undefined-73">reading-undefined-73</a>).
 A <tt class="docutils literal">CommandContainer</tt> of a meta-command with a <tt class="docutils literal">BaseMetaCommand</tt>
-that extends a container other than its <tt class="docutils literal">BaseMetaCommand</tt>'s is
-refused unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-base-other:named</span></tt> takes the
-container it names as its only base (see <a class="reference internal" href="#reading-contradictory-80">reading-contradictory-80</a>).
-That reading, and <tt class="docutils literal"><span class="pre">command-container-base</span></tt>'s, hold for an included
-meta-command's container as for a command's own.</p>
+that extends another meta-command's container than its
+<tt class="docutils literal">BaseMetaCommand</tt>'s is refused; one that extends a container of a
+<tt class="docutils literal">CommandContainerSet</tt> or of telemetry is refused unless
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-base-other:named</span></tt> takes the container it
+names as its only base (see <a class="reference internal" href="#reading-contradictory-80">reading-contradictory-80</a>).
+That reading, and the way a <tt class="docutils literal">CommandContainer</tt> without a
+<tt class="docutils literal">BaseContainer</tt> is read, hold for an included meta-command's
+container as for a command's own.</p>
 <p class="last">The <tt class="docutils literal">ErrorDetectCorrect</tt> checks of a container a command includes,
 of a <tt class="docutils literal">CommandContainerSet</tt>, of telemetry or of another meta-command,
 cover that container, as in telemetry (see Error detection), and
@@ -6860,10 +6876,9 @@ under <tt class="docutils literal"><span class="pre">start-level:before-inversio
 bit, and under <tt class="docutils literal"><span class="pre">after-inversion</span></tt> it changes the first (see
 <a class="reference internal" href="#reading-undefined-184">reading-undefined-184</a>).</p>
 <p>A fixed stream finds its frames by the <tt class="docutils literal">SyncPattern</tt>
-(<tt class="docutils literal">patternLengthInBits</tt> of <tt class="docutils literal">pattern</tt>, truncated from the left, a
-pattern that holds more than its length only under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">sync-pattern-length:truncate-left</span></tt>, see
-<a class="reference internal" href="#reading-contradictory-43">reading-contradictory-43</a>; and the <tt class="docutils literal">mask</tt>, when given, whose 1s
+(<tt class="docutils literal">patternLengthInBits</tt> of <tt class="docutils literal">pattern</tt>, truncated from the left, its
+most significant bits dropped, see <a class="reference internal" href="#reading-contradictory-43">reading-contradictory-43</a>; and
+the <tt class="docutils literal">mask</tt>, when given, whose 1s
 mark the bits of the stream that must match the pattern and whose 0s
 the bits ignored; the mask is <tt class="docutils literal">maskLengthInBits</tt> long, truncated
 from the left, or without it as long as its hexadecimal digits make
@@ -7782,9 +7797,8 @@ elements their type gives, even when it is fixed.</p>
 the cases described under <a class="reference internal" href="#generated-packet-types">Generated packet types</a>; otherwise set the
 field and the data to agree.</p>
 </li>
-<li><p class="first">The run-time codec packs no abstract container, as no packet is one,
-unless <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">abstract-packet:pack</span></tt> makes it one (see
-<a class="reference internal" href="#reading-contradictory-61">reading-contradictory-61</a>).
+<li><p class="first">The run-time codec packs no abstract container, as no packet is one
+(see <a class="reference internal" href="#reading-contradictory-61">reading-contradictory-61</a>).
 It can't decode or encode alone a type whose size or count another
 value gives, as that value isn't there; generated code has no such
 codec either. A parameter whose array's size another value gives,
@@ -9142,8 +9156,8 @@ holds, the container decoded is the packet, or decoding fails with
 <tt class="docutils literal">NoMatch</tt> if it is abstract. Only a concrete container is taken: an
 abstract one whose criteria hold, with none derived from it that
 does, is passed over, as an abstract container is never a packet
-(660.1-G-2, 4.3.4.9.5.2 e, p. 4-152), unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">abstract-packet:pack</span></tt> makes it one (see <a class="reference internal" href="#reading-contradictory-61">reading-contradictory-61</a>).
+(660.1-G-2, 4.3.4.9.5.2 e, p. 4-152; see
+<a class="reference internal" href="#reading-contradictory-61">reading-contradictory-61</a>).
 Every container is tried, so a
 packet too short for the entries of any of them fails with
 <tt class="docutils literal">Truncated</tt> (and the like), even where another container fits it:
@@ -10210,28 +10224,19 @@ and a wrong one would make wrong packets without a word.</p>
 </ol>
 <ol class="arabic simple" start="178">
 <li><p id="reading-undefined-178"><strong>A check of an abstract packet whose field it doesn't hold</strong>
-(<a class="reference external" href="xtce-issues.html#undefined-178">undefined 178</a>). It arises only under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">abstract-packet:pack</span></tt> (<a class="reference external" href="xtce-issues.html#contradictory-61">contradictory 61</a>), which makes an abstract
-container or meta-command a packet of its own entries: a check of
-it, or of a container it derives from, whose field neither it nor
-any container it derives from holds, only those derived from it. By
-default tcs-xtce refuses the container
-(<tt class="docutils literal"><span class="pre">abstract-packet-check:reject</span></tt>), naming the check, its field and
-the issue. Under <tt class="docutils literal"><span class="pre">abstract-packet-check:runtime-error</span></tt> the document
-is read, and decoding or encoding a packet that is that container
-alone, none derived from it matching, fails with <tt class="docutils literal">Mismatch</tt>,
-naming the check and its field; a packet of a container derived from
-it is checked as before. Under <tt class="docutils literal"><span class="pre">abstract-packet-check:ignore</span></tt> such
-a packet is read and written without the check, which is neither
-computed nor verified, and tcs-xtce warns of each such check, naming
-it, its field and the container, when it reads the document, as
-<tt class="docutils literal"><span class="pre">check-location:ignore</span></tt> does for a check that names no field
-(<a class="reference external" href="xtce-issues.html#undefined-104">undefined 104</a>). Each reading holds alike in the generated Rust,
-C and Python and in the run-time codec. tcs-xtce 0 refused such a
-container as invalid, saying its field isn't in the container;
-<tt class="docutils literal"><span class="pre">abstract-packet-check:tcsxtce-0</span></tt> takes <tt class="docutils literal">reject</tt>. Yamcs reads a
-container's <tt class="docutils literal">BinaryEncoding</tt> only for its size, and so never makes
-or verifies such a check (see <a class="reference external" href="xtce-implementation-issues.html">Issues with other XTCE implementations</a>).</p>
+(<a class="reference external" href="xtce-issues.html#undefined-178">undefined 178</a>). The point isn't reached: it arises only where an
+abstract container or meta-command is a packet of its own entries,
+and tcs-xtce follows the schema, which says one never is
+(<a class="reference internal" href="#reading-contradictory-61">reading-contradictory-61</a>). A check of an abstract container, or
+of a container it derives from, whose field only the containers
+derived from it hold is made in each packet of those containers, as
+any check is. Earlier versions, which could make an abstract
+container a packet under the <tt class="docutils literal">pack</tt> reading of the
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option <tt class="docutils literal"><span class="pre">abstract-packet</span></tt>, had a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for the point,
+<tt class="docutils literal"><span class="pre">abstract-packet-check</span></tt>; it went with <tt class="docutils literal"><span class="pre">abstract-packet</span></tt>. Yamcs
+reads a container's <tt class="docutils literal">BinaryEncoding</tt> only for its size, and so
+never makes or verifies such a check (see <a class="reference external" href="xtce-implementation-issues.html">Issues with other XTCE
+implementations</a>).</p>
 </li>
 </ol>
 <ol class="arabic simple" start="140">
@@ -11260,8 +11265,8 @@ tcs-xtce refuses, as it reads the document, a <tt class="docutils literal">param
 <tt class="docutils literal">.</tt> before it, such as <tt class="docutils literal">ab[1]c</tt>, <tt class="docutils literal">ab.c[1]d</tt>, <tt class="docutils literal">S/ab[1]c</tt> or
 <tt class="docutils literal"><span class="pre">ab[1][2]c</span></tt>, naming the value, the attribute and the element, and
 saying to put a <tt class="docutils literal">.</tt> before a member's name, as in <tt class="docutils literal"><span class="pre">ab[1].c</span></tt>. It
-does so under every reading of <a class="reference external" href="xtce-issues.html#contradictory-89">contradictory 89</a>, and no setting
-relaxes it.</p>
+does so whatever the length of the name before the index (see
+<a class="reference external" href="xtce-issues.html#contradictory-89">contradictory 89</a>), and no setting relaxes it.</p>
 <p>Why no option: no reading of the pattern is reasonable. Nothing in
 XTCE says what a name after an index would name: the annotation of
 <tt class="docutils literal">ExpandedNameReferenceWithPathType</tt> says the reference is an array
@@ -12543,25 +12548,40 @@ reads it, the end then being the size.</p>
 <ol class="arabic" start="41">
 <li><p id="reading-incomplete-41"><strong>A matched container's own size in a union of containers</strong>
 (<a class="reference external" href="xtce-issues.html#incomplete-41">incomplete 41</a>). Of the derived containers laid over one another
-(<a class="reference internal" href="#reading-contradictory-22">reading-contradictory-22</a>), one whose criteria hold and whose
-<tt class="docutils literal">BinaryEncoding</tt> gives a <tt class="docutils literal">SizeInBits</tt> is read as
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">union-size</span></tt> says (the user's decisions Q214 D4,
-2026-12-22, and Q-union-1, 2026-12-30). By default,
-<tt class="docutils literal"><span class="pre">union-size:reject</span></tt>, the container that includes the abstract one
-is refused as unsupported when the mission is read.</p>
-<p>Under <tt class="docutils literal"><span class="pre">union-size:declared-size</span></tt>, each match's extent is its own
-size, fixed or from a value, measured from the start of the
-included container, where its inherited entries are, as any
-container's size is; a match without a size reaches as far as
-its entries do. The union ends at the furthest extent of those that
-match, and the entries after it follow. A size smaller than its
-container's entries is read as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-overrun</span></tt> says
+(<a class="reference internal" href="#reading-contradictory-22">reading-contradictory-22</a>), each one whose criteria hold has as its
+extent its own <tt class="docutils literal">SizeInBits</tt>, where its <tt class="docutils literal">BinaryEncoding</tt> gives one,
+fixed or from a value, measured from the start of the included
+container, where its inherited entries are, as any container's size
+is; a match without a size reaches as far as its entries do. The
+union ends at the furthest extent of those that match, and the
+entries after it follow. A match's padding, the bits from the end of
+its entries to its size, is padding only where no other match's
+entries lie: encoding doesn't refuse it with <tt class="docutils literal">BadOverlay</tt> where
+another match's fields are, and decoding treats as padding, governed
+by <tt class="docutils literal"><span class="pre">unused-bits</span></tt>, only the bits after every match's entries.</p>
+<p>Why no option where the size always holds the container's entries:
+the schema says a container's <tt class="docutils literal">SizeInBits</tt> is the &quot;Number of bits
+this container occupies on the stream&quot; (XTCE 1.3 schema,
+<tt class="docutils literal">ContainerBinaryDataEncodingType</tt>'s <tt class="docutils literal">SizeInBits</tt>, line 3904),
+with no exception for a container laid over others, and the Element
+Description says a container's <tt class="docutils literal">BinaryEncoding</tt> sizes it (660.1-G-2,
+5.4.3, p. 5-15). The Element Description conflicts with it: it sizes
+the block the containers laid over one another take as one &quot;large
+enough to hold the largest EntryList among them&quot; (5.5, p. 5-15).
+tcs-xtce follows the schema: the XTCE 1.3 specification makes the
+schema its normative part (clause 2, p. 1, and 6.3, p. 16), and
+660.1-G-2 is an Informational Report.</p>
+<p>Where the container's entries may run past its size, as where the
+size comes from a value, XTCE doesn't say how far the union reaches
+when they do, and the point stays open: by default,
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">union-size:reject</span></tt>, the container that includes
+the abstract one is refused as unsupported when the mission is read
+(the user's decisions Q214 D4, 2026-12-22, and Q-union-1,
+2026-12-30). Under <tt class="docutils literal"><span class="pre">union-size:declared-size</span></tt> the size is the
+match's extent there too, and a size smaller than its container's
+entries is read as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-overrun</span></tt> says
 (<a class="reference internal" href="#reading-incomplete-36">reading-incomplete-36</a>), failing with <tt class="docutils literal">BadSize</tt> under
-<tt class="docutils literal"><span class="pre">runtime-error</span></tt>. A match's padding, the bits from the end of its
-entries to its size, is padding only where no other match's entries
-lie: encoding doesn't refuse it with <tt class="docutils literal">BadOverlay</tt> where another
-match's fields are, and decoding treats as padding, governed by
-<tt class="docutils literal"><span class="pre">unused-bits</span></tt>, only the bits after every match's entries.</p>
+<tt class="docutils literal"><span class="pre">runtime-error</span></tt>.</p>
 <p>A <tt class="docutils literal">SizeInBits</tt> on both a derived container and the abstract one,
 or on a container it derives from, and a derived container's
 <tt class="docutils literal">ErrorDetectCorrect</tt> checks or transform algorithms, are still
@@ -13635,10 +13655,8 @@ exactly as many bits more than the container as the short segment
 has, it is cut to no bits (the user's decision, 2026-12-28): it holds
 none of the container and takes no bits of the packet, and the
 other segments hold the whole container. This happens, for example,
-when a <tt class="docutils literal">RepeatEntry</tt>'s <tt class="docutils literal">Count</tt> read as the number of repeats
-after the first (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeat-count:count-extra</span></tt>,
-<a class="reference external" href="xtce-issues.html#contradictory-15">contradictory 15</a>) gives one copy of a segment more than the
-container needs. A segment entry located from the container's end
+when a <tt class="docutils literal">RepeatEntry</tt>'s <tt class="docutils literal">Count</tt> gives one copy of a segment more
+than the container needs. A segment entry located from the container's end
 is measured by the bits its segments hold, so that one cut short, or
 to no bits, takes only those. Where the
 segments have more bits over than the short segment has, so that
@@ -14207,14 +14225,26 @@ lays it out. That holds for a 64-bit <tt class="docutils literal">MILSTD_1750A</
 Element Description says &quot;Setting the value to 'non-32' is a workaround
 for the MIL-1750A 48 bits&quot; (4.3.2.2.5.7.3, p. 4-36), which could be
 read as a 48-bit value described as a 64-bit field: no document says
-where its 48 bits lie within the 64. Of the sizes
-it lays out, by default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">float-size:reject</span></tt>) it
-refuses those the 1.3 schema's annotations on
+where its 48 bits lie within the 64. Of the sizes it lays out, it
+refuses as invalid those the 1.3 schema's annotations on
 <tt class="docutils literal">FloatEncodingSizeInBitsType</tt> say are &quot;only valid&quot; for other
 formats: a 16-bit <tt class="docutils literal">IEEE754_1985</tt> (the default encoding) or <tt class="docutils literal">TI</tt>,
-an 80-bit <tt class="docutils literal">IEEE754</tt> and a 128-bit <tt class="docutils literal">IBM</tt>; <tt class="docutils literal"><span class="pre">float-size:any-listed-size</span></tt>
-takes them as the Element Description lists them. The Element
+an 80-bit <tt class="docutils literal">IEEE754</tt> and a 128-bit <tt class="docutils literal">IBM</tt>. The Element
 Description's ancillary data changes nothing.</p>
+<p>Why no option for those four: the schema has a float's size checked
+against its format, in an <tt class="docutils literal">appinfo</tt> rule, &quot;Verify the number of
+bits for encoding is valid for the encoding method&quot; (XTCE 1.3 schema,
+<tt class="docutils literal">FloatDataEncodingType</tt>'s <tt class="docutils literal">sizeInBits</tt>, line 4072), which the XTCE
+1.3 specification makes part of what a valid document is (6.3, p.
+16), and its notes on each size name the formats it is valid for
+(lines 4087 to 4117). The Element Description conflicts with it: it
+leaves it to the implementation to decide which pairs are legal
+(660.1-G-2, 4.3.2.2.5.7.1, p. 4-34). tcs-xtce follows the schema: the
+XTCE 1.3 specification makes the schema its normative part (clause 2,
+p. 1, and 6.3, p. 16), and 660.1-G-2 is an Informational Report.
+Earlier versions had a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for them,
+<tt class="docutils literal"><span class="pre">float-size</span></tt>, whose reading <tt class="docutils literal"><span class="pre">any-listed-size</span></tt> took them, laid out
+as tcs-xtce lays out their format at that size; it is gone.</p>
 </li>
 <li><p id="reading-contradictory-7"><strong>More than one size on a string</strong> (<a class="reference external" href="xtce-issues.html#contradictory-7">contradictory 7</a>). tcs-xtce
 follows the schema: a size tag wins over a terminator, and a
@@ -14319,13 +14349,44 @@ The generated Rust, C and Python and the run-time codec lay the type
 out alike under each.</p>
 </li>
 <li><p id="reading-contradictory-10"><strong>An enumeration's value written as a number</strong> (<a class="reference external" href="xtce-issues.html#contradictory-10">contradictory 10</a>).
-tcs-xtce takes a label, and otherwise reads the value as an integer,
-so a label that is itself a number wins over the value;
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">enum-number</span></tt> chooses otherwise.</p>
-<p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">enum-number:reject</span></tt>); the reading above is
-<tt class="docutils literal"><span class="pre">enum-number:label-first</span></tt>, which <tt class="docutils literal"><span class="pre">enum-number:tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+tcs-xtce takes an enumeration's value, in a comparison, an assignment
+or an <tt class="docutils literal">initialValue</tt>, as one of its labels, a label that is itself a
+number included, and refuses a value that is no label, such as a
+number that is no label, saying to write the label (the one whose
+value the number is, where there is one). How it refuses follows
+where XTCE makes the label a rule of validity, as only schema
+validation and an <tt class="docutils literal">appinfo</tt> make a document invalid. An <tt class="docutils literal">appinfo</tt>
+does so for an <tt class="docutils literal">initialValue</tt>: a Parameter's and an Argument's (&quot;The
+value type must match&quot; the type, XTCE 1.3 schema, lines 1107 and
+1692), an aggregate <tt class="docutils literal">Member</tt>'s (line 3681) and an enumerated type's
+(&quot;Label must be in the enumeration list to be valid&quot;, lines 3490 and
+3513); and for a <tt class="docutils literal">ParameterToSet</tt>'s <tt class="docutils literal">NewValue</tt> (line 2268), whose
+type's <tt class="docutils literal">appinfo</tt> says &quot;Value type must match Parameter type&quot; (line
+2256). There such a value is refused as invalid. Elsewhere only the
+schema's documentation says the value is a label, in an
+<tt class="docutils literal">ArgumentAssignment</tt>'s <tt class="docutils literal">argumentValue</tt> (line 1364), a
+<tt class="docutils literal">Comparison</tt>'s <tt class="docutils literal">value</tt> (line 4697) and a <tt class="docutils literal">ComparisonCheck</tt>'s
+<tt class="docutils literal">Value</tt> (line 4651), so there such a value is refused as
+unsupported: XTCE doesn't make the document invalid, but gives the
+value no meaning tcs-xtce reads.</p>
+<p>Why no option: every place the XTCE 1.3 schema says how such a value
+is written gives a label: &quot;enum data type using label name&quot; for an
+<tt class="docutils literal">initialValue</tt> (lines 1106 and 1691) and a <tt class="docutils literal">ComparisonCheckType</tt>'s
+<tt class="docutils literal">Value</tt> (line 4651), and &quot;enum=xs:string from EnumerationList&quot; for an
+<tt class="docutils literal">argumentValue</tt> (line 1364), a <tt class="docutils literal">NewValue</tt> (line 2268) and a
+<tt class="docutils literal">Comparison</tt>'s <tt class="docutils literal">value</tt> (line 4697). The Element Description's text
+says so too (660.1-G-2, 3.4.3.2.6, p. 3-9), as does its example in
+4.4.5.2.3.3 (p. 4-163), <tt class="docutils literal"><span class="pre">argumentValue=&quot;ON&quot;</span></tt>. One of its examples
+conflicts with them: 5.6.2 (p. 5-21) assigns <tt class="docutils literal"><span class="pre">argumentValue=&quot;1&quot;</span></tt> and
+<tt class="docutils literal">&quot;0&quot;</tt> to an argument of type <tt class="docutils literal">ONorOFFEnum</tt>, a type the Element
+Description never defines. tcs-xtce follows the schema: the XTCE 1.3
+specification makes the schema its normative part (clause 2, p. 1,
+and 6.3, p. 16), and 660.1-G-2 is an Informational Report. Earlier
+versions had a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for the point,
+<tt class="docutils literal"><span class="pre">enum-number</span></tt>, whose readings <tt class="docutils literal"><span class="pre">label-first</span></tt> (tcs-xtce 0's), which
+took a number that is no label as a value, and <tt class="docutils literal"><span class="pre">value-first</span></tt>, which
+took a number as a value even where a label is that number, are gone;
+its reading <tt class="docutils literal">label</tt> is what tcs-xtce now always does.</p>
 </li>
 <li><p id="reading-contradictory-11"><strong>A value too large for what it is compared with</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-11">contradictory 11</a>). tcs-xtce follows the annotations of the value
@@ -14394,14 +14455,29 @@ type inherits every attribute of its base type and may redefine any of them
 </ol>
 <ol class="arabic" start="39">
 <li><p id="reading-contradictory-39"><strong>The default</strong> <tt class="docutils literal">oneStringValue</tt> <strong>and</strong> <tt class="docutils literal">zeroStringValue</tt>
-(<a class="reference external" href="xtce-issues.html#contradictory-39">contradictory 39</a>). tcs-xtce follows the schema: <tt class="docutils literal">True</tt> and
-<tt class="docutils literal">False</tt> by default (see Booleans under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>);
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">boolean-strings:lowercase</span></tt> takes the Element
-Description's <tt class="docutils literal">true</tt> and <tt class="docutils literal">false</tt>.</p>
-<p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">boolean-strings:reject</span></tt>); the reading above
-is <tt class="docutils literal"><span class="pre">boolean-strings:capitalized</span></tt>, which <tt class="docutils literal"><span class="pre">boolean-strings:tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+(<a class="reference external" href="xtce-issues.html#contradictory-39">contradictory 39</a>). tcs-xtce takes a boolean type's
+<tt class="docutils literal">oneStringValue</tt> and <tt class="docutils literal">zeroStringValue</tt> to be <tt class="docutils literal">True</tt> and
+<tt class="docutils literal">False</tt> where it leaves them out, always (see Booleans under
+<a class="reference internal" href="#supported-xtce">Supported XTCE</a>): a boolean held as a string without them is
+written <tt class="docutils literal">True</tt> or <tt class="docutils literal">False</tt>, and a value written <tt class="docutils literal">True</tt> in the
+document is the value true. A value written <tt class="docutils literal">true</tt> for such a type
+is an <tt class="docutils literal">xs:boolean</tt> and not one of its strings, which
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">boolean-values</span></tt> decides (<a class="reference internal" href="#reading-ambiguous-8">reading-ambiguous-8</a>).</p>
+<p>Why no option: every version of the schema gives the two attributes
+the defaults <tt class="docutils literal">True</tt> and <tt class="docutils literal">False</tt> (XTCE 1.3 schema,
+<tt class="docutils literal">BooleanDataType</tt>, lines 3408 and 3413, and
+<tt class="docutils literal">ArgumentBooleanDataType</tt>, lines 3383 and 3388; XTCE 1.2 schema,
+lines 3255 and 3260), which are what a document that leaves them out
+has, and the annotations there say the same. The Element Description
+conflicts with them: it gives <tt class="docutils literal">true</tt> and <tt class="docutils literal">false</tt> as the defaults
+(660.1-G-2, 4.3.2.4.7.2 and 4.3.2.4.7.3, p. 4-98). tcs-xtce follows
+the schema: the XTCE 1.3 specification makes the schema its
+normative part (clause 2, p. 1, and 6.3, p. 16), and 660.1-G-2 is an
+Informational Report. Earlier versions had a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>
+option for the point, <tt class="docutils literal"><span class="pre">boolean-strings</span></tt>, which refused a document
+that relied on it by default; its reading <tt class="docutils literal">capitalized</tt>, tcs-xtce
+0's, is what tcs-xtce now always does, and its reading <tt class="docutils literal">lowercase</tt>
+is gone.</p>
 </li>
 <li><p id="reading-contradictory-40"><strong>What an</strong> <tt class="docutils literal">Epoch</tt> <strong>may be</strong> (<a class="reference external" href="xtce-issues.html#contradictory-40">contradictory 40</a>). tcs-xtce
 follows the schema: an <tt class="docutils literal">Epoch</tt> is <tt class="docutils literal">TAI</tt>, <tt class="docutils literal">J2000</tt>, <tt class="docutils literal">UNIX</tt>,
@@ -14663,17 +14739,37 @@ tcs-xtce 0's, is what tcs-xtce now always does, and its reading
 <div class="section" id="containers-and-streams-3">
 <h3>Containers and streams</h3>
 <ol class="arabic" start="15">
-<li><p id="reading-contradictory-15"><tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Count</tt> (<a class="reference external" href="xtce-issues.html#contradictory-15">contradictory 15</a>). tcs-xtce: the count
-is the number of entries, as XTCE 1.3 says and Yamcs does; a fixed
-count below 1 is refused, and one another value gives may be 0, for
-no entries. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeat-count:count-extra</span></tt> reads it as the
-Element Description does, a count from a <tt class="docutils literal">DiscreteLookupList</tt> too.
-A repeated container with no entries takes only the bits of its
-copies' <tt class="docutils literal">Offset</tt>.</p>
-<p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">repeat-count:reject</span></tt>); the reading above is
-<tt class="docutils literal"><span class="pre">repeat-count:count-all</span></tt>, which <tt class="docutils literal"><span class="pre">repeat-count:tcsxtce-0</span></tt> and
-<tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+<li><p id="reading-contradictory-15"><tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Count</tt> (<a class="reference external" href="xtce-issues.html#contradictory-15">contradictory 15</a>). In an XTCE 1.3
+document, tcs-xtce takes the count as the number of entries, always,
+as Yamcs does; a fixed count below 1 is refused, and one another
+value gives may be 0, for no entries. A repeated container with no
+entries takes only the bits of its copies' <tt class="docutils literal">Offset</tt>.</p>
+<p>Why no option for XTCE 1.3: its schema says the count is the
+&quot;number of appearances&quot;, that &quot;A Count of 1 indicates no
+repetition&quot;, and that it &quot;must be positive where 1 is the same as
+not specifying a RepeatEntry&quot; (XTCE 1.3 schema, <tt class="docutils literal">RepeatType</tt>, line
+5551, and its <tt class="docutils literal">Count</tt>, line 5556); <tt class="docutils literal">ArgumentRepeatType</tt> is
+&quot;Identical to RepeatType&quot; (line 5568). The Element Description
+conflicts with it: it makes a count of one two entries, the entry
+and one repeat (660.1-G-2, 4.3.4.8.10.3.2, p. 4-148, and 5.3.3, p.
+5-8). tcs-xtce follows the schema: the XTCE 1.3 specification makes
+the schema its normative part (clause 2, p. 1, and 6.3, p. 16), and
+660.1-G-2 is an Informational Report. Earlier versions had a
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for the point, <tt class="docutils literal"><span class="pre">repeat-count</span></tt>, which
+refused every <tt class="docutils literal">RepeatEntry</tt> by default; its reading <tt class="docutils literal"><span class="pre">count-all</span></tt>,
+tcs-xtce 0's, is what tcs-xtce now always does for XTCE 1.3, and its
+reading <tt class="docutils literal"><span class="pre">count-extra</span></tt> is gone for XTCE 1.3.</p>
+<p>In an XTCE 1.2 document the point is open, as XTCE 1.2's &quot;the count
+of repeated structures&quot; (XTCE 1.2 schema, lines 5196 and 5201) fits
+both readings. By default tcs-xtce refuses an XTCE 1.2
+<tt class="docutils literal">RepeatEntry</tt> as unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">repeat-count-12:reject</span></tt>); <tt class="docutils literal"><span class="pre">repeat-count-12:count-all</span></tt> takes the
+count as the number of entries, as XTCE 1.3 says, and
+<tt class="docutils literal"><span class="pre">repeat-count-12:count-extra</span></tt> as the number of repeats after the
+first, as the Element Description says, so that 1 is two entries and
+0 one: one is added to the count as the document is converted to XTCE
+1.3, to a <tt class="docutils literal">FixedValue</tt>, to each value of a <tt class="docutils literal">DiscreteLookupList</tt>,
+and to the intercept of a <tt class="docutils literal">DynamicValue</tt>'s <tt class="docutils literal">LinearAdjustment</tt>.</p>
 </li>
 <li><p id="reading-contradictory-16"><tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Offset</tt> (<a class="reference external" href="xtce-issues.html#contradictory-16">contradictory 16</a>). tcs-xtce: 0, as the
 schema says, with no gap after the last repeat.</p>
@@ -14832,8 +14928,7 @@ containers&quot; and what such a one includes isn't decided yet; so are a
 repeated <tt class="docutils literal">ContainerRefEntry</tt> to the abstract container and a
 derived container with a <tt class="docutils literal">BinaryEncoding</tt> with checks or transform
 algorithms (see <a class="reference internal" href="#not-implemented">Not implemented</a>). A derived container's own
-<tt class="docutils literal">SizeInBits</tt> is <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">union-size</span></tt>'s reading
-(<a class="reference internal" href="#reading-incomplete-41">reading-incomplete-41</a>). Yamcs 5.14.2 includes every derived
+<tt class="docutils literal">SizeInBits</tt> is its extent, as <a class="reference internal" href="#reading-incomplete-41">reading-incomplete-41</a> says. Yamcs 5.14.2 includes every derived
 container that matches, as tcs-xtce does, without comparing their
 bits: its <tt class="docutils literal">SequenceContainerProcessor.extract</tt> reads each from the
 same bit and goes on from the furthest bit any of them reached,
@@ -14864,24 +14959,31 @@ is known to read the point so.</p>
 </li>
 </ol>
 <ol class="arabic" start="43">
-<li><p id="reading-contradictory-43"><strong>The stream example's sync pattern</strong> (<a class="reference external" href="xtce-issues.html#contradictory-43">contradictory 43</a>). By
-default tcs-xtce refuses as unsupported a <tt class="docutils literal">SyncPattern</tt> whose
-<tt class="docutils literal">pattern</tt> holds more than its <tt class="docutils literal">patternLengthInBits</tt>
-(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">sync-pattern-length:reject</span></tt>): one with a one bit
-at or above that length, or written in more octets than the length
-needs. <tt class="docutils literal">xs:hexBinary</tt> writes whole octets, so zeros on the left
-that only fill out the last octet, such as those of <tt class="docutils literal">1D</tt> with a
-length of 5, are not more. Under
-<tt class="docutils literal"><span class="pre">sync-pattern-length:truncate-left</span></tt>, tcs-xtce 0's reading, the
-pattern is truncated from the left to its length, as the schema says
-(XTCE 1.3 schema, <tt class="docutils literal">SyncPatternType</tt>'s <tt class="docutils literal">patternLengthInBits</tt>,
-line 3107), so the example's pattern is <tt class="docutils literal">1D</tt>, surely not what was
-meant (see Streams under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>);
-<tt class="docutils literal"><span class="pre">sync-pattern-length:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too.</p>
-<p>A reading that takes the whole pattern, as the example surely means,
-is not offered, as it would contradict the schema's explicit rule; a
+<li><p id="reading-contradictory-43"><strong>The stream example's sync pattern</strong> (<a class="reference external" href="xtce-issues.html#contradictory-43">contradictory 43</a>). tcs-xtce
+truncates a <tt class="docutils literal">SyncPattern</tt>'s <tt class="docutils literal">pattern</tt> from the left to its
+<tt class="docutils literal">patternLengthInBits</tt>, always, dropping its most significant bits,
+so the Element Description's example pattern <tt class="docutils literal">1ACFFC1D</tt> with a
+length of 8 is <tt class="docutils literal">1D</tt> (see Streams under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). A
 document that means the whole marker gives <tt class="docutils literal">patternLengthInBits</tt>
 its whole length.</p>
+<p>Why no option: both schemas say that the pattern, and the mask, are
+truncated from the left to their lengths (XTCE 1.3 schema,
+<tt class="docutils literal">SyncPatternType</tt>'s <tt class="docutils literal">patternLengthInBits</tt>, line 3107, and
+<tt class="docutils literal">maskLengthInBits</tt>, line 3102; XTCE 1.2 schema, lines 2964 and
+2959), and the same schema says what truncating from the left
+means, for a binary <tt class="docutils literal">initialValue</tt>: &quot;Extra bits are truncated from
+the MSB (leftmost)&quot; (XTCE 1.3 schema, <tt class="docutils literal">BinaryDataType</tt>, lines 3351
+and 3365; XTCE 1.2 schema, lines 3198 and 3212), as the Element
+Description does (660.1-G-2, 4.3.2.4.5.2, p. 4-90). The Element
+Description's stream example conflicts with it: it gives the 32-bit
+marker <tt class="docutils literal">1ACFFC1D</tt> a <tt class="docutils literal">patternLengthInBits</tt> of 8, and surely means
+the whole marker (660.1-G-2, 4.3.6, p. 4-156). tcs-xtce follows the
+schema: the XTCE 1.3 specification makes the schema its normative
+part (clause 2, p. 1, and 6.3, p. 16), and 660.1-G-2 is an
+Informational Report. Earlier versions had a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt>
+option for the point, <tt class="docutils literal"><span class="pre">sync-pattern-length</span></tt>, which refused such a
+pattern by default; its reading <tt class="docutils literal"><span class="pre">truncate-left</span></tt>, tcs-xtce 0's, is
+what tcs-xtce now always does.</p>
 </li>
 <li><p id="reading-contradictory-44"><strong>An</strong> <tt class="docutils literal">IncludeCondition</tt> <strong>the 5.5 example doesn't have</strong>
 (<a class="reference external" href="xtce-issues.html#contradictory-44">contradictory 44</a>). No reading needed: tcs-xtce reads the entry as
@@ -14947,31 +15049,29 @@ by criteria on its own values, which the generated code and the
 run-time codec don't yet check after a packet's entries.</p>
 </li>
 <li><p id="reading-contradictory-61"><strong>The inheritance example's abstract packet</strong> (<a class="reference external" href="xtce-issues.html#contradictory-61">contradictory 61</a>).
-By default tcs-xtce follows the schema: an abstract container or
-meta-command is never a packet (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">abstract-packet:reject</span></tt>). The document isn't refused, as the
-readings differ only in what a program asks of the container: the
-generated code has no packet for it, the run-time codec refuses to
-pack one as unsupported, naming <tt class="docutils literal"><span class="pre">abstract-packet:pack</span></tt>, and
-decoding a packet whose deepest match is abstract fails with
-<tt class="docutils literal">NoMatch</tt>. tcs-xtce 0 did the same, which <tt class="docutils literal"><span class="pre">abstract-packet:tcsxtce-0</span></tt>
-and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give.</p>
-<p><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">abstract-packet:pack</span></tt> reads the Green Book's
-inheritance example, whose abstract <tt class="docutils literal">MyPacket1</tt> &quot;constructs a packet
-with the three entries: ID, Length, and Volt&quot; (660.1-G-2, 4.3.4.9.5.3,
-p. 4-154): an abstract container or meta-command is a packet of its
-own entries, with its bases', as a concrete one is. The generated code
-has a packet for it, and it is a member of its kind, so that decoding
-may end at it; the run-time codec packs it, and unpacking it still
-classifies a packet as one of those derived from it, as it does an
-abstract one, the packet being the abstract container itself where
-none of theirs holds. Everything tcs-xtce asks of a concrete
-container or meta-command is then asked of it too, such as a value
-for each argument it sends (<a class="reference external" href="xtce-issues.html#undefined-37">undefined 37</a>). It changes nothing of
-a <tt class="docutils literal">ContainerRefEntry</tt> to an abstract container
-(<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>), or of a <tt class="docutils literal">BlockMetaCommand</tt>'s step that names
-an abstract meta-command, which is refused under every resolution
-(<a class="reference external" href="xtce-issues.html#undefined-60">undefined 60</a>).</p>
+tcs-xtce follows the schema: an abstract container or meta-command is
+never a packet. The document isn't refused, as the point bears only
+on what a program asks of the container: the generated code has no
+packet for it, the run-time codec refuses to pack one as
+unsupported, and decoding a packet whose deepest match is abstract
+fails with <tt class="docutils literal">NoMatch</tt>.</p>
+<p>Why no option: the schema says an abstract container is one of the
+definitions &quot;that are not instantiated, rather only used as bases to
+inherit from&quot; (XTCE 1.3 schema, <tt class="docutils literal">SequenceContainerType</tt>'s
+<tt class="docutils literal">abstract</tt>, line 661), and says the same of an abstract
+meta-command (<tt class="docutils literal">MetaCommandType</tt>'s <tt class="docutils literal">abstract</tt>, line 2102); the
+Element Description's inheritance rules agree (660.1-G-2,
+4.3.4.9.5.2, p. 4-152, rule e). The Element Description's inheritance
+example conflicts with them: its abstract <tt class="docutils literal">MyPacket1</tt> &quot;constructs a
+packet with the three entries: ID, Length, and Volt&quot; (4.3.4.9.5.3, p.
+4-154). tcs-xtce follows the schema: the XTCE 1.3 specification makes
+the schema its normative part (clause 2, p. 1, and 6.3, p. 16), and
+660.1-G-2 is an Informational Report. Earlier versions had a
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for the point, <tt class="docutils literal"><span class="pre">abstract-packet</span></tt>, whose
+reading <tt class="docutils literal">pack</tt> made such a container or meta-command a packet of
+its own entries; it is gone, and with it <tt class="docutils literal"><span class="pre">abstract-packet-check</span></tt>
+(<a class="reference internal" href="#reading-undefined-178">reading-undefined-178</a>). Its reading <tt class="docutils literal">reject</tt>, tcs-xtce 0's, is
+what tcs-xtce now always does.</p>
 </li>
 </ol>
 <ol class="arabic" start="79">
@@ -15062,29 +15162,60 @@ replaces the <tt class="docutils literal"><span class="pre">--resolve-open</span
 whose <tt class="docutils literal"><span class="pre">own-arguments</span></tt> reading is gone.</p>
 </li>
 <li><p id="reading-contradictory-24"><strong>Whether</strong> <tt class="docutils literal">ArgumentAssignmentList</tt> <strong>is required</strong>
-(<a class="reference external" href="xtce-issues.html#contradictory-24">contradictory 24</a>). tcs-xtce follows the schema, whose
-<tt class="docutils literal">ArgumentAssignmentList</tt> has <tt class="docutils literal"><span class="pre">minOccurs=&quot;0&quot;</span></tt>: it may be left out,
-and the derived meta-command then assigns none of its bases'
-arguments. The annotation of <tt class="docutils literal">BaseMetaCommandType</tt> calls the list
-required. The readings differ on a <tt class="docutils literal">BaseMetaCommand</tt> with no
-<tt class="docutils literal">ArgumentAssignmentList</tt>; one that assigns only some of the base's
-arguments is valid under both, as the list, when given, needs only
-one <tt class="docutils literal">ArgumentAssignment</tt>.</p>
-<p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-assignments:reject</span></tt>); the reading
-above is <tt class="docutils literal"><span class="pre">base-assignments:optional</span></tt>, which
-<tt class="docutils literal"><span class="pre">base-assignments:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+(<a class="reference external" href="xtce-issues.html#contradictory-24">contradictory 24</a>). tcs-xtce takes a <tt class="docutils literal">BaseMetaCommand</tt> with no
+<tt class="docutils literal">ArgumentAssignmentList</tt>, always: the derived meta-command then
+assigns none of its bases' arguments. One that assigns only some of
+the base's arguments is taken too, as the list, when given, needs
+only one <tt class="docutils literal">ArgumentAssignment</tt>.</p>
+<p>Why no option: the schema gives <tt class="docutils literal">ArgumentAssignmentList</tt>
+<tt class="docutils literal"><span class="pre">minOccurs=&quot;0&quot;</span></tt> (XTCE 1.3 schema, line 1760; XTCE 1.2 schema, line
+1701), and no <tt class="docutils literal">appinfo</tt> rule requires it. The specification makes
+the schema and its <tt class="docutils literal">appinfo</tt> rules what a compliant document must
+meet (XTCE 1.3, clause 2, p. 1, and 6.3, p. 16), so the annotation of
+<tt class="docutils literal">BaseMetaCommandType</tt> that calls the list required (XTCE 1.3
+schema, line 1757; XTCE 1.2 schema, line 1698), which is
+documentation, makes no document without it invalid. The Element
+Description agrees: a child's assignments apply &quot;if present&quot;
+(660.1-G-2, Table 4-20, p. 4-164), and two of its examples derive a
+meta-command without the list (4.4.5.2.4.1, p. 4-165, and 5.6.3.2, p.
+5-23). Earlier versions had a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for the
+point, <tt class="docutils literal"><span class="pre">base-assignments</span></tt>, which refused such a meta-command by
+default; its reading <tt class="docutils literal">optional</tt>, tcs-xtce 0's, is what tcs-xtce now
+always does.</p>
 </li>
 <li><p id="reading-contradictory-25"><strong>Inheriting a</strong> <tt class="docutils literal">CommandContainer</tt> (<a class="reference external" href="xtce-issues.html#contradictory-25">contradictory 25</a>). tcs-xtce:
 a meta-command without a <tt class="docutils literal">CommandContainer</tt> has its base's, and a
 <tt class="docutils literal">CommandContainer</tt> without a <tt class="docutils literal">BaseContainer</tt> doesn't extend the
-base's container, as the Element Description says;
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-container-base:extend</span></tt> makes it extend it, as
-Yamcs reads it.</p>
-<p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-container-base:reject</span></tt>); the reading
-above is <tt class="docutils literal"><span class="pre">command-container-base:no-extend</span></tt>, which
-<tt class="docutils literal"><span class="pre">command-container-base:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
+base's container, as the Element Description says: the command's
+packet is its own entries alone, though it keeps its base's
+arguments and assignments.</p>
+<p>Why no option: the Element Description says a meta-command's
+<tt class="docutils literal">CommandContainer</tt> is &quot;only inherited if the BaseContainer is
+explicitly set&quot; (660.1-G-2, 4.4.5.2.3.4, p. 4-164), and &quot;Otherwise,
+it is not inherited&quot; (Table 4-20, p. 4-164), and that the
+<tt class="docutils literal">BaseContainer</tt> must be given for the child command to inherit its
+parent's entries (5.6.2, p. 5-20). The schema makes the
+<tt class="docutils literal">BaseContainer</tt> optional, with no default (XTCE 1.3 schema,
+<tt class="docutils literal">CommandContainerType</tt>'s <tt class="docutils literal">BaseContainer</tt>, line 1881), and its
+annotation (line 1883) speaks only of one that is there; the XTCE 1.3
+specification says only that arguments are inherited (6.1.3.2.1, p.
+14). One sentence of the Element Description conflicts with the
+schema: that &quot;it is required by the XTCE syntax&quot; to give the
+<tt class="docutils literal">BaseContainer</tt> (4.4.5.2.4.1, p. 4-165), which would make such a
+document invalid. tcs-xtce follows the schema, whose <tt class="docutils literal"><span class="pre">minOccurs=&quot;0&quot;</span></tt>
+allows it: the XTCE 1.3 specification makes the schema its normative
+part (clause 2, p. 1, and 6.3, p. 16), and 660.1-G-2 is an
+Informational Report. Earlier versions had a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option
+for the point, <tt class="docutils literal"><span class="pre">command-container-base</span></tt>, which refused such a
+document by default; its reading <tt class="docutils literal"><span class="pre">no-extend</span></tt>, tcs-xtce 0's, is what
+tcs-xtce now always does.</p>
+<p><tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">command-container-base:yamcs</span></tt> makes such a
+<tt class="docutils literal">CommandContainer</tt> extend its base's container, as Yamcs does: its
+<tt class="docutils literal">MetaCommandContainerProcessor.encode</tt> encodes a meta-command's
+<tt class="docutils literal">BaseMetaCommand</tt> first whenever it has one, whatever its
+<tt class="docutils literal">CommandContainer</tt>'s <tt class="docutils literal">BaseContainer</tt> says, and reads that
+<tt class="docutils literal">BaseContainer</tt> only for a meta-command with no <tt class="docutils literal">BaseMetaCommand</tt>
+(checked at Yamcs 5.14.2, lines 38 to 54).</p>
 </li>
 </ol>
 <ol class="arabic" start="62">
@@ -15305,24 +15436,43 @@ p. 16), which has only the <tt class="docutils literal">ArgumentAssignmentList</
 nothing to read; tcs-xtce's refusal already says what to write.</p>
 </li>
 </ol>
-<ol class="arabic simple" start="80">
+<ol class="arabic" start="80">
 <li><p id="reading-contradictory-80"><tt class="docutils literal">CommandContainer</tt> <strong>extending another than its</strong>
-<tt class="docutils literal">BaseMetaCommand</tt>'s (<a class="reference external" href="xtce-issues.html#contradictory-80">contradictory 80</a>). A <tt class="docutils literal">CommandContainer</tt> of
-a meta-command with a <tt class="docutils literal">BaseMetaCommand</tt> whose <tt class="docutils literal">BaseContainer</tt>
-names a container other than its <tt class="docutils literal">BaseMetaCommand</tt>'s (or, through
-bases with no <tt class="docutils literal">CommandContainer</tt> of their own, theirs) is rejected
-by default (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-base-other:reject</span></tt>), as the
-schema's annotation and the Green Book (4.4.5.2.4.1, p. 4-165) say
-it names the <tt class="docutils literal">BaseMetaCommand</tt>'s, while the schema's type and the
-same paragraph allow any container. <tt class="docutils literal"><span class="pre">command-base-other:named</span></tt>
-follows the schema's type: it takes the container named as its only
-base, a reading of tcs-xtce's own where nothing says more: the packet
-is that container's entries, then its own, and the
-<tt class="docutils literal">BaseMetaCommand</tt>'s container isn't included, though its arguments
-and argument assignments are still inherited. The container named
-must be one the meta-command may extend, such as a
-<tt class="docutils literal">CommandContainerSet</tt> container or a telemetry container: another
-meta-command's is private to it, and refused (<a class="reference external" href="xtce-issues.html#undefined-73">undefined 73</a>). A
+<tt class="docutils literal">BaseMetaCommand</tt>'s (<a class="reference external" href="xtce-issues.html#contradictory-80">contradictory 80</a>). A <tt class="docutils literal">CommandContainer</tt>
+of a meta-command with a <tt class="docutils literal">BaseMetaCommand</tt> whose <tt class="docutils literal">BaseContainer</tt>
+names another meta-command's <tt class="docutils literal">CommandContainer</tt> than its
+<tt class="docutils literal">BaseMetaCommand</tt>'s (or, through bases with no <tt class="docutils literal">CommandContainer</tt>
+of their own, theirs) is always refused as unsupported, whatever the
+options: the schema makes a meta-command's <tt class="docutils literal">CommandContainer</tt>
+private &quot;except as referred to in BaseMetaCommand&quot; (XTCE 1.3
+schema, <tt class="docutils literal">MetaCommandType</tt>, line 2039), so XTCE gives such a
+reference no meaning. The Element Description's &quot;A
+MetaCommand/CommandContainer can extend another
+MetaCommand/CommandContainer&quot; (660.1-G-2, 4.4.5.2.4.1, p. 4-165),
+read as covering this case, conflicts with the schema; tcs-xtce
+follows the schema, as the XTCE 1.3 specification makes the schema
+its normative part (clause 2, p. 1, and 6.3, p. 16), and 660.1-G-2 is
+an Informational Report.</p>
+<p>Where the <tt class="docutils literal">BaseContainer</tt> names a container of a
+<tt class="docutils literal">CommandContainerSet</tt> or of telemetry, the point is open: such a
+document is refused by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">command-base-other:reject</span></tt>), as the schema's annotation of the
+<tt class="docutils literal">BaseContainer</tt> (XTCE 1.3 schema, line 1883) says that it names the
+<tt class="docutils literal">BaseMetaCommand</tt>'s container, while the generic meaning of a
+<tt class="docutils literal">BaseContainer</tt>, to extend the container it names (XTCE 1.3 schema,
+<tt class="docutils literal">BaseContainerType</tt>, line 442; XTCE 1.3, 6.1.3.2.3, p. 15), allows
+any container. The document is not invalid: the annotation is
+documentation, and no validity rule of the schema or its <tt class="docutils literal">appinfo</tt>
+forbids it, though the Element Description calls the reference to the
+parent's container &quot;required by the XTCE syntax&quot; (660.1-G-2,
+4.4.5.2.4.1, p. 4-165). <tt class="docutils literal"><span class="pre">command-base-other:named</span></tt> takes the
+container named as its only base, as the Element Description's
+4.4.5.2.4.6 (p. 4-167) allows &quot;another SequenceContainer or
+CommandContainerSet/CommandContainer&quot;, and its inheritance rules
+then give the meaning: the packet is that container's entries, then
+its own, and the <tt class="docutils literal">BaseMetaCommand</tt>'s container isn't included,
+though its arguments and argument assignments are still inherited
+(660.1-G-2, 4.4.5.2.3.4, rule c), and Table 4-20, p. 4-164). A
 command that includes such a meta-command's container reads it the
 same way.</p>
 </li>
@@ -15483,62 +15633,99 @@ sentence (6.1.2.6.1, p. 11) is garbled on its own terms, ending with an
 operand where an operator is meant; no document is read differently by the
 two, only accepted or not.</p>
 </li>
-<li><p id="reading-contradictory-32"><strong>What a name may hold</strong> (<a class="reference external" href="xtce-issues.html#contradictory-32">contradictory 32</a>). Every reading
-follows the XTCE 1.2 and 1.3 schemas' <tt class="docutils literal">NameType</tt> as far as it
-goes: a name with <tt class="docutils literal">.</tt>, <tt class="docutils literal">[</tt>, <tt class="docutils literal">]</tt>, <tt class="docutils literal">:</tt>, <tt class="docutils literal">/</tt>, a space, a tab
-or a line break, or an empty one, is an issue. Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">name-characters:permissive</span></tt>, tcs-xtce 0's reading, a name may hold
-any other character, as <tt class="docutils literal">NameType</tt> says.</p>
-<p>By default tcs-xtce refuses as unsupported a name with a character
-the schema allows and the specification's text doesn't
-(<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">name-characters:reject</span></tt>): any but the letters of
-either case, digits, <tt class="docutils literal">_</tt>, <tt class="docutils literal">-</tt> and <tt class="docutils literal">\</tt>. The reading of tcs-xtce
-0 is <tt class="docutils literal"><span class="pre">name-characters:permissive</span></tt>, which
-<tt class="docutils literal"><span class="pre">name-characters:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give too.</p>
-<p>The specification's own set isn't offered as a reading: read
-literally, its &quot;numeric, a-z letters, underscores, hyphens, or
-backslashes&quot; (XTCE 1.2 specification, p. 5) refuses an uppercase letter, and
-so almost every document.</p>
+<li><p id="reading-contradictory-32"><strong>What a name may hold</strong> (<a class="reference external" href="xtce-issues.html#contradictory-32">contradictory 32</a>). tcs-xtce follows the
+XTCE 1.2 and 1.3 schemas' <tt class="docutils literal">NameType</tt>, always: a name with <tt class="docutils literal">.</tt>,
+<tt class="docutils literal">[</tt>, <tt class="docutils literal">]</tt>, <tt class="docutils literal">:</tt>, <tt class="docutils literal">/</tt>, a space, a tab or a line break, or an
+empty one, is an issue, and a name may hold any other character.</p>
+<p>Why no option: the specification says that its schema is normative,
+and that &quot;A compliant database is an XML file that complies with this
+schema&quot; (XTCE 1.3, clause 2, p. 1; the Overview, p. viii, and 6.3,
+p. 16, say the same, 6.3 adding the rules of the schema's <tt class="docutils literal">appinfo</tt>
+annotations). <tt class="docutils literal">NameType</tt>'s pattern is the schema's rule for
+names, and no <tt class="docutils literal">appinfo</tt> narrows it. The &quot;Note on Names&quot; of the
+specification's text (6.1, p. 5, in 1.2 and 1.3 alike), which allows
+fewer characters, is no validity rule, so a name it leaves out but
+the pattern allows is still compliant, and clause 2 asks a fully
+compliant implementation to read &quot;any databases compliant with this
+specification&quot;. The Note also can't be read literally: it allows
+&quot;a-z letters&quot; and then says names are case sensitive. Earlier
+versions had a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for the point,
+<tt class="docutils literal"><span class="pre">name-characters</span></tt>, which refused such a name by default; its
+reading <tt class="docutils literal">permissive</tt>, tcs-xtce 0's, is what tcs-xtce now always
+does.</p>
 </li>
 </ol>
 <ol class="arabic" start="89">
 <li><p id="reading-contradictory-89"><strong>A one-character name before an index or a member</strong>
-(<a class="reference external" href="xtce-issues.html#contradictory-89">contradictory 89</a>). By default tcs-xtce refuses, as it reads the
-document, a <tt class="docutils literal">parameterRef</tt> or <tt class="docutils literal">outputParameterRef</tt> with an index or
-a member after a name of one character, such as <tt class="docutils literal">a[1]</tt>, <tt class="docutils literal">a.b</tt>,
-<tt class="docutils literal">S/a[1]</tt> or <tt class="docutils literal">/S/a.b[2]</tt>, as the schema's pattern does, naming it and
-saying where it is (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-short-name:reject</span></tt>). Under
-<tt class="docutils literal"><span class="pre">path-short-name:any-name</span></tt> the name may be any <tt class="docutils literal">NameType</tt> name, as
-the type's annotation says, and <tt class="docutils literal">a[1]</tt> names element 1 of the array
-parameter <tt class="docutils literal">a</tt>; tcs-xtce 0 read it so, and
-<tt class="docutils literal"><span class="pre">path-short-name:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it too. With
-a name of two or more characters, as in <tt class="docutils literal">ab[1]</tt> and <tt class="docutils literal">ab.c</tt>, the
-readings agree.</p>
-<p>Under every reading, a reference that neither the pattern nor the
-annotation allows is refused as the document is read, saying what a
-reference is: an empty one, an index that isn't a whole number in
-brackets (<tt class="docutils literal">a[]</tt>, <tt class="docutils literal">a[x]</tt>, <tt class="docutils literal"><span class="pre">a[-1]</span></tt>), a <tt class="docutils literal">.</tt> with no member's name
-after it (<tt class="docutils literal">a.</tt>, <tt class="docutils literal"><span class="pre">a..b</span></tt>), an index or a member in the path before
-the last <tt class="docutils literal">/</tt>, a path that ends in <tt class="docutils literal">/</tt>, <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt> with no
-name, and a name directly after an index of a one-character name
-(<tt class="docutils literal">a[1]x</tt>). A name directly after an index of a longer name, as in
-<tt class="docutils literal">ab[1]c</tt>, which only the pattern allows, is refused too, as the
-document is read, under every reading, with no setting to relax it
-(<a class="reference external" href="xtce-issues.html#undefined-143">undefined 143</a>). A reference with <tt class="docutils literal">:</tt> is
-refused by the schema's pattern whatever this point's reading (see
-<a class="reference internal" href="#reading-contradictory-70">reading-contradictory-70</a>). The
-check doesn't rest on a schema validator's reading of the pattern:
-libxml2's takes <tt class="docutils literal">a[1]x</tt>.</p>
+(<a class="reference external" href="xtce-issues.html#contradictory-89">contradictory 89</a>). tcs-xtce takes a <tt class="docutils literal">parameterRef</tt> or
+<tt class="docutils literal">outputParameterRef</tt> with an index or a member after a name of one
+character, such as <tt class="docutils literal">a[1]</tt>, <tt class="docutils literal">q.w</tt>, <tt class="docutils literal">S/a[1]</tt>, <tt class="docutils literal">/S/a.b[2]</tt> or
+<tt class="docutils literal"><span class="pre">a[1][2].b</span></tt>, and follows it to the array element or aggregate member
+it names, as it does <tt class="docutils literal">ab[1]</tt> and <tt class="docutils literal">ab.c</tt>, always. It departs from
+the pattern of <tt class="docutils literal">ExpandedNameReferenceWithPathType</tt> for exactly this
+case: a schema validator that applies the pattern exactly refuses
+such a value, and tcs-xtce excuses that refusal (see <a class="reference internal" href="#checking-documents-against-omg-s-schema">Checking
+documents against OMG's schema</a>); every other value the pattern
+refuses is still refused.</p>
+<p>Why no option: the normative texts conflict, and the Green Book
+breaks the tie. Against such a reference stands only the type's
+pattern (XTCE 1.3 schema, line 5371). For it stand the type's
+annotation (line 5368), which says arrays and aggregates are
+possible and that the name is a <tt class="docutils literal">NameType</tt>, which may be one
+character (line 5325); the sibling type
+<tt class="docutils literal">ExpandedNameReferenceNoPathType</tt> (line 5355), the same reference
+without a path, whose pattern allows <tt class="docutils literal">a[1]</tt>; the XTCE 1.3
+specification's Note on Names (6.1, p. 5), which reserves <tt class="docutils literal">.</tt> and
+<tt class="docutils literal">[]</tt> for members and indexes whatever the name's length; and the
+Element Description's grammar of such a reference, a name, then an
+optional member or array index (660.1-G-2, 3.3.3.2, p. 3-3). The
+pattern's refusal reads as a fault in how it is built, not as a rule
+meant: its group for indexes and members begins with a second name, so the
+name before an index or a member must be split in two, and one
+character can't be; the same construction lets a name follow an
+index directly, as in <tt class="docutils literal">ab[1]c</tt> (<a class="reference external" href="xtce-issues.html#undefined-143">undefined 143</a>). In XTCE 1.2
+every such reference is a <tt class="docutils literal">NameReferenceType</tt> (XTCE 1.2 schema,
+line 5011, its pattern at line 5016), which allows no index or
+member at all. Earlier versions had a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for
+the point, <tt class="docutils literal"><span class="pre">path-short-name</span></tt>, whose default refused such a
+reference; it is gone.</p>
+<p>A reference that neither the pattern nor the rest of XTCE allows is
+refused as the document is read, saying what a reference is: an
+empty one, an index that isn't a whole number in brackets (<tt class="docutils literal">a[]</tt>,
+<tt class="docutils literal">a[x]</tt>, <tt class="docutils literal"><span class="pre">a[-1]</span></tt>), a <tt class="docutils literal">.</tt> with no member's name after it
+(<tt class="docutils literal">a.</tt>, <tt class="docutils literal"><span class="pre">a..b</span></tt>), an index or a member in the path before the last
+<tt class="docutils literal">/</tt>, a path that ends in <tt class="docutils literal">/</tt>, <tt class="docutils literal">.</tt> or <tt class="docutils literal">..</tt> with no name, and a
+name directly after an index of a one-character name (<tt class="docutils literal">a[1]x</tt>). A
+name directly after an index of a longer name, as in <tt class="docutils literal">ab[1]c</tt>,
+which only the pattern allows, is refused too, as the document is
+read, with no setting to relax it (<a class="reference external" href="xtce-issues.html#undefined-143">undefined 143</a>). A reference
+with <tt class="docutils literal">:</tt> is refused by the schema's pattern (see
+<a class="reference internal" href="#reading-contradictory-70">reading-contradictory-70</a>). The check doesn't rest on a schema
+validator's reading of the pattern: libxml2 2.15.2's takes <tt class="docutils literal">a[1]</tt>
+and <tt class="docutils literal">a[1]x</tt> alike, through a fault in how it matches such
+patterns.</p>
 </li>
 </ol>
 <ol class="arabic" start="33">
-<li><p id="reading-contradictory-33"><strong>The default</strong> <tt class="docutils literal">rangeForm</tt> (<a class="reference external" href="xtce-issues.html#contradictory-33">contradictory 33</a>). tcs-xtce follows
-the schema, <tt class="docutils literal">outside</tt>; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">range-form:inside</span></tt>
-takes the Element Description's.</p>
-<p>By default tcs-xtce refuses a document that relies on this point as
-unsupported (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">range-form:reject</span></tt>); the reading above is
-<tt class="docutils literal"><span class="pre">range-form:outside</span></tt>, which <tt class="docutils literal"><span class="pre">range-form:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>
-give too.</p>
+<li><p id="reading-contradictory-33"><strong>The default</strong> <tt class="docutils literal">rangeForm</tt> (<a class="reference external" href="xtce-issues.html#contradictory-33">contradictory 33</a>). tcs-xtce takes
+an alarm range without a <tt class="docutils literal">rangeForm</tt> as of the outside form, the
+schema's default, always: a value outside it is in alarm.</p>
+<p>Why no option: both schemas give <tt class="docutils literal">rangeForm</tt> the default
+<tt class="docutils literal">outside</tt>, on <tt class="docutils literal">AlarmRangesType</tt> and on <tt class="docutils literal">MultiRangeType</tt> alike
+(XTCE 1.3 schema, lines 5791 and 6160; XTCE 1.2 schema, lines 5411
+and 5742), and an XML Schema attribute default is what a document
+that leaves the attribute out has; the annotations of both call
+<tt class="docutils literal">outside</tt> the default too. The Element Description agrees in
+4.3.2.3.7.2.1 (p. 4-58) and 4.3.2.3.8.1 (p. 4-64, &quot;the opposite of
+its default, to inside&quot;), but conflicts with it in two sentences,
+4.3.2.3.7.6 (p. 4-62) and the last of 4.3.2.3.8.1 (p. 4-64), which
+call inside &quot;the default&quot;. tcs-xtce follows the schema: the XTCE 1.3
+specification makes the schema its normative part (clause 2, p. 1,
+and 6.3, p. 16), and 660.1-G-2 is an Informational Report. Earlier
+versions had a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for the point,
+<tt class="docutils literal"><span class="pre">range-form</span></tt>, which refused such a range by default; its reading
+<tt class="docutils literal">outside</tt>, tcs-xtce 0's, is what tcs-xtce now always does, and its
+reading <tt class="docutils literal">inside</tt> is gone.</p>
 </li>
 <li><p id="reading-contradictory-34"><strong>A received value outside its</strong> <tt class="docutils literal">ValidRange</tt>
 (<a class="reference external" href="xtce-issues.html#contradictory-34">contradictory 34</a>). tcs-xtce fails on invalid data, so decoding
@@ -15971,39 +16158,6 @@ first name after it is a SpaceSystem's within that root, as <tt class="docutils 
 is the top directory of a Unix file system. Source: the Element
 Description's &quot;Unix-like&quot; paths (3.3.3.1).</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">abstract-packet</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>An abstract container or meta-command is no packet: the generated
-code has none for it, the run-time codec refuses to pack one, and
-decoding a packet whose deepest match is abstract fails with
-<tt class="docutils literal">NoMatch</tt> (<a class="reference external" href="xtce-issues.html#contradictory-61">contradictory 61</a>). No document is refused, as the
-readings differ only in what a program asks of it. <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
-takes it.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">pack</tt></td>
-<td>An abstract container or meta-command is a packet of its own
-entries, encoded and decoded as a concrete one is. Source: the
-Green Book, 4.3.4.9.5.3, p. 4-154.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">abstract-packet-check</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>Under <tt class="docutils literal"><span class="pre">abstract-packet:pack</span></tt>, an abstract container or meta-command
-with a check whose field only those derived from it hold is refused,
-as XTCE doesn't say what a packet of it alone does with the check
-(<a class="reference external" href="xtce-issues.html#undefined-178">undefined 178</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">runtime-error</span></tt></td>
-<td>Decoding or encoding a packet that is the abstract container alone
-fails with <tt class="docutils literal">Mismatch</tt>, naming the check and its field.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">ignore</tt></td>
-<td>Such a packet is read and written without the check, with a
-warning, as <tt class="docutils literal"><span class="pre">check-location:ignore</span></tt> reads a check that names no
-field (<a class="reference external" href="xtce-issues.html#undefined-104">undefined 104</a>).</td>
-</tr>
 <tr><td><tt class="docutils literal"><span class="pre">alarm-context-count</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>An alarm with more than one definition (<tt class="docutils literal">ContextAlarm</tt> or
@@ -16350,18 +16504,6 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 <td><tt class="docutils literal">revert</tt></td>
 <td>Losing the lock undoes the inversion. Source: tcs-xtce's own.</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">base-assignments</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A <tt class="docutils literal">BaseMetaCommand</tt> with no <tt class="docutils literal">ArgumentAssignmentList</tt> is refused
-as unsupported (<a class="reference external" href="xtce-issues.html#contradictory-24">contradictory 24</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">optional</tt></td>
-<td>It is taken: the derived meta-command assigns none of its bases'
-arguments. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
-Source: the schema's <tt class="docutils literal">BaseMetaCommandType</tt>, whose
-<tt class="docutils literal">ArgumentAssignmentList</tt> has <tt class="docutils literal"><span class="pre">minOccurs=&quot;0&quot;</span></tt>.</td>
-</tr>
 <tr><td><tt class="docutils literal"><span class="pre">bcd-bits</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>BCD and packed BCD whose size isn't a multiple of 4 bits are refused
@@ -16475,23 +16617,6 @@ or its <tt class="docutils literal">initialValue</tt>. It was the default before
 <td>The step gives every argument its value; one it leaves out is an
 issue. Source: the schema's <tt class="docutils literal">BlockMetaCommandType</tt>, whose values
 are &quot;fully specified&quot;.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">boolean-strings</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A boolean held as a string without a <tt class="docutils literal">oneStringValue</tt> or a
-<tt class="docutils literal">zeroStringValue</tt> is rejected, and so is a value written <tt class="docutils literal">True</tt> or
-<tt class="docutils literal">False</tt> of a boolean type that gives no string for it.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">capitalized</tt></td>
-<td>A boolean held as a string without <tt class="docutils literal">oneStringValue</tt> or
-<tt class="docutils literal">zeroStringValue</tt> is <tt class="docutils literal">True</tt> or <tt class="docutils literal">False</tt>, as every version of the
-schema says (<a class="reference external" href="xtce-issues.html#contradictory-39">contradictory 39</a>). It was the default before 1.0;
-<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">lowercase</tt></td>
-<td>It is <tt class="docutils literal">true</tt> or <tt class="docutils literal">false</tt>, as the Element Description says.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">boolean-value</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -17078,35 +17203,21 @@ resolution, as a reading would cost too much (see
 <tr><td><tt class="docutils literal"><span class="pre">command-base-other</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A <tt class="docutils literal">CommandContainer</tt> of a meta-command with a
-<tt class="docutils literal">BaseMetaCommand</tt> that extends a container other than its
-<tt class="docutils literal">BaseMetaCommand</tt>'s is refused as unsupported, as XTCE's
+<tt class="docutils literal">BaseMetaCommand</tt> that extends a container of a
+<tt class="docutils literal">CommandContainerSet</tt> or of telemetry, rather than its
+<tt class="docutils literal">BaseMetaCommand</tt>'s, is refused as unsupported, as XTCE's
 documents disagree on whether it is allowed, and don't say
 whether the <tt class="docutils literal">BaseMetaCommand</tt>'s container is then included too
-(<a class="reference external" href="xtce-issues.html#contradictory-80">contradictory 80</a>).</td>
+(<a class="reference external" href="xtce-issues.html#contradictory-80">contradictory 80</a>). One that extends another meta-command's
+container is refused under every reading.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">named</tt></td>
 <td>The container it names is its only base; the
 <tt class="docutils literal">BaseMetaCommand</tt>'s container isn't included (see
 <a class="reference internal" href="#reading-contradictory-80">reading-contradictory-80</a>). Source: the schema's type of
-<tt class="docutils literal">BaseContainer</tt>, which takes any container, and tcs-xtce's own
-for what it includes.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">command-container-base</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A <tt class="docutils literal">CommandContainer</tt> without a <tt class="docutils literal">BaseContainer</tt> in a meta- command
-with a <tt class="docutils literal">BaseMetaCommand</tt> is rejected.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">no-extend</span></tt></td>
-<td>A <tt class="docutils literal">CommandContainer</tt> without a <tt class="docutils literal">BaseContainer</tt> doesn't extend its
-<tt class="docutils literal">BaseMetaCommand</tt>'s container, as the Element Description says
-(<a class="reference external" href="xtce-issues.html#contradictory-25">contradictory 25</a>; see <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). It was the default before
-1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">extend</tt></td>
-<td>It does, as Yamcs reads it.</td>
+<tt class="docutils literal">BaseContainer</tt>, which takes any container, and the Element
+Description's 4.4.5.2.4.6 and inheritance rules.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">command-criteria</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -17649,29 +17760,6 @@ entry must be the packet's last.</td>
 (<a class="reference external" href="xtce-issues.html#undefined-16">undefined 16</a>). It is the only resolution, as a reading would cost too
 much (see <a class="reference internal" href="#reading-undefined-16">reading-undefined-16</a>).</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">enum-number</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A value of an enumerated type written as a number is rejected, unless it
-is a label whose own value is that number.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">label-first</span></tt></td>
-<td>A value of an enumerated type, written in a comparison, an assignment or
-an <tt class="docutils literal">initialValue</tt>, is one of its labels, or else an integer, one of its
-values (<a class="reference external" href="xtce-issues.html#contradictory-10">contradictory 10</a>). A label that is itself a number wins over a
-value. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">label</tt></td>
-<td>It must be a label, as the schema and the Element Description's
-text say; a number that is no label is refused.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">value-first</span></tt></td>
-<td>A number is a value, even where a label is that number, as an
-example in the Element Description (5.6.2) has it; anything else
-is a label.</td>
-</tr>
 <tr><td><tt class="docutils literal"><span class="pre">enum-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td><tt class="docutils literal">&lt;</tt>, <tt class="docutils literal">&lt;=</tt>, <tt class="docutils literal">&gt;</tt> and <tt class="docutils literal">&gt;=</tt> with a label that stands for more
@@ -17781,19 +17869,6 @@ encoding may meet such a value.</td>
 <td>It is encoded as the infinity of its sign, as IEEE 754 rounds it.
 It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source:
 IEEE 754.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">float-size</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A <tt class="docutils literal">FloatDataEncoding</tt> of a size the 1.3 schema says is only valid
-for other formats -- a 16-bit <tt class="docutils literal">IEEE754_1985</tt> or <tt class="docutils literal">TI</tt>, an 80-bit
-<tt class="docutils literal">IEEE754</tt>, a 128-bit <tt class="docutils literal">IBM</tt> -- is refused as unsupported, as the
-Element Description lists every size for every format
-(<a class="reference external" href="xtce-issues.html#contradictory-6">contradictory 6</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">any-listed-size</span></tt></td>
-<td>Such a size is taken, as the Element Description lists it, and laid
-out as tcs-xtce lays out its format at that size.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">forward-argument-condition</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -18323,18 +18398,6 @@ that such values are &quot;non-normal&quot; (lines 5837 and 5844).</td>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">warning</tt>, <tt class="docutils literal">distress</tt>, <tt class="docutils literal">critical</tt>, <tt class="docutils literal">severe</tt></td>
 <td>It is at that level.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">name-characters</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A name with a character other than a letter of either case, a
-digit, <tt class="docutils literal">_</tt>, <tt class="docutils literal">-</tt> or <tt class="docutils literal">\</tt> is rejected, as the schema allows it
-and the specification's text doesn't (<a class="reference external" href="xtce-issues.html#contradictory-32">contradictory 32</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">permissive</tt></td>
-<td>A name may hold any character but <tt class="docutils literal">.</tt>, <tt class="docutils literal">[</tt>, <tt class="docutils literal">]</tt>, <tt class="docutils literal">:</tt>,
-<tt class="docutils literal">/</tt> and white space. Source: the schema, <tt class="docutils literal">NameType</tt>. It was the
-default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">name-scope</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -18888,19 +18951,6 @@ is in. Source: the Element Description, 3.3.1 b.</td>
 reference is in, but something from one that encloses it, is
 refused as unsupported.</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">path-short-name</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A <tt class="docutils literal">parameterRef</tt> or <tt class="docutils literal">outputParameterRef</tt> with an index or a member
-after a name of one character, such as <tt class="docutils literal">a[1]</tt> or <tt class="docutils literal">S/a.b</tt>, is
-refused as the document is read (<a class="reference external" href="xtce-issues.html#contradictory-89">contradictory 89</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">any-name</span></tt></td>
-<td>The name before an index or a member may be any name, one character
-included. It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.
-Source: the annotation of the schema's
-<tt class="docutils literal">ExpandedNameReferenceWithPathType</tt>, and 660.1-G-2, 3.3.3.2.</td>
-</tr>
 <tr><td><tt class="docutils literal"><span class="pre">percent-change-baseline-negative</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>Every <tt class="docutils literal">ChangeAlarmRanges</tt> with
@@ -18951,20 +19001,6 @@ negative, <tt class="docutils literal">NaN</tt> or <tt class="docutils literal">
 38</a>). It is the only resolution, as no reasonable reading exists
 (see <a class="reference internal" href="#reading-incomplete-38">reading-incomplete-38</a>). tcs-xtce 0 ignored it, which no
 reading gives, so <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes <tt class="docutils literal">reject</tt> too.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">range-form</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>An alarm range without a <tt class="docutils literal">rangeForm</tt> is rejected.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">outside</tt></td>
-<td>An alarm range without a <tt class="docutils literal">rangeForm</tt> is of the outside form, as the
-schema has it (<a class="reference external" href="xtce-issues.html#contradictory-33">contradictory 33</a>). It was the default before
-1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal">inside</tt></td>
-<td>It is of the inside form, as the Element Description has it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">rate-bounds-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -19060,19 +19096,21 @@ XOR; a CRC that isn't a whole number of bytes is refused as
 unsupported. Source: the <tt class="docutils literal">reflectRemainder</tt> attribute's
 annotation.</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">repeat-count</span></tt></td>
+<tr><td><tt class="docutils literal"><span class="pre">repeat-count-12</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>Every <tt class="docutils literal">RepeatEntry</tt> is rejected, as the readings differ by one on every
-count.</td>
+<td>An XTCE 1.2 <tt class="docutils literal">RepeatEntry</tt> is refused as unsupported, as the
+readings of its <tt class="docutils literal">Count</tt> differ by one on every count
+(<a class="reference external" href="xtce-issues.html#contradictory-15">contradictory 15</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">count-all</span></tt></td>
-<td>A <tt class="docutils literal">RepeatEntry</tt> <tt class="docutils literal">Count</tt> is the number of entries (<a class="reference external" href="xtce-issues.html#contradictory-15">contradictory
-15</a>). It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+<td>Its <tt class="docutils literal">Count</tt> is the number of entries, as XTCE 1.3 says.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">count-extra</span></tt></td>
-<td>It is the number of repeats after the first, so 0 is one entry.</td>
+<td>It is the number of repeats after the first, as the Element
+Description says, so 0 is one entry; one is added to it as the
+document is converted to XTCE 1.3.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">repeat-encode</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -19660,20 +19698,6 @@ is counted as under <tt class="docutils literal">consecutive</tt>. Source: the s
 <tt class="docutils literal">SyncStrategyType</tt> annotation, &quot;within a specified number of
 frames&quot; (XTCE 1.3 schema, line 3076).</td>
 </tr>
-<tr><td><tt class="docutils literal"><span class="pre">sync-pattern-length</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A <tt class="docutils literal">SyncPattern</tt> whose <tt class="docutils literal">pattern</tt> holds more than its
-<tt class="docutils literal">patternLengthInBits</tt> is refused as unsupported (<a class="reference external" href="xtce-issues.html#contradictory-43">contradictory
-43</a>): one with a one bit at or above that length, or written in
-more octets than the length needs, <tt class="docutils literal">xs:hexBinary</tt> writing whole
-octets.</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">truncate-left</span></tt></td>
-<td>The pattern is truncated from the left to its length. It was the
-default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it. Source: the schema,
-<tt class="docutils literal">SyncPatternType</tt>'s <tt class="docutils literal">patternLengthInBits</tt>.</td>
-</tr>
 <tr><td><tt class="docutils literal"><span class="pre">time-no-encoding</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A time type without an <tt class="docutils literal">Encoding</tt> that a packet lays out is refused as
@@ -19852,17 +19876,17 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 <tr><td><tt class="docutils literal"><span class="pre">union-size</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A derived container whose criteria hold, laid over the others
-(<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>), and that gives its own
-<tt class="docutils literal">BinaryEncoding</tt>/<tt class="docutils literal">SizeInBits</tt> is refused as unsupported, as XTCE sizes
-the containers laid over one another by their entries alone (<a class="reference external" href="xtce-issues.html#incomplete-41">incomplete
-41</a>).</td>
+(<a class="reference external" href="xtce-issues.html#contradictory-22">contradictory 22</a>), and whose own <tt class="docutils literal">BinaryEncoding</tt>/<tt class="docutils literal">SizeInBits</tt>
+its entries may run past is refused as unsupported, as XTCE doesn't say
+how far the containers laid over one another reach when they do
+(<a class="reference external" href="xtce-issues.html#incomplete-41">incomplete 41</a>).</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">declared-size</span></tt></td>
-<td>Each such container takes its own size, from the start of the
-container that includes the abstract one, and the containers laid
-over one another end at the furthest of their sizes and entries;
-padding lies only where no other's entries are.</td>
+<td>Its size is its extent there too, from the start of the container
+that includes the abstract one, as where the size always holds its
+entries; entries that run past it are read as <tt class="docutils literal"><span class="pre">size-overrun</span></tt>
+says.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">unit-text-space</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -20426,10 +20450,22 @@ inclusive bound is normal, and one at an exclusive bound in alarm.
 Checked in Yamcs's <tt class="docutils literal">XtceStaxReader.readFloatRange</tt>,
 <tt class="docutils literal">DoubleRange.fromXtceComplement</tt>, <tt class="docutils literal">DoubleRange.inRange</tt> and
 <tt class="docutils literal">ParameterAlarmChecker.checkRange</tt>, at Yamcs 5.14.2. Yamcs never
-reads <tt class="docutils literal">rangeForm</tt>; that is not copied, and <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">range-form</span></tt> still says what a range without one is
-(<a class="reference external" href="xtce-issues.html#contradictory-33">contradictory 33</a>). Without it, an inclusive bound is in alarm,
-as the Element Description's example has it (<a class="reference internal" href="#reading-ambiguous-13">reading-ambiguous-13</a>).</td>
+reads <tt class="docutils literal">rangeForm</tt>; that is not copied, and a range without one
+is of the outside form, the schema's default
+(<a class="reference internal" href="#reading-contradictory-33">reading-contradictory-33</a>). Without it, an inclusive bound is
+in alarm, as the Element Description's example has it
+(<a class="reference internal" href="#reading-ambiguous-13">reading-ambiguous-13</a>).</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">command-container-base</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Makes a meta-command's <tt class="docutils literal">CommandContainer</tt> without a
+<tt class="docutils literal">BaseContainer</tt> extend its <tt class="docutils literal">BaseMetaCommand</tt>'s container, as
+Yamcs does: its <tt class="docutils literal">MetaCommandContainerProcessor.encode</tt> encodes
+the <tt class="docutils literal">BaseMetaCommand</tt> first whenever there is one. Checked in
+Yamcs's <tt class="docutils literal">MetaCommandContainerProcessor.java</tt> (lines 38 to 54),
+at Yamcs 5.14.2. Without it, such a container is its own entries
+alone, as the Element Description says
+(<a class="reference internal" href="#reading-contradictory-25">reading-contradictory-25</a>).</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">unit-inheritance</span></tt></td>
 <td><tt class="docutils literal">yamcs</tt></td>
@@ -20703,7 +20739,7 @@ the Element Description say, and documents written for them rely on it.
 statement or issue it bears on.
 Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it:</p>
 <pre class="literal-block">
---resolve-open=command-container-base:extend,negative-size:rest-of-packet
+--resolve-open=negative-size:rest-of-packet
 --resolve-open=calibrated-rounding:half-up,path-scope:upward
 --resolve-open=check-window-start:window-origin
 --resolve-open=spline-point-order:step-above
@@ -20718,6 +20754,7 @@ for Yamcs, every departure it copies:</p>
 --match-implementation=partial-byte-order:yamcs,utf-byte-order:yamcs
 --match-implementation=container-size:yamcs,alarm-bounds:yamcs
 --match-implementation=fixed-value-short:yamcs
+--match-implementation=command-container-base:yamcs
 </pre>
 <p>and for space_packet_parser,
 <tt class="docutils literal"><span class="pre">bit-order:spp,utf-byte-order:spp,partial-byte-order:spp</span></tt>. Nor does
@@ -20834,10 +20871,10 @@ Yamcs's readings (<a class="reference external" href="xtce-issues.html#contradic
 (<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">path-scope:upward</span></tt>), by the user's decision.</td>
 </tr>
 <tr><td>A meta-command always extends its base's container</td>
-<td>Takes Yamcs's reading of the first of the points of
-<a class="reference external" href="xtce-issues.html#contradictory-25">contradictory 25</a>, a <tt class="docutils literal">CommandContainer</tt> without a
-<tt class="docutils literal">BaseContainer</tt> extending its base's, with <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">command-container-base:extend</span></tt>.</td>
+<td>Copies Yamcs's reading of <a class="reference external" href="xtce-issues.html#contradictory-25">contradictory 25</a>, a
+<tt class="docutils literal">CommandContainer</tt> without a <tt class="docutils literal">BaseContainer</tt> extending its
+base's, with <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">command-container-base:yamcs</span></tt>.</td>
 </tr>
 <tr><td>Alarm range bounds and <tt class="docutils literal">rangeForm</tt></td>
 <td>Follows the Element Description on the bounds (<a class="reference external" href="xtce-issues.html#ambiguous-13">ambiguous 13</a>);

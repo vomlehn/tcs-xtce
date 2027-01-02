@@ -126,9 +126,9 @@ fn path_reference_reader(value: &str) -> Judged {
     match path_reference::form(value) {
         Form::Valid => Judged::Taken,
         Form::ShortName { .. } => Judged::Deliberate(
-            "--resolve-open path-short-name:any-name takes a one-character \
-             name before an index or a member, as the type's annotation \
-             does (contradictory 89, decision Q-dp-16)",
+            "tcs-xtce takes a one-character name before an index or a \
+             member, as the type's annotation does (contradictory 89, \
+             decision Q-dp-16)",
         ),
         Form::NameAfterIndex { .. } | Form::Invalid => Judged::Refused,
     }

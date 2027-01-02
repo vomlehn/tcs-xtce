@@ -644,8 +644,9 @@ made from each pattern with libxml2, as the schema check does, and
 holds each verdict against the pattern translated into the ``regex``
 crate's finite-automaton engine. The only pattern libxml2 mis-enforces
 is ``ExpandedNameReferenceWithPathType``'s, and tcs-xtce's reader
-refuses every such reference libxml2 lets through, except the
-one-character name, which ``--resolve-open path-short-name`` decides.
+refuses every such reference libxml2 lets through, except a
+one-character name before an index or a member, which it takes as valid
+(`reading-contradictory-89`_).
 The test fails on any other disagreement, and on any reference the
 reader would then take.
 

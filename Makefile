@@ -369,6 +369,7 @@ changelog-union-check:
 .PHONY: xref-check
 xref-check:
 	$(PYTHON) -I tests/xref_check_test.py
+	$(PYTHON) -I tests/generated_dirs_check.py
 	$(PYTHON) -I tests/xref_check.py
 
 # Every line of code, hand-written or generated, fits in 80 columns.  It comes
