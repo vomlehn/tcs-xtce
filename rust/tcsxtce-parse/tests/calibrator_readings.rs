@@ -948,7 +948,7 @@ fn modulo_sign_rejects_operands_that_may_differ_in_sign() {
 fn negated_modulo(divisor: &str) -> String {
     format!(
         "<MathOperationCalibrator><ValueOperand>0</ValueOperand>\
-         <ThisParameterOperand/><Operator>-</Operator><ValueOperand>\
+         {RAW_X}<Operator>-</Operator><ValueOperand>\
          {divisor}</ValueOperand><Operator>%</Operator>\
          </MathOperationCalibrator>"
     )
