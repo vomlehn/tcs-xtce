@@ -2516,13 +2516,8 @@ time. Entries that may take more bits than the size are read as
 default, <tt class="docutils literal">reject</tt>, such a container is refused, a <tt class="docutils literal">DynamicValue</tt>
 size being judged by the least its value can give; under
 <tt class="docutils literal"><span class="pre">runtime-error</span></tt>, decoding and encoding fail with <tt class="docutils literal">BadSize</tt> in a
-packet whose entries do take more; under <tt class="docutils literal"><span class="pre">entries-win</span></tt>, the size is
-only the least the container takes, and one whose entries take more
-ends where they do. Entries that take more than a fixed size in every
-packet are refused under every reading but <tt class="docutils literal"><span class="pre">entries-win</span></tt>, and under
-<tt class="docutils literal"><span class="pre">entries-win</span></tt> so is a container that may take more than its size and
-has an entry located from its end (<tt class="docutils literal"><span class="pre">referenceLocation=&quot;containerEnd&quot;</span></tt>),
-as the entries after it would move that end. A repeated container's
+packet whose entries do take more. Entries that take more than a fixed
+size in every packet are refused under both. A repeated container's
 size may come only from an earlier entry of the same copy, and each
 copy is padded up to its own: in the demo, each <tt class="docutils literal">SizedRec</tt> in
 <tt class="docutils literal">SizedRecs</tt> is <tt class="docutils literal">SrSize</tt> bytes, and each <tt class="docutils literal">PadRec</tt> 6 bytes whatever
@@ -5201,13 +5196,13 @@ above the field's is set. A size of a packet length field's, as
 a <tt class="docutils literal">DynamicValue</tt> with a <tt class="docutils literal">LinearAdjustment</tt> gives it, sizes data
 that fills the rest of a packet: the demo's <tt class="docutils literal">Tailed</tt> command sizes
 its <tt class="docutils literal">TailData</tt> from <tt class="docutils literal">PacketLength</tt>, less the float after it.</p>
-<p class="last">A <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt> is refused as unsupported by default. The
-schema allows it, as a <tt class="docutils literal">FixedValue</tt> is any <tt class="docutils literal">xs:long</tt>, but XTCE
-gives it no meaning (<a class="reference external" href="xtce-issues.html#undefined-52">undefined 52</a>); Yamcs reads it as the rest of
-the packet, or as what a transform algorithm that decodes it takes
-(see <a class="reference external" href="xtce-extensions.html">Extensions to XTCE in other implementations</a>), and <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">negative-size:rest-of-packet</span></tt> reads it so too. Any other negative size is
-refused.</p>
+<p class="last">A negative <tt class="docutils literal">SizeInBits</tt>, <tt class="docutils literal"><span class="pre">-1</span></tt> among them, is refused as invalid:
+the schema allows it, as a <tt class="docutils literal">FixedValue</tt> is any <tt class="docutils literal">xs:long</tt>, but the
+size is the number of bits the value occupies, which can't be
+negative (<a class="reference internal" href="#reading-undefined-52">reading-undefined-52</a>). Yamcs gives <tt class="docutils literal"><span class="pre">-1</span></tt> a meaning (see
+<a class="reference external" href="xtce-extensions.html">Extensions to XTCE in other implementations</a>), which <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">negative-size:yamcs</span></tt> copies (see <a class="reference internal" href="#matching-other-implementations-match-implementation">Matching other implementations:
+--match-implementation</a>).</p>
 </dd>
 <dt>Times</dt>
 <dd><p class="first"><tt class="docutils literal">AbsoluteTime</tt> and <tt class="docutils literal">RelativeTime</tt> types with an integer or float
@@ -5294,21 +5289,28 @@ go past it. The demo's <tt class="docutils literal">Framed</tt> includes contain
 So is each copy of a repeated container, by its own entries, whose
 size may vary from copy to copy. Entries that overlap (see
 <a class="reference internal" href="#reading-undefined-8">reading-undefined-8</a>) don't change where the size is measured
-from: the container's start, and the padding follows the furthest
-bit they reach, leaving the bits of an earlier entry that a later one
-didn't overwrite as they are.
-A container without a <tt class="docutils literal">BinaryEncoding</tt> has its base container's, as
-the Element Description's Table 4-19 says (&quot;otherwise, child gets
-parent's content if specified&quot;), so a base's <tt class="docutils literal">SizeInBits</tt> sizes the
-whole packet of each container derived from it, not the base's own
-entries. An abstract base container is never a packet itself; a
-concrete one with a <tt class="docutils literal">SizeInBits</tt> that others derive from is
-refused by default, as its own packet would share the size with
-theirs (<a class="reference internal" href="#reading-ambiguous-9">reading-ambiguous-9</a>). Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">inherited-size:shared</span></tt> they share it: its own packet is padded to
-it when no derived container matches, and each derived packet is
-padded to it too, its entries read against it as <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">size-overrun</span></tt> says (<a class="reference internal" href="#reading-incomplete-36">reading-incomplete-36</a>).</p>
+from, and the padding follows the furthest bit they reach, leaving
+the bits of an earlier entry that a later one didn't overwrite as
+they are.
+A derived container's own <tt class="docutils literal">SizeInBits</tt> counts its own entries only,
+not those it inherits, as the Element Description's example of a
+command has it (9.3.2.5, p. 9-7): the size is measured from the start
+of its own entries, where its <tt class="docutils literal">containerEnd</tt> is measured from too,
+its <tt class="docutils literal">containerStart</tt> still being the start of the packet, or of the
+included container (<a class="reference internal" href="#reading-ambiguous-9">reading-ambiguous-9</a>). A container with no base
+counts all its entries. A derived container without a
+<tt class="docutils literal">BinaryEncoding</tt> has its base container's, as the Element
+Description's Table 4-19 says (&quot;otherwise, child gets parent's
+content if specified&quot;), and what that size counts is refused by
+default; <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">inherited-size</span></tt> reads it: as its own
+entries' (<tt class="docutils literal"><span class="pre">inherit-literally</span></tt>), as nothing (<tt class="docutils literal"><span class="pre">not-inherited</span></tt>), or
+as the whole packet, the bases' entries too (<tt class="docutils literal"><span class="pre">whole-packet</span></tt>, which
+tcs-xtce 0 read, and which, as it did, gives a repeated copy and a
+container a command includes or extends no size, neither being a
+packet). A concrete container that others derive from is
+padded to its own size when it is the packet, no derived container
+matching. Entries that may run past a size are read as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-overrun</span></tt> says (<a class="reference internal" href="#reading-incomplete-36">reading-incomplete-36</a>).</p>
 </dd>
 <dt>Error detection</dt>
 <dd><p class="first">The <tt class="docutils literal">ErrorDetectCorrect</tt> of a container's <tt class="docutils literal">BinaryEncoding</tt> (of a
@@ -5870,9 +5872,18 @@ and decoding fail with <tt class="docutils literal">Mismatch</tt> when they don'
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">command-criteria:checked</span></tt>, as XTCE doesn't say what
 is sent for them; see <a class="reference external" href="xtce-issues.html#undefined-38">undefined 38</a>). A <tt class="docutils literal">SizeInBits</tt> pads a
 command, or an
-included container, as in telemetry. The demo's <tt class="docutils literal">Stamp</tt> includes
+included container, as in telemetry: a base meta-command's
+<tt class="docutils literal">CommandContainer</tt>, and a container a <tt class="docutils literal">CommandContainer</tt> extends,
+is padded to its size only where it is itself the packet, not in its
+part of a command that extends it (<tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">base-size-pads</span></tt>), and a <tt class="docutils literal">CommandContainer</tt> without a
+<tt class="docutils literal">BinaryEncoding</tt> has the size of the container it extends, read as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">inherited-size</span></tt> says (<a class="reference internal" href="#reading-ambiguous-9">reading-ambiguous-9</a>). The
+demo's <tt class="docutils literal">Stamp</tt> includes
 <tt class="docutils literal">Trailer</tt>, which extends <tt class="docutils literal">TrailerBase</tt> with a <tt class="docutils literal">TrailerKind</tt> of
-7, which encoding writes, and is padded to 16 bytes. A repeated container
+7, which encoding writes, and is padded to 16 bytes, its
+<tt class="docutils literal">SizeInBits</tt> of 72 counting its own entries, after the 7 bytes its
+base gives (<a class="reference internal" href="#reading-ambiguous-9">reading-ambiguous-9</a>). A repeated container
 is an array of aggregates, as in telemetry: the demo's <tt class="docutils literal">Pairs</tt> sends
 <tt class="docutils literal">PairCount</tt> copies of <tt class="docutils literal">Pair</tt>.</p>
 <p>A <tt class="docutils literal">ContainerRefEntry</tt> may also name the <tt class="docutils literal">CommandContainer</tt> of
@@ -6006,8 +6017,16 @@ parameters to set are made then too, every stage being taken as
 reached from release; and but for a parameter to set at
 <tt class="docutils literal">complete</tt> of a meta-command with verifiers but no
 <tt class="docutils literal">CompleteVerifier</tt>, which the schema settles: it is set once all
-the command's verifiers have passed. Such a
-meta-command's <tt class="docutils literal">Interlock</tt> is refused like any other, and under
+the command's verifiers have passed. On a meta-command whose only
+verifiers are <tt class="docutils literal">FailedVerifier</tt> elements, <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">stage-without-verifier:failed-windows-close</span></tt> reads a wait for
+<tt class="docutils literal">complete</tt>, whether a parameter to set, an <tt class="docutils literal">Interlock</tt> or an
+alarm suspension, as reached once every <tt class="docutils literal">FailedVerifier</tt>'s check
+window has closed without its condition holding; if one holds, the
+command failed, the parameter isn't set, the <tt class="docutils literal">Interlock</tt> is never
+released and the suspension ends. A
+meta-command with no verifiers at all has its <tt class="docutils literal">Interlock</tt> refused
+like any other, and under
 <tt class="docutils literal">assumed</tt> is released when the command is; tcs-xtce 0.8.1 and
 earlier read it so, as they read every such wait (see
 <a class="reference internal" href="#reading-incomplete-12">reading-incomplete-12</a>). Where every
@@ -6681,9 +6700,9 @@ transform makes of its bytes, of any size up to the maximum field
 size. On an absolute or relative time type's, it is the time the
 transform makes of them, in seconds, as a double like any other
 time. Its <tt class="docutils literal">SizeInBits</tt> is its size on the wire, and the decoding
-transform must take all of those bytes; a <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt> is
-refused, as for other binary data, unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">negative-size:rest-of-packet</span></tt> offers the transform the rest of the packet,
+transform must take all of those bytes; a negative <tt class="docutils literal">SizeInBits</tt> is
+refused, as for other binary data, unless <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">negative-size:yamcs</span></tt> offers the transform the rest of the packet,
 of which it takes what it says it takes. The size may come from another
 value, as the demo's <tt class="docutils literal">XorVar</tt>'s comes from <tt class="docutils literal">XorLen</tt>: that value
 stays a field the application sets when encoding, since the length
@@ -7429,8 +7448,9 @@ needs the processor.</p>
 <li>A repeated <tt class="docutils literal">ContainerRefEntry</tt> to an abstract container that
 others derive from, and a container derived from it with a
 <tt class="docutils literal">BinaryEncoding</tt> with checks or transform algorithms, are refused as
-unsupported; so is one with a <tt class="docutils literal">SizeInBits</tt> beside one of the abstract
-container's. Evidence: none; core; cost: small.</li>
+unsupported; so, under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">inherited-size:whole-packet</span></tt>,
+is one with a <tt class="docutils literal">SizeInBits</tt> beside one of the abstract container's.
+Evidence: none; core; cost: small.</li>
 <li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">forward-condition:history</span></tt>, a reading of
 <a class="reference external" href="xtce-issues.html#contradictory-79">contradictory 79</a> for an <tt class="docutils literal">IncludeCondition</tt> on a value the packet
 decodes after it: the condition is tested against the parameter's
@@ -7463,16 +7483,6 @@ what <a class="reference internal" href="#reading-undefined-168">reading-undefin
 <span class="pre">include-condition-outside-packet:yamcs</span></tt> reads a telemetry entry's
 <tt class="docutils literal">IncludeCondition</tt> as Yamcs does instead. Evidence: none; core;
 cost: medium.</li>
-<li><tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">inherited-size:own-packet</span></tt>, a reading of
-<a class="reference external" href="xtce-issues.html#ambiguous-9">ambiguous 9</a>: a concrete base container's <tt class="docutils literal">SizeInBits</tt> gives its
-own packet alone, padded to it when no derived container matches,
-and each derived container's packet takes the size of its entries.
-It sits uneasily with the Element Description's Table 4-19 (p.
-4-153), under which a derived container without a <tt class="docutils literal">BinaryEncoding</tt>
-&quot;gets parent's content if specified&quot;, the base's size; under
-<tt class="docutils literal"><span class="pre">own-packet</span></tt> it would not. Until then, <tt class="docutils literal"><span class="pre">inherited-size:reject</span></tt>
-refuses such a container and <tt class="docutils literal">shared</tt> shares the size. Evidence:
-none; core; cost: small.</li>
 <li>Readings of what a <tt class="docutils literal">NumberFormat</tt> shows where tcs-xtce has none
 yet (see <a class="reference internal" href="#showing-values-as-text-numberformat">Showing values as text: NumberFormat</a>): a fraction,
 thousands grouping, or scientific or engineering notation in a
@@ -8724,16 +8734,42 @@ refused <tt class="docutils literal">\u</tt> unless <tt class="docutils literal"
 </ol>
 <ol class="arabic" start="52">
 <li><p id="reading-undefined-52"><strong>A negative binary size</strong> (<a class="reference external" href="xtce-issues.html#undefined-52">undefined 52</a>). tcs-xtce refuses a
-<tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt> as unsupported, so that
-<tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> skips the packets that use it, and any other
-negative size as invalid. <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">negative-size:rest-of-packet</span></tt>
-reads <tt class="docutils literal"><span class="pre">-1</span></tt> as Yamcs does: binary data takes the rest of the packet,
-whole bytes of it, and must be the packet's last entry; data that a
-<tt class="docutils literal">FromBinaryTransformAlgorithm</tt> decodes is offered the rest of the
-packet, the algorithm says how much it takes, and entries may follow
-it. Its <tt class="docutils literal">Yamcs:EmbeddedTc</tt> form is still refused, as is <tt class="docutils literal"><span class="pre">-1</span></tt> on a
-string, an array element, an aggregate member or a container's
-<tt class="docutils literal">BinaryEncoding</tt>.</p>
+negative <tt class="docutils literal">SizeInBits</tt>, <tt class="docutils literal"><span class="pre">-1</span></tt> among them, as invalid, with no
+option (the user's decision Q-dp-2, 2026-12-31). Why no option: the
+size is the &quot;Number of bits this value occupies on the stream&quot;
+(XTCE 1.3 schema, <tt class="docutils literal">BinaryDataEncodingType</tt>'s <tt class="docutils literal">SizeInBits</tt>, line
+3865, and <tt class="docutils literal">ArgumentBinaryDataEncodingType</tt>'s, line 3839; XTCE 1.2
+schema, lines 3704 and 3678), and no value occupies a negative
+number of bits. The <tt class="docutils literal">long</tt> range of <tt class="docutils literal">FixedValue</tt> comes from
+<tt class="docutils literal">IntegerValueType</tt> (1.3, line 4923), a general type used for
+values that may well be negative, and says nothing of sizes; no XTCE
+document gives <tt class="docutils literal"><span class="pre">-1</span></tt> or any negative size a special meaning.</p>
+<p><tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">negative-size:yamcs</span></tt> reads a negative
+size as Yamcs 5.14.2 does (see the manual's table of departures,
+and the user's decision Q-dp-7, 2027-01-01): encoding writes all
+the bytes of the value; data that a <tt class="docutils literal">FromBinaryTransformAlgorithm</tt>
+decodes is offered the rest of the packet, and the algorithm says
+how much it takes; other data, decoding, takes the size divided by
+8, rounded toward zero, bytes: none for <tt class="docutils literal"><span class="pre">-1</span></tt> to <tt class="docutils literal"><span class="pre">-7</span></tt>, and a
+failure for <tt class="docutils literal"><span class="pre">-8</span></tt> or less. Entries may follow it. An array's
+elements, an aggregate's members and the copies of a repeated
+telemetry container are each read so, one after another, as Yamcs
+decodes each element, member and copy by the same path as a lone
+value (<tt class="docutils literal">SequenceEntryProcessor.extractArray</tt> and
+<tt class="docutils literal">extractAggregateDataType</tt>, <tt class="docutils literal">SequenceContainerProcessor.extract</tt>)
+and encodes all the bytes of each element and member
+(<tt class="docutils literal">MetaCommandContainerProcessor.doEncodeRawValue</tt>). Still refused:
+a negative size on a string, which Yamcs fails to decode
+(<tt class="docutils literal">DataEncodingDecoder.extractRawString</tt>); in a container that a
+command repeats, as Yamcs's
+<tt class="docutils literal">MetaCommandContainerProcessor.encode</tt> leaves out a
+<tt class="docutils literal">RepeatEntry</tt> and the containers a <tt class="docutils literal">ContainerRefEntry</tt> names,
+so that there is no behaviour of its to copy; the
+<tt class="docutils literal">Yamcs:EmbeddedTc</tt> form, which Yamcs sizes by the embedded
+packet's own length (<tt class="docutils literal">PusCommandPostprocessor.findEmbeddedTcs</tt>),
+a Yamcs extension; on a container's <tt class="docutils literal">BinaryEncoding</tt>; and one
+that doesn't fit 32 bits. Yamcs 5.14.2 is commit be5f7d1, read for
+its behaviour only.</p>
 </li>
 <li><p id="reading-undefined-53"><strong>How an array's or an aggregate's JSON</strong> <tt class="docutils literal">initialValue</tt> <strong>is
 read</strong> (<a class="reference external" href="xtce-issues.html#undefined-53">undefined 53</a>). tcs-xtce reads it strictly as RFC 8259
@@ -12666,22 +12702,24 @@ size: further than a fixed size, or than the least size a
 <p>Under <tt class="docutils literal"><span class="pre">size-overrun:runtime-error</span></tt>, which tcs-xtce 0 took, so
 that <tt class="docutils literal"><span class="pre">size-overrun:tcsxtce-0</span></tt> and <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt> give it,
 decoding and encoding fail with <tt class="docutils literal">BadSize</tt> in a packet whose
-entries do run past the size. Under <tt class="docutils literal"><span class="pre">size-overrun:entries-win</span></tt>,
-the size is only the least the container takes: one whose entries
-take more ends where they do, with no padding, and one whose entries
-take fewer is padded up to the size.</p>
+entries do run past the size.</p>
 <p>Encoding follows decoding under each reading. A check, such as an
 <tt class="docutils literal">ErrorDetectCorrect</tt>, that is placed from the container's end
 follows that end, and each sized container a packet includes or
-repeats is judged by its own size and entries. Two cases are refused
-under more than one reading. Entries that take more than a fixed
-size in every packet are refused under <tt class="docutils literal">reject</tt> and
-<tt class="docutils literal"><span class="pre">runtime-error</span></tt>, as every packet would fail: only
-<tt class="docutils literal"><span class="pre">entries-win</span></tt> reads them. Under <tt class="docutils literal"><span class="pre">entries-win</span></tt>, a container whose
-entries may take more than its size and that has an entry located
-from its end (<tt class="docutils literal"><span class="pre">referenceLocation=&quot;containerEnd&quot;</span></tt>) is refused, as
-the entries would move the end that locates it: <tt class="docutils literal"><span class="pre">runtime-error</span></tt>
-reads it, the end then being the size.</p>
+repeats is judged by its own size and entries. Entries that take
+more than a fixed size in every packet are refused under both
+readings, as every packet would fail: no reading reads them.</p>
+<p>Why there is no reading in which the size is only the least the
+container takes, the container ending where longer entries end (the
+user's decision Q-dp-1, 2026-12-31, which took away the reading
+<tt class="docutils literal"><span class="pre">entries-win</span></tt> that Q-178-1 had offered): the XTCE 1.3 schema makes
+<tt class="docutils literal">SizeInBits</tt> the &quot;Number of bits this container occupies on the
+stream&quot; (<tt class="docutils literal">ContainerBinaryDataEncodingType</tt>, line 3904; in 1.2,
+<tt class="docutils literal">BinaryDataEncodingType</tt>'s <tt class="docutils literal">SizeInBits</tt>, line 3704, &quot;Number of
+bits this value occupies&quot;), there to fix the container's length. A
+container that took more bits than that would contradict it. The
+schema's remark that in most cases &quot;the entry list would define the
+size&quot; speaks of containers without a <tt class="docutils literal">SizeInBits</tt>.</p>
 </li>
 </ol>
 <ol class="arabic" start="41">
@@ -13049,10 +13087,23 @@ Element Description takes such a stage as completed for a parameter
 to set (4.4.5.3.7), but doesn't say when, and the schema's &quot;all
 verifications have passed&quot; conflicts with taking it when the stage
 before it is, as later verifications may not have passed by then
-(the user, 2026-12-27, Q-180-1). A <tt class="docutils literal">ParameterToSet</tt> at <tt class="docutils literal">complete</tt>
-on a meta-command whose only verifiers are <tt class="docutils literal">FailedVerifier</tt>
-elements is left to this setting too, as no verifier it has marks a
-stage in the order, and its passing would mean the command failed.
+(the user, 2026-12-27, Q-180-1). A <tt class="docutils literal">ParameterToSet</tt>, an
+<tt class="docutils literal">Interlock</tt> or an alarm suspension waiting for <tt class="docutils literal">complete</tt> on a
+meta-command whose only verifiers, its bases' included, are
+<tt class="docutils literal">FailedVerifier</tt> elements is left to this setting too, as no
+verifier it has marks a stage in the order, and its passing would
+mean the command failed. For those waits alone there is a third
+reading, <tt class="docutils literal"><span class="pre">failed-windows-close</span></tt> (the user, 2027-01-01, Q-dp-15 for
+a parameter to set, Q-dp-24 for the <tt class="docutils literal">Interlock</tt> and the alarm
+suspension): <tt class="docutils literal">complete</tt> is reached once every <tt class="docutils literal">FailedVerifier</tt>'s
+check window has closed without its condition holding; the parameter
+is set then, the <tt class="docutils literal">Interlock</tt> released and the suspension started.
+If any holds, the command failed: the parameter isn't set, the
+<tt class="docutils literal">Interlock</tt> is never released, and the suspension ends as the
+command fails. Where a <tt class="docutils literal">FailedVerifier</tt> has an
+<tt class="docutils literal">ArgumentRestrictionList</tt>, which windows are waited for is
+<a class="reference internal" href="#reading-undefined-156">reading-undefined-156</a>'s. Everything else this setting covers
+<tt class="docutils literal"><span class="pre">failed-windows-close</span></tt> refuses as <tt class="docutils literal">reject</tt> does.
 A suspension or a parameter to set at <tt class="docutils literal">release</tt>, the default for
 a suspension, is never refused, and nor is one, or an <tt class="docutils literal">Interlock</tt>, at <tt class="docutils literal">failed</tt>,
 which <a class="reference internal" href="#reading-undefined-154">reading-undefined-154</a> and <a class="reference internal" href="#reading-undefined-155">reading-undefined-155</a> cover
@@ -13729,21 +13780,82 @@ codec.</p>
 <div class="section" id="containers-and-streams-2">
 <h3>Containers and streams</h3>
 <ol class="arabic" start="9">
-<li><p id="reading-ambiguous-9"><strong>A container's</strong> <tt class="docutils literal">SizeInBits</tt> (<a class="reference external" href="xtce-issues.html#ambiguous-9">ambiguous 9</a>). tcs-xtce follows
-the Element Description's Table 4-19: a container without a
-<tt class="docutils literal">BinaryEncoding</tt> has its base's, and the size covers the whole
-packet, base containers' entries too. A concrete container with a
-size that others derive from is rejected by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
-<span class="pre">inherited-size:reject</span></tt>), as its own packet may take the size alone or
-share it with theirs; <tt class="docutils literal"><span class="pre">inherited-size:shared</span></tt> shares it: its own
-packet is padded to the size when no derived container matches, and
-each derived container's packet is padded to it too (see Containers
-under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>). A third reading,
-<tt class="docutils literal"><span class="pre">inherited-size:own-packet</span></tt>, in which the size is its own packet's
-alone, is planned (see <a class="reference internal" href="#not-implemented">Not implemented</a>). Entries that take fewer
-bits than the size are padded up to it; entries that may take more
-are <a class="reference external" href="xtce-issues.html#incomplete-36">incomplete 36</a>, read as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-overrun</span></tt> says
-(<a class="reference internal" href="#reading-incomplete-36">reading-incomplete-36</a>).</p>
+<li><p id="reading-ambiguous-9"><strong>A container's</strong> <tt class="docutils literal">SizeInBits</tt> (<a class="reference external" href="xtce-issues.html#ambiguous-9">ambiguous 9</a>). A derived
+container's own <tt class="docutils literal">SizeInBits</tt> counts its own entries only, not those
+it inherits, as the Element Description's example of a command has
+it (9.3.2.5, p. 9-7; the user's decision Q-dp-4, 2026-12-31), with no
+option: its entries are padded to it from the start of its own
+entries, and its <tt class="docutils literal">containerEnd</tt> is that start plus the size, though
+its <tt class="docutils literal">containerStart</tt> is the packet's start, as the
+<tt class="docutils literal">LocationInContainerInBits</tt> annotations say (Q-dp-6, 2027-01-01). A
+container with no base counts all its entries, its whole packet. A
+derived container without a <tt class="docutils literal">BinaryEncoding</tt> has its base's, as the
+Element Description's Table 4-19 says (&quot;otherwise, child gets
+parent's content if specified&quot;), and what that size counts is read
+as <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">inherited-size</span></tt> says: refused by default;
+<tt class="docutils literal"><span class="pre">inherit-literally</span></tt> counts the derived container's own entries, as
+its own size would, its <tt class="docutils literal">containerEnd</tt> placed so too;
+<tt class="docutils literal"><span class="pre">not-inherited</span></tt> leaves it without a size; <tt class="docutils literal"><span class="pre">whole-packet</span></tt>, which
+tcs-xtce 0 read, counts the whole packet, its bases' entries too,
+from the packet's start, and gives a repeated copy of a container and
+a container a command includes or extends no size, as neither is a
+packet and tcs-xtce 0 gave them none, so that its pin reproduces
+0.8.1 (the user's decision Q-dp-25, 2027-01-01). A meta-command's
+<tt class="docutils literal">CommandContainer</tt> without a <tt class="docutils literal">BinaryEncoding</tt> has the size of the
+container it extends, its base meta-command's <tt class="docutils literal">CommandContainer</tt> or
+another its <tt class="docutils literal">BaseContainer</tt> names, read as <tt class="docutils literal"><span class="pre">inherited-size</span></tt> says;
+as a command's container is its packet, <tt class="docutils literal"><span class="pre">whole-packet</span></tt> gives it that
+size, counting the whole command, where one a command includes gets
+none. Why no option: the Element Description says that
+MetaCommand/CommandContainer inheritance follows the same rules as
+container inheritance (660.1-G-2, 4.4.5.2.3.4 c), p. 4-164, and
+4.4.5.2.4.9, p. 4-168), its Table 4-20's <tt class="docutils literal">CommandContainer</tt> row
+that the container is &quot;inherited like other containers&quot; (quoted), and
+so Table 4-19's size rule holds for it too (reported to the user,
+2027-01-01).</p>
+<p>A base's own <tt class="docutils literal">SizeInBits</tt> doesn't pad the base's part inside a
+derived container, telemetry's or a command's: the derived
+container's entries start where the base's last entry ends, and the
+base's size counts only where the base is itself the packet, under
+every reading of <tt class="docutils literal"><span class="pre">inherited-size</span></tt> (the user's decisions Q-dp-26,
+2027-01-01, for telemetry, and Q-dp-27, 2027-01-02, for commands). So
+a concrete container that others derive from is padded to its own
+size when it is the packet, no derived container matching (see
+Containers under <a class="reference internal" href="#supported-xtce">Supported XTCE</a>), and so are a base meta-command's
+<tt class="docutils literal">CommandContainer</tt> and a container a <tt class="docutils literal">CommandContainer</tt> extends,
+as CommandContainer inheritance follows the same rules (4.4.5.2.3.4
+c) and 4.4.5.2.4.9). Why it is settled, the default rather than a
+refusal: the annotation of a container's
+<tt class="docutils literal">SizeInBits</tt> (XTCE 1.3 schema, line 3904; 1.2 has none) gives it as
+the number of bits &quot;this container occupies on the stream being
+encoded/decoded&quot; (quoted), which speaks only of a container that is
+the whole of what is encoded, not of its part inside another; Table
+4-19 (p. 4-153) says only that the size is inherited; and the readers
+of it agree: Yamcs 5.14.2 starts the containers that inherit from a
+base at the position the base's entries reached
+(<tt class="docutils literal">SequenceContainerProcessor.extract</tt>, lines 99 to 118, commit
+be5f7d1) and pads no command's base, as
+<tt class="docutils literal">MetaCommandContainerProcessor.encode</tt> (lines 38 to 111) measures a
+command by where its entries end, never by a container's size (both
+read, not copied), and tcs-xtce 0.8.1 read telemetry so. tcs-xtce
+0.8.1 padded a command's base part up to the base's size:
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">base-size-pads:padded</span></tt> does so too, offered only so
+that its <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> pin gives what 0.8.1 did, and
+<tt class="docutils literal"><span class="pre">base-size-pads:reject</span></tt> refuses a command whose base's size would
+pad its part.</p>
+<p>An abstract
+container included with the containers derived from it
+(<a class="reference internal" href="#reading-contradictory-22">reading-contradictory-22</a>) whose size they inherit is refused by
+default; under <tt class="docutils literal"><span class="pre">whole-packet</span></tt> the size counts the included
+container whichever is taken; under <tt class="docutils literal"><span class="pre">inherit-literally</span></tt> a derived
+container taken without a size of its own has the size, counting its
+own entries, and under <tt class="docutils literal"><span class="pre">not-inherited</span></tt> it has none; under both, the
+size counts the abstract container's own entries where none of those
+derived from it is taken, as the abstract container is then included
+alone, and a derived container may have a size of its own beside it.
+Entries that take fewer bits than the size are padded up to it;
+entries that may take more are <a class="reference external" href="xtce-issues.html#incomplete-36">incomplete 36</a>, read as
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-overrun</span></tt> says (<a class="reference internal" href="#reading-incomplete-36">reading-incomplete-36</a>).</p>
 </li>
 <li><p id="reading-ambiguous-10"><strong>The Verify and Check states</strong> (<a class="reference external" href="xtce-issues.html#ambiguous-10">ambiguous 10</a>). The schema's
 <tt class="docutils literal">SyncStrategyType</tt> has the state machine stay in Verify &quot;until a
@@ -15124,7 +15236,11 @@ containers&quot; and what such a one includes isn't decided yet; so are a
 repeated <tt class="docutils literal">ContainerRefEntry</tt> to the abstract container and a
 derived container with a <tt class="docutils literal">BinaryEncoding</tt> with checks or transform
 algorithms (see <a class="reference internal" href="#not-implemented">Not implemented</a>). A derived container's own
-<tt class="docutils literal">SizeInBits</tt> is its extent, as <a class="reference internal" href="#reading-incomplete-41">reading-incomplete-41</a> says. Yamcs 5.14.2 includes every derived
+<tt class="docutils literal">SizeInBits</tt> is its extent, as <a class="reference internal" href="#reading-incomplete-41">reading-incomplete-41</a> says; the
+abstract container's, which those derived from it inherit, is read as
+<a class="reference internal" href="#reading-ambiguous-9">reading-ambiguous-9</a> says, under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">inherited-size:inherit-literally</span></tt> and <tt class="docutils literal"><span class="pre">not-inherited</span></tt> sizing the
+abstract container's own entries where none of them is taken. Yamcs 5.14.2 includes every derived
 container that matches, as tcs-xtce does, without comparing their
 bits: its <tt class="docutils literal">SequenceContainerProcessor.extract</tt> reads each from the
 same bit and goes on from the furthest bit any of them reached,
@@ -16310,7 +16426,11 @@ committee to settle the point (<a class="reference internal" href="#reading-unde
 <tt class="docutils literal"><span class="pre">frame-too-long</span></tt> defaults to <tt class="docutils literal">truncate</tt>, cutting a variable frame
 stream's frame longer than the largest container it holds to that
 container's size, an exception the user made to the rule that the most
-restrictive reading is the default (<a class="reference internal" href="#reading-undefined-193">reading-undefined-193</a>).</p>
+restrictive reading is the default (<a class="reference internal" href="#reading-undefined-193">reading-undefined-193</a>).
+<tt class="docutils literal"><span class="pre">base-size-pads</span></tt> defaults to <tt class="docutils literal"><span class="pre">not-padded</span></tt>: a base's <tt class="docutils literal">SizeInBits</tt>
+doesn't pad its part of a command that extends it, as XTCE's documents
+settle the point; its <tt class="docutils literal">padded</tt> serves only its <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> pin,
+giving what tcs-xtce 0 did (<a class="reference internal" href="#reading-ambiguous-9">reading-ambiguous-9</a>).</p>
 <p>A resolution may also be <tt class="docutils literal"><span class="pre">tcsxtce-&lt;major&gt;</span></tt>, which takes the resolution
 that tcs-xtce's major version <tt class="docutils literal">&lt;major&gt;</tt> took by default. Defaults
 change only with a major version, so a mission that names one keeps the
@@ -16727,6 +16847,29 @@ before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">revert</tt></td>
 <td>Losing the lock undoes the inversion. Source: tcs-xtce's own.</td>
+</tr>
+<tr><td><tt class="docutils literal"><span class="pre">base-size-pads</span></tt></td>
+<td><tt class="docutils literal"><span class="pre">not-padded</span></tt></td>
+<td>A base's <tt class="docutils literal">SizeInBits</tt> doesn't pad the base's part of a command
+that extends it: a base meta-command's <tt class="docutils literal">CommandContainer</tt>, or a
+container of a <tt class="docutils literal">CommandContainerSet</tt> or of telemetry that a
+<tt class="docutils literal">CommandContainer</tt> names as its <tt class="docutils literal">BaseContainer</tt>, is padded to its
+size only where it is itself the packet, as a telemetry base is. It
+is the default, as XTCE's documents settle the point, an exception
+the user approved (<a class="reference external" href="xtce-issues.html#ambiguous-9">ambiguous 9</a>; see <a class="reference internal" href="#reading-ambiguous-9">reading-ambiguous-9</a>).</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">reject</tt></td>
+<td>A command whose container extends one whose entries don't fill its
+<tt class="docutils literal">SizeInBits</tt> is refused as unsupported, for a user who wants to be
+told where tcs-xtce 0 read it otherwise.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal">padded</tt></td>
+<td>The base's part of the command is padded up to the base's size, as
+tcs-xtce 0.8.1 and earlier did: not a reading of the documents,
+offered only so that <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt>, which takes it, gives what they
+did.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">bcd-bits</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -18212,14 +18355,34 @@ layout only the selector gives.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">inherited-size</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
-<td>A <tt class="docutils literal">SizeInBits</tt> on a concrete container that others derive from
-is refused as unsupported, as it may size its own packet alone or
-its packet and theirs (<a class="reference external" href="xtce-issues.html#ambiguous-9">ambiguous 9</a>).</td>
+<td>A derived container without a <tt class="docutils literal">SizeInBits</tt> of its own, whose base
+has one, is refused as unsupported, as nothing says what the size
+it inherits (Table 4-19) counts (<a class="reference external" href="xtce-issues.html#ambiguous-9">ambiguous 9</a>). So is a
+meta-command's <tt class="docutils literal">CommandContainer</tt> without a <tt class="docutils literal">BinaryEncoding</tt>
+whose base has one, as <tt class="docutils literal">CommandContainer</tt> inheritance follows the
+same rules (660.1-G-2, 4.4.5.2.3.4 c) and 4.4.5.2.4.9).</td>
 </tr>
 <tr><td>&nbsp;</td>
-<td><tt class="docutils literal">shared</tt></td>
-<td>Its packet and theirs share the size: its own is padded to it when
-no derived container matches, and theirs are padded to it too.</td>
+<td><tt class="docutils literal"><span class="pre">inherit-literally</span></tt></td>
+<td>The size counts the derived container's own entries, as a size of
+its own would: they are padded to it, and its <tt class="docutils literal">containerEnd</tt> is
+their start plus the size.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">not-inherited</span></tt></td>
+<td>The derived container has no size.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">whole-packet</span></tt></td>
+<td>The size counts the whole packet, the bases' entries too, padded
+to it from the packet's start. A repeated copy of a container and
+a container a command includes or extends aren't packets, and get
+no inherited size, as tcs-xtce 0.8.1 and earlier read them, so that
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> gives what they did (the user's decision Q-dp-25,
+2027-01-01). A meta-command's <tt class="docutils literal">CommandContainer</tt> is its command's
+packet, and gets the size of the container it extends, where
+tcs-xtce 0.8.1 gave it none. It was the default before 1.0;
+<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">initial-array-count</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -18596,18 +18759,6 @@ refused as unsupported (<a class="reference external" href="xtce-issues.html#inc
 as no reasonable reading exists (see <a class="reference internal" href="#reading-incomplete-37">reading-incomplete-37</a>).
 tcs-xtce 0 took it as given, which no reading gives, so
 <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes <tt class="docutils literal">reject</tt> too.</td>
-</tr>
-<tr><td><tt class="docutils literal"><span class="pre">negative-size</span></tt></td>
-<td><tt class="docutils literal">reject</tt></td>
-<td>A binary <tt class="docutils literal">SizeInBits</tt> of <tt class="docutils literal"><span class="pre">-1</span></tt> is refused as unsupported, so
-that <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> skips the packets that use it
-(<a class="reference external" href="xtce-issues.html#undefined-52">undefined 52</a>).</td>
-</tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">rest-of-packet</span></tt></td>
-<td>It is read as Yamcs reads it: binary data takes the rest of the
-packet and must be its last entry; transformed data is offered
-the rest, and its decoding algorithm says how much it takes.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">next-container</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -19501,13 +19652,6 @@ entries run past the size; entries that run past a fixed size in
 every packet are refused. It was the default before 1.0;
 <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
-<tr><td>&nbsp;</td>
-<td><tt class="docutils literal"><span class="pre">entries-win</span></tt></td>
-<td>The size is the least the container takes: entries that run past
-it end the container where they end. A container that has an entry
-located from its end and whose entries may run past its size is
-refused.</td>
-</tr>
 <tr><td><tt class="docutils literal"><span class="pre">size-tag-byte-order</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
 <td>A string with <tt class="docutils literal">byteOrder</tt> <tt class="docutils literal">leastSignificantByteFirst</tt> whose
@@ -19667,6 +19811,29 @@ set at such a stage is made then. It was the default before 1.0;
 Description, 4.4.5.3.7, p. 4-178, which takes such a stage as
 completed for a parameter to set, and, for a meta-command with no
 verifiers, 4.4.5.3.8, p. 4-179.</td>
+</tr>
+<tr><td>&nbsp;</td>
+<td><tt class="docutils literal"><span class="pre">failed-windows-close</span></tt></td>
+<td>Reads one stage alone: <tt class="docutils literal">complete</tt> on a meta-command whose only
+verifiers, its bases' included, are <tt class="docutils literal">FailedVerifier</tt> elements,
+for a <tt class="docutils literal">ParameterToSet</tt>, an <tt class="docutils literal">Interlock</tt> and an alarm suspension
+waiting for it alike. <tt class="docutils literal">complete</tt> is reached once every
+<tt class="docutils literal">FailedVerifier</tt>'s check window has closed without its condition
+holding: the parameter is set, the <tt class="docutils literal">Interlock</tt> released and the
+suspension started then. If any holds, the command failed: the
+parameter isn't set, the <tt class="docutils literal">Interlock</tt> is never released, and the
+suspension ends as the command fails. Each is reported as given.
+Where a <tt class="docutils literal">FailedVerifier</tt> has an <tt class="docutils literal">ArgumentRestrictionList</tt>,
+<tt class="docutils literal"><span class="pre">verifier-restricted</span></tt> decides whether its window is waited for.
+Everything else is refused as under <tt class="docutils literal">reject</tt>, the message naming
+<tt class="docutils literal"><span class="pre">failed-windows-close</span></tt> and offering <tt class="docutils literal">assumed</tt>. Source: the
+user's decisions Q-dp-15 (the parameter to set) and Q-dp-24 (the
+<tt class="docutils literal">Interlock</tt> and the alarm suspension), 2027-01-01; no XTCE
+document says it. It takes the schema's &quot;after the command has been
+verified (all verifications have passed)&quot; (XTCE 1.3,
+<tt class="docutils literal">ParameterToSetType</tt>'s annotation, line 2255) to be met for such a
+command when no <tt class="docutils literal">FailedVerifier</tt> has fired by the time its window
+closes, and applies the same stage to every wait.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">start-level</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>
@@ -20037,8 +20204,9 @@ how far the containers laid over one another reach when they do
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal"><span class="pre">declared-size</span></tt></td>
-<td>Its size is its extent there too, from the start of the container
-that includes the abstract one, as where the size always holds its
+<td>Its size is its extent there too, counting its own entries from
+where they start after the abstract container's
+(<a class="reference internal" href="#reading-ambiguous-9">reading-ambiguous-9</a>), as where the size always holds its
 entries; entries that run past it are read as <tt class="docutils literal"><span class="pre">size-overrun</span></tt>
 says.</td>
 </tr>
@@ -20656,6 +20824,42 @@ an unknown value; the schema only defines the element. Without
 it, such a condition is refused as not supported yet
 (<a class="reference internal" href="#reading-undefined-168">reading-undefined-168</a>).</td>
 </tr>
+<tr><td><tt class="docutils literal"><span class="pre">negative-size</span></tt></td>
+<td><tt class="docutils literal">yamcs</tt></td>
+<td>Reads binary data whose <tt class="docutils literal">SizeInBits</tt> is negative as Yamcs
+5.14.2 does (commit be5f7d1; the user's decision Q-dp-7,
+2027-01-01). Its <tt class="docutils literal">XtceStaxReader.readBinaryDataEncoding</tt> keeps
+the size as a 32-bit <tt class="docutils literal">int</tt>; one that doesn't fit is refused.
+Encoding writes all the bytes of the value, whatever the negative
+size (<tt class="docutils literal">DataEncodingEncoder.encodeRawBinary</tt>, which takes &quot;all
+the data&quot; for a negative size). Data that a
+<tt class="docutils literal">FromBinaryTransformAlgorithm</tt> decodes is offered the rest of the
+packet, and the algorithm says how much it takes, as Yamcs hands
+its algorithm the packet's buffer
+(<tt class="docutils literal">DataEncodingDecoder.extractRaw</tt>). Other data, decoding, takes
+the size divided by 8, rounded toward zero, bytes, as
+<tt class="docutils literal">DataEncodingDecoder.extractRawBinary</tt> does: none for <tt class="docutils literal"><span class="pre">-1</span></tt> to
+<tt class="docutils literal"><span class="pre">-7</span></tt>, and for <tt class="docutils literal"><span class="pre">-8</span></tt> or less decoding fails with <tt class="docutils literal">BadSize</tt>,
+where Yamcs's array of a negative length throws. Entries may
+follow the data, in Yamcs as here. An array's elements, an
+aggregate's members and the copies of a repeated telemetry
+container are each read so, as Yamcs decodes each by the same
+path as a lone value (<tt class="docutils literal">SequenceEntryProcessor.extractArray</tt>
+and <tt class="docutils literal">extractAggregateDataType</tt>,
+<tt class="docutils literal">SequenceContainerProcessor.extract</tt>) and encodes all the bytes
+of each element and member
+(<tt class="docutils literal">MetaCommandContainerProcessor.doEncodeRawValue</tt>). Still
+refused: a negative size on a string, which Yamcs fails to decode
+(<tt class="docutils literal">DataEncodingDecoder.extractRawString</tt>); in a container a
+command repeats, which Yamcs's
+<tt class="docutils literal">MetaCommandContainerProcessor.encode</tt> doesn't repeat, leaving
+no behaviour to copy; its <tt class="docutils literal">Yamcs:EmbeddedTc</tt> form, which Yamcs
+sizes by the embedded packet's own length
+(<tt class="docutils literal">PusCommandPostprocessor.findEmbeddedTcs</tt>); and on a
+container's <tt class="docutils literal">BinaryEncoding</tt>, which isn't built yet.
+Without it, a negative size is invalid
+(<a class="reference internal" href="#reading-undefined-52">reading-undefined-52</a>).</td>
+</tr>
 <tr><td><tt class="docutils literal"><span class="pre">packet-data-source</span></tt></td>
 <td><tt class="docutils literal">yamcs</tt></td>
 <td>Reads a container entry that places a parameter whose
@@ -20917,7 +21121,6 @@ the Element Description say, and documents written for them rely on it.
 statement or issue it bears on.
 Where XTCE leaves a point open, tcs-xtce can take Yamcs's reading of it:</p>
 <pre class="literal-block">
---resolve-open=negative-size:rest-of-packet
 --resolve-open=calibrated-rounding:half-up,path-scope:upward
 --resolve-open=check-window-start:window-origin
 --resolve-open=spline-point-order:step-above
@@ -20932,6 +21135,7 @@ for Yamcs, every departure it copies:</p>
 --match-implementation=partial-byte-order:yamcs,utf-byte-order:yamcs
 --match-implementation=container-size:yamcs,alarm-bounds:yamcs
 --match-implementation=fixed-value-short:yamcs,calibrator-this:yamcs
+--match-implementation=negative-size:yamcs
 --match-implementation=command-container-base:yamcs
 </pre>
 <p>and for space_packet_parser,
@@ -21117,9 +21321,9 @@ other issues, <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span
 </thead>
 <tbody valign="top">
 <tr><td>Binary data of size <tt class="docutils literal"><span class="pre">-1</span></tt></td>
-<td>Refuses the packets that use it as unsupported, unless
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">negative-size:rest-of-packet</span></tt>, which reads it as Yamcs
-does but for <tt class="docutils literal">Yamcs:EmbeddedTc</tt>.</td>
+<td>Refuses the document as invalid, unless <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">negative-size:yamcs</span></tt>, which reads it as that departure's entry
+says, and refuses <tt class="docutils literal">Yamcs:EmbeddedTc</tt>.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">yamcs/strings-cmd.xml</span></tt></td>
 <td>Refuses both commands as unsupported.</td>
