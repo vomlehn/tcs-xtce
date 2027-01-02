@@ -9478,11 +9478,12 @@ an alarm suspension, or a parameter to set at a stage other than
 <tt class="docutils literal">complete</tt>, of a command with some verifiers, where no document says
 when a stage with no verifier is reached, <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">stage-without-verifier</span></tt> chooses (the user, 2026-12-27, for a parameter
-to set). So it does for a parameter to set at <tt class="docutils literal">complete</tt> of a command
-whose only verifiers are <tt class="docutils literal">FailedVerifier</tt> elements, which no
-verifier marks a stage in the order for, where one more reading takes
-the stage as reached once every <tt class="docutils literal">FailedVerifier</tt>'s check window has
-closed without firing (the user, 2027-01-01, Q-dp-15).</p>
+to set). So it does for a parameter to set, an <tt class="docutils literal">Interlock</tt> or an
+alarm suspension waiting for <tt class="docutils literal">complete</tt> of a command whose only
+verifiers are <tt class="docutils literal">FailedVerifier</tt> elements, which no verifier marks a
+stage in the order for, where one more reading takes the stage as
+reached once every <tt class="docutils literal">FailedVerifier</tt>'s check window has closed without
+firing (the user, 2027-01-01, Q-dp-15 and Q-dp-24).</p>
 <p>A <tt class="docutils literal">failed</tt> stage where no <tt class="docutils literal">FailedVerifier</tt> is given isn't covered
 here: <tt class="docutils literal">failed</tt> isn't a step in the order the other stages follow, and
 a command reaches it in place of the stages after it. For a parameter to
