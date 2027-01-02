@@ -194,6 +194,20 @@ A command's calibrator applied forwards
    ``--match-implementation command-calibrator:yamcs``. Checked at Yamcs
    5.14.2.
 
+A calibrator's ``ThisParameterOperand`` is its input
+   A ``MathOperationCalibrator``'s ``ThisParameterOperand`` is the raw
+   value being calibrated: ``MathOperationCalibratorFactory`` pushes the
+   calibrator's input for it (``yamcs-core``, around line 98), and
+   ``XtceStaxReader`` refuses a ``ParameterInstanceRefOperand`` in a
+   calibrator (``yamcs-xtce``, around line 1545), so the operand is the
+   only way a calibrator reaches its input. The schema calls the operand
+   "the calibrator's value only" and sends the raw value to a
+   ``ParameterInstanceRefOperand`` (XTCE 1.3 schema, line 2866), so it
+   is a calibrated value (`ambiguous 5
+   <xtce-issues.html#ambiguous-5>`__), which tcs-xtce refuses by default;
+   ``--match-implementation calibrator-this:yamcs`` copies Yamcs.
+   Checked at Yamcs 5.14.2.
+
 The size of a string
    Yamcs's manual says a string's ``maxSizeInBits`` "refers to the size
    of the buffer", so the size tag and terminator are inside it

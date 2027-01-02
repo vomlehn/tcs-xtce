@@ -473,16 +473,18 @@ def compiled(tcs_xtce_bin: str, paths: list[Path], stem: str,
     # each stage it finds from the root of a command's inheritance down
     # (its code; its documentation says otherwise), puts an outside alarm
     # range's inclusive bounds in the normal range, refuses a
-    # FixedValueEntry shorter than its size, and lets a type redefine any
-    # element of its base type's. Where XTCE leaves a point open, they are
-    # read as Yamcs reads it, as the manual lists its readings, and as
-    # tcs-xtce read it by default before 1.0 where Yamcs has no reading.
+    # FixedValueEntry shorter than its size, lets a type redefine any
+    # element of its base type's, and reads a calibrator's
+    # ThisParameterOperand as the raw value being calibrated. Where XTCE
+    # leaves a point open, they are read as Yamcs reads it, as the manual
+    # lists its readings, and as tcs-xtce read it by default before 1.0
+    # where Yamcs has no reading.
     cmd = ([tcs_xtce_bin] + [str(p) for p in paths]
            + ["--skip-unsupported", "--match-implementation",
               "element-namespace:yamcs,system-parameters:yamcs,"
               "verifier-inheritance:yamcs,alarm-bounds:yamcs,"
               "fixed-value-short:yamcs,base-type-merge:yamcs,"
-              "command-container-base:yamcs",
+              "command-container-base:yamcs,calibrator-this:yamcs",
               "--resolve-open",
               ",".join(["all:tcsxtce-0", *YAMCS_READINGS])])
     try:

@@ -1133,8 +1133,9 @@ how to get the old behaviour back where there is a way.
   `<ParameterInstanceRefOperand parameterRef="NAME"
   useCalibratedValue="false"/>` for a document that meant the raw value,
   and refused as a loop under `calibrated-self:circular`. `raw`, tcs-xtce
-  0's reading, is gone, so `all:tcsxtce-0` refuses the operand too.
-  Outside a calibrator the operand is settled, with no option: an XTCE
+  0's reading, is gone, so `all:tcsxtce-0` refuses the operand too;
+  `--match-implementation calibrator-this:yamcs` (see Added) reads it as
+  the raw value, as Yamcs does. Outside a calibrator the operand is settled, with no option: an XTCE
   1.2 `ParameterToSet`'s `Derivation` keeps it as the target's
   calibrated value, as XTCE 1.3 reads it. The demo missions and
   `tests/mission/undefined-arithmetic.xtce` name the raw value with a
@@ -1178,6 +1179,17 @@ how to get the old behaviour back where there is a way.
 
 ### Added
 
+- `--match-implementation calibrator-this:yamcs` reads a
+  `ThisParameterOperand` in a `MathOperationCalibrator` as the raw value
+  being calibrated, as Yamcs 5.14.2 does (its
+  `MathOperationCalibratorFactory` pushes the calibrator's input for the
+  operand), in every calibrator: default and context calibrators of
+  parameter and argument types, whether used by a parameter, an
+  aggregate's member or an array's element, in the run-time codec and
+  the generated Rust, C and Python. It departs from the schema, which
+  makes the operand a calibrated value (ambiguous 5, in [the issues
+  document][issues]), and is never a default. `tests/samples_check.py`
+  uses it.
 - `--resolve-open multi-range-outside:normal` (undefined 43) reads a value
   that no range of an `AlarmMultiRanges` covers as normal, as the
   schema's picture of the inside form draws it (XTCE 1.3 schema, line

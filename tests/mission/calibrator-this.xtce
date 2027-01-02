@@ -1,0 +1,136 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- A MathOperationCalibrator's ThisParameterOperand in each kind of place
+     a calibrator is: a parameter's own type, a type two parameters
+     share, a ContextCalibrator, an aggregate's member, an array's element
+     and an argument's type. XTCE's schema makes the operand a calibrated
+     value, which tcs-xtce refuses (ambiguous 5, calibrated-self); under
+     match-implementation calibrator-this:yamcs it is the raw value
+     being calibrated, as Yamcs 5.14.2 reads it. It is
+     read with calibrated-rounding:half-up. The Makefile generates its
+     Rust under calibrator-this:yamcs; rust/tests/calibrator_this.rs tests
+     it, and generates its C and Python and reads it into the run-time
+     codec itself.
+
+     Lin is a float held in an unsigned byte, calibrated to 4 * raw + 1.
+     Ctx is calibrated to 2 * raw, or, where M is 1, by its
+     ContextCalibrator, to 10 * raw. Pair's member Hi and each element of
+     Lins are Lins. P holds M, X and Y, both Lin, K, a Ctx, G, a Pair, and
+     R, a Lins of two elements. The packet 01 02 03 04 05 06 07 08 gives M
+     1, X 9, Y 13, K 40, G.Lo 5, G.Hi 25, and R 29 and 33; with M 0, K is
+     8.
+
+     Meta-command C sends A, a float held in an unsigned byte whose
+     argument type ALin is calibrated as Lin is: the command 03 gives A
+     13. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <FloatParameterType name="Lin" sizeInBits="64">
+        <IntegerDataEncoding sizeInBits="8">
+          <DefaultCalibrator>
+            <MathOperationCalibrator>
+              <ThisParameterOperand/>
+              <ValueOperand>4</ValueOperand>
+              <Operator>*</Operator>
+              <ValueOperand>1</ValueOperand>
+              <Operator>+</Operator>
+            </MathOperationCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </FloatParameterType>
+      <FloatParameterType name="Ctx" sizeInBits="64">
+        <IntegerDataEncoding sizeInBits="8">
+          <DefaultCalibrator>
+            <PolynomialCalibrator>
+              <Term coefficient="2" exponent="1"/>
+            </PolynomialCalibrator>
+          </DefaultCalibrator>
+          <ContextCalibratorList>
+            <ContextCalibrator>
+              <ContextMatch>
+                <Comparison parameterRef="M" value="1"/>
+              </ContextMatch>
+              <Calibrator>
+                <MathOperationCalibrator>
+                  <ThisParameterOperand/>
+                  <ValueOperand>10</ValueOperand>
+                  <Operator>*</Operator>
+                </MathOperationCalibrator>
+              </Calibrator>
+            </ContextCalibrator>
+          </ContextCalibratorList>
+        </IntegerDataEncoding>
+      </FloatParameterType>
+      <AggregateParameterType name="Pair">
+        <MemberList>
+          <Member name="Lo" typeRef="U8"/>
+          <Member name="Hi" typeRef="Lin"/>
+        </MemberList>
+      </AggregateParameterType>
+      <ArrayParameterType name="Lins" arrayTypeRef="Lin">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <FixedValue>0</FixedValue>
+            </StartingIndex>
+            <EndingIndex>
+              <FixedValue>1</FixedValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="M" parameterTypeRef="U8"/>
+      <Parameter name="X" parameterTypeRef="Lin"/>
+      <Parameter name="Y" parameterTypeRef="Lin"/>
+      <Parameter name="K" parameterTypeRef="Ctx"/>
+      <Parameter name="G" parameterTypeRef="Pair"/>
+      <Parameter name="R" parameterTypeRef="Lins"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="P">
+        <EntryList>
+          <ParameterRefEntry parameterRef="M"/>
+          <ParameterRefEntry parameterRef="X"/>
+          <ParameterRefEntry parameterRef="Y"/>
+          <ParameterRefEntry parameterRef="K"/>
+          <ParameterRefEntry parameterRef="G"/>
+          <ParameterRefEntry parameterRef="R"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+  <CommandMetaData>
+    <ArgumentTypeSet>
+      <FloatArgumentType name="ALin" sizeInBits="64">
+        <IntegerDataEncoding sizeInBits="8">
+          <DefaultCalibrator>
+            <MathOperationCalibrator>
+              <ThisParameterOperand/>
+              <ValueOperand>4</ValueOperand>
+              <Operator>*</Operator>
+              <ValueOperand>1</ValueOperand>
+              <Operator>+</Operator>
+            </MathOperationCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </FloatArgumentType>
+    </ArgumentTypeSet>
+    <MetaCommandSet>
+      <MetaCommand name="C">
+        <ArgumentList>
+          <Argument name="A" argumentTypeRef="ALin"/>
+        </ArgumentList>
+        <CommandContainer name="CC">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="A"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+    </MetaCommandSet>
+  </CommandMetaData>
+</SpaceSystem>

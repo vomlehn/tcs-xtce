@@ -459,7 +459,7 @@ const YAMCS: &str = "fixed-value-short:yamcs,base-type-merge:yamcs,\
                      calibrated-rounding:half-up,path-scope:upward,\
                      element-namespace:yamcs,bit-order:yamcs,\
                      partial-byte-order:yamcs,utf-byte-order:yamcs,\
-                     container-size:yamcs";
+                     container-size:yamcs,calibrator-this:yamcs";
 
 #[test]
 fn yamcs() {

@@ -4486,7 +4486,9 @@ Calibrators
    A ``MathOperationCalibrator`` is its postfix expression, compiled into
    ordinary code in each language: ``ThisParameterOperand`` is refused,
    as the schema makes it a calibrated value, never the raw one
-   (`reading-ambiguous-5`_), ``ValueOperand`` a constant, and
+   (`reading-ambiguous-5`_), but under ``--match-implementation
+   calibrator-this:yamcs``, which reads it as the raw value being
+   calibrated, as Yamcs does; ``ValueOperand`` a constant, and
    ``ParameterInstanceRefOperand``
    another value of the packet decoded before this one (a number, an
    enumeration's value or a boolean as 1 or 0), as for a criterion; an
@@ -8147,6 +8149,29 @@ departure given two implementations that depart differently.
        the base type's. Without it, the type's attributes are its own and
        its elements are inherited as the Element Description's Tables
        4-1 and 4-2 say (`reading-contradictory-9`_).
+   * - ``calibrator-this``
+     - ``yamcs``
+     - Reads a ``ThisParameterOperand`` in a
+       ``MathOperationCalibrator`` as the raw value being calibrated
+       (``raw``), as Yamcs 5.14.2 does: its
+       ``MathOperationCalibratorFactory`` pushes the calibrator's input
+       for the operand (``yamcs-core``, around line 98), and its
+       ``XtceStaxReader`` refuses a ``ParameterInstanceRefOperand`` in a
+       calibrator (``yamcs-xtce``, around line 1545), so the operand is
+       the only way a Yamcs calibrator reaches its input. It covers every
+       calibrator: a ``DefaultCalibrator`` or ``ContextCalibrator``, of
+       a parameter or argument type, whatever the type is used for, a
+       parameter, an aggregate's member or an array's element. An
+       argument's calibrator is inverted to encode as without it, or,
+       under ``--match-implementation command-calibrator:yamcs``,
+       evaluated on the engineering value, which the operand then is.
+       Without it, the schema makes the operand a calibrated value,
+       never the raw one (XTCE 1.3 schema, line 2866), and
+       ``--resolve-open calibrated-self`` reads it, refusing it by
+       default (`reading-ambiguous-5`_). It doesn't change a
+       ``ThisParameterOperand`` outside a calibrator, or a
+       ``ParameterInstanceRefOperand`` naming the calibrated value of the
+       parameter calibrated, which ``calibrated-self`` still reads.
 
 The generated code's header names the departures copied. The run-time
 codec takes the same values: in Rust, ``Resolutions::match_implementations``
@@ -8259,7 +8284,7 @@ for Yamcs, every departure it copies::
    --match-implementation=element-namespace:yamcs,bit-order:yamcs
    --match-implementation=partial-byte-order:yamcs,utf-byte-order:yamcs
    --match-implementation=container-size:yamcs,alarm-bounds:yamcs
-   --match-implementation=fixed-value-short:yamcs
+   --match-implementation=fixed-value-short:yamcs,calibrator-this:yamcs
    --match-implementation=command-container-base:yamcs
 
 and for space_packet_parser,
@@ -8339,6 +8364,9 @@ page names it.
    * - A command's calibrator applied forwards
      - Takes Yamcs's reading of `contradictory 57`_ with
        ``--match-implementation command-calibrator:yamcs``.
+   * - A calibrator's ``ThisParameterOperand`` is its input
+     - Takes Yamcs's reading of `ambiguous 5`_ with
+       ``--match-implementation calibrator-this:yamcs``.
    * - The size of a string
      - Reads it the same way: the size tag and terminator are inside
        ``maxSizeInBits`` (`undefined 12`_).

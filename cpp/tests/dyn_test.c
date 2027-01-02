@@ -5962,6 +5962,107 @@ static void run_set_on_failed(const char *dir)
 	free(doc);
 }
 
+/** Reads a float value of a slot of calibrator-this.xtce.
+ *
+ * @param m      The mission.
+ * @param store  The store it is in.
+ * @param slot   The slot.
+ * @param want   The value it should hold.
+ * @return       Whether it holds it. */
+static bool calibrator_this_is(const xtce_dyn_mission *m,
+			       xtce_dyn_store *store,
+			       xtce_dyn_slot slot, double want)
+{
+	xtce_dyn_datum d;
+	bool has = false;
+
+	return ok(xtce_dyn_store_get(m, store, slot, &d, &has), m, "a value")
+	       && has && d.kind == XTCE_DYN_KIND_FLOAT && d.f == want;
+}
+
+/** Checks --match-implementation calibrator-this:yamcs (ambiguous 5) on
+ * calibrator-this.xtce, whose calibrators use a ThisParameterOperand in
+ * each kind of place: without it, --resolve-open calibrated-self:reject,
+ * the default, refuses the document, naming the departure; with it, the
+ * operand is the raw value being calibrated, as Yamcs 5.14.2 reads it, in
+ * a parameter's type, a shared type, a ContextCalibrator, an aggregate's
+ * member, an array's element and an argument's type.
+ *
+ * @param dir  The directory of the demo mission's files. */
+static void run_calibrator_this(const char *dir)
+{
+	static const char readings[] =
+		"calibrated-rounding:half-up,argument-no-value:zero";
+	static const uint8_t packet[8] = { 1, 2, 3, 4, 5, 6, 7, 8 };
+	static const uint8_t command[1] = { 3 };
+	static const struct {
+		const char *path;
+		double want;
+	} values[] = {
+		{ "/Sat/X", 9.0 },     { "/Sat/Y", 13.0 },
+		{ "/Sat/K", 40.0 },    { "/Sat/G.Hi", 25.0 },
+		{ "/Sat/R[0]", 29.0 }, { "/Sat/R[1]", 33.0 },
+	};
+	char path[4096];
+	size_t len, i;
+	unsigned char *doc;
+	xtce_dyn_document docs[1];
+	xtce_dyn_mission *m = NULL;
+	xtce_dyn_read_error *err = NULL;
+	xtce_dyn_store *store = NULL;
+	xtce_dyn_scratch *scratch = NULL;
+	xtce_dyn_node p, c, got;
+	xtce_dyn_slot slot;
+	xtce_dyn_result r;
+
+	snprintf(path, sizeof path, "%s/calibrator-this.xtce", dir);
+	doc = slurp(path, &len);
+	check(doc != NULL, path);
+	if (doc == NULL)
+		return;
+	docs[0] = XTCE_DYN_DOC(NULL, doc, len);
+	r = xtce_dyn_mission_read_resolved(docs, 1, readings, &m, &err);
+	check(r.status != XTCE_DYN_STATUS_OK && m == NULL
+	      && read_error_says(err, "calibrator-this:yamcs"),
+	      "calibrated-self:reject refuses a calibrator's "
+	      "ThisParameterOperand, naming calibrator-this:yamcs");
+	if (!ok(xtce_dyn_mission_read_match(docs, 1, readings,
+					    "calibrator-this:yamcs", 0, NULL,
+					    &m, NULL),
+		NULL, "read with calibrator-this:yamcs")) {
+		free(doc);
+		return;
+	}
+	ok(xtce_dyn_store_new(m, &store), m, "a store");
+	ok(xtce_dyn_scratch_new(m, &scratch), m, "a scratch");
+	ok(xtce_dyn_container(m, xtce_dyn_top(m), "/Sat/P", &p, NULL, 0,
+			      NULL),
+	   m, "/Sat/P");
+	ok(xtce_dyn_unpack(m, p, packet, sizeof packet, scratch, &got), m,
+	   "unpack P");
+	ok(xtce_dyn_commit(store, scratch), m, "commit P");
+	for (i = 0; i < sizeof values / sizeof values[0]; i++) {
+		ok(xtce_dyn_parameter(m, xtce_dyn_top(m), values[i].path,
+				      &slot, NULL, 0, NULL),
+		   m, values[i].path);
+		check(calibrator_this_is(m, store, slot, values[i].want),
+		      values[i].path);
+	}
+	ok(xtce_dyn_meta_command(m, xtce_dyn_top(m), "/Sat/C", &c, NULL, 0,
+				 NULL),
+	   m, "/Sat/C");
+	ok(xtce_dyn_unpack(m, c, command, sizeof command, scratch, &got), m,
+	   "unpack C");
+	ok(xtce_dyn_commit(store, scratch), m, "commit C");
+	ok(xtce_dyn_argument(m, c, "A", &slot, NULL, 0, NULL), m, "C's A");
+	check(calibrator_this_is(m, store, slot, 13.0),
+	      "an argument's calibrator calibrates the raw value");
+	xtce_dyn_scratch_free(scratch);
+	xtce_dyn_store_free(store);
+	xtce_dyn_mission_free(m);
+	free(doc);
+}
+
 /** Checks --resolve-open stage-without-verifier (incomplete 12) on
  * interlock-no-verifier.xtce, whose meta-command Hold has no verifiers
  * and an Interlock waiting for complete: reject, the default, refuses it,
@@ -6513,6 +6614,7 @@ int main(int argc, char **argv)
 	run_commanding(argv[1]);
 	run_set_on_failed(argv[1]);
 	run_interlock_no_verifier(argv[1]);
+	run_calibrator_this(argv[1]);
 	if (failures != 0) {
 		fprintf(stderr, "dyn_test: %d checks failed\n", failures);
 		return 1;

@@ -21,7 +21,23 @@
    Why no option of its own: the schema settles that the operand isn't
    the raw value (line 2866), and what is left open, which calibrated
    value, is ambiguous 23's question. The raw reading, which
-   ``all:tcsxtce-0`` once gave, contradicted line 2866, and is gone.
+   ``all:tcsxtce-0`` once gave, contradicted line 2866, and is gone as a
+   reading.
+
+   Yamcs 5.14.2 reads the operand as the raw value being calibrated: its
+   ``MathOperationCalibratorFactory`` pushes the calibrator's input for
+   it (``yamcs-core``, around line 98), and its ``XtceStaxReader``
+   refuses a ``ParameterInstanceRefOperand`` in a calibrator
+   (``yamcs-xtce``, around line 1545). ``--match-implementation
+   calibrator-this:yamcs`` copies that, as a departure from the schema,
+   never by default: in every calibrator, a ``DefaultCalibrator`` or
+   ``ContextCalibrator`` of a parameter or argument type, whether the
+   type is a parameter's, an aggregate member's or an array element's,
+   the operand is the raw value being calibrated, in the run-time codec
+   and in the generated Rust, C and Python alike. ``calibrated-self``
+   then no longer reads the operand, but still reads a
+   ``ParameterInstanceRefOperand`` naming the calibrated value of the
+   parameter calibrated. (the user, 2027-01-01, Q-dp-21)
 
    Outside a calibrator the operand is settled, with no option: in an
    XTCE 1.3 ``ParameterToSet``'s ``Derivation`` it is "the

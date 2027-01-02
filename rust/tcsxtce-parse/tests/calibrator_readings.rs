@@ -81,11 +81,17 @@ fn this_in_a_calibrator_follows_calibrated_self() {
     ] {
         assert!(got.contains(part), "{part}: {got}");
     }
-    // The raw reading, tcs-xtce 0's, is gone with calibrator-this.
+    // The raw reading, tcs-xtce 0's, is gone as a reading: it is
+    // --match-implementation calibrator-this:yamcs's, a departure.
     assert!(resolved(&text, "all:tcsxtce-0").is_err());
     let gone =
-        tcsxtce_parse::resolve::Resolutions::parse(["calibrator-this:raw"]);
-    assert!(gone.is_err());
+        tcsxtce_parse::resolve::Resolutions::parse(["calibrator-this:raw"])
+            .unwrap_err()
+            .to_string();
+    assert!(
+        gone.contains("calibrator-this is a departure from XTCE"),
+        "{gone}"
+    );
 }
 
 #[test]

@@ -4945,7 +4945,9 @@ impl Compiler<'_> {
     /// is invalid; Cycle, under `calibrated-self:circular`, if a math
     /// operation uses a ThisParameterOperand, the value it computes;
     /// unsupported, under `calibrated-self:reject`, if a math
-    /// operation uses a ThisParameterOperand, under `spline-order:reject`,
+    /// operation uses a ThisParameterOperand (neither, under
+    /// `--match-implementation calibrator-this:yamcs`, which reads it as
+    /// the raw value being calibrated), under `spline-order:reject`,
     /// if a spline's order is above 1 or its points' orders differ, under
     /// `spline-point-order:reject`, if its points aren't in increasing
     /// order of raw value, under `spline-point-order:sort`, if two are at
@@ -5063,7 +5065,12 @@ impl Compiler<'_> {
             }
             x::CalibratorChoice::MathOperationCalibrator(m) => {
                 let items = calibrator_items(m);
-                if items.iter().any(|i| matches!(i, MItem::This)) {
+                // Under `--match-implementation calibrator-this:yamcs` the
+                // operand is the raw value being calibrated, as Yamcs
+                // reads it (ambiguous 5); `math_operation` makes it that.
+                if items.iter().any(|i| matches!(i, MItem::This))
+                    && self.resolve.departs("calibrator-this").is_none()
+                {
                     return this_in_calibrator(&self.resolve, where_);
                 }
                 Ok(Calibrator::Math(self.math_operation(&items, path, where_)?))
@@ -6832,7 +6839,10 @@ pub(crate) enum MItem<'b> {
 /// instance, as for a ParameterInstanceRefOperand naming the calibrated
 /// value of the parameter calibrated (see `Compiler::own_operand`). The
 /// message shows the operand that names the raw value, for a document
-/// that meant it.
+/// that meant it, and `--match-implementation calibrator-this:yamcs`,
+/// which reads the operand as that raw value, as Yamcs 5.14.2 does: its
+/// MathOperationCalibratorFactory (yamcs-core, around line 98) pushes
+/// the calibrator's input for THIS_PARAMETER_OPERAND.
 ///
 /// # Arguments
 ///
@@ -6854,7 +6864,9 @@ fn this_in_calibrator(
     let raw = "to use the raw value being calibrated, write \
                <ParameterInstanceRefOperand parameterRef=\"NAME\" \
                useCalibratedValue=\"false\"/> in its place, NAME being the \
-               parameter calibrated";
+               parameter calibrated, or give \u{1}--match-implementation \
+               calibrator-this:yamcs to read the operand as that raw \
+               value, as Yamcs does";
     if res.is("calibrated-self", "circular") {
         return Err(crate::model::Error::Cycle(
             format!(

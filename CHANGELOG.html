@@ -205,10 +205,9 @@ each says how to get the old behaviour back where there is a way.</p>
 <li>Every <code>--resolve-open</code> issue now refuses by default what
 its readings would read differently, and the message names the readings
 that relax it. Give <code>--resolve-open all:tcsxtce-0</code> for the
-defaults of 0.8.1, or <code>ISSUE:READING</code> for one issue. Two
-issues keep a reading as their default: <code>path-scope</code>
-(<code>upward</code>) and <code>signed-encoding</code>
-(<code>keep-raw</code>). (<a
+defaults of 0.8.1, or <code>ISSUE:READING</code> for one issue.
+<code>path-scope</code> keeps a reading as its default,
+<code>upward</code>. (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/103">#103</a>, <a
 href="https://github.com/vomlehn/tcs-xtce/pull/143">#143</a>)</li>
 <li>The refusal of each issue is named <code>reject</code>, and a
@@ -579,7 +578,7 @@ follows the new <code>--resolve-open frame-too-long</code> (undefined
 refuses, the frame is cut to that container’s size and its first bits
 decoded; under <code>reject</code>, pushing the input that completes it
 fails with the new error <code>FrameTooLong</code>
-(<code>XTCE_PK_FRAME_TOO_LONG</code>, 42, in C, and
+(<code>XTCE_PK_FRAME_TOO_LONG</code>, 41, in C, and
 <code>XTCE_DYN_ERROR_FRAME_TOO_LONG</code>, 89, from the C run-time
 codec’s <code>xtce_dyn_deframer_push</code>), naming the stream and the
 most bits a frame may have. 0.8.1 dropped such a frame without a word,
@@ -918,15 +917,13 @@ value can name; it refused nothing there.</li>
 <li>Under <code>--resolve-open binary-partial:right-aligned</code>
 (which <code>all:tcsxtce-0</code> gives), binary data whose size another
 value gives may be any number of bits, where it failed with
-<code>BadSize</code> unless whole bytes; <code>binary-span</code>
-(incomplete 6) applies to it as each packet is read, and its default,
-<code>reject</code>, refuses a packet whose size isn’t whole bytes where
-the readings lay it out differently, with the new error
-<code>BinarySpan</code> (<code>XTCE_PK_BINARY_SPAN</code>, 41, in C).
-Where such a size need not be whole bytes, the value giving it is a
-field the application sets when encoding, in generated code and the
-run-time codec alike, rather than one worked out from the data’s length;
-a size always a multiple of 8 bits is worked out as before. Give
+<code>BadSize</code> unless whole bytes; as each packet is read, such
+data occupies only its bits, the next entry following at once, as the
+schema’s <code>SizeInBits</code> says (incomplete 6). Where such a size
+need not be whole bytes, the value giving it is a field the application
+sets when encoding, in generated code and the run-time codec alike,
+rather than one worked out from the data’s length; a size always a
+multiple of 8 bits is worked out as before. Give
 <code>binary-partial:reject</code> for the old behaviour.</li>
 <li><code>--resolve-open alarm-reevaluation</code> is never reached for
 the ValidityCondition of a parameter that no container holds, whatever
@@ -1032,6 +1029,314 @@ are gone.</li>
 adding a departure changes no count. Code that named its type as an
 array names it as a slice; its elements, their order and
 <code>DEPARTURES.len()</code> are as before.</li>
+<li>Points the XTCE texts settle have no <code>--resolve-open</code>
+option any more; tcs-xtce does what the texts say, and giving a removed
+tag is an error naming it (each point’s page in the manual cites the
+passages): <code>binary-span</code> (incomplete 6: binary data occupies
+its <code>SizeInBits</code> exactly), <code>bit-order-scope</code> (a
+least significant bit first value’s bits ordered within each byte),
+<code>mixed-bit-order</code> (fields of different bit order share an
+octet), <code>derived-check-span</code> (a derived container’s check
+covers it from its start), <code>dynamic-match</code> (derived
+containers laid over one another), <code>repeat-back-location</code> (a
+RepeatEntry placed from the end by its last copy),
+<code>repeated-check</code> (each copy checked on its own),
+<code>segment-order</code> (the first segment holds the most significant
+bits), <code>subset-initial</code> (a subset’s initial value by
+zero-based indices) and <code>utf-byte-order</code> (a byte order mark,
+with <code>--match-implementation utf-byte-order</code> as before).</li>
+<li><code>--resolve-open fixed-value-short</code> is gone: a
+FixedValueEntry whose <code>binaryValue</code> is shorter than its size
+has its leading bits zero, with a warning, and
+<code>--match-implementation fixed-value-short:yamcs</code> refuses it,
+as Yamcs 5.14.2 does.</li>
+<li>Readings the texts rule out are gone from points that stay open:
+<code>partial-byte-order</code> keeps <code>reject</code> and
+<code>octet-groups</code>, its <code>padded-bytes-reversed</code>
+becoming <code>--match-implementation partial-byte-order:spp</code>
+(space_packet_parser 6.2.0) and its <code>lsb-first-fill</code> the
+existing <code>partial-byte-order:yamcs</code>;
+<code>end-self-sized</code> keeps <code>reject</code> alone;
+<code>non-abstract-base:base</code> refuses a hierarchy a stream
+carries; <code>repeat-encode</code> reads only a repeated argument, a
+repeated parameter’s copies each encoded from their own values; and
+<code>string-bit-order</code> reads only strings with a size tag.</li>
+<li>An enumeration whose labels’ <code>value</code> to
+<code>maxValue</code> ranges overlap is refused as invalid, not as
+unsupported, and <code>--resolve-open enum-overlap</code> is gone with
+its reading <code>first</code>: the schema’s appinfo on
+<code>EnumerationList</code>, “Check that values do not overlap in the
+mappings”, makes such a document an error (undefined 20, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>). Give each label values no other label has.</li>
+<li>A float type’s <code>sizeInBits</code>, written or left to its
+default of 32, is a hint that never changes a value, and
+<code>--resolve-open float-type-size</code> is gone with its readings:
+the specification and schema call it a hint, and the Element Description
+only recommends a size to authors (ambiguous 25, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>). A type narrower than its encoding is no longer
+refused, and the reading <code>type-size</code>, which rounded a 32-bit
+type’s values to a 32-bit float’s, is gone; <code>encoding-size</code>,
+tcs-xtce 0’s reading, is what every version now does. In Rust,
+<code>VType::single</code> is gone.</li>
+<li>A <code>PolynomialCalibrator</code> with two or more
+<code>Term</code> elements of one <code>exponent</code> adds their
+coefficients, and <code>--resolve-open polynomial-terms</code> is gone
+with its readings: each <code>Term</code> is a term of the polynomial
+expression, whose value is the sum of its terms (contradictory 86, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>). Such a calibrator is no longer refused;
+<code>accumulate</code>, tcs-xtce 0’s reading, is what every version now
+does, and <code>--match-implementation polynomial-terms:yamcs</code>
+still keeps only the last term of an exponent, as Yamcs does.</li>
+<li>An uncalibrated integer type’s value is always its encoding’s,
+whatever its <code>signed</code> says, and
+<code>--resolve-open signed-encoding</code> is gone with its readings:
+the schema says <code>signed</code> describes the engineering value and
+is not to be confused with the raw encoding (contradictory 54, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>). <code>keep-raw</code>, the old default and
+tcs-xtce 0’s reading, is what every version now does; <code>wrap</code>,
+which read the bits as the type’s sign said, and <code>reject</code> are
+gone.</li>
+<li>A spline calibrator follows the schema outside and between its
+points, with fewer <code>--resolve-open</code> points (incomplete 8,
+undefined 96 and ambiguous 6, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>): with <code>extrapolate</code> true a raw value
+outside the points extends the end segment’s interpolation, and
+<code>spline-extrapolate</code> is gone with its readings
+(<code>end-segment</code>, tcs-xtce 0’s, is what every version now does;
+<code>clamp</code> is gone); with <code>extrapolate</code> false such a
+value has none and fails at run time, and <code>spline-outside</code> is
+gone with its reading <code>clamp</code>, which extrapolated where the
+document says not to. Points whose orders differ among 0 and 1 are no
+longer refused under <code>spline-order:reject</code>: a point’s order
+covers the segment from it to the next point, as the schema says of
+order 0; a segment of order above 1 still is. In Rust,
+<code>Spline::clamp</code> and <code>Spline::clamp_range</code> are
+gone.</li>
+<li>Under <code>--resolve-open string-fixed-padding:strip-nul</code> a
+fixed-size UTF-16 or UTF-32 string ends at a whole zero code unit, with
+no option, and <code>nul-width</code> is gone (ambiguous 108, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>): the schema calls its default terminator “null”, a
+character, which read as one zero byte would end almost every UTF-16
+string before its first character.</li>
+<li>A fixed string size counts its size tag and terminator under every
+reading (undefined 12): <code>string-size-includes:counted-apart</code>
+now speaks of <code>maxSizeInBits</code> alone, and
+<code>string-size-includes:reject</code> no longer refuses a fixed-size
+string, as the schema makes <code>FixedValue</code> the string’s whole
+size in its container.</li>
+<li>An XTCE 1.3 <code>Variable</code> string with a
+<code>DynamicValue</code> or <code>DiscreteLookupList</code> and a size
+tag or terminator is read as its schema says, the tag or terminator
+ending it within that allocation, and <code>string-sizes:reject</code>
+no longer refuses it (contradictory 7). An XTCE 1.2 one is asked about
+as it is converted, under <code>string-sizes</code>, as before.</li>
+<li>A binary <code>initialValue</code> shorter than its size is padded
+with zeros at the front, with no option, and
+<code>initial-binary-short</code> is gone (incomplete 2, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>): the schema’s “truncated from the MSB (leftmost)”
+aligns the value as a number, which only zeros at the front leave
+unchanged.</li>
+<li><code>number-format-overflow:all-digits</code> is gone, with
+<code>IntegerOverflow::AllDigits</code> in Rust,
+<code>XTCE_PK_FORMAT_ALL_DIGITS</code> in C and
+<code>overflow="all-digits"</code> in Python (incomplete 13, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>): <code>maximumIntegerDigits</code> is an upper
+bound, which showing every digit would pass. <code>reject</code> and
+<code>value-error</code> stay.</li>
+<li><code>valid-range-inheritance:intersect</code> is gone
+(contradictory 81, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>): XTCE 1.2 and 1.3 have an argument’s ranges define
+the universe of its valid values, and the XTCE 1.1 annotation it came
+from spoke of a <code>ValidRange</code> 1.2 and 1.3 argument types don’t
+have. <code>reject</code>, <code>override</code> and
+<code>prepend</code> stay.</li>
+<li>The issues document says no reading of undefined 165
+(<code>v12-lookup-default</code>) will supply a value where no condition
+of an XTCE 1.2 <code>DiscreteLookupList</code> holds, as no text gives
+one.</li>
+<li>A <code>BlockMetaCommand</code> may have the name of a meta-command
+in its SpaceSystem, and <code>--resolve-open block-names</code> is gone
+with its reading <code>separate</code>, which is now what tcs-xtce
+always does: the schema gives each its own key, and the annotation that
+may say otherwise can’t make a document invalid (ambiguous 19, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>). A step or reference with the name means the
+meta-command.</li>
+<li>An XTCE 1.2 container whose <code>BinaryEncoding</code> gives a
+<code>bitOrder</code> or <code>byteOrder</code> other than the default
+is always refused: <code>--resolve-open container-order:ignore</code> is
+gone, as the 1.2 schema says such an order may change the byte order,
+which the Green Book’s “should be ignored” can’t overrule, and nothing
+says how it would combine with each entry’s own (contradictory 2, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>). <code>reject</code> stays, the point’s only
+resolution.</li>
+<li>A static alarm’s ranges that don’t nest are taken as written, a
+value in the ranges of several levels being at the most severe, and
+<code>--resolve-open alarm-nesting</code> is gone with its reading
+<code>most-severe</code>, which is now what tcs-xtce always does: only
+the schema’s documentation says the ranges nest, and documentation can’t
+make a document invalid (undefined 45, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>).</li>
+<li><code>--resolve-open array-order</code> defaults to
+<code>row-major</code>, not <code>reject</code>: the schema says the
+document means row-major order, and the Green Book’s leaving the order
+to the parties gives way to it (contradictory 50, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>). <code>reject</code> and <code>column-major</code>
+stay, the latter for data exchanged under an agreement made outside the
+document.</li>
+<li>An Interlock’s <code>verificationProgressPercentage</code> with a
+stage other than <code>queued</code> or <code>executing</code> has no
+effect: the Interlock is reported without it (<code>percent</code> is
+<code>None</code>), with a warning, and
+<code>--resolve-open progress-stage</code> is gone with its reading
+<code>as-given</code>, which reported it as given. The schema’s
+annotation says it “Only applies when the verificationToWaitFor
+attribute is ‘queued’ or ‘executing’”, and the Green Book’s example
+pairing it with <code>complete</code> gives way (contradictory 67, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>).</li>
+<li><code>--resolve-open time-no-encoding:invalid</code> is gone: a time
+type without an <code>Encoding</code> is valid, as only the schema’s
+documentation says it must have one, and documentation can’t make a
+document invalid (contradictory 12, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>). <code>reject</code>, the only resolution, still
+refuses one a packet lays out.</li>
+<li>A meta-command’s <code>CommandContainer</code> named from anywhere
+but a meta-command whose <code>BaseMetaCommand</code> is its own – by a
+telemetry container, a <code>CommandContainerSet</code> container, or
+another meta-command’s container – is refused with no option, the
+message saying the container is private to its meta-command (XTCE 1.3
+schema, line 2039). The <code>--resolve-open</code> issues
+<code>telemetry-command-container</code>,
+<code>command-container-extend</code> and
+<code>foreign-command-container</code> are gone, with the
+<code>own-arguments</code> readings of the latter two. In the assigned
+demo, <code>Joined</code>, which used one, is removed, and
+<code>Named</code> extends a <code>CommandContainerSet</code> container
+in place of another meta-command’s.</li>
+<li>A command’s calibrator, an argument type’s or a
+<code>CommandMetaData</code> parameter type’s, always maps the raw value
+to the engineering value, as every normative text says (XTCE 1.3 schema,
+lines 2815, 4055 and 4148), so encoding inverts it;
+<code>--resolve-open command-calibrator</code> is gone. Yamcs’s reading,
+an argument type’s calibrator evaluated on the engineering value, is
+<code>--match-implementation command-calibrator:yamcs</code> (checked at
+Yamcs 5.14.2), which the assigned demo now gives in place of
+<code>command-calibrator:direct</code>.</li>
+<li>A calibrated type’s <code>ValidRange</code> or
+<code>ValidRangeSet</code> applies to the value its
+<code>validRangeAppliesToCalibrated</code> names, as the schema gives
+it: the calibrated value when it is left out or <code>true</code>, the
+raw value when it is <code>false</code> (XTCE 1.3 schema, lines 3569,
+3642, 3796 and 3813). <code>--resolve-open valid-range-domain</code> is
+gone, with its <code>tcsxtce-0</code> pin, which left a range marked
+<code>false</code> unchecked, as tcs-xtce 0 did; such a range is now
+checked against the raw value.</li>
+<li>A meta-command’s significance is taken with no option, whether it
+must be confirmed before sending being the commanding system’s choice,
+as the specification and the schema say (XTCE 1.3, 6.1.3.2.5, p. 15;
+schema lines 2071 and 2076).
+<code>--resolve-open significance-confirm</code> is gone, and so is the
+<code>confirm_required</code> field that reported its reading: from
+<code>Significance</code> in Rust and C++, from C’s
+<code>xtce_dyn_significance_info</code>, and from the significance
+<code>dict</code> in Python.</li>
+<li>An aggregate’s member of an array type is taken, laid out packed as
+any member, as the schema’s type allows and the Element Description
+sides with (660.1-G-2, 4.3.2.4.11.2, p. 4-110), against
+<code>MemberType</code>’s “currently not supported” (XTCE 1.3 schema,
+line 3672). <code>--resolve-open aggregate-array</code> is gone, and so
+is <code>--match-implementation aggregate-array:yamcs</code>, which now
+did what tcs-xtce does; the assigned demo no longer gives it.</li>
+<li>A transmission constraint is reported as holding its command while
+its condition is true (<code>send_when_true</code> false), as the
+specification and the schema say (XTCE 1.3, 6.1.3.2.4, p. 15; schema
+line 2367). <code>--resolve-open constraint-sense</code> is gone, with
+its <code>tcsxtce-0</code> pin, <code>send-when-true</code>. Yamcs’s
+reading, holding the command until the condition is true, is
+<code>--match-implementation constraint-sense:yamcs</code> (checked at
+Yamcs 5.14.2).</li>
+<li>A derived meta-command’s transmission constraints, parameters to set
+and Complete verifiers are appended to its bases’, as the specification
+and the schema say (XTCE 1.3, 6.1.3.2.8 and 6.1.3.2.9, p. 15; schema
+lines 2282, 2394 and 2422); its own Execution verifier replaces its
+base’s, as the specification and the Element Description’s Table 4-20
+say; a same-named Complete verifier is kept beside its base’s; and its
+entry for a parameter a base also sets replaces the base’s, among its
+own entries, as Table 4-20 says.
+<code>--resolve-open verifier-inheritance</code>,
+<code>parameter-to-set-inheritance</code> and
+<code>sending-inheritance</code> are gone, and with the last its
+<code>tcsxtce-0</code> pin, <code>inherit</code>, which put a command’s
+own constraints first; <code>commanding.xtce</code>’s readings no longer
+give it, so its constraints now come base first.</li>
+<li>A <code>ChangeAlarmRanges</code> of the inside form with more than
+one range is taken, its ranges nesting as a static alarm’s inside ranges
+do, the schema’s order of a change alarm’s ranges being the outside
+form’s, as the Element Description reads a change alarm’s
+<code>rangeForm</code> (660.1-G-2, 4.3.2.3.7.6, p. 4-62).
+<code>--resolve-open change-inside-order</code> is gone; its
+<code>tcsxtce-0</code> pin was what tcs-xtce now does.</li>
+<li>A string type’s <code>SizeRangeInCharacters</code> is taken, with no
+option, as the range of Unicode code points each of its characters must
+have, as <code>StringDataType</code>’s annotation says (“restricts the
+character set”, XTCE 1.3 schema, line 3744) and the Element Description
+sides with (660.1-G-2, 4.3.2.4.2.8, p. 4-71).
+<code>--resolve-open size-range</code> is gone, with its
+<code>characters</code> reading, which took it as the least and most
+characters. A string session variable no longer takes its room from it,
+and needs <code>--session-room</code> or
+<code>--dynamic-allocations</code>; the generated C calls the new
+runtime function <code>xtce_pk_utf8_in_range</code>;
+<code>OutOfRange</code>’s message says “its allowed characters” in place
+of “its allowed number of characters”; and the assigned demo’s call sign
+is printable ASCII but a space, of any length, in place of 2 to 4
+characters.</li>
+<li>In a document written in XTCE 1.2, a CRC’s <code>reflectData</code>
+and <code>reflectRemainder</code> reverse bits, with no option, the one
+meaning XTCE 1.2 gives them (XTCE 1.2 schema, lines 3737 and 3738);
+<code>--resolve-open data-reflect</code> and
+<code>remainder-reflect</code> now apply to XTCE 1.3 documents alone. As
+XTCE 1.2 gives a container’s CRC no <code>parameterRef</code>, no XTCE
+1.2 CRC is computed yet (undefined 104).
+<code>tcsxtce_parse::Document</code> gains
+<code>set_converted_from</code> and <code>converted_from</code>, which
+the <code>tcs-xtce</code> command sets on a document it converts.</li>
+<li><code>--resolve-open forward-condition</code> is split in three. A
+derived container’s <code>RestrictionCriteria</code> on its own entries
+are tested once those entries are decoded, with no option, as the Green
+Book reads them where the specification’s sentence is ambiguous
+(660.1-G-2, 5.8.3, p. 5-29; contradictory 17): what
+<code>decode-then-test</code> did. A telemetry condition on a value
+decoded after it stays <code>forward-condition</code>, whose one reading
+is <code>reject</code>. A command’s <code>IncludeCondition</code> on a
+later argument is the new issue <code>forward-argument-condition</code>,
+with <code>reject</code> and <code>given-value</code>, which was
+<code>forward-condition:given-value</code>.</li>
+<li><code>--resolve-open base-type-merge</code> is gone (contradictory
+9). A derived type’s XML attributes, such as <code>sizeInBits</code> and
+<code>signed</code>, are its own where it gives them, as the schema’s
+annotation of <code>baseType</code> says any may be redefined (XTCE 1.3
+schema, lines 3241 and 3285), and its elements are inherited as the
+Element Description’s Tables 4-1 and 4-2 say. Both
+<code>table-rules</code>, the <code>tcsxtce-0</code> pin, which kept the
+base type’s attributes, and <code>replace-or-merge</code>, Yamcs’s
+reading, are gone;
+<code>--match-implementation base-type-merge:yamcs</code> reads types as
+Yamcs does, and <code>tests/samples_check.py</code> uses it.</li>
 <li>A string alarm’s <code>matchPattern</code> may match a part of the
 string, and <code>--resolve-open alarm-match</code> is gone with its
 readings: the Element Description’s example raises “SHIELDS DOWN TO” in
@@ -1160,8 +1465,10 @@ reads an operand naming the calibrated value of the parameter calibrated
 <code>&lt;ParameterInstanceRefOperand parameterRef="NAME" useCalibratedValue="false"/&gt;</code>
 for a document that meant the raw value, and refused as a loop under
 <code>calibrated-self:circular</code>. <code>raw</code>, tcs-xtce 0’s
-reading, is gone, so <code>all:tcsxtce-0</code> refuses the operand too.
-Outside a calibrator the operand is settled, with no option: an XTCE 1.2
+reading, is gone, so <code>all:tcsxtce-0</code> refuses the operand too;
+<code>--match-implementation calibrator-this:yamcs</code> (see Added)
+reads it as the raw value, as Yamcs does. Outside a calibrator the
+operand is settled, with no option: an XTCE 1.2
 <code>ParameterToSet</code>’s <code>Derivation</code> keeps it as the
 target’s calibrated value, as XTCE 1.3 reads it. The demo missions and
 <code>tests/mission/undefined-arithmetic.xtce</code> name the raw value
@@ -1215,6 +1522,75 @@ only (contradictory 26); a new test checks it.</li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>
+<li><p><code>--match-implementation calibrator-this:yamcs</code> reads a
+<code>ThisParameterOperand</code> in a
+<code>MathOperationCalibrator</code> as the raw value being calibrated,
+as Yamcs 5.14.2 does (its <code>MathOperationCalibratorFactory</code>
+pushes the calibrator’s input for the operand), in every calibrator:
+default and context calibrators of parameter and argument types, whether
+used by a parameter, an aggregate’s member or an array’s element, in the
+run-time codec and the generated Rust, C and Python. It departs from the
+schema, which makes the operand a calibrated value (ambiguous 5, in <a
+href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
+issues document</a>), and is never a default.
+<code>tests/samples_check.py</code> uses it.</p></li>
+<li><p><code>--resolve-open multi-range-outside:normal</code> (undefined
+43) reads a value that no range of an <code>AlarmMultiRanges</code>
+covers as normal, as the schema’s picture of the inside form draws it
+(XTCE 1.3 schema, line 6162, “+normal”).</p></li>
+<li><p><code>--resolve-open crc-direction:reflect-both</code> (undefined
+51) reads a CRC’s <code>direction="leastSignificantBitFirst"</code> as
+the usual reflected CRC, reflecting both the data and the remainder.
+<code>crc-direction:reject</code>, the default, now also refuses
+<code>leastSignificantBitFirst</code> alone on a CRC of 2 bits or more,
+where <code>reflect-both</code> differs from the other readings; give
+<code>crc-direction:cancel</code>, its <code>tcsxtce-0</code> reading,
+to read it as before.</p></li>
+<li><p><code>--resolve-open time-zone:epoch-scale</code> (undefined 17)
+reads a date and time without a zone, for a time counted from the TAI,
+GPS or J2000 epoch, as a time of the epoch’s own scale, with no leap
+seconds.</p></li>
+<li><p><code>--resolve-open compare-kinds:numeric</code> (undefined 79)
+compares an integer with a float exactly, in the run-time codec and
+generated Rust and C (Python compares so already), and two integers of
+different types as their values. <code>compare-kinds:reject</code>, the
+default, now also refuses two integers of different types, which
+tcs-xtce compared with no option.</p></li>
+<li><p><code>--resolve-open compare-kinds:same-kind</code> (undefined
+79) compares two integers of different types as their values, as
+<code>numeric</code> does, and refuses an integer with a float, as
+<code>reject</code> does: what tcs-xtce did before 1.0.
+<code>compare-kinds:tcsxtce-0</code> and <code>all:tcsxtce-0</code> give
+it.</p></li>
+<li><p><code>--resolve-open sync-check:within-frames</code> (ambiguous
+10): Check goes back to Lock at one good marker within
+<code>checkToLockGoodFrames</code> frames, as the schema’s annotation
+words it, in the run-time codec and generated Rust, C and Python. The
+runtimes’ stream specs, <code>FrameSpec</code> in Rust,
+<code>xtce_pk_frame_spec</code> in C and <code>FrameSync</code> in
+Python, gain <code>check_within</code> for the reading; in C it follows
+<code>check_relock</code>, so a spec written with positional
+initializers needs it. The synchronizer’s state, <code>FrameState</code>
+in Rust and <code>xtce_pk_frame_sync</code> in C, gains
+<code>missed</code>, after <code>fails</code>.</p></li>
+<li><p>Readings offered but not built yet, each refused as not
+implemented yet when given: <code>v12-variable-string:fills-size</code>
+(undefined 166), <code>size-absent:last-value</code> (undefined 72),
+<code>raw-text:text</code> (undefined</p>
+<ol start="19" type="1">
+<li>and <code>hook-input-order:previous-value</code> (undefined
+85).</li>
+</ol></li>
+<li><p><code>--resolve-open modulo-sign:euclidean</code> (contradictory
+30) reads <code>%</code> as the Euclidean remainder, never below zero,
+the pair of the schema’s <code>div</code> (“Euclidean division
+quotient”): <code>-7 % -3</code> is 2. It runs in the run-time codec and
+generated Rust, C and Python through a new runtime operator,
+<code>EuclidMod</code> (<code>XTCE_PK_OP_EUCLID_MOD</code> in C,
+<code>"emod"</code> in Python). <code>modulo-sign:reject</code>, the
+default, now also refuses a <code>%</code> whose operands may both be
+below zero, where floored and truncated agree but Euclidean
+doesn’t.</p></li>
 <li><p><code>--resolve-open integer-prefix-12</code> reads an XTCE 1.2
 comparison’s <code>value</code> written with a <code>0x</code>,
 <code>0o</code> or <code>0b</code> prefix and compared with an integer

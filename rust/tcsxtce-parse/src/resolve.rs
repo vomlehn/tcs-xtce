@@ -499,6 +499,21 @@ pub const DEPARTURES: &[Departure] = &[
                     inherited as the Element Description's Tables 4-1 and \
                     4-2 say",
     },
+    // Yamcs reads a calibrator's ThisParameterOperand as the raw value
+    // being calibrated (ambiguous 5): 5.14.2's
+    // MathOperationCalibratorFactory (yamcs-core, around line 98) pushes
+    // the calibrator's input for THIS_PARAMETER_OPERAND, and its
+    // XtceStaxReader (yamcs-xtce, around line 1545) refuses a
+    // ParameterInstanceRefOperand in a calibrator, so the operand is the
+    // only way a Yamcs calibrator reaches its input.
+    Departure {
+        tag: "calibrator-this",
+        implementations: &[("yamcs", "raw")],
+        statement: "a calibrator's ThisParameterOperand is \"the \
+                    calibrator's value only\", and the raw value needs a \
+                    ParameterInstanceRefOperand (XTCE 1.3 schema, line \
+                    2866)",
+    },
 ];
 
 /// The issues whose resolution does what a departure's implementation

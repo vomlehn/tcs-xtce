@@ -490,7 +490,10 @@ Open points (category iii), 1.2-1.3
     is needed, specify it explicitly using ParameterInstanceRefOperand"
     (1.2 schema, line 2723), so the raw reading contradicts it; the
     operand is kept, as 1.3 reads it. In a calibrator the point is read
-    by calibrated-self. (the user, 2027-01-01, Q-dp-13)
+    by calibrated-self. (the user, 2027-01-01, Q-dp-13) In a calibrator,
+    --match-implementation calibrator-this:yamcs reads the operand as the
+    raw value being calibrated, as Yamcs does; it has no effect on a
+    ParameterToSet's Derivation. (the user, 2027-01-01, Q-dp-21)
 
     Related issue: `ambiguous 5 <xtce-issues.html#ambiguous-5>`__.
 

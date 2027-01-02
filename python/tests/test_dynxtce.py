@@ -3410,5 +3410,41 @@ class IncludedAssignmentsTest(unittest.TestCase):
                 self.assertEqual(m.included_assignments(limits), [])
 
 
+
+class CalibratorThisTest(unittest.TestCase):
+    """--match-implementation calibrator-this:yamcs reads a calibrator's
+    ThisParameterOperand as the raw value being calibrated, as Yamcs
+    5.14.2 does (ambiguous 5), on tests/mission/calibrator-this.xtce; the
+    schema makes it a calibrated value, which calibrated-self refuses by
+    default."""
+
+    READINGS = ["calibrated-rounding:half-up", "argument-no-value:zero"]
+
+    def test_refused_without_it(self):
+        doc = (MISSION / "calibrator-this.xtce").read_bytes()
+        with self.assertRaises(ValueError) as e:
+            Mission([doc], resolve_open=self.READINGS)
+        self.assertIn("calibrated-self:reject", str(e.exception))
+        self.assertIn("calibrator-this:yamcs", str(e.exception))
+
+    def test_each_place_calibrates_the_raw_value(self):
+        doc = (MISSION / "calibrator-this.xtce").read_bytes()
+        m = Mission([doc], resolve_open=self.READINGS,
+                    match_implementation=["calibrator-this:yamcs"])
+        p = m.container(m.top, "/Sat/P")
+        scratch = m.scratch()
+        m.unpack(p, bytes([1, 2, 3, 4, 5, 6, 7, 8]), scratch)
+        store = m.store()
+        store.commit(scratch)
+        got = [store.get(m.parameter(m.top, "/Sat/" + n))
+               for n in ["X", "Y", "K", "G.Hi", "R[0]", "R[1]"]]
+        self.assertEqual(got, [9.0, 13.0, 40.0, 25.0, 29.0, 33.0])
+        c = m.meta_command(m.top, "/Sat/C")
+        scratch = m.scratch()
+        m.unpack(c, bytes([3]), scratch)
+        store = m.store()
+        store.commit(scratch)
+        self.assertEqual(store.get(m.argument(c, "A")), 13.0)
+
 if __name__ == "__main__":
     unittest.main()

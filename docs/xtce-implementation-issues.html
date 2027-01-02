@@ -542,6 +542,18 @@ uses, and
 Description's side of <a class="reference external" href="xtce-issues.html#contradictory-57">contradictory 57</a>, which tcs-xtce gives with
 <tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">command-calibrator:yamcs</span></tt>. Checked at Yamcs
 5.14.2.</dd>
+<dt>A calibrator's <tt class="docutils literal">ThisParameterOperand</tt> is its input</dt>
+<dd>A <tt class="docutils literal">MathOperationCalibrator</tt>'s <tt class="docutils literal">ThisParameterOperand</tt> is the raw
+value being calibrated: <tt class="docutils literal">MathOperationCalibratorFactory</tt> pushes the
+calibrator's input for it (<tt class="docutils literal"><span class="pre">yamcs-core</span></tt>, around line 98), and
+<tt class="docutils literal">XtceStaxReader</tt> refuses a <tt class="docutils literal">ParameterInstanceRefOperand</tt> in a
+calibrator (<tt class="docutils literal"><span class="pre">yamcs-xtce</span></tt>, around line 1545), so the operand is the
+only way a calibrator reaches its input. The schema calls the operand
+&quot;the calibrator's value only&quot; and sends the raw value to a
+<tt class="docutils literal">ParameterInstanceRefOperand</tt> (XTCE 1.3 schema, line 2866), so it
+is a calibrated value (<a class="reference external" href="xtce-issues.html#ambiguous-5">ambiguous 5</a>), which tcs-xtce refuses by default;
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">calibrator-this:yamcs</span></tt> copies Yamcs.
+Checked at Yamcs 5.14.2.</dd>
 <dt>The size of a string</dt>
 <dd>Yamcs's manual says a string's <tt class="docutils literal">maxSizeInBits</tt> &quot;refers to the size
 of the buffer&quot;, so the size tag and terminator are inside it
