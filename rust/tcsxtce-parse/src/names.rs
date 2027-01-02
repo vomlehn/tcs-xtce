@@ -196,6 +196,7 @@ pub const RUNTIME_NAMES: &[&str] = &[
     "Box",
     "Buffer",
     "Codec",
+    "Cvt",
     "Err",
     "Error",
     "ManagedBuffer",

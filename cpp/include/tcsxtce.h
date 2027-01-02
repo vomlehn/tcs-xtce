@@ -558,11 +558,11 @@ enum {
 	 * error's bits give the element's place, counted from 0, and its
 	 * word the elements the array has. */
 	XTCE_PK_SHORT_ARRAY = 31,
-	/* When decoding or encoding, a condition reads a parameter from
-	 * the current value table, which has no value of it yet
-	 * (--resolve-open no-value-yet-decode:packet-error, undefined
-	 * 129): the error's detail names the parameter. Only the run-time
-	 * codec gives it. */
+	/* When decoding or encoding, a condition or a calibrator reads a
+	 * parameter from the current value table, which has no value of it
+	 * yet (--resolve-open no-value-yet-decode:packet-error or
+	 * no-value-yet-calibrator:packet-error, undefined 129): the error's
+	 * detail names the parameter. */
 	XTCE_PK_NO_VALUE_YET = 32,
 	/* When finding a stream's frames, its InvertAlgorithm reported
 	 * that it can't say what a bit or level is once AutoInvert has
@@ -610,6 +610,13 @@ enum {
 	 * (undefined 193): the error's field names the stream, and its bits
 	 * the most bits a frame may have. */
 	XTCE_PK_FRAME_TOO_LONG = 41,
+	/* When decoding or encoding with a function that takes no current
+	 * value table, the packet reads a value the generated code keeps
+	 * from one packet to the next: a condition on a value the packet
+	 * left out, or a calibrator's previous value.  The error's field
+	 * names the container; the function of the same name ending in
+	 * _with takes the table. */
+	XTCE_PK_NEEDS_TABLE = 42,
 };
 
 /* The size of an xtce_pk_error's found: the most bytes of a value's
@@ -706,6 +713,20 @@ int xtce_pk_fail(xtce_pk_error* e, int code, const char* field,
 		if ((failed) != NULL)                                       \
 			return xtce_pk_fail((e), XTCE_PK_CRITERION_FAILED,  \
 					    (failed), NULL);                \
+	} while (0)
+
+/* Fails the function with XTCE_PK_NO_VALUE_YET when a condition or a
+ * calibrator just evaluated read a parameter from the current value
+ * table while the table had no value of it yet (--resolve-open
+ * no-value-yet-decode:packet-error or no-value-yet-calibrator:
+ * packet-error, undefined 129): `parameter` is the caller's own
+ * variable, NULL at first, which the evaluation sets to the parameter's
+ * name, so that no function reports the failure through hidden state. */
+#define XTCE_PK_NO_VALUE_TRY(parameter, e)                                  \
+	do {                                                                \
+		if ((parameter) != NULL)                                    \
+			return xtce_pk_fail((e), XTCE_PK_NO_VALUE_YET,      \
+					    (parameter), (parameter));      \
 	} while (0)
 
 /* Zero initializer for any struct; `{0}` draws warnings in C++ and `{}`

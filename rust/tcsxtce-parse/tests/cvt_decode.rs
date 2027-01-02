@@ -16,9 +16,10 @@
 //! An earlier instance reads the slot's ring of earlier values, with
 //! `initial-in-history` (undefined 37, O4) saying whether an
 //! initialValue is one of them. A condition on a value the packet may
-//! leave out reads it as `left-out-read` says (undefined 37, O7), a
-//! repeated parameter's copies too, with `instance-zero` (contradictory
-//! 28) choosing the copy where the packet holds them.
+//! leave out reads it from the table where the packet leaves it out
+//! (undefined 37, O7, settled on 2027-01-01, Q-dp-10), a repeated
+//! parameter's copies too, with `instance-zero` (contradictory 28)
+//! choosing the copy where the packet holds them.
 
 mod xtce;
 
@@ -1657,7 +1658,7 @@ fn a_repeated_entry_of_a_table_read_parameter_is_not_committed() {
 
 /// Container P: A; B where A is 1; and C where B is 5, a condition on a
 /// parameter an entry before it holds that the packet may leave out
-/// (undefined 37, `left-out-read`).
+/// (undefined 37).
 const LEFT_OUT: &str = r#"<SequenceContainer name="P"><EntryList>
     <ParameterRefEntry parameterRef="A"/>
     <ParameterRefEntry parameterRef="B"><IncludeCondition>
@@ -1668,36 +1669,34 @@ const LEFT_OUT: &str = r#"<SequenceContainer name="P"><EntryList>
     </ParameterRefEntry></EntryList></SequenceContainer>"#;
 
 #[test]
-fn a_condition_on_a_value_the_packet_may_leave_out_is_refused() {
+fn a_left_out_value_with_no_value_yet_follows_no_value_yet_decode() {
+    // B, which P may leave out, has no initialValue, so the table may have
+    // no value of it yet: no-value-yet-decode's reject, the default,
+    // refuses P (undefined 129), naming the fix.
     let text = doc(PLAIN_A, PLAIN_C, LEFT_OUT, "");
     let got = refused(&text, &[]);
-    assert!(got.contains("left-out-read:reject"), "{got}");
-    assert!(got.contains("absent, last-value"), "{got}");
-    assert!(got.contains("undefined 37"), "{got}");
+    assert!(got.contains("no-value-yet-decode:reject"), "{got}");
+    assert!(got.contains("initialValue"), "{got}");
+    assert!(got.contains("leave that entry out"), "{got}");
 }
 
 #[test]
-fn left_out_read_absent_reads_it_as_absent() {
-    let text = doc(PLAIN_A, PLAIN_C, LEFT_OUT, "");
-    // absent-compare then decides: false leaves C out.
-    for flags in [
-        &["left-out-read:absent", "absent-compare:false"][..],
-        &["all:tcsxtce-0"][..],
-    ] {
-        let m = read(&text, flags);
-        let cvt = table(&m);
-        assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[1, 5, 9], "C"), Some(9));
-        assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[0], "C"), None);
+fn left_out_read_is_settled_and_named_nowhere() {
+    // The point is settled (undefined 37; the user, 2027-01-01, Q-dp-10):
+    // naming it, or its readings, is an unknown point.
+    for reading in ["reject", "absent", "last-value"] {
+        let flag = format!("left-out-read:{reading}");
+        let got = Resolutions::parse([flag.as_str()])
+            .unwrap_err()
+            .render(Spelling::CommandLine);
+        assert!(got.contains("no issue 'left-out-read'"), "{got}");
     }
-    // Under absent, absent-compare's reject still refuses it.
-    let got = refused(&text, &["left-out-read:absent"]);
-    assert!(got.contains("absent-compare"), "{got}");
 }
 
 #[test]
-fn left_out_read_last_value_reads_the_table() {
+fn a_left_out_value_is_read_from_the_table() {
     let text = doc(PLAIN_A, PLAIN_C, LEFT_OUT, "");
-    let flags = ["left-out-read:last-value", "no-value-yet-decode:false"];
+    let flags = ["no-value-yet-decode:false"];
     let m = read(&text, &flags);
     let cvt = table(&m);
     let p = m.container(m.top(), "/Sat/P").unwrap();
@@ -1717,12 +1716,17 @@ fn left_out_read_last_value_reads_the_table() {
     assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[1, 4], "C"), None);
     commit(&[1, 4]);
     assert_eq!(unpacked(&m, &cvt, "/Sat/P", &[0], "C"), None);
+    // The functions that take no table refuse P, naming those that do.
+    let mut s = m.scratch();
+    let e = m.unpack(p, &[0], &mut s).unwrap_err();
+    assert!(m.describe(&e).contains("unpack_with"), "{}", m.describe(&e));
 }
 
 /// Container P: A; two copies of B, a RepeatEntry, where A is 1; and C
 /// where B is 5, a condition on a repeated parameter that the packet may
-/// leave out, which both `instance-zero` (contradictory 28) and
-/// `left-out-read` (undefined 37) decide; and container OtherB, B once,
+/// leave out, which `instance-zero` (contradictory 28) decides, and
+/// which is read from the table where the packet leaves it out
+/// (undefined 37); and container OtherB, B once,
 /// which gives the table B's value.
 const LEFT_OUT_COPIES: &str = r#"<SequenceContainer name="P"><EntryList>
     <ParameterRefEntry parameterRef="A"/>
@@ -1742,18 +1746,15 @@ const LEFT_OUT_COPIES: &str = r#"<SequenceContainer name="P"><EntryList>
 /// out while the table has no value of B (undefined 129), a RepeatEntry's
 /// Count as the number of copies (contradictory 15), and a value for each
 /// copy when encoding (ambiguous 107).
-const COPIES_FLAGS: &[&str] = &[
-    "left-out-read:last-value",
-    "no-value-yet-decode:false",
-    "repeat-encode:each-copy",
-];
+const COPIES_FLAGS: &[&str] =
+    &["no-value-yet-decode:false", "repeat-encode:each-copy"];
 
-/// Reads [`LEFT_OUT_COPIES`] under `left-out-read:last-value` and an
-/// `instance-zero` reading, and checks the criterion on B that C's
-/// IncludeCondition makes: it reads the copy the reading names, and, in
-/// its place where the packet leaves the copies out, B's value from the
-/// table, which [`Criterion::copy_paths`] gives a path of its own, the
-/// whole value, as the table holds one value of B, not its copies.
+/// Reads [`LEFT_OUT_COPIES`] under an `instance-zero` reading, and checks
+/// the criterion on B that C's IncludeCondition makes: it reads the copy
+/// the reading names, and, in its place where the packet leaves the
+/// copies out, B's value from the table, which [`Criterion::copy_paths`]
+/// gives a path of its own, the whole value, as the table holds one value
+/// of B, not its copies.
 ///
 /// [`Criterion::copy_paths`]: tcsxtce_parse::model::Criterion::copy_paths
 ///
@@ -1814,7 +1815,7 @@ fn set_b(m: &Mission, cvt: &Cvt, b: u8) {
 }
 
 #[test]
-fn left_out_read_last_value_reads_the_table_for_left_out_copies() {
+fn a_left_out_value_is_read_from_the_table_for_left_out_copies() {
     // The copy instance 0 names, and packets of P whose B copies are
     // 5 then 4 and 4 then 5, each followed by C.
     for (zero, copy, c54, c45) in [
@@ -1859,17 +1860,70 @@ fn left_out_copies_under_instance_zero_reject_are_refused() {
 }
 
 #[test]
-fn left_out_read_last_value_is_refused_by_the_generators() {
+fn the_generators_keep_a_left_out_value() {
+    // The generated codecs keep B in a table of their own (the user,
+    // 2027-01-01, Q-dp-10), which the model lists.
     let text = doc(PLAIN_A, PLAIN_C, LEFT_OUT, "");
     let opts = xtce::Options {
-        resolve: vec!["left-out-read:last-value"],
+        resolve: vec!["no-value-yet-decode:false"],
+        ..Default::default()
+    };
+    let m = xtce::try_compile_with(&[&text], &opts)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let kept: Vec<(&str, &str)> = m
+        .kept
+        .iter()
+        .map(|k| (k.key.as_str(), k.ident.as_str()))
+        .collect();
+    assert_eq!(kept, [("/Sat/B", "b")]);
+    assert!(m.kept[0].initial.is_none());
+    // Its repeated copies they don't keep yet.
+    let text = doc(PLAIN_A, PLAIN_C, LEFT_OUT_COPIES, "");
+    let opts = xtce::Options {
+        resolve: vec![
+            "no-value-yet-decode:false",
+            "repeat-encode:each-copy",
+            "instance-zero:last",
+        ],
         ..Default::default()
     };
     let Err(e) = xtce::try_compile_with(&[&text], &opts) else {
         panic!("the generators' model should refuse P");
     };
     let got = e.to_string();
-    assert!(got.contains("only the run-time codec keeps"), "{got}");
+    assert!(got.contains("more than once"), "{got}");
+    assert!(got.contains("Mission::unpack_with"), "{got}");
+}
+
+#[test]
+fn the_generators_refuse_a_left_out_value_an_alarm_reads() {
+    // C's alarm is judged apart from decoding, in functions of the
+    // generated code that take no table, so a context reading B, which P
+    // may leave out, is refused for them, naming the run-time codec.
+    let ct = r#"<IntegerParameterType name="CT" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+        <ContextAlarmList><ContextAlarm>
+          <StaticAlarmRanges>
+            <WarningRange minInclusive="1" maxInclusive="2"/>
+          </StaticAlarmRanges>
+          <ContextMatch><Comparison parameterRef="B" value="1"/>
+          </ContextMatch>
+        </ContextAlarm></ContextAlarmList>
+      </IntegerParameterType>"#;
+    let text = doc(PLAIN_A, ct, LEFT_OUT, "");
+    let opts = xtce::Options {
+        resolve: vec![
+            "no-value-yet-decode:false",
+            "no-value-yet-context:false",
+        ],
+        ..Default::default()
+    };
+    let Err(e) = xtce::try_compile_with(&[&text], &opts) else {
+        panic!("the generators' model should refuse C's alarm");
+    };
+    let got = e.to_string();
+    assert!(got.contains("not yet in an alarm"), "{got}");
+    assert!(got.contains("Mission::unpack_with"), "{got}");
 }
 
 /// Commits a packet of a container that holds Z `copies` times, where

@@ -8,7 +8,7 @@ use tcsxtce_parse::dump::Shared;
 use tcsxtce_parse::model::{
     ArrayEnc, CalCase, Calibrator, ContextCal, Count, Criterion, Custom,
     DynSize, Expr, Fixed, Local, Mission, PathStep, Records, Seek, Span,
-    Spline, TailSeek, Term, Validity,
+    Spline, TailSeek, Term, Unset, Validity,
 };
 
 use super::common::{
@@ -450,6 +450,81 @@ pub trait Exprs {
     /// The expression.
     fn either(&self, cond: &str, a: &str, b: &str) -> String;
 
+    /// Gives the expression that fails decoding or encoding with
+    /// `NoValueYet`, naming (as both the field and the parameter) a
+    /// parameter that a condition reads from the table the generated code
+    /// keeps, which has no value of it yet (`--resolve-open
+    /// no-value-yet-decode:packet-error` or
+    /// `no-value-yet-calibrator:packet-error`, undefined 129). It stands
+    /// where a boolean or a number would: it fails before giving either.
+    ///
+    /// # Arguments
+    ///
+    /// * `lc` - The value read from the table.
+    ///
+    /// # Returns
+    ///
+    /// The expression.
+    fn no_value_yet(&self, lc: &Shared<Local>) -> String;
+
+    /// Gives the number a MathOperationCalibrator reads from the table the
+    /// generated code keeps, its parameter's previous calibrated value
+    /// (`--resolve-open calibrated-self:previous-value`), as it is there:
+    /// failing with `NoValueYet` while the table has none, as
+    /// `no-value-yet-calibrator:packet-error` asks, where the table may
+    /// have none.
+    ///
+    /// # Arguments
+    ///
+    /// * `lc` - The value read from the table.
+    /// * `x`  - The expression for the table's value of it, as the
+    ///          language holds a value that may be absent.
+    /// * `f`  - The name of the field being calibrated, as a string
+    ///          literal, for the error.
+    ///
+    /// # Returns
+    ///
+    /// The expression for the value itself.
+    fn kept_operand(&self, lc: &Shared<Local>, x: String, f: &str) -> String;
+
+    /// Gives the expression for a comparison as [`Exprs::criterion`] does,
+    /// where a value it reads from the table the generated code keeps may
+    /// have no value yet, reading it as the value's no-value-yet reading
+    /// says (undefined 129): the comparison not holding, holding, or the
+    /// packet failing with `NoValueYet`. A value whose reading is
+    /// `not-evaluated`, or that the table always has, is read as a value
+    /// the packet left out is.
+    ///
+    /// # Arguments
+    ///
+    /// * `c`     - The criterion.
+    /// * `place` - Gives how the code reaches a Local.
+    ///
+    /// # Returns
+    ///
+    /// The boolean expression.
+    fn criterion_read(
+        &self,
+        c: &Criterion,
+        place: PlaceOf<'_, Self::Acc>,
+    ) -> String {
+        let mut out = self.criterion(c, place);
+        let recs = self.recs();
+        for lc in std::iter::once(c.local).chain(c.other) {
+            let Some(t) = &lc.get(recs).table else {
+                continue;
+            };
+            let none = match t.unset {
+                Unset::Absent => continue,
+                Unset::False => self.truth(false).to_string(),
+                Unset::True => self.truth(true).to_string(),
+                Unset::Error => self.no_value_yet(&lc),
+            };
+            out = self.either(&self.held(&lc, place), &out, &none);
+        }
+        out
+    }
+
     /// Gives the expression for a comparison whose sides may read other
     /// values where the packet leaves theirs out (see
     /// [`Criterion::fallback`]): the comparison of the first value of
@@ -487,7 +562,7 @@ pub trait Exprs {
                 return self.either(&self.held(first, place), &a, &b);
             }
         }
-        self.criterion(&c.reading(locals[0], others[0]), place)
+        self.criterion_read(&c.reading(locals[0], others[0]), place)
     }
 
     /// Gives the expression for a MathOperationCalibrator or MathAlgorithm
@@ -519,6 +594,8 @@ pub trait Exprs {
         match e {
             Expr::Const(c) => format!("({})", flt(self.lang(), *c)),
             Expr::Raw => x.into(),
+            // Binding makes it a value read from the table.
+            Expr::Previous => self.truth(false).into(),
             Expr::Value(r) => {
                 let r = r.get(self.recs());
                 let lc = r.local.expect("a bound value");
@@ -526,6 +603,12 @@ pub trait Exprs {
                     self.kept_raw(&lc, &place(&lc), &r.member)
                 } else {
                     self.member(&lc, &place(&lc), &r.member)
+                };
+                // A calibrator's previous value, read from the table.
+                let x = if lc.get(self.recs()).table.is_some() {
+                    self.kept_operand(&lc, x, f)
+                } else {
+                    x
                 };
                 math_value(
                     r.vtype.as_ref().expect("a bound value's type"),
@@ -580,7 +663,7 @@ pub trait Exprs {
             Term::Criterion(c) => {
                 let c = c.get(recs);
                 if !c.picks() {
-                    return self.criterion(c, place);
+                    return self.criterion_read(c, place);
                 }
                 let locals: Vec<Shared<Local>> = c.tried(false).collect();
                 let others: Vec<Option<Shared<Local>>> = match c.other {

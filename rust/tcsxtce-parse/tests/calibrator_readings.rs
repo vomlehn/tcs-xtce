@@ -10,7 +10,9 @@
 mod xtce;
 
 use tcsxtce_parse::buffer::Buffer;
-use tcsxtce_parse::dynxtce::{numbered, Datum, Mission, SetError};
+use tcsxtce_parse::dynxtce::{
+    numbered, Datum, Mission, RunError, SetError, Time,
+};
 use tcsxtce_parse::resolve::Resolutions;
 use xtce::{
     assert_rejects, command, decoded, mission, resolved, runtime, typed,
@@ -75,7 +77,7 @@ fn this_in_a_calibrator_follows_calibrated_self() {
     let got = resolved(&text, "calibrated-self:reject").unwrap_err();
     for part in [
         "(ambiguous 5 and 23)",
-        "its other resolution, circular",
+        "its other resolutions, circular, previous-value",
         "<ParameterInstanceRefOperand parameterRef=\"NAME\" \
          useCalibratedValue=\"false\"/>",
     ] {
@@ -991,4 +993,148 @@ fn modulo_sign_rejects_two_negative_operands() {
         let m = runtime(&text, flags);
         assert_eq!(decoded(&m, &[7]), Ok(want.into()), "{flags}");
     }
+}
+
+/// A mission whose parameter X counts under `--resolve-open
+/// calibrated-self:previous-value`: its MathOperationCalibrator adds 1 to
+/// an operand naming X's previous calibrated value (ambiguous 23).
+///
+/// # Arguments
+///
+/// * `initial` - The attribute giving F, X's type, an initialValue, or
+///               "" for none.
+/// * `operand` - The operand, as XML.
+///
+/// # Returns
+///
+/// The document.
+fn counting(initial: &str, operand: &str) -> String {
+    typed(
+        &format!(
+            r#"<FloatParameterType name="F" sizeInBits="64"{initial}>
+                 <IntegerDataEncoding sizeInBits="8"><DefaultCalibrator>
+                   <MathOperationCalibrator>{operand}
+                     <ValueOperand>1</ValueOperand><Operator>+</Operator>
+                   </MathOperationCalibrator>
+                 </DefaultCalibrator></IntegerDataEncoding>
+               </FloatParameterType>"#
+        ),
+        "F",
+    )
+}
+
+/// Reads a document into the run-time codec.
+///
+/// # Arguments
+///
+/// * `text`  - The document.
+/// * `flags` - The `--resolve-open` values.
+///
+/// # Returns
+///
+/// The mission, or why it was refused, as text.
+fn previous_runtime(text: &str, flags: &[&str]) -> Result<Mission, String> {
+    let r = Resolutions::parse(flags.iter().copied()).unwrap();
+    Mission::read_from_with(numbered([text.as_bytes()]), &r)
+        .map_err(|e| e.to_string())
+}
+
+/// Decodes three packets of container P, each with the current value
+/// table, committing each that decodes.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+///
+/// # Returns
+///
+/// X's value from each, or the kind of error that stopped it.
+fn counted(m: &Mission) -> Vec<Result<f64, &'static str>> {
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let x = m.parameter(m.top(), "/Sat/X").unwrap();
+    let cvt = m.cvt().unwrap();
+    let mut out = Vec::new();
+    for raw in [0u8, 9, 200] {
+        let mut s = m.scratch();
+        let got = m.unpack_with(p, &[raw], &cvt.read().unwrap(), &mut s);
+        if let Err(e) = got {
+            out.push(Err(match e {
+                RunError::Packet(p) => p.error.kind(),
+                e => panic!("{e}"),
+            }));
+            continue;
+        }
+        cvt.commit(&s, Time(0)).unwrap();
+        let mut store = m.store();
+        store.commit(&s).unwrap();
+        match store.get(x) {
+            Some(Datum::Float(v)) => out.push(Ok(v)),
+            v => panic!("X: a float, not {v:?}"),
+        }
+    }
+    out
+}
+
+/// The readings the counting missions are read with.
+const PREVIOUS: [&str; 2] = [
+    "calibrated-self:previous-value",
+    "calibrated-rounding:half-up",
+];
+
+#[test]
+fn previous_value_reads_the_value_calibrated_for_the_previous_instance() {
+    // Each value is the previous one plus 1, from F's initialValue, 10;
+    // the raw value isn't read. The ParameterInstanceRefOperand naming
+    // X's own calibrated value reads it too.
+    for operand in [
+        "<ThisParameterOperand/>",
+        r#"<ParameterInstanceRefOperand parameterRef="X"/>"#,
+    ] {
+        let text = counting(r#" initialValue="10""#, operand);
+        let m = previous_runtime(&text, &PREVIOUS)
+            .unwrap_or_else(|e| panic!("{operand}: {e}"));
+        assert_eq!(counted(&m), [Ok(11.0), Ok(12.0), Ok(13.0)], "{operand}");
+    }
+}
+
+#[test]
+fn previous_value_without_an_initial_value_follows_its_point() {
+    // With no initialValue the first instance has no previous value:
+    // no-value-yet-calibrator's reject, the default, refuses the document
+    // (undefined 129), naming the fix.
+    let text = counting("", "<ThisParameterOperand/>");
+    let got = previous_runtime(&text, &PREVIOUS).unwrap_err();
+    assert!(got.contains("no-value-yet-calibrator:reject"), "{got}");
+    assert!(got.contains("initialValue"), "{got}");
+    // packet-error fails the packet, which commits nothing, so the next
+    // fails too.
+    let mut flags = PREVIOUS.to_vec();
+    flags.push("no-value-yet-calibrator:packet-error");
+    let m = previous_runtime(&text, &flags).unwrap();
+    assert_eq!(counted(&m), [Err("NoValueYet"); 3]);
+}
+
+#[test]
+fn previous_value_needs_the_table() {
+    // The functions that take no table refuse P, naming those that do.
+    let text = counting(r#" initialValue="10""#, "<ThisParameterOperand/>");
+    let m = previous_runtime(&text, &PREVIOUS).unwrap();
+    let p = m.container(m.top(), "/Sat/P").unwrap();
+    let mut s = m.scratch();
+    let e = m.unpack(p, &[0], &mut s).unwrap_err();
+    assert!(m.describe(&e).contains("unpack_with"), "{}", m.describe(&e));
+}
+
+#[test]
+fn previous_value_of_a_parameter_held_twice_is_refused() {
+    // Which copy is the previous instance depends on instance-zero, which
+    // isn't built for it yet: refused in every codec, as not supported.
+    let text = counting(r#" initialValue="10""#, "<ThisParameterOperand/>")
+        .replace(
+            r#"<ParameterRefEntry parameterRef="X"/>"#,
+            r#"<ParameterRefEntry parameterRef="X"/>
+               <ParameterRefEntry parameterRef="X"/>"#,
+        );
+    let got = previous_runtime(&text, &PREVIOUS).unwrap_err();
+    assert!(got.contains("more than once"), "{got}");
 }

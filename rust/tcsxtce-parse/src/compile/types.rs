@@ -5064,14 +5064,25 @@ impl Compiler<'_> {
                 }))
             }
             x::CalibratorChoice::MathOperationCalibrator(m) => {
-                let items = calibrator_items(m);
+                let mut items = calibrator_items(m);
                 // Under `--match-implementation calibrator-this:yamcs` the
                 // operand is the raw value being calibrated, as Yamcs
                 // reads it (ambiguous 5); `math_operation` makes it that.
+                // Under `--resolve-open calibrated-self:previous-value` it
+                // is the value calibrated for the parameter's previous
+                // instance, which binding reads from the current value
+                // table (the user, 2027-01-01, Q-dp-13).
                 if items.iter().any(|i| matches!(i, MItem::This))
                     && self.resolve.departs("calibrator-this").is_none()
                 {
-                    return this_in_calibrator(&self.resolve, where_);
+                    if !self.resolve.is("calibrated-self", "previous-value") {
+                        return this_in_calibrator(&self.resolve, where_);
+                    }
+                    for i in &mut items {
+                        if matches!(i, MItem::This) {
+                            *i = MItem::Previous;
+                        }
+                    }
                 }
                 Ok(Calibrator::Math(self.math_operation(&items, path, where_)?))
             }
@@ -5168,6 +5179,7 @@ impl Compiler<'_> {
                     }
                 },
                 MItem::This => stack.push(Expr::Raw),
+                MItem::Previous => stack.push(Expr::Previous),
                 // Only the shape of a reported expression is checked.
                 MItem::Operand => stack.push(Expr::Const(0.0)),
                 MItem::Ref(v) => stack.push(Expr::Value(Shared::new(
@@ -5474,6 +5486,8 @@ pub(crate) fn sign_of(
         Expr::Const(_) => Sign::Unknown,
         Expr::Value(r) => value(r),
         Expr::Raw => raw,
+        // Read from the table, it may be of either sign.
+        Expr::Previous => Sign::Unknown,
         Expr::Op(op, a) => {
             let x = a.first().map_or(Sign::Unknown, |x| sign_of(x, raw, value));
             let y = a.get(1).map_or(Sign::Unknown, |y| sign_of(y, raw, value));
@@ -6819,6 +6833,10 @@ pub(crate) enum MItem<'b> {
     Value(&'b str),
     /// A ThisParameterOperand.
     This,
+    /// A MathOperationCalibrator's ThisParameterOperand read under
+    /// `--resolve-open calibrated-self:previous-value`: the value
+    /// calibrated for the parameter's previous instance.
+    Previous,
     /// An Operator.
     Op(&'static str),
     /// A ParameterInstanceRefOperand.

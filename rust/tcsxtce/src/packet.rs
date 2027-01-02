@@ -211,11 +211,12 @@ pub enum PacketError {
         index: usize,
         size: usize,
     },
-    /// When decoding or encoding `field`, a condition reads `parameter`
-    /// from the current value table, the parameter's last recorded value
-    /// (undefined 168), and the table has no value of it yet, under
-    /// `--resolve-open no-value-yet-decode:packet-error` (undefined 129).
-    /// Only the run-time codec reads the table.
+    /// When decoding or encoding `field`, a condition or a calibrator
+    /// reads `parameter` from the current value table, the parameter's
+    /// last recorded value (undefined 168 and 37) or its previous
+    /// calibrated value (ambiguous 23), and the table has no value of it
+    /// yet, under `--resolve-open no-value-yet-decode:packet-error` or
+    /// `no-value-yet-calibrator:packet-error` (undefined 129).
     NoValueYet {
         field: &'static str,
         parameter: &'static str,
@@ -290,12 +291,19 @@ pub enum PacketError {
     /// a corrupted flag joins, which `--resolve-open frame-too-long:reject`
     /// refuses (undefined 193).
     FrameTooLong { stream: &'static str, max: usize },
+    /// When decoding or encoding a packet of `container` with a function
+    /// that takes no current value table, the packet reads a value the
+    /// generated code keeps from one packet to the next: a condition on
+    /// a value the packet left out (undefined 37), or a calibrator's
+    /// previous value (ambiguous 23). The function of the same name ending
+    /// in `_with` takes the table.
+    NeedsTable { container: &'static str },
 }
 
 impl PacketError {
     /// The name of every kind of error, as [`PacketError::kind`] gives
     /// them.
-    pub const KINDS: [&'static str; 41] = [
+    pub const KINDS: [&'static str; 42] = [
         "Truncated",
         "BadPosition",
         "NoMatch",
@@ -337,6 +345,7 @@ impl PacketError {
         "DecodeFailed",
         "FrameOutsideLock",
         "FrameTooLong",
+        "NeedsTable",
     ];
 
     /// Gives the error's name, identical in the Rust, C++ and Python
@@ -388,6 +397,7 @@ impl PacketError {
             Self::DecodeFailed { .. } => "DecodeFailed",
             Self::FrameOutsideLock { .. } => "FrameOutsideLock",
             Self::FrameTooLong { .. } => "FrameTooLong",
+            Self::NeedsTable { .. } => "NeedsTable",
         }
     }
 
@@ -525,6 +535,7 @@ impl PacketError {
                 stream: field,
                 max: 0,
             },
+            "NeedsTable" => Self::NeedsTable { container: field },
             _ => return None,
         })
     }
@@ -581,6 +592,7 @@ impl PacketError {
             | Self::Ambiguous { container: n }
             | Self::BadOverlay { container: n }
             | Self::Trailing { container: n }
+            | Self::NeedsTable { container: n }
             | Self::NoAlgorithm { name: n }
             | Self::CriterionFailed { algorithm: n }
             | Self::Truncated { field: n }
@@ -752,14 +764,16 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
         "Mismatch" => write!(f, "{n} requires {second}"),
         "NoValueYet" => write!(
             f,
-            "{n} can't be decoded or encoded: a condition reads {second} \
-             from the current value table, its last recorded value, and the \
-             table has no value of it yet, as no packet has held it and \
-             nothing has set it (\u{2}--resolve-open \
-             no-value-yet-decode:packet-error, undefined 129): give {second} \
-             a value first, or give it an initialValue, or read the \
-             condition with \u{1}--resolve-open no-value-yet-decode:false \
-             or \u{1}--resolve-open no-value-yet-decode:true"
+            "{n} can't be decoded or encoded: a condition or a calibrator \
+             reads {second} from the current value table, its last recorded \
+             value or its previous calibrated value, and the table has no \
+             value of it yet, as no packet has held it and nothing has set \
+             it (\u{2}--resolve-open no-value-yet-decode:packet-error or \
+             no-value-yet-calibrator:packet-error, undefined 129): give \
+             {second} a value first, or give it an initialValue; a \
+             condition reads it with \u{1}--resolve-open \
+             no-value-yet-decode:false or \u{1}--resolve-open \
+             no-value-yet-decode:true"
         ),
         "Excluded" => write!(
             f,
@@ -996,6 +1010,14 @@ pub fn write_error_message_as<W: fmt::Write + ?Sized>(
              refuses it (undefined 193), stopping the stream: see that the \
              stream's flags arrive intact, or give \u{1}--resolve-open \
              frame-too-long:truncate to decode its first {bits} bits"
+        ),
+        "NeedsTable" => write!(
+            f,
+            "{n} reads a value kept from one packet to the next, from the \
+             current value table the generated code keeps: a condition on a \
+             value the packet left out, or a calibrator's previous value; \
+             decode or encode it with the function of the same name ending \
+             in _with, giving it the table"
         ),
         _ => return None,
     })

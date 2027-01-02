@@ -6,8 +6,8 @@
      a comparison reads the value of the parameter decoded last that the
      packet does hold (instance 0 being the current value: XTCE 1.3
      schema, ParameterInstanceRefType; Element Description 5.3.4). It is
-     read with instance-zero:last, absent-compare:absent-lowest,
-     left-out-read:absent and string-fixed-padding:keep-padding. The
+     read with instance-zero:last, absent-compare:absent-lowest and
+     string-fixed-padding:keep-padding. The
      Makefile generates its Rust; rust/tests/indirect_instances.rs tests
      it, and generates its C and Python itself.
 

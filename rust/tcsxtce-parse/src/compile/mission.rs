@@ -24,8 +24,8 @@ use crate::dump::{Dict, Shared};
 use crate::model::{
     copy_parts, invalid, unsupported, walk, walk_copies, Alarm, AlarmContext,
     AlarmCriteria, AlarmDef, AlarmSite, Algorithm, Count, CustomAlarm, DynSize,
-    Encoding, Expr, Hook, Input, Issue, Item, Kind, Lit, Local, Mission, Node,
-    Reason, Result, SiteStep, Spec, Term, VType, ValueRef, Watched,
+    Encoding, Expr, Hook, Input, Issue, Item, Kept, Kind, Lit, Local, Mission,
+    Node, Reason, Result, SiteStep, Spec, Term, VType, ValueRef, Watched,
     MAX_ALARM_RANK,
 };
 use crate::model::{CalCase, Calibrator, Dfa, Key, Member};
@@ -1430,6 +1430,7 @@ impl<'a> Compiler<'a> {
             })
             .collect();
         self.refuse_unheld_validity()?;
+        self.refuse_kept_copies(&concrete)?;
         for n in &concrete {
             self.fit_initials(n)?;
             // A value its alarms and ValidityConditions read from the
@@ -1575,6 +1576,7 @@ impl<'a> Compiler<'a> {
                 }
             })
             .collect();
+        let kept = self.kept();
         if self.leap.used_expired(today()) {
             let w = self.leap.marked_expiry_warning();
             self.warn(w);
@@ -1612,7 +1614,100 @@ impl<'a> Compiler<'a> {
                 })
                 .collect(),
             table_reads: std::mem::take(&mut self.table_reads),
+            kept,
         })
+    }
+
+    /// Lists the values the generated codecs keep from one packet to the
+    /// next: each parameter a value read from the table names, once, in
+    /// the order of their keys, named for its field in the generated
+    /// table. A mission read for the run-time codec keeps them in its
+    /// current value table instead, and lists none.
+    ///
+    /// # Returns
+    ///
+    /// The values.
+    fn kept(&self) -> Vec<Kept> {
+        if self.table {
+            return Vec::new();
+        }
+        let mut out: Vec<Kept> = Vec::new();
+        for tr in &self.table_reads {
+            let l = tr.local.get(&self.recs);
+            if out.iter().any(|k| k.key == l.key) {
+                continue;
+            }
+            out.push(Kept {
+                key: l.key.clone(),
+                ident: String::new(),
+                vtype: l.vt().clone(),
+                initial: l.initial.clone(),
+            });
+        }
+        out.sort_by(|a, b| a.key.cmp(&b.key));
+        let mut names = Namer::default();
+        for k in &mut out {
+            k.ident = names.take(&[&snake(last(&k.key)), &snake(&k.key)]);
+        }
+        out
+    }
+
+    /// Refuses a packet that holds more than once a parameter whose
+    /// value is kept from one packet to the next: in every codec, one
+    /// whose calibrator reads its previous calibrated value, as which copy
+    /// is the previous instance, and which the table keeps, would then
+    /// depend on `instance-zero`; and in a mission read for the generated
+    /// codecs, any such parameter, whose table keeps one copy. Neither is
+    /// built yet (`docs/cvt-design.rst`, "Values the generated codecs
+    /// keep, and the following packet").
+    ///
+    /// # Arguments
+    ///
+    /// * `concrete` - The mission's packets.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, naming the packet and the parameter.
+    fn refuse_kept_copies(&self, concrete: &[Shared<Node>]) -> Result<()> {
+        let recs = &self.recs;
+        for tr in &self.table_reads {
+            if self.table && !tr.calibrator {
+                continue;
+            }
+            let key = &tr.local.get(recs).key;
+            for n in concrete {
+                let held: Vec<Shared<Local>> = self
+                    .known(n)
+                    .into_iter()
+                    .filter(|l| &l.get(recs).key == key)
+                    .collect();
+                let copies = held.len() > 1
+                    || held.iter().any(|l| {
+                        super::criteria::copies_of(l.get(recs).vt()).is_some()
+                    });
+                if !copies {
+                    continue;
+                }
+                let why = if tr.calibrator {
+                    "its calibrator reads its previous calibrated value \
+                     (\u{2}--resolve-open calibrated-self:previous-value), \
+                     and reading the previous value of a parameter a packet \
+                     holds more than once"
+                } else {
+                    "the generated codecs keep its value from one packet to \
+                     the next, as a condition reads it where its packet left \
+                     it out, and keeping the value of a parameter a packet \
+                     holds more than once"
+                };
+                return unsupported(format!(
+                    "{}: it holds parameter {key} more than once, and {why} \
+                     is not yet supported: hold it once, or decode such \
+                     packets with the run-time codec (Mission::unpack_with)",
+                    n.get(recs).key
+                ));
+            }
+        }
+        Ok(())
     }
 
     /// Says whether a value's key names an argument: one of the form
@@ -1626,7 +1721,7 @@ impl<'a> Compiler<'a> {
     /// # Returns
     ///
     /// Whether it is an argument.
-    fn is_argument(&self, key: &str) -> bool {
+    pub(crate) fn is_argument(&self, key: &str) -> bool {
         key.rsplit_once('#').is_some_and(|(owner, _)| {
             self.mcs.keys().iter().any(|k| qname(k) == owner)
         })
@@ -4471,7 +4566,7 @@ impl<'a> Compiler<'a> {
     ) -> Result<Expr> {
         match e {
             Expr::Const(_) => Ok(e.clone()),
-            Expr::Raw => unsupported(format!(
+            Expr::Raw | Expr::Previous => unsupported(format!(
                 "{where_}: ThisParameterOperand, the output's own earlier value"
             )),
             Expr::Op(op, args) => {

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Values the generated codecs keep from one packet to the next, in the
+     current value table: a condition reading a value its packet left out
+     reads the value from the last packet that held it (undefined 37),
+     and a MathOperationCalibrator's ThisParameterOperand reads its
+     parameter's previous calibrated value under the reading
+     calibrated-self:previous-value (ambiguous 23). It is read with
+     calibrated-self:previous-value, no-value-yet-decode:packet-error,
+     no-value-yet-calibrator:packet-error and calibrated-rounding:half-up.
+     The Makefile generates its Rust; rust/tests/stateful_values.rs tests
+     it, and generates its C and Python itself.
+
+     P holds M, then X where M is 1, then Y where X is 5: where P leaves
+     X out, the condition on Y reads X from the last packet that held it,
+     and fails the packet with NoValueYet while no packet has. Q holds N,
+     which counts: each is the previous one plus 1, from N's
+     initialValue, 10, so the first Q gives 11. R holds K, calibrated as
+     N is but with no initialValue, so the first R fails with
+     NoValueYet. -->
+<SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="Sat">
+  <TelemetryMetaData>
+    <ParameterTypeSet>
+      <IntegerParameterType name="U8" signed="false">
+        <IntegerDataEncoding sizeInBits="8"/>
+      </IntegerParameterType>
+      <FloatParameterType name="Count" sizeInBits="64">
+        <IntegerDataEncoding sizeInBits="8">
+          <DefaultCalibrator>
+            <MathOperationCalibrator>
+              <ThisParameterOperand/>
+              <ValueOperand>1</ValueOperand>
+              <Operator>+</Operator>
+            </MathOperationCalibrator>
+          </DefaultCalibrator>
+        </IntegerDataEncoding>
+      </FloatParameterType>
+    </ParameterTypeSet>
+    <ParameterSet>
+      <Parameter name="M" parameterTypeRef="U8"/>
+      <Parameter name="X" parameterTypeRef="U8"/>
+      <Parameter name="Y" parameterTypeRef="U8"/>
+      <Parameter name="N" parameterTypeRef="Count" initialValue="10"/>
+      <Parameter name="K" parameterTypeRef="Count"/>
+    </ParameterSet>
+    <ContainerSet>
+      <SequenceContainer name="P">
+        <EntryList>
+          <ParameterRefEntry parameterRef="M"/>
+          <ParameterRefEntry parameterRef="X">
+            <IncludeCondition>
+              <Comparison parameterRef="M" value="1"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+          <ParameterRefEntry parameterRef="Y">
+            <IncludeCondition>
+              <Comparison parameterRef="X" value="5"/>
+            </IncludeCondition>
+          </ParameterRefEntry>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="Q">
+        <EntryList>
+          <ParameterRefEntry parameterRef="N"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="R">
+        <EntryList>
+          <ParameterRefEntry parameterRef="K"/>
+        </EntryList>
+      </SequenceContainer>
+    </ContainerSet>
+  </TelemetryMetaData>
+</SpaceSystem>

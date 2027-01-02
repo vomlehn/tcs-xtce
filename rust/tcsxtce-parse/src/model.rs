@@ -2220,6 +2220,12 @@ pub enum Expr {
     Const(f64),
     /// `("raw",)`: the value being calibrated.
     Raw,
+    /// `("previous",)`: a MathOperationCalibrator's ThisParameterOperand
+    /// under `--resolve-open calibrated-self:previous-value`, the value
+    /// calibrated for the parameter's previous instance, before binding
+    /// makes it a [`Expr::Value`] read from the current value table. Only
+    /// an unbound calibrator holds it.
+    Previous,
     /// `("value", ValueRef)`: another value of the packet.
     Value(Shared<ValueRef>),
     /// `(operator, operand, ...)`.
@@ -2233,6 +2239,7 @@ impl ToTree for Expr {
                 Tree::List(vec![Tree::Str("const".into()), x.tree(cx)])
             }
             Expr::Raw => Tree::List(vec![Tree::Str("raw".into())]),
+            Expr::Previous => Tree::List(vec![Tree::Str("previous".into())]),
             Expr::Value(v) => {
                 Tree::List(vec![Tree::Str("value".into()), v.tree(cx)])
             }
@@ -3808,6 +3815,25 @@ pub struct Watched {
     pub elements: i64,
 }
 value_record!(Watched, "Watched", [key, ident, history, elements]);
+
+/// A parameter whose value the generated codecs keep from one packet to
+/// the next, in the table they write (`docs/cvt-design.rst`, "Values
+/// the generated codecs keep, and the following packet"): one that a
+/// condition reads where its packet left it out, or whose calibrator
+/// reads its previous calibrated value.
+#[derive(Debug, Clone)]
+pub struct Kept {
+    /// The parameter's qualified name, as `/Demo/Mode`.
+    pub key: String,
+    /// Its field name in the generated table.
+    pub ident: String,
+    /// The type of the value kept: the parameter's.
+    pub vtype: Arc<VType>,
+    /// The value the table starts with, the parameter's initialValue (its
+    /// own, else its type's); `None` where it has none, so that the table
+    /// has no value of it until a packet's is committed.
+    pub initial: Option<Lit>,
+}
 
 // --- what packets hold --------------------------------------------------
 
@@ -7159,6 +7185,11 @@ pub struct Mission {
     /// empty unless the mission was read for the run-time codec. Not part
     /// of the model the parsers compare.
     pub table_reads: Vec<TableRead>,
+    /// The values the generated codecs keep from one packet to the next,
+    /// in the order of their keys; empty for a mission read for the
+    /// run-time codec, whose current value table keeps every value. Not
+    /// part of the model the parsers compare.
+    pub kept: Vec<Kept>,
 }
 value_record!(
     Mission,
@@ -7171,9 +7202,10 @@ value_record!(
 
 /// A value that a condition reads from the current value table (CVT):
 /// a parameter its packet doesn't hold before the condition (undefined
-/// 168). The run-time codec binds it to the parameter's slot when the
-/// mission is read and copies the table's value into it before the packet
-/// is decoded or encoded.
+/// 168), one it left out (undefined 37), or the previous value a
+/// calibrator reads (ambiguous 23). The run-time codec binds it to the
+/// parameter's slot when the mission is read and copies the table's value
+/// into it before the packet is decoded or encoded.
 #[derive(Debug, Clone)]
 pub struct TableRead {
     /// The value the condition reads: its key is the parameter's, its
@@ -7184,6 +7216,10 @@ pub struct TableRead {
     /// or encoding the packet, or a packet derived from it, reads the
     /// table.
     pub node: Shared<Node>,
+    /// Whether a MathOperationCalibrator reads it, as its parameter's
+    /// previous calibrated value, under `--resolve-open
+    /// calibrated-self:previous-value`, rather than a condition.
+    pub calibrator: bool,
 }
 
 /// Every shared record of a model, each kind in a table of its own, which

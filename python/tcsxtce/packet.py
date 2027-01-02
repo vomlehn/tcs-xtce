@@ -122,11 +122,12 @@ class PacketError(ValueError):
     ``Ambiguous``, ``BadOverlay``, ``Excluded``, ``Unterminated``,
     ``Undecodable``, ``Unformattable``, ``Undefined``, ``PercentOfZero``,
     ``Trailing``, ``PartWord``, ``OneWay``, ``Changed``, ``ShortArray``,
-    ``InvertFailed``, ``InvertAnswer``, ``NoValueYet`` (the run-time
-    codec's only), ``CriterionFailed``, ``AlarmFailed``, ``AlarmLevel``,
-    ``ChecksumFailed``, ``DecodeFailed``, ``FrameOutsideLock`` or
-    ``FrameTooLong``. The messages are the Rust runtime's, with ``{0}``
-    to ``{3}`` for the names and numbers in ``what``.
+    ``InvertFailed``, ``InvertAnswer``, ``NoValueYet``,
+    ``CriterionFailed``, ``AlarmFailed``, ``AlarmLevel``,
+    ``ChecksumFailed``, ``DecodeFailed``, ``FrameOutsideLock``,
+    ``FrameTooLong`` or ``NeedsTable``. The messages are the Rust
+    runtime's, with ``{0}`` to ``{3}`` for the names and numbers in
+    ``what``.
 
     Attributes:
         kind:   The error's name.
@@ -147,7 +148,8 @@ class PacketError(ValueError):
                 and its custom alarm or checksum algorithm, and the level
                 that is none, a stream and its DecodingAlgorithm, or a
                 stream, the state a refused frame's pattern was found in,
-                the bit of the stream the frame starts at and 0.
+                the bit of the stream the frame starts at and 0, or the
+                container that needs the current value table.
         levels: Only on an error that a generated packet's ``alarms`` or
                 ``monitor`` raises once every value is judged
                 (``PercentOfZero``, ``CriterionFailed``, ``AlarmFailed``,
@@ -171,6 +173,28 @@ class PacketError(ValueError):
         super().__init__(self.MESSAGES[kind].format(*what))
         self.kind = kind
         self.what = what
+
+
+def _whole_with(cls, data, cvt):
+    """Decodes a whole packet with a class's ``decode_prefix_with``, which
+    reads the current value table.
+
+    Args:
+        cls:  The packet or kind class, one that reads the table.
+        data: The packet.
+        cvt:  The current value table.
+
+    Returns:
+        The packet.
+
+    Raises:
+        PacketError: Why it couldn't be decoded, or ``Trailing`` if
+            ``data`` goes on after it and ``cls.IGNORE_TRAILING`` is false.
+    """
+    p, used = cls.decode_prefix_with(data, cvt)
+    if used < len(data) and not cls.IGNORE_TRAILING:
+        raise PacketError("Trailing", cls.NAME)
+    return p
 
 
 def _whole(cls, data):
@@ -246,6 +270,37 @@ class Packet:
         """Replace the contents of ``buf`` with the encoded packet."""
         self.encode_into(BitWriter(buf))
 
+    @classmethod
+    def decode_with(cls, data, cvt):
+        """Decodes a packet that starts at the first byte of ``data``,
+        reading values kept from earlier packets from the current value
+        table, for a class whose decoding reads it.
+
+        Args:
+            data: The packet.
+            cvt:  The current value table, the generated module's ``Cvt``.
+
+        Returns:
+            The packet.
+
+        Raises:
+            PacketError: Why it couldn't be decoded, as :meth:`decode`
+                says; ``NoValueYet`` where a value it reads isn't in the
+                table yet.
+        """
+        return _whole_with(cls, data, cvt)
+
+    def encode_with(self, buf: ManagedBuffer, cvt) -> None:
+        """Replace the contents of ``buf`` with the encoded packet, reading
+        values kept from earlier packets from the current value table, for
+        a class whose encoding reads it.
+
+        Args:
+            buf: The buffer.
+            cvt: The current value table, the generated module's ``Cvt``.
+        """
+        self.encode_into_with(BitWriter(buf), cvt)
+
     def to_bytes(self) -> bytes:
         """The encoded packet, in a buffer of its own."""
         buf = ManagedBuffer(self.MAX_BYTES)
@@ -301,6 +356,24 @@ class PacketKind:
             PacketError: As Packet.decode's.
         """
         return _whole(cls, data)
+
+    @classmethod
+    def decode_with(cls, data, cvt):
+        """Decodes a packet as :meth:`decode` does, reading values kept
+        from earlier packets from the current value table, for a kind whose
+        decoding reads it.
+
+        Args:
+            data: The packet.
+            cvt:  The current value table, the generated module's ``Cvt``.
+
+        Returns:
+            The member's packet.
+
+        Raises:
+            PacketError: As Packet.decode_with's.
+        """
+        return _whole_with(cls, data, cvt)
 
     @classmethod
     def parse(cls, text: str):
@@ -478,6 +551,56 @@ def present(value, field: str):
     if value is None:
         raise PacketError("Missing", field)
     return value
+
+
+def no_value_yet(field: str, parameter: str):
+    """Raises ``NoValueYet`` for ``field``, whose condition or calibrator
+    reads ``parameter`` from the current value table while it has no value
+    of it yet (undefined 129): in generated expressions.
+
+    Args:
+        field:     The field being decoded or encoded.
+        parameter: The parameter read from the table.
+
+    Raises:
+        PacketError: ``NoValueYet``, always.
+    """
+    raise PacketError("NoValueYet", field, parameter)
+
+
+def kept(value, field: str, parameter: str):
+    """Gives a value read from the current value table, which a
+    calibrator reads as its parameter's previous value (ambiguous 23).
+
+    Args:
+        value:     The table's value, ``None`` while it has none.
+        field:     The field being decoded or encoded, for the error.
+        parameter: The parameter read from the table, for the error.
+
+    Returns:
+        The value.
+
+    Raises:
+        PacketError: ``NoValueYet``, when the table has no value of it yet
+            (``--resolve-open no-value-yet-calibrator:packet-error``,
+            undefined 129).
+    """
+    if value is None:
+        raise PacketError("NoValueYet", field, parameter)
+    return value
+
+
+def needs_table(container: str):
+    """Raises ``NeedsTable`` for a packet of ``container`` decoded or
+    encoded without the current value table, which it reads.
+
+    Args:
+        container: The packet's container.
+
+    Raises:
+        PacketError: ``NeedsTable``, always.
+    """
+    raise PacketError("NeedsTable", container)
 
 
 def read_list_at(r: BitReader, n: int, gap: int, field: str, read) -> list:

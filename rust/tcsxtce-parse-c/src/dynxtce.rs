@@ -967,6 +967,7 @@ const PACKET_KINDS: [(i32, &str); 41] = [
     (pk::XTCE_PK_DECODE_FAILED, "DecodeFailed"),
     (pk::XTCE_PK_FRAME_OUTSIDE_LOCK, "FrameOutsideLock"),
     (pk::XTCE_PK_FRAME_TOO_LONG, "FrameTooLong"),
+    (pk::XTCE_PK_NEEDS_TABLE, "NeedsTable"),
     (XTCE_DYN_PACKET_UNSET, "Unset"),
 ];
 

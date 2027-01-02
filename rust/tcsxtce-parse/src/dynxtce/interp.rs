@@ -1073,6 +1073,9 @@ pub(crate) fn math(e: &Expr, x: f64, vals: &dyn Look) -> pk::Result<f64> {
     Ok(match e {
         Expr::Const(c) => *c,
         Expr::Raw => x,
+        // Binding makes it a value read from the table, so a bound tree
+        // never holds it.
+        Expr::Previous => return Err(PacketError::Missing { field: F }),
         Expr::Value(r) => {
             let r = r.get(vals.recs());
             let l =
@@ -1086,8 +1089,18 @@ pub(crate) fn math(e: &Expr, x: f64, vals: &dyn Look) -> pk::Result<f64> {
                 let (v, _) = compared(v, l.vt(), t, true, &r.member)?;
                 math_value(v)?
             } else {
-                let v =
-                    vals.val(l.id).ok_or(PacketError::Missing { field: F })?;
+                let Some(v) = vals.val(l.id) else {
+                    // A previous value the table has none of yet, under
+                    // no-value-yet-calibrator:packet-error (undefined 129).
+                    if l.table.is_some() {
+                        vals.note_unset(l.id);
+                        return Err(PacketError::NoValueYet {
+                            field: F,
+                            parameter: F,
+                        });
+                    }
+                    return Err(PacketError::Missing { field: F });
+                };
                 let (v, vt) = reach(v, l.vt(), &r.member)?;
                 math_value(&*eng_view(v, vt, vals)?)?
             }

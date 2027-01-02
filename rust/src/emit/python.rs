@@ -12,7 +12,7 @@ use tcsxtce_parse::model::{
     Check, Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fit, Fixed,
     Hook, Input, IntEnc, Item, Kind, Lit, Local, Mission, Node, Num, Order,
     OutForm, PathStep, RawInput, Records, Require, Seek, Segment, Spec, Stream,
-    TailSeek, Term, Transform, VType, WholeArgument,
+    TableRead, TailSeek, Term, Transform, VType, WholeArgument,
 };
 use tcsxtce_parse::packet::{PercentZero, SpanUse};
 use tcsxtce_parse::pyfmt;
@@ -28,21 +28,22 @@ use super::codec_plan::{
 use super::common::{
     self, alarms_return, alarms_summary, algorithms_summary, bound_call,
     bound_check, check_fields, check_fixed, check_unused, checks_hooks,
-    checks_range, checksum_mask, copy_struct, doc_header, empty, eng_bounds,
-    field_comment, field_range, fixed_array, flt, format_fields, frames_given,
-    header_lines, hook_doc, ident, ignores_trailing, inputs, int_role,
-    invert_gives, invertible, items_hooks, late_requires, le, lit_f64,
-    lit_repr, lit_truth, long_frames, lsb_bytes, mark, mask_hex,
-    member_sources, monitor_summary, notes, num_str, outward, patched_at,
-    pattern_name, pick_words, post_place, py_opt, raw_call, raw_what,
-    raws_field, raws_read, record_raws, refuses_excluded, refuses_overflow,
-    region, region_skip, resolved, rounding, scaled_time, seek_call,
-    site_alarm_summary, site_level_summary, site_state, size_args, skipped_by,
-    starts_full, stream_doc, stream_fn, stream_inputs, string_spec,
-    terms_hooks, unscaled_time, used_checked_name, validity_inputs,
-    validity_of, withholds, Doc, FormatValue, IntRole, Lang, Place, RawCall,
-    RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding, ALARMS_FAIL_PY,
-    CRITERIA_FAIL, MONITOR_FAILS_PY, MONITOR_PARAMS, MONITOR_SITE_RETURNS,
+    checks_range, checksum_mask, committed, copy_struct, doc_header, empty,
+    eng_bounds, field_comment, field_range, fixed_array, flt, format_fields,
+    frames_given, from_table, header_lines, hook_doc, ident, ignores_trailing,
+    inputs, int_role, invert_gives, invertible, items_hooks, kept_of,
+    late_requires, le, lit_f64, lit_repr, lit_truth, long_frames, lsb_bytes,
+    mark, mask_hex, member_sources, monitor_summary, notes, num_str, outward,
+    patched_at, pattern_name, pick_words, post_place, py_opt, raw_call,
+    raw_what, raws_field, raws_read, record_raws, refuses_excluded,
+    refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
+    seek_call, site_alarm_summary, site_level_summary, site_state, size_args,
+    skipped_by, starts_full, stream_doc, stream_fn, stream_inputs, string_spec,
+    table_reads, terms_hooks, unscaled_time, used_checked_name,
+    validity_inputs, validity_of, withholds, Doc, FormatValue, IntRole, Lang,
+    Place, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
+    ALARMS_FAIL_PY, CRITERIA_FAIL, MONITOR_FAILS_PY, MONITOR_PARAMS,
+    MONITOR_SITE_RETURNS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 use super::Error;
@@ -323,6 +324,75 @@ fn default(vt: &VType, initial: Option<&Lit>, zero: bool) -> String {
         "string" => "\"\"".into(),
         "binary" => "b\"\"".into(),
         _ => format!("pk.enum_value({}, 0)", ident(vt)),
+    }
+}
+
+/// The `cvt` parameter of a decoding or encoding function that reads the
+/// current value table, for its docstring.
+const CVT_PARAM: (&str, &str) = (
+    "cvt",
+    "The current value table, whose values kept from earlier packets it \
+     reads.",
+);
+
+/// Gives a decoding or encoding function's name and the parameter it takes
+/// after its others: for one that reads the current value table, the name
+/// ending in `_with` and `cvt`.
+///
+/// # Arguments
+///
+/// * `reads` - The values it reads from the table.
+/// * `name`  - The name of the function that reads none.
+///
+/// # Returns
+///
+/// The name and the parameter, with its comma, or empty.
+fn with_names(reads: &[&TableRead], name: &str) -> (String, &'static str) {
+    if reads.is_empty() {
+        (name.to_string(), "")
+    } else {
+        (format!("{name}_with"), ", cvt: Cvt")
+    }
+}
+
+/// Gives the sentence a docstring adds for a function that reads the
+/// current value table.
+///
+/// # Arguments
+///
+/// * `reads` - The values it reads from the table.
+///
+/// # Returns
+///
+/// The sentence, with a space before it, or empty.
+fn with_words(reads: &[&TableRead]) -> &'static str {
+    if reads.is_empty() {
+        ""
+    } else {
+        " Reads values kept from earlier packets from the current value \
+         table."
+    }
+}
+
+/// Gives a docstring's parameters, without the last, `cvt`, for a
+/// function that doesn't read the current value table.
+///
+/// # Arguments
+///
+/// * `reads` - The values it reads from the table.
+/// * `all`   - Every parameter, `cvt` last.
+///
+/// # Returns
+///
+/// The parameters.
+fn with_params<'a>(
+    reads: &[&TableRead],
+    all: &'a [(&'a str, &'a str)],
+) -> &'a [(&'a str, &'a str)] {
+    if reads.is_empty() {
+        &all[..all.len() - 1]
+    } else {
+        all
     }
 }
 
@@ -1209,7 +1279,9 @@ impl<'m> Cx<'m> {
     ///
     /// Whether they may.
     fn absent_able(&self, lc: &Shared<Local>) -> bool {
-        self.local(lc).optional || self.held_read(lc)
+        self.local(lc).optional
+            || self.held_read(lc)
+            || from_table(self.local(lc))
     }
 
     /// Gives the decoded value of a Local's local variable.
@@ -2024,7 +2096,8 @@ impl<'m> Cx<'m> {
     /// # Returns
     ///
     /// The expression: a field, a computed size or count, a checksum
-    /// field's kept raw value, or a fixed constant.
+    /// field's kept raw value, the local holding the table's value of a
+    /// value read from the current value table, or a fixed constant.
     fn place(
         &self,
         n: &Node,
@@ -2033,6 +2106,10 @@ impl<'m> Cx<'m> {
     ) -> String {
         if let Some(name) = names.get(lc) {
             return format!("self.{name}");
+        }
+        // Read from the table into a local variable, as decoding does.
+        if from_table(self.local(lc)) {
+            return self.v(lc);
         }
         if n.derived.contains_key(lc) {
             return format!("d{}", self.local(lc).id);
@@ -2278,6 +2355,16 @@ impl Exprs for Cx<'_> {
 
     fn either(&self, cond: &str, a: &str, b: &str) -> String {
         format!("(({a}) if {cond} else ({b}))")
+    }
+
+    fn no_value_yet(&self, lc: &Shared<Local>) -> String {
+        let p = pstr(&self.local(lc).key);
+        format!("pk.no_value_yet({p}, {p})")
+    }
+
+    fn kept_operand(&self, lc: &Shared<Local>, x: String, f: &str) -> String {
+        let p = pstr(&self.local(lc).key);
+        format!("pk.kept({x}, {f}, {p})")
     }
 
     fn criterion(&self, c: &Criterion, place: Place<'_>) -> String {
@@ -2552,6 +2639,7 @@ impl<'m> PythonEmitter<'m> {
         }
         self.hooks();
         self.alarm_monitor();
+        self.cvt();
         for n in &m.nodes {
             self.node(n);
         }
@@ -2948,6 +3036,191 @@ impl<'m> PythonEmitter<'m> {
             }
         }
         self.line("HOOKS: dict = {}", 0);
+    }
+
+    /// Writes the Cvt class, the current value table the generated code
+    /// keeps (`docs/cvt-design.rst`, "Values the generated codecs keep, and
+    /// the following packet"): one attribute for each parameter whose last
+    /// value a packet reads, starting with its initialValue. Nothing when
+    /// no packet reads one.
+    fn cvt(&mut self) {
+        let m = self.cx.m;
+        if m.kept.is_empty() {
+            return;
+        }
+        self.blank();
+        self.blank();
+        self.line("class Cvt:", 0);
+        for (i, d) in [
+            "The current value table: the last value of each parameter that \
+             a",
+            "packet reads from one packet to the next, as a condition on a \
+             value",
+            "the packet leaves out (undefined 37) or a calibrator's previous",
+            "value (ambiguous 23) reads it. A packet's ``commit`` records \
+             its",
+            "values, holding the packet's value objects themselves; decoding \
+             and",
+            "encoding read it through the functions ending in ``_with``.",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let q = if i == 0 { "\"\"\"" } else { "" };
+            self.line(&format!("{q}{d}"), 1);
+        }
+        self.blank();
+        self.line("Attributes:", 1);
+        for k in &m.kept {
+            let text = format!(
+                "{}: The last value of ``{}``; None while the table has \
+                 none.",
+                k.ident, k.key
+            );
+            let lines = tcs_xtce_format::textwrap::wrap(&text, 68, "", "    ");
+            for t in lines {
+                self.line(&t, 2);
+            }
+        }
+        self.line("\"\"\"", 1);
+        self.blank();
+        let slots: Vec<String> = m
+            .kept
+            .iter()
+            .map(|k| format!("{},", pstr(&k.ident)))
+            .collect();
+        self.line(&format!("__slots__ = ({})", slots.join(" ")), 1);
+        self.blank();
+        self.line("def __init__(self) -> None:", 1);
+        self.line(
+            "\"\"\"Gives each parameter's initialValue, and None where it \
+             has none.\"\"\"",
+            2,
+        );
+        for k in &m.kept {
+            let init = match &k.initial {
+                Some(v) => start_value(&k.vtype, Some(v), false),
+                None => "None".into(),
+            };
+            self.line(&format!("self.{} = {init}", k.ident), 2);
+        }
+    }
+
+    /// Writes a packet's ``commit``, which records in the current value
+    /// table the values of the packet that the table keeps, when there is
+    /// a table; a value the packet leaves out leaves the table's as it is.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet.
+    fn commit(&mut self, n: &Node) {
+        let m = self.cx.m;
+        if m.kept.is_empty() {
+            return;
+        }
+        let fields = committed(m, n);
+        self.blank();
+        self.line("def commit(self, cvt: Cvt) -> None:", 1);
+        self.doc(
+            2,
+            Doc {
+                summary: "Records in the current value table the values of \
+                          the packet that it keeps, once the packet is \
+                          accepted; a value the packet leaves out leaves the \
+                          table's as it is.",
+                params: &[("cvt", "The table.")],
+                ..Doc::default()
+            },
+        );
+        if fields.is_empty() {
+            self.line("del cvt", 2);
+        }
+        for (name, lc, k) in fields {
+            if self.cx.local(lc).optional {
+                self.line(&format!("if self.{name} is not None:"), 2);
+                self.line(&format!("cvt.{} = self.{name}", k.ident), 3);
+            } else {
+                self.line(&format!("cvt.{} = self.{name}", k.ident), 2);
+            }
+        }
+    }
+
+    /// Writes, for a packet or kind class that reads the current value
+    /// table, its ``decode_prefix`` and, for a packet, its
+    /// ``encode_into``, which take no table and so raise ``NeedsTable``,
+    /// naming the functions ending in ``_with``.
+    ///
+    /// # Arguments
+    ///
+    /// * `reads`  - The values it reads from the table: nothing is written
+    ///              when there are none.
+    /// * `packet` - Whether it is a packet, not a kind.
+    fn needs_table(&mut self, reads: &[&TableRead], packet: bool) {
+        if reads.is_empty() {
+            return;
+        }
+        let raises: &[(&str, &str)] = &[(
+            "pk.PacketError",
+            "``NeedsTable``, always: decode with ``decode_with`` or \
+             ``decode_prefix_with``.",
+        )];
+        self.blank();
+        if packet {
+            self.line("@classmethod", 1);
+            self.line("def decode_prefix(cls, data) -> tuple:", 1);
+        } else {
+            self.line("@staticmethod", 1);
+            self.line("def decode_prefix(data) -> tuple:", 1);
+        }
+        self.doc(
+            2,
+            Doc {
+                summary: "Refuses to decode without the current value \
+                          table, which the packet reads.",
+                params: &[("data", "The packet's bytes, and any after it.")],
+                raises,
+                ..Doc::default()
+            },
+        );
+        let name = if packet { "cls.NAME" } else { "NAME" };
+        self.line("del data", 2);
+        self.line(&format!("pk.needs_table({name})"), 2);
+        if !packet {
+            return;
+        }
+        self.blank();
+        self.line("def encode_into(self, w: pk.BitWriter) -> None:", 1);
+        self.doc(
+            2,
+            Doc {
+                summary: "Refuses to encode without the current value \
+                          table, which the packet reads.",
+                params: &[("w", "The writer.")],
+                raises: &[(
+                    "pk.PacketError",
+                    "``NeedsTable``, always: encode with ``encode_with`` or \
+                     ``encode_into_with``.",
+                )],
+                ..Doc::default()
+            },
+        );
+        self.line("del w", 2);
+        self.line("pk.needs_table(self.NAME)", 2);
+    }
+
+    /// Writes the local variables holding the values a codec reads from
+    /// the current value table, each None while the table has none.
+    ///
+    /// # Arguments
+    ///
+    /// * `reads` - The values read.
+    /// * `depth` - The indentation of the statements.
+    fn table_vars(&mut self, reads: &[&TableRead], depth: usize) {
+        let cx = self.cx;
+        for tr in reads {
+            let k = kept_of(cx.m, &tr.local);
+            self.line(&format!("{} = cvt.{}", cx.v(&tr.local), k.ident), depth);
+        }
     }
 
     /// Writes the AlarmMonitor class, the state of each parameter whose
@@ -3982,24 +4255,36 @@ impl<'m> PythonEmitter<'m> {
             );
             self.line("those conditions without a result.\"\"\"", 1);
         }
+        let reads = table_reads(cx.m, ns, false);
+        self.commit(n);
+        self.needs_table(&reads, true);
         self.blank();
         self.line("@classmethod", 1);
+        let (name, param) = with_names(&reads, "decode_prefix");
         self.line(
             &format!(
-                "def decode_prefix(cls, data) -> tuple[{}, int]:",
+                "def {name}(cls, data{param}) -> tuple[{}, int]:",
                 n.ident
             ),
             1,
         );
+        let summary = format!(
+            "Decodes a ``{}`` packet that starts at the first byte of \
+             ``data``.{}",
+            n.key,
+            with_words(&reads)
+        );
         self.doc(
             2,
             Doc {
-                summary: &format!(
-                    "Decodes a ``{}`` packet that starts at the first byte of \
-                     ``data``.",
-                    n.key
+                summary: &summary,
+                params: with_params(
+                    &reads,
+                    &[
+                        ("data", "The packet's bytes, and any after it."),
+                        CVT_PARAM,
+                    ],
                 ),
-                params: &[("data", "The packet's bytes, and any after it.")],
                 returns: Some("The packet and the number of bytes it takes."),
                 raises: &[(
                     "pk.PacketError",
@@ -4009,6 +4294,7 @@ impl<'m> PythonEmitter<'m> {
                 ..Doc::default()
             },
         );
+        self.table_vars(&reads, 2);
         self.need_hooks(&n.hooks, 2);
         self.given_bindings(ns, &n.key, 2);
         self.line("r = pk.BitReader(data)", 2);
@@ -4051,16 +4337,22 @@ impl<'m> PythonEmitter<'m> {
             2,
         );
         self.blank();
-        self.line("def encode_into(self, w: pk.BitWriter) -> None:", 1);
+        let (name, param) = with_names(&reads, "encode_into");
+        self.line(
+            &format!("def {name}(self, w: pk.BitWriter{param}) -> None:"),
+            1,
+        );
+        let summary = format!(
+            "Encodes this ``{}`` packet with a writer, after what it has \
+             written.{}",
+            n.key,
+            with_words(&reads)
+        );
         self.doc(
             2,
             Doc {
-                summary: &format!(
-                    "Encodes this ``{}`` packet with a writer, after what it \
-                     has written.",
-                    n.key
-                ),
-                params: &[("w", "The writer.")],
+                summary: &summary,
+                params: with_params(&reads, &[("w", "The writer."), CVT_PARAM]),
                 raises: &[(
                     "pk.PacketError",
                     "A field's value can't be encoded; its ``kind`` says why.",
@@ -4069,6 +4361,7 @@ impl<'m> PythonEmitter<'m> {
             },
         );
         let body = self.out.len();
+        self.table_vars(&reads, 2);
         self.need_hooks(&n.hooks, 2);
         let names: HashMap<Shared<Local>, String> = n
             .fields
@@ -5249,25 +5542,35 @@ impl<'m> PythonEmitter<'m> {
             .collect();
         let members = members.join(", ");
         self.line(&format!("MEMBERS: ClassVar[tuple] = ({members},)"), 1);
+        let reads = table_reads(cx.m, &k.root, true);
+        self.needs_table(&reads, false);
         self.blank();
         self.line("@staticmethod", 1);
+        let (name, param) = with_names(&reads, "decode_prefix");
         self.line(
             &format!(
-                "def decode_prefix(data) -> tuple[Union[{members}], int]:"
+                "def {name}(data{param}) -> tuple[Union[{members}], int]:"
             ),
             1,
+        );
+        let summary = format!(
+            "Decodes a packet derived from ``{}`` that starts at the first \
+             byte of ``data``: reads the root's entries, then {}.{}",
+            root.key,
+            pick_words(cx.m),
+            with_words(&reads)
         );
         self.doc(
             2,
             Doc {
-                summary: &format!(
-                    "Decodes a packet derived from ``{}`` that starts at the \
-                     first byte of ``data``: reads the root's entries, then \
-                     {}.",
-                    root.key,
-                    pick_words(cx.m)
+                summary: &summary,
+                params: with_params(
+                    &reads,
+                    &[
+                        ("data", "The packet's bytes, and any after it."),
+                        CVT_PARAM,
+                    ],
                 ),
-                params: &[("data", "The packet's bytes, and any after it.")],
                 returns: Some(
                     "The packet, an instance of the member that matched, and \
                      the number of bytes it takes.",
@@ -5280,6 +5583,7 @@ impl<'m> PythonEmitter<'m> {
                 ..Doc::default()
             },
         );
+        self.table_vars(&reads, 2);
         self.need_hooks(&items_hooks(&root.items, recs), 2);
         self.given_bindings(&k.root, &root.key, 2);
         self.line("r = pk.BitReader(data)", 2);

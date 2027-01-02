@@ -13,8 +13,8 @@ use tcsxtce_parse::model::{
     Check, Count, Criterion, Custom, Dfa, DynSize, Encoding, Fill, Fit, Fixed,
     FloatEnc, Hook, HookInput, Input, IntEnc, Item, Kind, Lit, Local, Member,
     MemberFill, Mission, Node, Num, Order, OutForm, PathStep, RawInput,
-    Records, Require, Seek, Segment, Spec, Stream, TailSeek, Term, Transform,
-    VType, Watched, WholeArgument, NARROW_MAX_BYTES,
+    Records, Require, Seek, Segment, Spec, Stream, TableRead, TailSeek, Term,
+    Transform, VType, Watched, WholeArgument, NARROW_MAX_BYTES,
 };
 use tcsxtce_parse::packet::{PercentZero, SpanUse};
 
@@ -30,24 +30,25 @@ use super::codec_plan::{
 use super::common::{
     alarms_return, alarms_summary, algorithms_summary, binary_cap, bound_call,
     bound_check, bytes_inputs, check_fields, check_fixed, check_unused,
-    checks_hooks, checks_range, checksum_mask, copy_struct, doc_header, empty,
-    eng_bounds, field_comment, field_range, fixed_array, flt, format_fields,
-    frames_given, has_inputs, header_lines, hex_items, hook_doc, ident,
-    ignores_trailing, inputs, inputs_type, int_bytes, int_enc, int_encoding,
-    int_role, int_width, invert_gives, inverter_inputs, invertible,
-    items_hooks, late_requires, lit_f64, lit_int, lit_truth, long_frames,
-    lsb_bytes, mark, mask_hex, math_op, math_value, member_sources,
-    monitor_summary, notes, num_lit, num_str, ordering, outward, past_type,
-    patched_at, pattern_name, pick_words, post_place, py_opt, raw_call,
-    raw_what, raws_field, raws_read, record_raws, refusal, refuses_excluded,
-    refuses_overflow, region, region_skip, resolved, rounding, scaled_time,
-    seek_call, site_alarm_summary, site_level_summary, site_state, size_args,
-    skipped_by, starts_full, str_cap, stream_algorithm, stream_doc, stream_fn,
-    stream_inputs, stream_inputs_type, string_spec, terms_hooks, tf,
-    unscaled_time, used_checked_name, validity_inputs, validity_of,
-    wire_region, withholds, Doc, FormatValue, IntRole, IntWidth, Lang, Place,
-    RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
-    ALARMS_FAIL, CRITERIA_FAIL, MONITOR_FAILS, MONITOR_PARAMS,
+    checks_hooks, checks_range, checksum_mask, committed, copy_struct,
+    doc_header, empty, eng_bounds, field_comment, field_range, fixed_array,
+    flt, format_fields, frames_given, from_table, has_inputs, header_lines,
+    hex_items, hook_doc, ident, ignores_trailing, inputs, inputs_type,
+    int_bytes, int_enc, int_encoding, int_role, int_width, invert_gives,
+    inverter_inputs, invertible, items_hooks, kept_of, late_requires, lit_f64,
+    lit_int, lit_truth, long_frames, lsb_bytes, mark, mask_hex, math_op,
+    math_value, member_sources, monitor_summary, notes, num_lit, num_str,
+    ordering, outward, past_type, patched_at, pattern_name, pick_words,
+    post_place, py_opt, raw_call, raw_what, raws_field, raws_read, record_raws,
+    refusal, refuses_excluded, refuses_overflow, region, region_skip, resolved,
+    rounding, scaled_time, seek_call, site_alarm_summary, site_level_summary,
+    site_state, size_args, skipped_by, starts_full, str_cap, stream_algorithm,
+    stream_doc, stream_fn, stream_inputs, stream_inputs_type, string_spec,
+    table_reads, terms_hooks, tf, unscaled_time, used_checked_name,
+    validity_inputs, validity_of, wire_region, withholds, Doc, FormatValue,
+    IntRole, IntWidth, Lang, Place, RawCall, RawEnc, RecordRaw, Ref, Refusal,
+    RegionSyntax, Rounding, ALARMS_FAIL, CRITERIA_FAIL, MONITOR_FAILS,
+    MONITOR_PARAMS,
 };
 use super::expr::{Amount, Exprs, ValueExprs};
 
@@ -1745,8 +1746,9 @@ impl<'m> Cx<'m> {
     }
 
     /// Says whether the criteria being written may find a value absent:
-    /// one with an IncludeCondition, or one they read as withheld by its
-    /// ValidityCondition.
+    /// one with an IncludeCondition, one they read as withheld by its
+    /// ValidityCondition, or one read from the table the generated code
+    /// keeps, which may have no value of it yet.
     ///
     /// # Arguments
     ///
@@ -1756,7 +1758,9 @@ impl<'m> Cx<'m> {
     ///
     /// Whether they may.
     fn absent_able(&self, lc: &Shared<Local>) -> bool {
-        self.local(lc).optional || self.held_read(lc)
+        self.local(lc).optional
+            || self.held_read(lc)
+            || from_table(self.local(lc))
     }
 
     /// Gives a value that may be absent as an `Option` of a reference to
@@ -1766,13 +1770,15 @@ impl<'m> Cx<'m> {
     ///
     /// * `lc`    - The value, one [`Cx::absent_able`] says may be absent.
     /// * `place` - Gives the expression for a Local: for one read as
-    ///             withheld, already such an `Option`.
+    ///             withheld, or from the table the generated code keeps,
+    ///             already such an `Option`.
     ///
     /// # Returns
     ///
     /// The expression.
     fn opt_ref(&self, lc: &Shared<Local>, place: Place<'_>) -> String {
-        if self.held_read(lc) {
+        // A value read from the table is already such an `Option`.
+        if self.held_read(lc) || from_table(self.local(lc)) {
             place(lc)
         } else {
             format!("{}.as_ref()", place(lc))
@@ -3375,8 +3381,9 @@ impl<'m> Cx<'m> {
     /// # Returns
     ///
     /// The field, the local of a computed size or count, the raw value
-    /// kept of a checksum field, or the literal of a value its inheritance
-    /// fixes.
+    /// kept of a checksum field, the local holding the table's value of a
+    /// value read from the table, or the literal of a value its
+    /// inheritance fixes.
     fn place(
         &self,
         n: &Node,
@@ -3385,6 +3392,10 @@ impl<'m> Cx<'m> {
     ) -> String {
         if let Some(name) = names.get(lc) {
             return format!("self.{name}");
+        }
+        // Read from the table into a local variable, as decoding does.
+        if from_table(self.local(lc)) {
+            return self.v(lc);
         }
         if n.derived.contains_key(lc) {
             return format!("d{}", self.local(lc).id);
@@ -3562,6 +3573,22 @@ impl Exprs for Cx<'_> {
 
     fn either(&self, cond: &str, a: &str, b: &str) -> String {
         format!("(if {cond} {{ {a} }} else {{ {b} }})")
+    }
+
+    fn no_value_yet(&self, lc: &Shared<Local>) -> String {
+        let p = rstr(&self.local(lc).key);
+        format!(
+            "return Err(PacketError::NoValueYet {{ field: {p}, parameter: \
+             {p} }})"
+        )
+    }
+
+    fn kept_operand(&self, lc: &Shared<Local>, x: String, f: &str) -> String {
+        let p = rstr(&self.local(lc).key);
+        format!(
+            "(*{x}.ok_or(PacketError::NoValueYet {{ field: {f}, parameter: \
+             {p} }})?)"
+        )
     }
 
     fn criterion(&self, c: &Criterion, place: Place<'_>) -> String {
@@ -3839,6 +3866,7 @@ impl<'m> RustEmitter<'m> {
         }
         self.hooks();
         self.alarm_monitor();
+        self.cvt();
         for n in &m.nodes {
             self.node(n);
         }
@@ -3888,6 +3916,7 @@ impl<'m> RustEmitter<'m> {
             .chain(&m.aggregates)
             .map(|vt| ident(vt).to_string())
             .chain(["AlarmMonitor".to_string()])
+            .chain((!m.kept.is_empty()).then(|| "Cvt".to_string()))
             .chain(m.nodes.iter().map(|n| n.get(recs).ident.clone()))
             .chain(m.kinds.iter().map(|k| k.get(recs).ident.clone()))
             .chain(m.streams.iter().map(|st| st.get(recs).ident.clone()))
@@ -4567,6 +4596,394 @@ impl<'m> RustEmitter<'m> {
             );
         }
         self.line("}", 1);
+    }
+
+    /// Writes `Cvt`, the current value table the generated code keeps
+    /// (`docs/cvt-design.rst`, "Values the generated codecs keep, and the
+    /// following packet"): one field for each parameter whose last value a
+    /// packet reads, starting with its initialValue. Nothing when no packet
+    /// reads one.
+    fn cvt(&mut self) {
+        let m = self.cx.m;
+        if m.kept.is_empty() {
+            return;
+        }
+        let alloc = self.cx.alloc;
+        self.blank();
+        for d in [
+            "/// The current value table: the last value of each parameter \
+             that a packet",
+            "/// reads from one packet to the next, as a condition on a \
+             value the packet",
+            "/// leaves out (undefined 37) or a calibrator's previous \
+             value (ambiguous 23)",
+            "/// reads it. A packet's `commit` records its values; decoding \
+             and encoding",
+            "/// read it through the functions ending in `_with`. It is \
+             fixed in size: it",
+            "/// never allocates once made. Share it between threads as \
+             `&Cvt` to read, and",
+            "/// commit through `&mut Cvt`, such as behind a `RwLock`.",
+        ] {
+            self.line(d, 0);
+        }
+        self.line("#[derive(Debug, Clone, PartialEq)]", 0);
+        self.line("pub struct Cvt {", 0);
+        for k in &m.kept {
+            let text = format!(
+                "The last value of `{}`; `None` while the table has none.",
+                k.key
+            );
+            for t in tcs_xtce_format::textwrap::wrap(&text, 72, "", "") {
+                self.line(&format!("/// {t}"), 1);
+            }
+            self.line(
+                &format!(
+                    "pub {}: {},",
+                    k.ident,
+                    field_type(&k.vtype, alloc, true)
+                ),
+                1,
+            );
+        }
+        self.line("}", 0);
+        self.blank();
+        self.line("impl Default for Cvt {", 0);
+        for d in [
+            "/// Gives each parameter's initialValue, and none where it has \
+             none.",
+            "///",
+            "/// # Returns",
+            "///",
+            "/// The table.",
+        ] {
+            self.line(d, 1);
+        }
+        self.line("fn default() -> Self {", 1);
+        self.line("Cvt {", 2);
+        for k in &m.kept {
+            let init = match &k.initial {
+                Some(v) => format!(
+                    "Some({})",
+                    start_expr(&k.vtype, Some(v), alloc, false)
+                ),
+                None => "None".into(),
+            };
+            self.line(&format!("{}: {init},", k.ident), 3);
+        }
+        self.line("}", 2);
+        self.line("}", 1);
+        self.line("}", 0);
+    }
+
+    /// Writes the start of a packet's or a kind's codec: the `Packet`
+    /// implementation and its `decode_prefix`, or, for one that reads the
+    /// current value table, an inherent implementation and its
+    /// `decode_prefix_with`, which reads each value it needs from the
+    /// table into a local variable first (see [`RustEmitter::cvt`]).
+    ///
+    /// # Arguments
+    ///
+    /// * `id`    - The type's name.
+    /// * `key`   - The container's qualified name.
+    /// * `max`   - The most bytes a packet of it takes.
+    /// * `reads` - The values its decoding reads from the table.
+    fn codec_open(
+        &mut self,
+        id: &str,
+        key: &str,
+        max: i64,
+        reads: &[&TableRead],
+    ) {
+        self.codec_open_doc(id, key, max, reads, "");
+    }
+
+    /// Writes the start of a codec as [`RustEmitter::codec_open`] does,
+    /// with a comment before the decoding function.
+    ///
+    /// # Arguments
+    ///
+    /// * `id`    - The type's name.
+    /// * `key`   - The container's qualified name.
+    /// * `max`   - The most bytes a packet of it takes.
+    /// * `reads` - The values its decoding reads from the table.
+    /// * `doc`   - What decoding does, or empty for no comment.
+    fn codec_open_doc(
+        &mut self,
+        id: &str,
+        key: &str,
+        max: i64,
+        reads: &[&TableRead],
+        doc: &str,
+    ) {
+        if reads.is_empty() {
+            self.packet_consts(id, key, max);
+            for text in tcs_xtce_format::textwrap::wrap(doc, 72, "", "") {
+                self.line(&format!("/// {text}"), 1);
+            }
+            self.line(
+                "fn decode_prefix(data: &[u8]) -> Result<(Self, usize)> {",
+                1,
+            );
+            return;
+        }
+        self.line(&format!("impl {id} {{"), 0);
+        let summary = format!(
+            "Decodes a packet that starts at the first byte of `data`, \
+             reading values kept from earlier packets from the current \
+             value table. {doc}"
+        );
+        self.doc(
+            1,
+            Doc {
+                summary: summary.trim_end(),
+                params: &[
+                    ("data", "The packet, possibly followed by other bytes."),
+                    ("cvt", "The current value table."),
+                ],
+                returns: Some("The packet and the number of bytes it takes."),
+                errors: Some(
+                    "The `PacketError` that stopped decoding: `NoValueYet` \
+                     where a value it needs isn't in the table yet.",
+                ),
+                ..Doc::default()
+            },
+        );
+        self.line(
+            "pub fn decode_prefix_with(data: &[u8], cvt: &Cvt) -> \
+             Result<(Self, usize)> {",
+            1,
+        );
+        self.table_vars(reads, 2);
+    }
+
+    /// Writes `impl Packet for` a type and its constants.
+    ///
+    /// # Arguments
+    ///
+    /// * `id`  - The type's name.
+    /// * `key` - The container's qualified name.
+    /// * `max` - The most bytes a packet of it takes.
+    fn packet_consts(&mut self, id: &str, key: &str, max: i64) {
+        self.line(&format!("impl Packet for {id} {{"), 0);
+        self.line(&format!("const NAME: &'static str = {};", rstr(key)), 1);
+        self.line(&format!("const MAX_BYTES: usize = {max};"), 1);
+        if ignores_trailing(self.cx.m) {
+            self.line("const IGNORE_TRAILING: bool = true;", 1);
+        }
+        self.blank();
+    }
+
+    /// Writes the start of a codec's encoding function: `encode_into`, or,
+    /// for one that reads the current value table, `encode_into_with`,
+    /// which reads each value it needs from the table first.
+    ///
+    /// # Arguments
+    ///
+    /// * `reads` - The values its encoding reads from the table.
+    fn encode_open(&mut self, reads: &[&TableRead]) {
+        if reads.is_empty() {
+            self.line(
+                "fn encode_into(&self, w: &mut BitWriter<'_>) -> Result<()> {",
+                1,
+            );
+            return;
+        }
+        self.doc(
+            1,
+            Doc {
+                summary: "Writes the packet with `w`, reading values kept \
+                          from earlier packets from the current value table.",
+                params: &[
+                    ("w", "The writer, positioned at the start of the packet."),
+                    ("cvt", "The current value table."),
+                ],
+                errors: Some(
+                    "The `PacketError` that stopped encoding: `NoValueYet` \
+                     where a value it needs isn't in the table yet.",
+                ),
+                ..Doc::default()
+            },
+        );
+        self.line(
+            "pub fn encode_into_with(&self, w: &mut BitWriter<'_>, cvt: \
+             &Cvt) -> Result<()> {",
+            1,
+        );
+        self.table_vars(reads, 2);
+    }
+
+    /// Writes, for a codec that reads the current value table, its
+    /// `Packet` implementation, whose functions take no table and so fail
+    /// with `NeedsTable`, and `decode_with` and `encode_with`, which do as
+    /// `decode` and `encode` do with the table.
+    ///
+    /// # Arguments
+    ///
+    /// * `id`    - The type's name.
+    /// * `key`   - The container's qualified name.
+    /// * `max`   - The most bytes a packet of it takes.
+    /// * `reads` - The values it reads from the table: nothing is written
+    ///             when there are none.
+    fn codec_close(
+        &mut self,
+        id: &str,
+        key: &str,
+        max: i64,
+        reads: &[&TableRead],
+    ) {
+        if reads.is_empty() {
+            return;
+        }
+        let refuse = "Err(PacketError::NeedsTable { container: Self::NAME })";
+        self.blank();
+        for d in [
+            "// It reads the current value table, which these functions \
+             don't take: they",
+            "// fail with NeedsTable, naming the functions ending in \
+             `_with`.",
+        ] {
+            self.line(d, 0);
+        }
+        self.packet_consts(id, key, max);
+        self.line(
+            "fn decode_prefix(data: &[u8]) -> Result<(Self, usize)> {",
+            1,
+        );
+        self.line("let _ = data;", 2);
+        self.line(refuse, 2);
+        self.line("}", 1);
+        self.blank();
+        self.line(
+            "fn encode_into(&self, w: &mut BitWriter<'_>) -> Result<()> {",
+            1,
+        );
+        self.line("let _ = w;", 2);
+        self.line(refuse, 2);
+        self.line("}", 1);
+        self.line("}", 0);
+        self.blank();
+        self.line(&format!("impl {id} {{"), 0);
+        self.doc(
+            1,
+            Doc {
+                summary: "Decodes a packet that starts at the first byte of \
+                          `data` and, unless `IGNORE_TRAILING`, ends at its \
+                          last, reading the current value table.",
+                params: &[
+                    ("data", "The packet."),
+                    ("cvt", "The current value table."),
+                ],
+                returns: Some("The packet."),
+                errors: Some(
+                    "The `PacketError` that stopped decoding, or `Trailing` \
+                     if `data` goes on after the packet and its bytes \
+                     aren't ignored.",
+                ),
+                ..Doc::default()
+            },
+        );
+        self.line(
+            "pub fn decode_with(data: &[u8], cvt: &Cvt) -> Result<Self> {",
+            1,
+        );
+        self.line("let (p, used) = Self::decode_prefix_with(data, cvt)?;", 2);
+        self.line("if used < data.len() && !Self::IGNORE_TRAILING {", 2);
+        self.line(
+            "return Err(PacketError::Trailing { container: Self::NAME });",
+            3,
+        );
+        self.line("}", 2);
+        self.line("Ok(p)", 2);
+        self.line("}", 1);
+        self.blank();
+        self.doc(
+            1,
+            Doc {
+                summary: "Replaces the contents of `buf` with the encoded \
+                          packet, reading the current value table.",
+                params: &[
+                    ("buf", "The buffer."),
+                    ("cvt", "The current value table."),
+                ],
+                errors: Some("The `PacketError` that stopped encoding."),
+                ..Doc::default()
+            },
+        );
+        self.line(
+            "pub fn encode_with(&self, buf: &mut tcsxtce::Buffer, cvt: \
+             &Cvt) -> Result<()> {",
+            1,
+        );
+        self.line("let mut w = BitWriter::new(buf);", 2);
+        self.line("self.encode_into_with(&mut w, cvt)", 2);
+        self.line("}", 1);
+        self.line("}", 0);
+    }
+
+    /// Writes the local variables holding the values a codec reads from
+    /// the current value table, each an `Option` of a reference to the
+    /// table's value, as a value read as withheld is.
+    ///
+    /// # Arguments
+    ///
+    /// * `reads` - The values read.
+    /// * `depth` - The indentation of the statements.
+    fn table_vars(&mut self, reads: &[&TableRead], depth: usize) {
+        let cx = self.cx;
+        for tr in reads {
+            let k = kept_of(cx.m, &tr.local);
+            self.line(
+                &format!("let {} = cvt.{}.as_ref();", cx.v(&tr.local), k.ident),
+                depth,
+            );
+        }
+    }
+
+    /// Writes a packet's `commit`, which records in the current value table
+    /// the values of the packet that the table keeps, when there is a
+    /// table; a value the packet leaves out leaves the table's as it is.
+    ///
+    /// # Arguments
+    ///
+    /// * `n` - The packet.
+    fn commit(&mut self, n: &Node) {
+        let m = self.cx.m;
+        if m.kept.is_empty() {
+            return;
+        }
+        let fields = committed(m, n);
+        self.blank();
+        self.line(&format!("impl {} {{", n.ident), 0);
+        self.doc(
+            1,
+            Doc {
+                summary: "Records in the current value table the values of \
+                          the packet that it keeps, once the packet is \
+                          accepted; a value the packet leaves out leaves the \
+                          table's as it is.",
+                params: &[("cvt", "The table.")],
+                ..Doc::default()
+            },
+        );
+        self.line("pub fn commit(&self, cvt: &mut Cvt) {", 1);
+        if fields.is_empty() {
+            self.line("let _ = cvt;", 2);
+        }
+        for (name, lc, k) in fields {
+            if self.cx.local(lc).optional {
+                self.line(&format!("if let Some(v) = &self.{name} {{"), 2);
+                self.line(&format!("cvt.{} = Some(v.clone());", k.ident), 3);
+                self.line("}", 2);
+            } else {
+                self.line(
+                    &format!("cvt.{} = Some(self.{name}.clone());", k.ident),
+                    2,
+                );
+            }
+        }
+        self.line("}", 1);
+        self.line("}", 0);
     }
 
     /// Writes `AlarmMonitor`: the state of each value whose alarms depend
@@ -5607,17 +6024,8 @@ impl<'m> RustEmitter<'m> {
         self.alarms(n, &raws, &raws_name);
         self.blank();
         self.size_check(&n.key, n.max_bytes);
-        self.line(&format!("impl Packet for {} {{", n.ident), 0);
-        self.line(&format!("const NAME: &'static str = {};", rstr(&n.key)), 1);
-        self.line(&format!("const MAX_BYTES: usize = {};", n.max_bytes), 1);
-        if ignores_trailing(cx.m) {
-            self.line("const IGNORE_TRAILING: bool = true;", 1);
-        }
-        self.blank();
-        self.line(
-            "fn decode_prefix(data: &[u8]) -> Result<(Self, usize)> {",
-            1,
-        );
+        let reads = table_reads(cx.m, ns, false);
+        self.codec_open(&n.ident, &n.key, n.max_bytes, &reads);
         self.need_hooks(&n.hooks, 2);
         // A packet without entries, such as a meta-command without a
         // command container, reads and writes nothing.
@@ -5672,10 +6080,7 @@ impl<'m> RustEmitter<'m> {
         );
         self.line("}", 1);
         self.blank();
-        self.line(
-            "fn encode_into(&self, w: &mut BitWriter<'_>) -> Result<()> {",
-            1,
-        );
+        self.encode_open(&reads);
         let body = self.out.len();
         self.need_hooks(&n.hooks, 2);
         let names: HashMap<Shared<Local>, String> = n
@@ -5826,6 +6231,8 @@ impl<'m> RustEmitter<'m> {
         self.encode_missing(n, body);
         self.line("}", 1);
         self.line("}", 0);
+        self.codec_close(&n.ident, &n.key, n.max_bytes, &reads);
+        self.commit(n);
         self.blank();
         self.line(&format!("impl fmt::Display for {} {{", n.ident), 0);
         self.line(
@@ -7054,25 +7461,10 @@ impl<'m> RustEmitter<'m> {
         self.line("}", 0);
         self.blank();
         self.size_check(&root.key, k.max_bytes);
-        self.line(&format!("impl Packet for {} {{", k.ident), 0);
-        self.line(
-            &format!("const NAME: &'static str = {};", rstr(&root.key)),
-            1,
-        );
-        self.line(&format!("const MAX_BYTES: usize = {};", k.max_bytes), 1);
-        if ignores_trailing(cx.m) {
-            self.line("const IGNORE_TRAILING: bool = true;", 1);
-        }
-        self.blank();
+        let reads = table_reads(cx.m, &k.root, true);
         let doc =
             format!("Decodes the root's entries, then {}.", pick_words(cx.m));
-        for text in tcs_xtce_format::textwrap::wrap(&doc, 72, "", "") {
-            self.line(&format!("/// {text}"), 1);
-        }
-        self.line(
-            "fn decode_prefix(data: &[u8]) -> Result<(Self, usize)> {",
-            1,
-        );
+        self.codec_open_doc(&k.ident, &root.key, k.max_bytes, &reads, &doc);
         self.need_hooks(&items_hooks(&root.items, recs), 2);
         let mut all = vec![k.root];
         all.extend(k.root.descendants(recs));
@@ -7087,17 +7479,45 @@ impl<'m> RustEmitter<'m> {
         self.dispatch(&k.root, 2);
         self.line("}", 1);
         self.blank();
-        self.line(
-            "fn encode_into(&self, w: &mut BitWriter<'_>) -> Result<()> {",
-            1,
-        );
+        self.encode_open(&reads);
         self.line("match self {", 2);
-        for m in &members {
-            self.line(&format!("Self::{}(p) => p.encode_into(w),", m.ident), 3);
+        for m in &k.members {
+            let id = &m.get(recs).ident;
+            let call = if table_reads(cx.m, m, false).is_empty() {
+                "p.encode_into(w)"
+            } else {
+                "p.encode_into_with(w, cvt)"
+            };
+            self.line(&format!("Self::{id}(p) => {call},"), 3);
         }
         self.line("}", 2);
         self.line("}", 1);
         self.line("}", 0);
+        self.codec_close(&k.ident, &root.key, k.max_bytes, &reads);
+        if !cx.m.kept.is_empty() {
+            self.line(&format!("impl {} {{", k.ident), 0);
+            self.doc(
+                1,
+                Doc {
+                    summary: "Records the values of the packet that the \
+                              current value table keeps, as its member's \
+                              `commit` does.",
+                    params: &[("cvt", "The table.")],
+                    ..Doc::default()
+                },
+            );
+            self.line("pub fn commit(&self, cvt: &mut Cvt) {", 1);
+            self.line("match self {", 2);
+            for m in &members {
+                self.line(
+                    &format!("Self::{}(p) => p.commit(cvt),", m.ident),
+                    3,
+                );
+            }
+            self.line("}", 2);
+            self.line("}", 1);
+            self.line("}", 0);
+        }
         self.blank();
         self.line(&format!("impl fmt::Display for {} {{", k.ident), 0);
         self.line(

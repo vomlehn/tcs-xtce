@@ -120,10 +120,11 @@ pub const XTCE_PK_FOUND_SIZE: usize = packet::FOUND_ROOM + 1;
 /// gives the element's place, counted from 0, and `word` the elements the
 /// array has.
 pub const XTCE_PK_SHORT_ARRAY: c_int = 31;
-/// When decoding or encoding, a condition reads a parameter from the
-/// current value table, which has no value of it yet, under
-/// `--resolve-open no-value-yet-decode:packet-error` (undefined 129):
-/// `detail` names the parameter. Only the run-time codec gives it.
+/// When decoding or encoding, a condition or a calibrator reads a
+/// parameter from the current value table, which has no value of it yet,
+/// under `--resolve-open no-value-yet-decode:packet-error` or
+/// `no-value-yet-calibrator:packet-error` (undefined 129): `detail` names
+/// the parameter.
 pub const XTCE_PK_NO_VALUE_YET: c_int = 32;
 /// When finding a stream's frames, its InvertAlgorithm reported that it
 /// can't say what a bit or level is once AutoInvert has inverted the
@@ -167,6 +168,12 @@ pub const XTCE_PK_FRAME_OUTSIDE_LOCK: c_int = 40;
 /// (undefined 193): `field` names the stream, and `bits` the most bits a
 /// frame may have.
 pub const XTCE_PK_FRAME_TOO_LONG: c_int = 41;
+/// When decoding or encoding with a function that takes no current value
+/// table, the packet reads a value the generated code keeps from one
+/// packet to the next: a condition on a value the packet left out, or a
+/// calibrator's previous value. `field` names the container; the
+/// function of the same name ending in `_with` takes the table.
+pub const XTCE_PK_NEEDS_TABLE: c_int = 42;
 
 /// Why a packet could not be decoded or encoded, as C code lays it out
 /// and reads it.
@@ -423,6 +430,9 @@ pub fn parts(e: &PacketError) -> (c_int, &'static str, Option<&'static str>) {
         PacketError::FrameTooLong { stream, .. } => {
             (XTCE_PK_FRAME_TOO_LONG, stream, None)
         }
+        PacketError::NeedsTable { container } => {
+            (XTCE_PK_NEEDS_TABLE, container, None)
+        }
         // PacketError is non_exhaustive, for crates that may be built
         // with a later tcsxtce, but this bridge is built only with the
         // tcsxtce of its own workspace, whose every kind of error is
@@ -566,6 +576,7 @@ pub fn xtce_pk_error_kind(code: c_int) -> char_p::Ref<'static> {
         XTCE_PK_DECODE_FAILED => c!("DecodeFailed"),
         XTCE_PK_FRAME_OUTSIDE_LOCK => c!("FrameOutsideLock"),
         XTCE_PK_FRAME_TOO_LONG => c!("FrameTooLong"),
+        XTCE_PK_NEEDS_TABLE => c!("NeedsTable"),
         _ => c!("Unknown"),
     }
 }
@@ -686,6 +697,7 @@ fn rust_error(e: &xtce_pk_error) -> Option<PacketError> {
             stream: field,
             max: e.bits,
         },
+        XTCE_PK_NEEDS_TABLE => PacketError::NeedsTable { container: field },
         _ => return None,
     })
 }
@@ -910,6 +922,7 @@ mod tests {
             "DecodeFailed",
             "FrameOutsideLock",
             "FrameTooLong",
+            "NeedsTable",
         ];
         assert_eq!(PacketError::KINDS, MAPPED);
     }

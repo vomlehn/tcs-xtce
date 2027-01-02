@@ -41,22 +41,23 @@ use super::codec_plan::{
 use super::common::{
     alarms_return, binary_cap, bound_call, bound_check, bytes_inputs,
     check_fields, check_fixed, check_unused, checks_hooks, checks_range,
-    checksum_mask, doc_header, empty, eng_bounds, field_comment, field_range,
-    flt, format_c_name, format_fields, frames_given, has_inputs, header_lines,
-    hex_items, hook_doc, ident, ignores_trailing, inputs, int_bytes, int_enc,
-    int_encoding, int_role, int_width, invert_gives, inverter_inputs,
-    invertible, items_hooks, late_requires, leaf_calibrators, lit_f64, lit_int,
-    lit_truth, long_frames, lsb_bytes, mark, mask_hex, math_value, notes,
-    num_lit, outward, past_type, past_type_bounds, patched_at, pattern_name,
-    pick_words, post_place, py_opt, raw_call, raw_what, raws_field, raws_read,
-    record_raws, refusal, refuses_excluded, refuses_overflow, region,
-    region_skip, resolved, rounding, scaled_time, seek_call,
-    site_level_summary, site_state, size_args, size_span, skipped_by,
-    starts_full, str_cap, stream_algorithm, stream_doc, stream_fn,
-    stream_inputs, string_spec, terms_hooks, tf, unscaled_time,
-    used_checked_name, validity_inputs, validity_of, withholds, BoundCall, Doc,
-    FormatValue, IntRole, IntWidth, Lang, RawCall, RawEnc, RecordRaw, Ref,
-    Refusal, RegionSyntax, Rounding, MONITOR_C_RETURNS,
+    checksum_mask, committed, doc_header, empty, eng_bounds, field_comment,
+    field_range, flt, format_c_name, format_fields, frames_given, from_table,
+    has_inputs, header_lines, hex_items, hook_doc, ident, ignores_trailing,
+    inputs, int_bytes, int_enc, int_encoding, int_role, int_width,
+    invert_gives, inverter_inputs, invertible, items_hooks, kept_of,
+    late_requires, leaf_calibrators, lit_f64, lit_int, lit_truth, long_frames,
+    lsb_bytes, mark, mask_hex, math_value, notes, num_lit, outward, past_type,
+    past_type_bounds, patched_at, pattern_name, pick_words, post_place, py_opt,
+    raw_call, raw_what, raws_field, raws_read, record_raws, refusal,
+    refuses_excluded, refuses_overflow, region, region_skip, resolved,
+    rounding, scaled_time, seek_call, site_level_summary, site_state,
+    size_args, size_span, skipped_by, starts_full, str_cap, stream_algorithm,
+    stream_doc, stream_fn, stream_inputs, string_spec, table_reads,
+    terms_hooks, tf, unscaled_time, used_checked_name, validity_inputs,
+    validity_of, withholds, BoundCall, Doc, FormatValue, IntRole, IntWidth,
+    Lang, RawCall, RawEnc, RecordRaw, Ref, Refusal, RegionSyntax, Rounding,
+    MONITOR_C_RETURNS,
 };
 use super::expr::{held_place, Amount, Exprs};
 use super::Error;
@@ -1645,8 +1646,9 @@ impl<'m> Cx<'m> {
     /// # Returns
     ///
     /// The Acc of the field, of the computed size or count `d<id>`, of a
-    /// checksum field's kept raw value `raw<id>`, or of the fixed
-    /// constant's literal.
+    /// checksum field's kept raw value `raw<id>`, of the current value
+    /// table's field for a value read from it, or of the fixed constant's
+    /// literal.
     fn place(
         &self,
         n: &Node,
@@ -1657,6 +1659,9 @@ impl<'m> Cx<'m> {
             return a.clone();
         }
         let l = self.local(lc);
+        if from_table(l) {
+            return self.table_acc(lc);
+        }
         if n.derived.contains_key(lc) {
             return Acc::new(format!("d{}", l.id));
         }
@@ -1675,6 +1680,26 @@ impl<'m> Cx<'m> {
         }
     }
 
+    /// Says how code reaches a value read from the current value table,
+    /// `cvt`, which the decoding and encoding functions ending in `_with`
+    /// take.
+    ///
+    /// # Arguments
+    ///
+    /// * `lc` - The value's Local.
+    ///
+    /// # Returns
+    ///
+    /// `cvt-><name>`, with `cvt->has_<name>` saying whether the table has
+    /// a value of it.
+    fn table_acc(&self, lc: &Shared<Local>) -> Acc {
+        let k = kept_of(self.m, lc);
+        Acc {
+            expr: format!("cvt->{}", k.ident),
+            present: Some(format!("cvt->has_{}", k.ident)),
+        }
+    }
+
     /// Says how decoding code reaches a value.
     ///
     /// # Arguments
@@ -1683,9 +1708,13 @@ impl<'m> Cx<'m> {
     ///
     /// # Returns
     ///
-    /// `v<id>`, with `h<id>` saying whether an optional one is present.
+    /// `v<id>`, with `h<id>` saying whether an optional one is present;
+    /// for a value read from the current value table, the table's field.
     fn read_acc(&self, lc: &Shared<Local>) -> Acc {
         let l = self.local(lc);
+        if from_table(l) {
+            return self.table_acc(lc);
+        }
         Acc {
             expr: format!("v{}", l.id),
             present: l.optional.then(|| format!("h{}", l.id)),
@@ -2025,6 +2054,19 @@ impl Exprs for Cx<'_> {
         format!("(({cond}) ? ({a}) : ({b}))")
     }
 
+    fn no_value_yet(&self, lc: &Shared<Local>) -> String {
+        // C has no expression that fails: it names the parameter in the
+        // function's no_value_yet_, which CEmitter::criteria_try checks
+        // once the expression is evaluated.
+        format!("(no_value_yet_ = {}, false)", cs(&self.local(lc).key))
+    }
+
+    fn kept_operand(&self, _lc: &Shared<Local>, x: String, _f: &str) -> String {
+        // CEmitter::apply_cal checks that the table has the value before
+        // the calibrator's statements (see CEmitter::kept_guards).
+        x
+    }
+
     fn criterion(&self, c: &Criterion, place: Place<'_>) -> String {
         // A raw value is in `raw<id>`, there when its value is.
         // A member's or element's in `raw<id>_<n>`.
@@ -2142,10 +2184,50 @@ impl<'m> CEmitter<'m> {
         self.out.push(String::new());
     }
 
+    /// Writes, before a calibrator's statements, the check that fails the
+    /// function with XTCE_PK_NO_VALUE_YET for each value it reads from the
+    /// current value table, its parameter's previous calibrated value,
+    /// while the table has none (`--resolve-open
+    /// no-value-yet-calibrator:packet-error`, undefined 129).
+    ///
+    /// # Arguments
+    ///
+    /// * `refs`  - The values the calibrator reads.
+    /// * `f`     - The C string literal naming the field calibrated.
+    /// * `err`   - The C expression for the xtce_pk_error to fail with.
+    /// * `depth` - The indentation level.
+    fn kept_guards(
+        &mut self,
+        refs: &[(Shared<Local>, Vec<PathStep>)],
+        f: &str,
+        err: &str,
+        depth: usize,
+    ) {
+        let cx = self.cx;
+        for (lc, _) in refs {
+            if !from_table(cx.local(lc)) {
+                continue;
+            }
+            let has = cx.table_acc(lc).present.expect("a table's flag");
+            self.line(&format!("if (!{has})"), depth);
+            self.line(
+                &format!(
+                    "return xtce_pk_fail({err}, XTCE_PK_NO_VALUE_YET, {f}, \
+                     {});",
+                    cs(&cx.local(lc).key)
+                ),
+                depth + 1,
+            );
+        }
+    }
+
     /// Writes, when C code just evaluated calls a custom algorithm in a
     /// criterion, the check that fails the function with
     /// XTCE_PK_CRITERION_FAILED if the algorithm's function couldn't say
-    /// whether the criterion holds (see [`Cx::failed`]).
+    /// whether the criterion holds (see [`Cx::failed`]); and, when it
+    /// reads a value from the current value table, the check that fails it
+    /// with XTCE_PK_NO_VALUE_YET if the table had none (see
+    /// [`Exprs::no_value_yet`]).
     ///
     /// # Arguments
     ///
@@ -2153,9 +2235,15 @@ impl<'m> CEmitter<'m> {
     /// * `err`   - The C expression for the xtce_pk_error to fail with.
     /// * `depth` - The indentation level.
     fn criteria_try(&mut self, code: &str, err: &str, depth: usize) {
-        if calls_criterion(code) {
+        if code.contains("hook_failed_") {
             self.line(
                 &format!("XTCE_PK_CRITERIA_TRY(hook_failed_, {err});"),
+                depth,
+            );
+        }
+        if code.contains("no_value_yet_") {
+            self.line(
+                &format!("XTCE_PK_NO_VALUE_TRY(no_value_yet_, {err});"),
                 depth,
             );
         }
@@ -2913,6 +3001,7 @@ impl<'m> CEmitter<'m> {
                     })
                     .collect();
                 self.element_guards(&refs, place, err, depth);
+                self.kept_guards(&refs, f, err, depth);
                 if self.cx.undefined_fails() {
                     // Each operation in a statement of its own, which
                     // fails where it is undefined (undefined 47).
@@ -4968,6 +5057,7 @@ impl<'m> CEmitter<'m> {
         }
         self.declare_hooks();
         self.declare_monitor();
+        self.declare_cvt();
         for n in &m.nodes {
             self.declare(n);
         }
@@ -5418,6 +5508,8 @@ impl<'m> CEmitter<'m> {
         self.line("/* The number of fields with a ValidityCondition. */", 0);
         self.line(&format!("#define {t}_VALIDITY {}", n.validity.len()), 0);
         self.packet_prototypes(&t, &n.key, false, &n.fields);
+        let with = !table_reads(cx.m, ns, false).is_empty();
+        self.with_prototypes(&t, &format!("{} packet", n.key), with);
     }
 
     /// Declares a packet type's `_scan` and defines its `_parse`, which
@@ -5846,6 +5938,12 @@ impl<'m> CEmitter<'m> {
         let valid = members.iter().map(|m| m.validity.len()).max().unwrap_or(0);
         self.line(&format!("#define {t}_VALIDITY {valid}"), 0);
         self.packet_prototypes(&t, &root.key, true, &[]);
+        let with = !table_reads(cx.m, &k.root, true).is_empty();
+        self.with_prototypes(
+            &t,
+            &format!("packet derived from {}", root.key),
+            with,
+        );
     }
 
     /// Writes the statements computing an amount, and gives the expression
@@ -7435,15 +7533,9 @@ impl<'m> CEmitter<'m> {
         let recs = cx.recs;
         let n = ns.get(recs);
         let t = format!("{}{}", cx.p, n.ident);
-        self.decode(&t);
-        self.blank();
-        self.line(
-            &format!(
-                "static inline int {t}_decode_prefix({t}* out, const uint8_t* \
-                 data, size_t len, size_t* used, xtce_pk_error* err) {{"
-            ),
-            0,
-        );
+        let with = !table_reads(cx.m, ns, false).is_empty();
+        self.decode(&t, with);
+        self.decode_prefix_open(&t, with);
         self.reader();
         self.need_hooks(&n.hooks, "err", 1);
         self.line("(void)out;", 1);
@@ -7487,14 +7579,7 @@ impl<'m> CEmitter<'m> {
         self.used(n, 1);
         self.line("return 0;", 1);
         self.line("}", 0);
-        self.blank();
-        self.line(
-            &format!(
-                "static inline int {t}_encode_into(const {t}* p, \
-                 xtce_pk_writer* w) {{"
-            ),
-            0,
-        );
+        self.encode_into_open(&t, with);
         self.line("(void)p;", 1);
         self.line("(void)w;", 1);
         let body = self.out.len();
@@ -7669,7 +7754,9 @@ impl<'m> CEmitter<'m> {
             );
         }
         self.line("}", 0);
-        self.encode(&t);
+        self.with_wrappers(&t, with);
+        self.encode(&t, with);
+        self.commit_node(&t, n);
         self.batch(&t, &n.key);
         self.blank();
         self.line(
@@ -10267,17 +10354,37 @@ impl<'m> CEmitter<'m> {
     }
 
     /// Writes the definition of a packet type's _decode, which calls its
-    /// _decode_prefix.
+    /// _decode_prefix, and for one that reads the current value table its
+    /// _decode_with, which calls its _decode_prefix_with.
     ///
     /// # Arguments
     ///
-    /// * `t` - The packet's C type.
-    fn decode(&mut self, t: &str) {
+    /// * `t`    - The packet's C type.
+    /// * `with` - Whether it reads the current value table.
+    fn decode(&mut self, t: &str, with: bool) {
+        self.decode_fn(t, "", "", "");
+        if with {
+            self.decode_fn(t, "_with", ", const {p}Cvt* cvt", ", cvt");
+        }
+    }
+
+    /// Writes the definition of one of a packet type's _decode functions.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`      - The packet's C type.
+    /// * `suffix` - What ends its name and its _decode_prefix's: empty, or
+    ///              `_with` for the one that takes the current value table.
+    /// * `param`  - The parameter it takes before `err`, empty for none,
+    ///              with `{p}` for the generated code's prefix.
+    /// * `arg`    - What it passes its _decode_prefix before `err`.
+    fn decode_fn(&mut self, t: &str, suffix: &str, param: &str, arg: &str) {
+        let param = param.replace("{p}", self.cx.p);
         self.blank();
         self.line(
             &format!(
-                "static inline int {t}_decode({t}* out, const uint8_t* data, \
-                 size_t len, xtce_pk_error* err) {{"
+                "static inline int {t}_decode{suffix}({t}* out, const uint8_t* \
+                 data, size_t len{param}, xtce_pk_error* err) {{"
             ),
             0,
         );
@@ -10287,7 +10394,8 @@ impl<'m> CEmitter<'m> {
         if ignores_trailing(self.cx.m) {
             self.line(
                 &format!(
-                    "return {t}_decode_prefix(out, data, len, &used, err);"
+                    "return {t}_decode_prefix{suffix}(out, data, len, &used\
+                     {arg}, err);"
                 ),
                 1,
             );
@@ -10295,8 +10403,8 @@ impl<'m> CEmitter<'m> {
             // Bytes after the packet fail (trailing-data:runtime-error).
             self.line(
                 &format!(
-                    "XTCE_PK_TRY({t}_decode_prefix(out, data, len, &used, \
-                     err));"
+                    "XTCE_PK_TRY({t}_decode_prefix{suffix}(out, data, len, \
+                     &used{arg}, err));"
                 ),
                 1,
             );
@@ -10397,24 +10505,445 @@ impl<'m> CEmitter<'m> {
     }
 
     /// Writes the definition of a packet type's _encode, which calls its
-    /// _encode_into with a writer over the caller's buffer.
+    /// _encode_into with a writer over the caller's buffer, and for one
+    /// that reads the current value table its _encode_with, which calls
+    /// its _encode_into_with.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`    - The packet's C type.
+    /// * `with` - Whether it reads the current value table.
+    fn encode(&mut self, t: &str, with: bool) {
+        let p = self.cx.p;
+        let forms: &[(&str, String, &str)] = if with {
+            &[
+                ("", String::new(), ""),
+                ("_with", format!(", const {p}Cvt* cvt"), ", cvt"),
+            ]
+        } else {
+            &[("", String::new(), "")]
+        };
+        for (suffix, param, arg) in forms {
+            self.blank();
+            self.line(
+                &format!(
+                    "static inline int {t}_encode{suffix}(const {t}* p, \
+                     uint8_t* buf, size_t cap, size_t* len{param}, \
+                     xtce_pk_error* err) {{"
+                ),
+                0,
+            );
+            self.line(
+                "xtce_pk_writer w = xtce_pk_writer_init(buf, cap, err);",
+                1,
+            );
+            self.line(
+                &format!("XTCE_PK_TRY({t}_encode_into{suffix}(p, &w{arg}));"),
+                1,
+            );
+            self.line("*len = w.len;", 1);
+            self.line("return 0;", 1);
+            self.line("}", 0);
+        }
+    }
+
+    /// Writes the start of a packet type's _decode_prefix or, for one that
+    /// reads the current value table, of its _decode_prefix_with, which
+    /// fails with XTCE_PK_NEEDS_TABLE when given no table.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`    - The packet's C type.
+    /// * `with` - Whether it reads the current value table.
+    fn decode_prefix_open(&mut self, t: &str, with: bool) {
+        let p = self.cx.p;
+        let (suffix, param) = if with {
+            ("_with", format!(", const {p}Cvt* cvt"))
+        } else {
+            ("", String::new())
+        };
+        self.blank();
+        self.line(
+            &format!(
+                "static inline int {t}_decode_prefix{suffix}({t}* out, const \
+                 uint8_t* data, size_t len, size_t* used{param}, \
+                 xtce_pk_error* err) {{"
+            ),
+            0,
+        );
+        if with {
+            self.line("if (cvt == NULL)", 1);
+            self.line(
+                &format!(
+                    "return xtce_pk_fail(err, XTCE_PK_NEEDS_TABLE, {t}_NAME, \
+                     NULL);"
+                ),
+                2,
+            );
+        }
+    }
+
+    /// Writes the start of a packet type's _encode_into or, for one that
+    /// reads the current value table, of its _encode_into_with, which
+    /// fails with XTCE_PK_NEEDS_TABLE when given no table.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`    - The packet's C type.
+    /// * `with` - Whether it reads the current value table.
+    fn encode_into_open(&mut self, t: &str, with: bool) {
+        let p = self.cx.p;
+        let (suffix, param) = if with {
+            ("_with", format!(", const {p}Cvt* cvt"))
+        } else {
+            ("", String::new())
+        };
+        self.blank();
+        self.line(
+            &format!(
+                "static inline int {t}_encode_into{suffix}(const {t}* p, \
+                 xtce_pk_writer* w{param}) {{"
+            ),
+            0,
+        );
+        if with {
+            self.line("if (cvt == NULL)", 1);
+            self.line(
+                &format!(
+                    "return xtce_pk_fail(w->err, XTCE_PK_NEEDS_TABLE, \
+                     {t}_NAME, NULL);"
+                ),
+                2,
+            );
+        }
+    }
+
+    /// Writes, for a packet type that reads the current value table, its
+    /// _decode_prefix and _encode_into, which take no table and so call
+    /// the functions ending in _with with none, failing with
+    /// XTCE_PK_NEEDS_TABLE.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`    - The packet's C type.
+    /// * `with` - Whether it reads the table: nothing is written if not.
+    fn with_wrappers(&mut self, t: &str, with: bool) {
+        if !with {
+            return;
+        }
+        self.blank();
+        self.line(
+            &format!(
+                "static inline int {t}_decode_prefix({t}* out, const uint8_t* \
+                 data, size_t len, size_t* used, xtce_pk_error* err) {{"
+            ),
+            0,
+        );
+        self.line(
+            &format!(
+                "return {t}_decode_prefix_with(out, data, len, used, NULL, \
+                 err);"
+            ),
+            1,
+        );
+        self.line("}", 0);
+        self.blank();
+        self.line(
+            &format!(
+                "static inline int {t}_encode_into(const {t}* p, \
+                 xtce_pk_writer* w) {{"
+            ),
+            0,
+        );
+        self.line(&format!("return {t}_encode_into_with(p, w, NULL);"), 1);
+        self.line("}", 0);
+    }
+
+    /// Writes the declaration of the current value table, `<p>Cvt`, and
+    /// its `_init`, when a packet reads values from it (see
+    /// `docs/cvt-design.rst`, "Values the generated codecs keep, and the
+    /// following packet"): one field for each parameter whose last value a
+    /// packet reads, with `has_` saying whether the table has one.
+    fn declare_cvt(&mut self) {
+        let cx = self.cx;
+        let (m, p) = (cx.m, cx.p);
+        if m.kept.is_empty() {
+            return;
+        }
+        self.blank();
+        for d in [
+            "/* The current value table: the last value of each parameter \
+             that a packet",
+            " * reads from one packet to the next, as a condition on a \
+             value the packet",
+            " * leaves out (undefined 37) or a calibrator's previous value \
+             (ambiguous 23)",
+            " * reads it. A packet's _commit records its values; decoding \
+             and encoding read",
+            " * it through the functions ending in _with. Several threads \
+             may read one table",
+            " * at once; _commit and _init need it to themselves. */",
+        ] {
+            self.line(d, 0);
+        }
+        self.line(&format!("typedef struct {p}Cvt {{"), 0);
+        for k in &m.kept {
+            self.line(
+                &format!(
+                    "bool has_{}; /* whether the table has a value of {} */",
+                    k.ident, k.key
+                ),
+                1,
+            );
+            self.line(
+                &format!(
+                    "{} {}; /* the last value of {} */",
+                    cx.ctype(&k.vtype),
+                    k.ident,
+                    k.key
+                ),
+                1,
+            );
+        }
+        self.line(&format!("}} {p}Cvt;"), 0);
+        self.blank();
+        self.doc(
+            "Sets each field of a current value table to its parameter's \
+             initialValue, and has_ false where it has none.",
+            &[("cvt", "The table.")],
+            None,
+        );
+        self.line(
+            &format!("static inline void {p}Cvt_init({p}Cvt* cvt) {{"),
+            0,
+        );
+        self.line("memset(cvt, 0, sizeof *cvt);", 1);
+        for k in &m.kept {
+            let Some(v) = &k.initial else {
+                continue;
+            };
+            let mut sets = Vec::new();
+            cx.initial(
+                &k.vtype,
+                Some(v),
+                &format!("cvt->{}", k.ident),
+                false,
+                &mut sets,
+            );
+            for x in sets {
+                self.line(&x, 1);
+            }
+            self.line(&format!("cvt->has_{} = true;", k.ident), 1);
+        }
+        self.line("}", 0);
+    }
+
+    /// Writes the prototypes of the functions of a packet type that reads
+    /// the current value table, _decode_with, _decode_prefix_with,
+    /// _encode_into_with and _encode_with, and its _commit when there is a
+    /// table.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`    - The packet's C type.
+    /// * `what` - What the headers call the packet.
+    /// * `with` - Whether it reads the table.
+    fn with_prototypes(&mut self, t: &str, what: &str, with: bool) {
+        let p = self.cx.p;
+        let fail = "0 on success, else the XTCE_PK_ code of the error, which \
+                    is also stored in `*err`: XTCE_PK_NEEDS_TABLE when `cvt` \
+                    is NULL, XTCE_PK_NO_VALUE_YET when a value it reads isn't \
+                    in the table yet.";
+        let err = "Receives the error's code, the field or container it \
+                   concerns and its detail on failure; may be NULL.";
+        let cvt = ("cvt", "The current value table.");
+        if with {
+            self.doc(
+                &format!(
+                    "Decodes a {what} as _decode does, reading values kept \
+                     from earlier packets from the current value table."
+                ),
+                &[
+                    ("out", "Receives the packet."),
+                    ("data", "The packet's bytes, and any after it."),
+                    ("len", "The number of bytes at `data`."),
+                    cvt,
+                    ("err", err),
+                ],
+                Some(fail),
+            );
+            self.line(
+                &format!(
+                    "static inline int {t}_decode_with({t}* out, const \
+                     uint8_t* data, size_t len, const {p}Cvt* cvt, \
+                     xtce_pk_error* err);"
+                ),
+                0,
+            );
+            self.doc(
+                &format!(
+                    "Decodes a {what} as _decode_prefix does, reading values \
+                     kept from earlier packets from the current value table."
+                ),
+                &[
+                    ("out", "Receives the packet."),
+                    ("data", "The packet's bytes, and any after it."),
+                    ("len", "The number of bytes at `data`."),
+                    (
+                        "used",
+                        "Receives the number of bytes the packet takes, on \
+                         success.",
+                    ),
+                    cvt,
+                    ("err", err),
+                ],
+                Some(fail),
+            );
+            self.line(
+                &format!(
+                    "static inline int {t}_decode_prefix_with({t}* out, \
+                     const uint8_t* data, size_t len, size_t* used, const \
+                     {p}Cvt* cvt, xtce_pk_error* err);"
+                ),
+                0,
+            );
+            self.doc(
+                &format!(
+                    "Encodes a {what} as _encode_into does, reading values \
+                     kept from earlier packets from the current value table."
+                ),
+                &[
+                    ("p", "The packet."),
+                    (
+                        "w",
+                        "The writer, whose `err` receives the error on \
+                         failure.",
+                    ),
+                    cvt,
+                ],
+                Some(
+                    "0 on success, else the XTCE_PK_ code of the error: \
+                     XTCE_PK_NEEDS_TABLE when `cvt` is NULL.",
+                ),
+            );
+            self.line(
+                &format!(
+                    "static inline int {t}_encode_into_with(const {t}* p, \
+                     xtce_pk_writer* w, const {p}Cvt* cvt);"
+                ),
+                0,
+            );
+            self.doc(
+                &format!(
+                    "Encodes a {what} into a buffer as _encode does, reading \
+                     values kept from earlier packets from the current value \
+                     table."
+                ),
+                &[
+                    ("p", "The packet."),
+                    ("buf", "Where the packet's bytes go."),
+                    ("cap", "The number of bytes at `buf`."),
+                    ("len", "Receives the packet's size in bytes, on success."),
+                    cvt,
+                    ("err", err),
+                ],
+                Some(fail),
+            );
+            self.line(
+                &format!(
+                    "static inline int {t}_encode_with(const {t}* p, uint8_t* \
+                     buf, size_t cap, size_t* len, const {p}Cvt* cvt, \
+                     xtce_pk_error* err);"
+                ),
+                0,
+            );
+        }
+        if !self.cx.m.kept.is_empty() {
+            self.doc(
+                &format!(
+                    "Records in the current value table the values of a \
+                     {what} that it keeps, once the packet is accepted; a \
+                     value the packet leaves out leaves the table's as it is."
+                ),
+                &[("p", "The packet."), ("cvt", "The table.")],
+                None,
+            );
+            self.line(
+                &format!(
+                    "static inline void {t}_commit(const {t}* p, {p}Cvt* cvt);"
+                ),
+                0,
+            );
+        }
+    }
+
+    /// Writes the definition of a packet type's _commit (see
+    /// [`CEmitter::with_prototypes`]), when there is a current value table.
     ///
     /// # Arguments
     ///
     /// * `t` - The packet's C type.
-    fn encode(&mut self, t: &str) {
+    /// * `n` - The packet.
+    fn commit_node(&mut self, t: &str, n: &Node) {
+        let cx = self.cx;
+        let p = cx.p;
+        if cx.m.kept.is_empty() {
+            return;
+        }
         self.blank();
         self.line(
             &format!(
-                "static inline int {t}_encode(const {t}* p, uint8_t* buf, \
-                 size_t cap, size_t* len, xtce_pk_error* err) {{"
+                "static inline void {t}_commit(const {t}* p, {p}Cvt* cvt) {{"
             ),
             0,
         );
-        self.line("xtce_pk_writer w = xtce_pk_writer_init(buf, cap, err);", 1);
-        self.line(&format!("XTCE_PK_TRY({t}_encode_into(p, &w));"), 1);
-        self.line("*len = w.len;", 1);
-        self.line("return 0;", 1);
+        let fields = committed(cx.m, n);
+        if fields.is_empty() {
+            self.line("(void)p;", 1);
+            self.line("(void)cvt;", 1);
+        }
+        for (name, lc, k) in fields {
+            let id = &k.ident;
+            if cx.local(lc).optional {
+                self.line(&format!("if (p->has_{name}) {{"), 1);
+                self.line(&format!("cvt->{id} = p->{name};"), 2);
+                self.line(&format!("cvt->has_{id} = true;"), 2);
+                self.line("}", 1);
+            } else {
+                self.line(&format!("cvt->{id} = p->{name};"), 1);
+                self.line(&format!("cvt->has_{id} = true;"), 1);
+            }
+        }
+        self.line("}", 0);
+    }
+
+    /// Writes the definition of a kind's _commit, which calls its
+    /// member's, when there is a current value table.
+    ///
+    /// # Arguments
+    ///
+    /// * `t`       - The kind's C type.
+    /// * `members` - Its members.
+    fn commit_kind(&mut self, t: &str, members: &[&Node]) {
+        let p = self.cx.p;
+        if self.cx.m.kept.is_empty() {
+            return;
+        }
+        self.blank();
+        self.line(
+            &format!(
+                "static inline void {t}_commit(const {t}* p, {p}Cvt* cvt) {{"
+            ),
+            0,
+        );
+        self.line("switch (p->tag) {", 1);
+        for mem in members {
+            let i = &mem.ident;
+            self.line(&format!("case {t}_{i}_tag:"), 1);
+            self.line(&format!("{p}{i}_commit(&p->u.{i}, cvt);"), 2);
+            self.line("break;", 2);
+        }
+        self.line("}", 1);
         self.line("}", 0);
     }
 
@@ -10690,15 +11219,9 @@ impl<'m> CEmitter<'m> {
         let members: Vec<&Node> =
             k.members.iter().map(|m| m.get(recs)).collect();
         let t = format!("{p}{}", k.ident);
-        self.decode(&t);
-        self.blank();
-        self.line(
-            &format!(
-                "static inline int {t}_decode_prefix({t}* out, const uint8_t* \
-                 data, size_t len, size_t* used, xtce_pk_error* err) {{"
-            ),
-            0,
-        );
+        let with = !table_reads(cx.m, &k.root, true).is_empty();
+        self.decode(&t, with);
+        self.decode_prefix_open(&t, with);
         self.reader();
         self.need_hooks(&items_hooks(&root.items, recs), "err", 1);
         self.given_bindings(&k.root, &root.key, 1);
@@ -10706,19 +11229,17 @@ impl<'m> CEmitter<'m> {
         self.kind = t.clone();
         self.dispatch(&k.root, 1);
         self.line("}", 0);
-        self.blank();
-        self.line(
-            &format!(
-                "static inline int {t}_encode_into(const {t}* p, \
-                 xtce_pk_writer* w) {{"
-            ),
-            0,
-        );
+        self.encode_into_open(&t, with);
         self.line("switch (p->tag) {", 1);
-        for mem in &members {
-            let i = &mem.ident;
+        for mem in &k.members {
+            let i = &mem.get(recs).ident;
             self.line(&format!("case {t}_{i}_tag:"), 2);
-            self.line(&format!("return {p}{i}_encode_into(&p->u.{i}, w);"), 3);
+            let call = if table_reads(cx.m, mem, false).is_empty() {
+                format!("{p}{i}_encode_into(&p->u.{i}, w)")
+            } else {
+                format!("{p}{i}_encode_into_with(&p->u.{i}, w, cvt)")
+            };
+            self.line(&format!("return {call};"), 3);
         }
         self.line("}", 1);
         self.line(
@@ -10729,7 +11250,9 @@ impl<'m> CEmitter<'m> {
             1,
         );
         self.line("}", 0);
-        self.encode(&t);
+        self.with_wrappers(&t, with);
+        self.encode(&t, with);
+        self.commit_kind(&t, &members);
         self.batch(&t, &format!("{} derived", root.key));
         self.blank();
         self.line(
@@ -11154,9 +11677,10 @@ pub fn emit(
     Ok(e.emit())
 }
 
-/// Says whether C code calls a custom algorithm in a criterion, whose
-/// failure it must check: whether it names `hook_failed_` (see
-/// [`Cx::failed`]).
+/// Says whether C code calls a custom algorithm in a criterion, or reads a
+/// value from the current value table that may have none, whose failure
+/// it must check: whether it names `hook_failed_` (see [`Cx::failed`]) or
+/// `no_value_yet_` (see [`Exprs::no_value_yet`]).
 ///
 /// # Arguments
 ///
@@ -11166,13 +11690,15 @@ pub fn emit(
 ///
 /// Whether it does.
 fn calls_criterion(code: &str) -> bool {
-    code.contains("hook_failed_")
+    code.contains("hook_failed_") || code.contains("no_value_yet_")
 }
 
 /// Declares `hook_failed_`, NULL at first, at the start of each function
 /// whose body uses it: the variable the calls of custom algorithms in its
 /// criteria set to the name of the first whose function can't say whether
-/// its criterion holds (see [`Cx::failed`]). Criteria are written deep in
+/// its criterion holds (see [`Cx::failed`]); and `no_value_yet_` likewise,
+/// which reading a value the current value table has none of sets to the
+/// parameter's name (see [`Exprs::no_value_yet`]). Criteria are written deep in
 /// expressions of every kind, so whether a function needs it is known only
 /// once the function is written; declaring it only there keeps C from
 /// warning about an unused variable.
@@ -11195,6 +11721,21 @@ fn declare_failed(out: &mut Vec<String>) {
             .find(|&k| out[k] == "}")
             .unwrap_or(out.len());
         let body = &out[i + 1..end];
+        let mut added = 0;
+        if body.iter().any(|l| l.contains("no_value_yet_")) {
+            debug_assert!(
+                body.iter().any(|l| l.contains("XTCE_PK_NO_VALUE_TRY(")),
+                "{} reads the table but never checks it",
+                out[i]
+            );
+            out.insert(
+                i + 1,
+                format!("{INDENT}const char* no_value_yet_ = NULL;"),
+            );
+            added = 1;
+        }
+        let body = &out[i + 1 + added..end + added];
+        let end = end + added;
         if body.iter().any(|l| l.contains("hook_failed_")) {
             // A failure recorded and never looked at would be a criterion
             // that silently doesn't hold.

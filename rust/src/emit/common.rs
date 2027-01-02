@@ -14,8 +14,9 @@ use tcsxtce_parse::model::TagUnit;
 use tcsxtce_parse::model::{
     AggregateEnc, AlarmSite, CalCase, Calibrator, Check, CopyField,
     DerivedPick, DynSize, Encoding, Expr, FloatEnc, Hook, HookInput, Input,
-    IntEnc, Item, Lit, Local, Mission, Node, Num, Order, PathStep, Records,
-    Require, Seek, Spec, Stream, Term, VType, Watched, XformEnc,
+    IntEnc, Item, Kept, Lit, Local, Mission, Node, Num, Order, PathStep,
+    Records, Require, Seek, Spec, Stream, TableRead, Term, VType, Watched,
+    XformEnc,
 };
 use tcsxtce_parse::names::{camel, snake};
 use tcsxtce_parse::pyfmt;
@@ -2195,7 +2196,7 @@ pub fn alarms_return(m: &Mission) -> String {
 pub fn inputs(e: &Expr, recs: &Records) -> Vec<Shared<Local>> {
     match e {
         Expr::Value(r) => vec![r.get(recs).local.expect("a bound value")],
-        Expr::Const(_) | Expr::Raw => Vec::new(),
+        Expr::Const(_) | Expr::Raw | Expr::Previous => Vec::new(),
         Expr::Op(_, args) => {
             let mut out: Vec<Shared<Local>> = Vec::new();
             for a in args {
@@ -4018,4 +4019,100 @@ mod tests {
         );
         assert_eq!(doc_header(Lang::C, &only, 0), ["/** Does it. */"]);
     }
+}
+
+/// Gives the values that decoding or encoding a packet reads from the
+/// table the generated code keeps (`docs/cvt-design.rst`, "Values the
+/// generated codecs keep, and the following packet"): those read as a
+/// packet of the node, or of a node it derives from, is decoded by name;
+/// with `below`, also those of the nodes derived from it, which
+/// dispatching among them reads.
+///
+/// # Arguments
+///
+/// * `m`     - The mission.
+/// * `n`     - The node.
+/// * `below` - Whether the nodes derived from it count too.
+///
+/// # Returns
+///
+/// The values read, each once, in the order the model lists them.
+pub fn table_reads<'m>(
+    m: &'m Mission,
+    n: &Shared<Node>,
+    below: bool,
+) -> Vec<&'m TableRead> {
+    let recs = &m.recs;
+    let mut nodes = n.chain(recs);
+    if below {
+        nodes.extend(n.descendants(recs));
+    }
+    let mut out: Vec<&TableRead> = Vec::new();
+    for tr in &m.table_reads {
+        let id = tr.local.get(recs).id;
+        let seen = out.iter().any(|o| o.local.get(recs).id == id);
+        if !seen && nodes.iter().any(|x| x.same(&tr.node)) {
+            out.push(tr);
+        }
+    }
+    out
+}
+
+/// Gives the kept value a value read from the table reads.
+///
+/// # Arguments
+///
+/// * `m`  - The mission.
+/// * `lc` - The value read, one whose [`Local::table`] is set.
+///
+/// # Returns
+///
+/// The kept value, its field in the table.
+pub fn kept_of<'m>(m: &'m Mission, lc: &Shared<Local>) -> &'m Kept {
+    let key = &lc.get(&m.recs).key;
+    m.kept
+        .iter()
+        .find(|k| &k.key == key)
+        .expect("a value read from the table is kept")
+}
+
+/// Gives the fields of a packet whose values the table keeps, which its
+/// `commit` records.
+///
+/// # Arguments
+///
+/// * `m` - The mission.
+/// * `n` - The packet.
+///
+/// # Returns
+///
+/// Each such field's name, its Local and the kept value.
+pub fn committed<'m>(
+    m: &'m Mission,
+    n: &'m Node,
+) -> Vec<(&'m str, &'m Shared<Local>, &'m Kept)> {
+    n.fields
+        .iter()
+        .filter_map(|(name, lc)| {
+            let key = &lc.get(&m.recs).key;
+            m.kept
+                .iter()
+                .find(|k| &k.key == key)
+                .map(|k| (name.as_str(), lc, k))
+        })
+        .collect()
+}
+
+/// Says whether a value is read from the table the generated code keeps
+/// (see [`table_reads`]), rather than from its packet.
+///
+/// # Arguments
+///
+/// * `l` - The value.
+///
+/// # Returns
+///
+/// Whether it is.
+pub fn from_table(l: &Local) -> bool {
+    l.table.is_some()
 }

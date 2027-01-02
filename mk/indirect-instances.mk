@@ -7,13 +7,11 @@
 # IndirectParameterRefEntry can choose and an entry with an
 # IncludeCondition, which read the value of the parameter the packet
 # holds. Its Rust is generated with --resolve-open instance-zero:last,
-# absent-compare:absent-lowest, left-out-read:absent and
-# string-fixed-padding:keep-padding, for
+# absent-compare:absent-lowest and string-fixed-padding:keep-padding, for
 # rust/tests/indirect_instances.rs, which generates its C and Python
 # itself.
 IND      := tests/mission/indirect-instances.xtce
 IND_LAST := instance-zero:last,absent-compare:absent-lowest
-IND_LAST := $(IND_LAST),left-out-read:absent
 IND_RES  := $(IND_LAST),string-fixed-padding:keep-padding
 IND_GEN  := rust/tests/mission/indirect_instances.rs
 

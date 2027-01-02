@@ -78,8 +78,28 @@ pub(crate) fn needs_binding(cal: Option<&Calibrator>, recs: &Records) -> bool {
             let mut refs = Vec::new();
             expr_refs(&m.expr, &mut refs);
             refs.iter().any(|r| r.get(recs).local.is_none())
+                || reads_previous(&m.expr)
         }
         Some(Calibrator::Direct(d)) => needs_binding(Some(&d.curve), recs),
+        _ => false,
+    }
+}
+
+/// Says whether a MathOperationCalibrator's tree reads its parameter's
+/// previous calibrated value ([`Expr::Previous`]), which binding reads
+/// from the current value table.
+///
+/// # Arguments
+///
+/// * `e` - The tree.
+///
+/// # Returns
+///
+/// Whether it does.
+fn reads_previous(e: &Expr) -> bool {
+    match e {
+        Expr::Previous => true,
+        Expr::Op(_, args) => args.iter().any(reads_previous),
         _ => false,
     }
 }
@@ -1644,6 +1664,7 @@ impl Compiler<'_> {
     ) -> Result<Expr> {
         match e {
             Expr::Const(_) | Expr::Raw => Ok(e.clone()),
+            Expr::Previous => self.previous_value(scope, where_, own),
             Expr::Op(op, args) => {
                 let mut out = Vec::new();
                 for a in args {
@@ -1789,7 +1810,7 @@ impl Compiler<'_> {
     /// calibrated, under `calibrated-self:reject`; Cycle, under
     /// `calibrated-self:circular`; invalid, if it names no parameter.
     fn own_operand(
-        &self,
+        &mut self,
         r: &x::ParameterInstanceRefType,
         path: &Key,
         scope: &[Shared<Local>],
@@ -1809,6 +1830,11 @@ impl Compiler<'_> {
         }
         if r.use_calibrated_value == Some(false) {
             return Ok(Some(Expr::Raw));
+        }
+        if self.resolve.is("calibrated-self", "previous-value") {
+            return self
+                .previous_value(scope, where_, Some((own, ty)))
+                .map(Some);
         }
         if self.resolve.is("calibrated-self", "circular") {
             return Err(crate::model::Error::Cycle(
@@ -1837,6 +1863,104 @@ impl Compiler<'_> {
                  operand useCalibratedValue=\"false\""
             ),
         )
+    }
+
+    /// Binds a MathOperationCalibrator's operand that reads the value
+    /// calibrated for its parameter's previous instance, under
+    /// `--resolve-open calibrated-self:previous-value` (ambiguous 23; the
+    /// user, 2027-01-01, Q-dp-13): the value the current value table
+    /// holds for the parameter before this instance is recorded, read as
+    /// a condition reads a parameter its packet doesn't carry, the first
+    /// instance reading the parameter's initialValue, its own before its
+    /// type's, and one with none as `no-value-yet-calibrator` says
+    /// (undefined 129; Q-dp-22).
+    ///
+    /// # Arguments
+    ///
+    /// * `scope`  - The Locals decoded before the value.
+    /// * `where_` - What it is in, for error messages.
+    /// * `own`    - The key of the parameter calibrated, if known, and of
+    ///              the type that has the calibrator.
+    ///
+    /// # Returns
+    ///
+    /// The operand, reading the value from the table.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, for a member's or element's calibrator, an argument's,
+    /// one outside a container, and a parameter the packet holds more than
+    /// once, which aren't built yet; as reading the table refuses it (see
+    /// `table_ref`), under `no-value-yet-calibrator:reject` among them.
+    fn previous_value(
+        &mut self,
+        scope: &[Shared<Local>],
+        where_: &str,
+        own: Option<(&str, &str)>,
+    ) -> Result<Expr> {
+        let head = "its MathOperationCalibrator reads the value it \
+                    calibrated for the parameter's previous instance, as \
+                    \u{2}--resolve-open calibrated-self:previous-value reads \
+                    its ThisParameterOperand, or its \
+                    ParameterInstanceRefOperand naming the calibrated value \
+                    of the parameter it calibrates";
+        let Some((own, _)) = own.filter(|(p, _)| !self.is_argument(p)) else {
+            return unsupported(format!(
+                "{where_}: {head}; reading it is not yet supported for an \
+                 argument's type, or an aggregate member's or array \
+                 element's: calibrate a parameter of its own"
+            ));
+        };
+        let Some(node) = self.table_node else {
+            return unsupported(format!(
+                "{where_}: {head}; reading it is supported only as a \
+                 container is decoded"
+            ));
+        };
+        if scope.iter().any(|l| l.get(&self.recs).key == own) {
+            return unsupported(format!(
+                "{where_}: {head}; the packet holds {own} more than once, \
+                 and reading the previous value of a parameter a packet \
+                 holds more than once is not yet supported"
+            ));
+        }
+        let pir = x::ParameterInstanceRefType {
+            parameter_ref: own.to_string(),
+            ..Default::default()
+        };
+        let of = CondOf::Named {
+            what: "a MathOperationCalibrator".into(),
+            ctx: NoValueCtx::Calibrator,
+        };
+        let (local, _, vt, name) = self.table_ref(
+            &of,
+            node,
+            &XRef::param(&pir),
+            &Key::new(),
+            &[],
+            where_,
+            Some(head),
+        )?;
+        self.math_operand(
+            &vt,
+            true,
+            &name,
+            &format!("{where_}: MathOperationCalibrator"),
+        )?;
+        Ok(Expr::Value(Shared::new(
+            &mut self.recs,
+            ValueRef {
+                ref_: Elem {
+                    value: pir,
+                    class: "ParameterInstanceRefType",
+                },
+                path: Key::new(),
+                local: Some(local),
+                member: Vec::new(),
+                vtype: Some(vt),
+                raw: false,
+            },
+        )))
     }
 
     /// Refuses a MathOperationCalibrator's ParameterInstanceRefOperand
