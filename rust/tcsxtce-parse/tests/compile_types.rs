@@ -969,7 +969,12 @@ fn values_in_xtces_forms() {
         // of a FixedIntegerValueType are invalid, as
         // prefixed_integers_are_invalid_in_xtce_1_3 checks, and text that
         // is neither isn't an integer at all.
-        ("E", "0x1", false, "does not fit enum type /Sat/E"),
+        (
+            "E",
+            "0x1",
+            false,
+            "names no label of enumerated type /Sat/E",
+        ),
         ("U8", "-0x07", false, "does not fit int type /Sat/U8"),
         ("U8", "0x", false, "does not fit int type /Sat/U8"),
         ("U8", "0o8", false, "does not fit int type /Sat/U8"),
