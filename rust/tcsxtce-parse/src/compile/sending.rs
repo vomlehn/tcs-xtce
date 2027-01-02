@@ -214,7 +214,8 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if scopeToSpaceSystem names no SpaceSystem; Rejected, for
+    /// Unsupported, if scopeToSpaceSystem names no SpaceSystem (see
+    /// "References that name nothing" in the manual); Rejected, for
     /// an inherited one without it from another SpaceSystem, under
     /// `--resolve-open interlock-scope:reject`, the default, and for a
     /// verificationProgressPercentage at queued, under

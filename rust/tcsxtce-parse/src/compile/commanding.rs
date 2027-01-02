@@ -443,7 +443,8 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if spaceSystemAtRisk names no SpaceSystem.
+    /// Unsupported, if spaceSystemAtRisk names no SpaceSystem (see
+    /// "References that name nothing" in the manual).
     fn significance(
         &self,
         s: &x::SignificanceType,

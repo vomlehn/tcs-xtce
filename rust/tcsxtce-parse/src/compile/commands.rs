@@ -1528,8 +1528,9 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if it names none; Unsupported, if the nearest container of
-    /// the name is a meta-command's CommandContainer.
+    /// Unsupported, if it names none (see "References that name nothing"
+    /// in the manual), or if the nearest container of the name is a
+    /// meta-command's CommandContainer.
     pub(crate) fn tc_key(&self, ref_: &str, path: &[String]) -> Result<Key> {
         let key = self.any_container_key(ref_, path)?;
         if !self.tc_containers.contains(&key) {
@@ -1559,7 +1560,8 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if it names no container.
+    /// Unsupported, if it names no container (see "References that name
+    /// nothing" in the manual).
     fn mcc_key(&self, ref_: &str, path: &[String]) -> Result<Option<Key>> {
         let key = self.any_container_key(ref_, path)?;
         Ok(self.mc_containers.contains_key(&key).then_some(key))
@@ -4215,9 +4217,10 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if the reference names nothing; Unsupported, if its
-    /// criteria have a NextContainer, which orders packets in a stream,
-    /// a commanding system's work (contradictory 18).
+    /// Unsupported, if the reference names nothing (see "References that
+    /// name nothing" in the manual), or if its criteria have a
+    /// NextContainer, which orders packets in a stream, a commanding
+    /// system's work (contradictory 18).
     fn cc_base(
         &mut self,
         cc: &x::CommandContainerType,
@@ -4307,8 +4310,8 @@ impl<'a> Compiler<'a> {
     ///
     /// Unsupported, if it extends another meta-command's CommandContainer
     /// than its BaseMetaCommand's, whatever the reading, or another
-    /// container under `command-base-other:reject`; Invalid, if a
-    /// reference names nothing.
+    /// container under `command-base-other:reject`, or if a reference
+    /// names nothing (see "References that name nothing" in the manual).
     fn other_base_container(
         &self,
         cc: &x::CommandContainerType,

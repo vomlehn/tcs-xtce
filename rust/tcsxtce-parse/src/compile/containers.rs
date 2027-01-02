@@ -491,7 +491,9 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if it names none.
+    /// Unsupported, if it names none: no validation rule of the XTCE
+    /// schema requires the container to exist (see "References that name
+    /// nothing" in the manual).
     pub(crate) fn any_container_key(
         &self,
         ref_: &str,
@@ -518,10 +520,11 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if it names none; Unsupported, if it names a container of
-    /// a CommandContainerSet, which telemetry can't hold, or a
-    /// meta-command's CommandContainer, which is private to its
-    /// meta-command (contradictory 23), under `tc_family` too.
+    /// Unsupported, if it names none (see "References that name nothing"
+    /// in the manual), or if it names a container of a CommandContainerSet,
+    /// which telemetry can't hold, or a meta-command's CommandContainer,
+    /// which is private to its meta-command (contradictory 23), under
+    /// `tc_family` too.
     pub(crate) fn container_key(
         &self,
         ref_: &str,
