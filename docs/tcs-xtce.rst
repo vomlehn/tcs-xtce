@@ -5009,7 +5009,9 @@ Containers
    default; ``--resolve-open inherited-size`` reads it: as its own
    entries' (``inherit-literally``), as nothing (``not-inherited``), or
    as the whole packet, the bases' entries too (``whole-packet``, which
-   tcs-xtce 0 read). A concrete container that others derive from is
+   tcs-xtce 0 read, and which, as it did, gives a repeated copy and a
+   container a command includes or extends no size, neither being a
+   packet). A concrete container that others derive from is
    padded to its own size when it is the packet, no derived container
    matching. Entries that may run past a size are read as
    ``--resolve-open size-overrun`` says (`reading-incomplete-36`_).

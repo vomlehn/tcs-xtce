@@ -17,7 +17,10 @@
    its own size would, its ``containerEnd`` placed so too;
    ``not-inherited`` leaves it without a size; ``whole-packet``, which
    tcs-xtce 0 read, counts the whole packet, its bases' entries too,
-   from the packet's start. A concrete container that others derive
+   from the packet's start, and gives a repeated copy of a container and
+   a container a command includes or extends no size, as neither is a
+   packet and tcs-xtce 0 gave them none, so that its pin reproduces
+   0.8.1 (the user's decision Q-dp-25, 2027-01-01). A concrete container that others derive
    from is padded to its own size when it is the packet, under every
    reading (see Containers under `Supported XTCE`_). An abstract
    container included with the containers derived from it

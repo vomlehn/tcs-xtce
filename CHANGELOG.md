@@ -1238,7 +1238,8 @@ how to get the old behaviour back where there is a way.
   `own-packet` and `shared` give an error naming the new ones. A size
   is now inherited by a repeated copy of a container and by a
   container a command includes as well, where 0.8.1 didn't inherit
-  it.
+  it, but for `whole-packet`, which gives them none, as 0.8.1 did (the
+  user's decision, 2027-01-01).
 - A `ParameterToSet` at `complete`, given or by default, on a
   meta-command with verifiers but no `CompleteVerifier` is no longer
   refused under `--resolve-open stage-without-verifier:reject`: the

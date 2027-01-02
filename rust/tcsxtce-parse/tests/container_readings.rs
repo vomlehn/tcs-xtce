@@ -217,6 +217,44 @@ fn an_inherited_size_not_inherited() {
     assert_eq!(round_trip(&m, "/Sat/Kid", false, &kid).unwrap(), kid);
 }
 
+/// Hdr and Kid as [`inherited`] gives them, and P, a packet of N copies
+/// of Kid.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn repeated_kid() -> String {
+    let p = format!(
+        r#"<SequenceContainer name="P"><EntryList>
+          <ParameterRefEntry parameterRef="N"/>
+          <ContainerRefEntry containerRef="Kid">{}</ContainerRefEntry>
+        </EntryList></SequenceContainer>"#,
+        repeat_n(0)
+    );
+    inherited().replace("</ContainerSet>", &format!("{p}</ContainerSet>"))
+}
+
+#[test]
+fn a_repeated_copys_inherited_size() {
+    // Kid inherits Hdr's 32 bits; each copy of it in P is read as
+    // inherited-size says: refused by default; under inherit-literally
+    // the size counts Kid's own C; under not-inherited and, as tcs-xtce
+    // 0 read a copy, which isn't a packet, under whole-packet (Q-dp-25),
+    // there is none.
+    assert_rejected(&repeated_kid(), "inherited-size:reject");
+    let m = runtime(&repeated_kid(), "inherited-size:inherit-literally");
+    let p = [2, 1, 0xaa, 0, 0, 0, 1, 0xbb, 0, 0, 0];
+    assert_eq!(round_trip(&m, "/Sat/P", false, &p).unwrap(), p);
+    for flags in [
+        "inherited-size:not-inherited",
+        "inherited-size:whole-packet",
+    ] {
+        let m = runtime(&repeated_kid(), flags);
+        let p = [2, 1, 0xaa, 1, 0xbb];
+        assert_eq!(round_trip(&m, "/Sat/P", false, &p).unwrap(), p, "{flags}");
+    }
+}
+
 #[test]
 fn an_abstract_included_containers_inherited_size() {
     // Base, abstract and included with X and Y, has a size that they

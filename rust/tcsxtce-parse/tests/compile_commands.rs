@@ -7,8 +7,9 @@ mod xtce;
 
 use tcsxtce_parse::model::{Encoding, Item, Lit, PathStep, Term};
 use xtce::{
-    assert_loop, assert_unsupported, compile, compile_skipping, fixed_values,
-    int, local_names, mission, node,
+    assert_invalid, assert_loop, assert_rejected, assert_unsupported, compile,
+    compile_skipping, fixed_values, int, local_names, mission, node,
+    round_trip, runtime,
 };
 
 /// Builds commands with shared command containers: a CommandContainerSet
@@ -244,4 +245,91 @@ fn shared_loop() {
         &shared_mission("", looped, ""),
         "the CommandContainer of /Sat/C includes itself, a loop",
     );
+}
+
+/// Builds meta-command C, of argument X then the entry given, beside a
+/// CommandContainerSet of Head, of parameter K and 32 bits, and Body,
+/// of parameter T, extending Head with no size of its own, so that it
+/// inherits Head's (Table 4-19).
+///
+/// # Arguments
+///
+/// * `entry` - The XML of the entry of C's container after X.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn inheriting_body(entry: &str) -> String {
+    mission(
+        "",
+        &format!(
+            r#"<ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet>
+          <Parameter name="K" parameterTypeRef="U8"/>
+          <Parameter name="T" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ArgumentTypeSet>
+          <IntegerArgumentType name="A8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+        </ArgumentTypeSet>
+        <MetaCommandSet>
+          <MetaCommand name="C">
+            <ArgumentList><Argument name="X" argumentTypeRef="A8"/>
+            </ArgumentList>
+            <CommandContainer name="CC"><EntryList>
+              <ArgumentRefEntry argumentRef="X"/>{entry}</EntryList>
+            </CommandContainer>
+          </MetaCommand>
+        </MetaCommandSet>
+        <CommandContainerSet>
+          <CommandContainer name="Head">
+            <BinaryEncoding><SizeInBits><FixedValue>32</FixedValue>
+            </SizeInBits></BinaryEncoding>
+            <EntryList><ParameterRefEntry parameterRef="K"/></EntryList>
+          </CommandContainer>
+          <CommandContainer name="Body"><EntryList>
+            <ParameterRefEntry parameterRef="T"/></EntryList>
+            <BaseContainer containerRef="Head"/>
+          </CommandContainer>
+        </CommandContainerSet>"#
+        ),
+    )
+}
+
+#[test]
+fn a_size_a_container_a_command_includes_inherits() {
+    // Body, included once or repeated, inherits Head's 32 bits, read as
+    // inherited-size says (ambiguous 9): refused by default, which was
+    // missed when Body's base was looked for among telemetry's
+    // containers; under inherit-literally they count Body's own T; under
+    // not-inherited and, as tcs-xtce 0 read it, which isn't a packet,
+    // under whole-packet (Q-dp-25), there is none.
+    let once = r#"<ContainerRefEntry containerRef="Body"/>"#;
+    let twice = r#"<ContainerRefEntry containerRef="Body"><RepeatEntry>
+        <Count><FixedValue>2</FixedValue></Count></RepeatEntry>
+        </ContainerRefEntry>"#;
+    for entry in [once, twice] {
+        assert_rejected(&inheriting_body(entry), "inherited-size:reject");
+    }
+    let m = runtime(&inheriting_body(once), "inherited-size:inherit-literally");
+    let c = [9, 1, 2, 0, 0, 0];
+    assert_eq!(round_trip(&m, "/Sat/C", true, &c).unwrap(), c);
+    let m =
+        runtime(&inheriting_body(twice), "inherited-size:inherit-literally");
+    let c = [9, 1, 2, 0, 0, 0, 3, 4, 0, 0, 0];
+    assert_eq!(round_trip(&m, "/Sat/C", true, &c).unwrap(), c);
+    for flags in [
+        "inherited-size:not-inherited",
+        "inherited-size:whole-packet",
+    ] {
+        let m = runtime(&inheriting_body(once), flags);
+        let c = [9, 1, 2];
+        assert_eq!(round_trip(&m, "/Sat/C", true, &c).unwrap(), c, "{flags}");
+        let m = runtime(&inheriting_body(twice), flags);
+        let c = [9, 1, 2, 3, 4];
+        assert_eq!(round_trip(&m, "/Sat/C", true, &c).unwrap(), c, "{flags}");
+    }
 }

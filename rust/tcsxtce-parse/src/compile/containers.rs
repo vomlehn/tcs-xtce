@@ -646,10 +646,17 @@ impl<'a> Compiler<'a> {
             let Some(bc) = &sc.base_container else {
                 break;
             };
-            let Ok(k) = self.container_key(&bc.container_ref, &path) else {
+            // A command's container names its base among those a command
+            // may include, as `chain_of` finds it.
+            let k = if tc {
+                self.any_container_key(&bc.container_ref, &path)
+            } else {
+                self.container_key(&bc.container_ref, &path)
+            };
+            let Ok(k) = k else {
                 break;
             };
-            if seen.contains(&k) {
+            if seen.contains(&k) || !table.contains(&k) {
                 break;
             }
             (path, sc) = table.get(&k).unwrap().clone();
@@ -671,7 +678,10 @@ impl<'a> Compiler<'a> {
     /// `inherit-literally` the size counts its own entries, as its own
     /// would; under `not-inherited` it has none; under `whole-packet`,
     /// which tcs-xtce 0 read, the size counts all of it, its bases'
-    /// entries too. A BinaryEncoding without a SizeInBits, or with
+    /// entries too, but a container that isn't a packet, a repeated copy
+    /// or one a command includes, has none, as tcs-xtce 0 read them, so
+    /// that the pin gives what 0.x did (the user's decision Q-dp-25,
+    /// 2027-01-01). A BinaryEncoding without a SizeInBits, or with
     /// transform algorithms, whose SizeInBits is the transformed size,
     /// sizes nothing here.
     ///
@@ -681,6 +691,10 @@ impl<'a> Compiler<'a> {
     /// * `tc`     - Whether it is one a command may include, in
     ///              `tc_containers`, rather than telemetry's.
     /// * `where_` - What it is, for the refusal.
+    /// * `whole`  - Whether `whole-packet` gives it an inherited size:
+    ///              false for a repeated copy and for a container a
+    ///              command includes or extends, which tcs-xtce 0 gave
+    ///              none.
     ///
     /// # Returns
     ///
@@ -696,6 +710,7 @@ impl<'a> Compiler<'a> {
         key: &Key,
         tc: bool,
         where_: &str,
+        whole: bool,
     ) -> Result<Sizing<'a>> {
         let (path, sc) = self.container_table(tc).get(key).unwrap().clone();
         let derived = sc.base_container.is_some();
@@ -729,9 +744,14 @@ impl<'a> Compiler<'a> {
                 path,
                 own: false,
             },
-            "whole-packet" => Sizing {
+            "whole-packet" if whole => Sizing {
                 be,
                 path: bpath,
+                own: false,
+            },
+            "whole-packet" => Sizing {
+                be: None,
+                path,
                 own: false,
             },
             _ => {
@@ -1404,7 +1424,8 @@ impl<'a> Compiler<'a> {
         // size it inherits sizes theirs, not it.
         let packet = !(node.get(&self.recs).abstract_
             && self.derived_keys().contains(key));
-        let own = own_size || (packet && self.sizing(key, false, where_)?.own);
+        let own =
+            own_size || (packet && self.sizing(key, false, where_, true)?.own);
         Ok(own.then(|| self.next_id()))
     }
 
@@ -1445,7 +1466,7 @@ impl<'a> Compiler<'a> {
         if derived_from && node.get(&self.recs).abstract_ {
             return Ok(Vec::new());
         }
-        let sz = self.sizing(key, false, where_)?;
+        let sz = self.sizing(key, false, where_, true)?;
         let all = node.all_items(&self.recs);
         let at = Measure::from(0, own.filter(|_| sz.own));
         let pad =
@@ -1658,7 +1679,7 @@ impl<'a> Compiler<'a> {
         {
             return Ok(mine);
         }
-        let sz = self.sizing(key, false, where_)?;
+        let sz = self.sizing(key, false, where_, true)?;
         let from = if sz.own { own.unwrap_or(start) } else { start };
         Ok((sz.be, sz.path, from))
     }
@@ -2072,7 +2093,7 @@ impl<'a> Compiler<'a> {
         }
         // The size that sizes it, and what that counts (the user's
         // decisions Q-dp-4, 2026-12-31, and Q-dp-6, 2027-01-01).
-        let sz = self.sizing(&ckey, false, &what)?;
+        let sz = self.sizing(&ckey, false, &what, true)?;
         if dynamic {
             self.dynamic_sizing(&ckey, sz.be, &what)?;
         }
@@ -4653,7 +4674,9 @@ impl<'a> Compiler<'a> {
         }
         // The ErrorDetectCorrect of each container of the chain whose
         // entries aren't transformed on their own, which covers the copy.
-        let sz = self.sizing(ckey, tc, &what)?;
+        // No inherited size under whole-packet: a copy isn't a packet, and
+        // tcs-xtce 0 gave it none (Q-dp-25).
+        let sz = self.sizing(ckey, tc, &what, false)?;
         let (mut items, mut covering, own_mark) = self.chain_items(
             &chain, stack, m, &mut scope, &what, false, tc, true, own, sz.own,
         )?;

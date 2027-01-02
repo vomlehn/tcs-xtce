@@ -3861,7 +3861,10 @@ impl<'a> Compiler<'a> {
         let own = self.own_transform(be, inherits, false, !base, &what)?;
         // The size that sizes it, and what that counts (the user's
         // decisions Q-dp-4, 2026-12-31, and Q-dp-6, 2027-01-01).
-        let sz = self.sizing(ckey, true, &what)?;
+        // Under whole-packet, one a command includes or extends has no
+        // inherited size: it isn't a packet, and tcs-xtce 0 gave it none
+        // (Q-dp-25).
+        let sz = self.sizing(ckey, true, &what, false)?;
         let mut own_mark = None;
         for (i, (kpath, c, key)) in chain.iter().enumerate() {
             let kbe = c.binary_encoding.as_ref();
