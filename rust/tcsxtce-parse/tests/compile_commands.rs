@@ -7,7 +7,7 @@ mod xtce;
 
 use tcsxtce_parse::model::{Encoding, Item, Lit, PathStep, Term};
 use xtce::{
-    assert_invalid, assert_loop, assert_rejected, assert_unsupported, compile,
+    assert_loop, assert_rejected, assert_unsupported, compile,
     compile_skipping, fixed_values, int, local_names, mission, node,
     round_trip, runtime,
 };
