@@ -1706,10 +1706,10 @@ container of a <code>CommandContainerSet</code> or of telemetry, as the
 Element Description’s Table 4-19 says of containers and 4.4.5.2.3.4 c)
 and 4.4.5.2.4.9 of <code>CommandContainer</code> inheritance, read as
 <code>--resolve-open inherited-size</code> says: refused by default,
-where 0.8.1 gave it no size. A command’s container is its packet, so
-<code>whole-packet</code> gives it that size, counting the whole
-command; one a command includes gets none under
-<code>whole-packet</code>, as before.</li>
+where 0.8.1 gave it no size. <code>whole-packet</code>, which the
+<code>tcsxtce-0</code> pin takes, gives it none, a command’s own
+container and one a command includes alike, as 0.8.1 did: the pin
+reproduces 0.8.1 exactly.</li>
 <li>A <code>ParameterToSet</code> at <code>complete</code>, given or by
 default, on a meta-command with verifiers but no
 <code>CompleteVerifier</code> is no longer refused under

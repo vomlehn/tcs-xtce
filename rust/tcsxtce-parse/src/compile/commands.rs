@@ -2232,11 +2232,12 @@ impl<'a> Compiler<'a> {
                 // BinaryEncoding, it has the size of the container it
                 // extends, as the Element Description's Table 4-19 says
                 // of containers and 4.4.5.2.3.4 c) and 4.4.5.2.4.9 of
-                // CommandContainers, read as inherited-size says; as a
-                // command's container is its packet, whole-packet gives
-                // it that size (ambiguous 9).
+                // CommandContainers, read as inherited-size says
+                // (ambiguous 9); whole-packet, the tcsxtce-0 pin, gives it
+                // none, as tcs-xtce 0 did (the user's decision Q-dp-25,
+                // 2027-01-01: the pin reproduces tcs-xtce 0 exactly).
                 let derived = base.is_some() || matches!(cb, CcBase::Shared(_));
-                let sz = self.cc_sizing(key, be, path, derived, &what, true)?;
+                let sz = self.cc_sizing(key, be, path, derived, &what)?;
                 let own_mark = (inherits && sz.own).then(|| {
                     let id = self.next_id();
                     prefix.push(Item::Mark(Mark { id }));
@@ -4529,7 +4530,12 @@ impl<'a> Compiler<'a> {
     /// 4.4.5.2.4.9 (p. 4-168) of CommandContainer inheritance, read as
     /// `--resolve-open inherited-size` says (ambiguous 9). Under
     /// `--match-implementation container-size:yamcs`, which leaves a
-    /// command container's size out, none is inherited.
+    /// command container's size out, none is inherited. Under
+    /// `whole-packet`, the tcsxtce-0 pin, none is inherited either, for a
+    /// command's own container and one a command includes alike: tcs-xtce
+    /// 0 gave a CommandContainer no inherited size, and the pin
+    /// reproduces tcs-xtce 0 exactly (the user's decision Q-dp-25,
+    /// 2027-01-01).
     ///
     /// # Arguments
     ///
@@ -4538,10 +4544,6 @@ impl<'a> Compiler<'a> {
     /// * `path`    - The key of the SpaceSystem it is in.
     /// * `derived` - Whether its container extends another.
     /// * `what`    - What it is, for the refusal.
-    /// * `whole`   - Whether `whole-packet` gives it an inherited size:
-    ///               true for a command's own container, its packet;
-    ///               false for one a command includes (the user's
-    ///               decision Q-dp-25, 2027-01-01).
     ///
     /// # Returns
     ///
@@ -4558,7 +4560,6 @@ impl<'a> Compiler<'a> {
         path: &Key,
         derived: bool,
         what: &str,
-        whole: bool,
     ) -> Result<Sizing<'a>> {
         let found = if be.is_some()
             || self.resolve.departs("container-size").is_some()
@@ -4567,7 +4568,7 @@ impl<'a> Compiler<'a> {
         } else {
             self.cc_sized(key)?
         };
-        self.read_sizing(be, path.clone(), derived, found, what, whole)
+        self.read_sizing(be, path.clone(), derived, found, what, false)
     }
 
     /// Finds the BinaryEncoding that sizes a meta-command's
@@ -4924,12 +4925,12 @@ impl<'a> Compiler<'a> {
         let mut own_mark = None;
         // The size that sizes it: its own, or, one a command includes
         // having none, the one it inherits from the container it extends,
-        // read as inherited-size says, with none under whole-packet, as it
-        // isn't the packet (the user's decision Q-dp-25, 2027-01-01). One
+        // read as inherited-size says, with none under whole-packet, as
+        // tcs-xtce 0 gave none (the user's decision Q-dp-25, 2027-01-01). One
         // a CommandContainer extends has its own alone, which pads it only
         // as base-size-pads says.
         let sz = if assign {
-            self.cc_sizing(key, be, &path, derived, &what, false)?
+            self.cc_sizing(key, be, &path, derived, &what)?
         } else {
             Sizing {
                 be,

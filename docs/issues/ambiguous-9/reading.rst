@@ -23,10 +23,12 @@
    0.8.1 (the user's decision Q-dp-25, 2027-01-01). A meta-command's
    ``CommandContainer`` without a ``BinaryEncoding`` has the size of the
    container it extends, its base meta-command's ``CommandContainer`` or
-   another its ``BaseContainer`` names, read as ``inherited-size`` says;
-   as a command's container is its packet, ``whole-packet`` gives it that
-   size, counting the whole command, where one a command includes gets
-   none. Why no option: the Element Description says that
+   another its ``BaseContainer`` names, read as ``inherited-size`` says,
+   except that ``whole-packet`` gives it none, a command's own container
+   (its packet) and one a command includes alike: tcs-xtce 0.8.1 gave a
+   ``CommandContainer`` no inherited size, and ``whole-packet`` is what
+   the ``tcsxtce-0`` pin takes, which reproduces tcs-xtce 0 exactly (the
+   user's decision Q-dp-25, 2027-01-01, applied). Why no option: the Element Description says that
    MetaCommand/CommandContainer inheritance follows the same rules as
    container inheritance (660.1-G-2, 4.4.5.2.3.4 c), p. 4-164, and
    4.4.5.2.4.9, p. 4-168), its Table 4-20's ``CommandContainer`` row

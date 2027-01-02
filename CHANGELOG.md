@@ -1255,9 +1255,9 @@ how to get the old behaviour back where there is a way.
   Element Description's Table 4-19 says of containers and 4.4.5.2.3.4 c)
   and 4.4.5.2.4.9 of `CommandContainer` inheritance, read as
   `--resolve-open inherited-size` says: refused by default, where 0.8.1
-  gave it no size. A command's container is its packet, so
-  `whole-packet` gives it that size, counting the whole command; one a
-  command includes gets none under `whole-packet`, as before.
+  gave it no size. `whole-packet`, which the `tcsxtce-0` pin takes,
+  gives it none, a command's own container and one a command includes
+  alike, as 0.8.1 did: the pin reproduces 0.8.1 exactly.
 - A `ParameterToSet` at `complete`, given or by default, on a
   meta-command with verifiers but no `CompleteVerifier` is no longer
   refused under `--resolve-open stage-without-verifier:reject`: the

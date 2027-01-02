@@ -5011,7 +5011,8 @@ Containers
    as the whole packet, the bases' entries too (``whole-packet``, which
    tcs-xtce 0 read, and which, as it did, gives a repeated copy and a
    container a command includes or extends no size, neither being a
-   packet). A concrete container that others derive from is
+   packet, nor a meta-command's ``CommandContainer``, as tcs-xtce 0 gave
+   it none). A concrete container that others derive from is
    padded to its own size when it is the packet, no derived container
    matching. Entries that may run past a size are read as
    ``--resolve-open size-overrun`` says (`reading-incomplete-36`_).
@@ -5602,7 +5603,9 @@ Commands
    part of a command that extends it (``--resolve-open
    base-size-pads``), and a ``CommandContainer`` without a
    ``BinaryEncoding`` has the size of the container it extends, read as
-   ``--resolve-open inherited-size`` says (`reading-ambiguous-9`_). The
+   ``--resolve-open inherited-size`` says, with none under
+   ``whole-packet``, the ``tcsxtce-0`` pin, as tcs-xtce 0 gave it none
+   (`reading-ambiguous-9`_). The
    demo's ``Stamp`` includes
    ``Trailer``, which extends ``TrailerBase`` with a ``TrailerKind`` of
    7, which encoding writes, and is padded to 16 bytes, its

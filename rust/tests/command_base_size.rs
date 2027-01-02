@@ -5,11 +5,12 @@
 //! CommandContainer without a BinaryEncoding has the size of the
 //! container it extends, as the Element Description's Table 4-19 says
 //! (660.1-G-2, p. 4-153, and 4.4.5.2.3.4 c) and 4.4.5.2.4.9), read as
-//! `--resolve-open inherited-size` says (ambiguous 9). The run-time
-//! codec's cases are in `tcsxtce-parse/tests/command_base_sizes.rs`, on
-//! the same commands: B, whose container BC holds X; D, extending B,
-//! whose container DC extends BC with Y; and E, extending B with no
-//! container of its own.
+//! `--resolve-open inherited-size` says (ambiguous 9), except under
+//! `whole-packet`, the tcsxtce-0 pin, which gives it none, as tcs-xtce 0
+//! did. The run-time codec's cases are in
+//! `tcsxtce-parse/tests/command_base_sizes.rs`, on the same commands: B,
+//! whose container BC holds X; D, extending B, whose container DC extends
+//! BC with Y; and E, extending B with no container of its own.
 
 #[path = "../tcsxtce-parse/tests/xtce/mod.rs"]
 mod xtce;
@@ -71,12 +72,13 @@ fn cases() -> Vec<(&'static str, String, String, [&'static str; 3])> {
             String::new(),
             ["01000000", "0102", "01000000"],
         ),
-        // DC has BC's 32 bits, counting the whole command.
+        // DC has none, as tcs-xtce 0 gave it (Q-dp-25: the tcsxtce-0 pin,
+        // whole-packet, reproduces tcs-xtce 0 exactly).
         (
             others!("inherited-size:whole-packet"),
             fixed_size(32),
             String::new(),
-            ["01000000", "01020000", "01000000"],
+            ["01000000", "0102", "01000000"],
         ),
     ]
 }

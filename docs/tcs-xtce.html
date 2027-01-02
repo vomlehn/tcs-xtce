@@ -5307,7 +5307,8 @@ entries' (<tt class="docutils literal"><span class="pre">inherit-literally</span
 as the whole packet, the bases' entries too (<tt class="docutils literal"><span class="pre">whole-packet</span></tt>, which
 tcs-xtce 0 read, and which, as it did, gives a repeated copy and a
 container a command includes or extends no size, neither being a
-packet). A concrete container that others derive from is
+packet, nor a meta-command's <tt class="docutils literal">CommandContainer</tt>, as tcs-xtce 0 gave
+it none). A concrete container that others derive from is
 padded to its own size when it is the packet, no derived container
 matching. Entries that may run past a size are read as
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">size-overrun</span></tt> says (<a class="reference internal" href="#reading-incomplete-36">reading-incomplete-36</a>).</p>
@@ -5878,7 +5879,9 @@ is padded to its size only where it is itself the packet, not in its
 part of a command that extends it (<tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">base-size-pads</span></tt>), and a <tt class="docutils literal">CommandContainer</tt> without a
 <tt class="docutils literal">BinaryEncoding</tt> has the size of the container it extends, read as
-<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">inherited-size</span></tt> says (<a class="reference internal" href="#reading-ambiguous-9">reading-ambiguous-9</a>). The
+<tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">inherited-size</span></tt> says, with none under
+<tt class="docutils literal"><span class="pre">whole-packet</span></tt>, the <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> pin, as tcs-xtce 0 gave it none
+(<a class="reference internal" href="#reading-ambiguous-9">reading-ambiguous-9</a>). The
 demo's <tt class="docutils literal">Stamp</tt> includes
 <tt class="docutils literal">Trailer</tt>, which extends <tt class="docutils literal">TrailerBase</tt> with a <tt class="docutils literal">TrailerKind</tt> of
 7, which encoding writes, and is padded to 16 bytes, its
@@ -13803,10 +13806,12 @@ packet and tcs-xtce 0 gave them none, so that its pin reproduces
 0.8.1 (the user's decision Q-dp-25, 2027-01-01). A meta-command's
 <tt class="docutils literal">CommandContainer</tt> without a <tt class="docutils literal">BinaryEncoding</tt> has the size of the
 container it extends, its base meta-command's <tt class="docutils literal">CommandContainer</tt> or
-another its <tt class="docutils literal">BaseContainer</tt> names, read as <tt class="docutils literal"><span class="pre">inherited-size</span></tt> says;
-as a command's container is its packet, <tt class="docutils literal"><span class="pre">whole-packet</span></tt> gives it that
-size, counting the whole command, where one a command includes gets
-none. Why no option: the Element Description says that
+another its <tt class="docutils literal">BaseContainer</tt> names, read as <tt class="docutils literal"><span class="pre">inherited-size</span></tt> says,
+except that <tt class="docutils literal"><span class="pre">whole-packet</span></tt> gives it none, a command's own container
+(its packet) and one a command includes alike: tcs-xtce 0.8.1 gave a
+<tt class="docutils literal">CommandContainer</tt> no inherited size, and <tt class="docutils literal"><span class="pre">whole-packet</span></tt> is what
+the <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> pin takes, which reproduces tcs-xtce 0 exactly (the
+user's decision Q-dp-25, 2027-01-01, applied). Why no option: the Element Description says that
 MetaCommand/CommandContainer inheritance follows the same rules as
 container inheritance (660.1-G-2, 4.4.5.2.3.4 c), p. 4-164, and
 4.4.5.2.4.9, p. 4-168), its Table 4-20's <tt class="docutils literal">CommandContainer</tt> row
@@ -18379,10 +18384,11 @@ to it from the packet's start. A repeated copy of a container and
 a container a command includes or extends aren't packets, and get
 no inherited size, as tcs-xtce 0.8.1 and earlier read them, so that
 <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> gives what they did (the user's decision Q-dp-25,
-2027-01-01). A meta-command's <tt class="docutils literal">CommandContainer</tt> is its command's
-packet, and gets the size of the container it extends, where
-tcs-xtce 0.8.1 gave it none. It was the default before 1.0;
-<tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
+2027-01-01). A meta-command's <tt class="docutils literal">CommandContainer</tt> gets no inherited
+size either, though a command's own is its packet, as tcs-xtce
+0.8.1 and earlier gave it none: the <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> pin reproduces
+tcs-xtce 0 exactly (the user's decision Q-dp-25, 2027-01-01,
+applied). It was the default before 1.0; <tt class="docutils literal"><span class="pre">tcsxtce-0</span></tt> takes it.</td>
 </tr>
 <tr><td><tt class="docutils literal"><span class="pre">initial-array-count</span></tt></td>
 <td><tt class="docutils literal">reject</tt></td>

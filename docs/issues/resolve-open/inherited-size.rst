@@ -21,7 +21,8 @@
     a container a command includes or extends aren't packets, and get
     no inherited size, as tcs-xtce 0.8.1 and earlier read them, so that
     ``tcsxtce-0`` gives what they did (the user's decision Q-dp-25,
-    2027-01-01). A meta-command's ``CommandContainer`` is its command's
-    packet, and gets the size of the container it extends, where
-    tcs-xtce 0.8.1 gave it none. It was the default before 1.0;
-    ``tcsxtce-0`` takes it.
+    2027-01-01). A meta-command's ``CommandContainer`` gets no inherited
+    size either, though a command's own is its packet, as tcs-xtce
+    0.8.1 and earlier gave it none: the ``tcsxtce-0`` pin reproduces
+    tcs-xtce 0 exactly (the user's decision Q-dp-25, 2027-01-01,
+    applied). It was the default before 1.0; ``tcsxtce-0`` takes it.

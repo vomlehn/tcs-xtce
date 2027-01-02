@@ -5,7 +5,9 @@
 //! CommandContainer without a BinaryEncoding has the size of the
 //! container it extends, as the Element Description's Table 4-19 says
 //! (660.1-G-2, p. 4-153, and 4.4.5.2.3.4 c) and 4.4.5.2.4.9), read as
-//! `--resolve-open inherited-size` says (ambiguous 9).
+//! `--resolve-open inherited-size` says (ambiguous 9), except under
+//! `whole-packet`, the tcsxtce-0 pin, which gives it none, as tcs-xtce 0
+//! did.
 
 mod xtce;
 
@@ -155,12 +157,16 @@ fn a_command_container_inherits_its_base_meta_commands_size() {
         &format!("{pads},inherited-size:not-inherited"),
         &[("D", &[1, 2])],
     );
-    // The whole command, X too: a command's container is its packet.
-    assert_packets(
-        &doc,
-        &format!("{pads},inherited-size:whole-packet"),
-        &[("D", &[1, 2, 0, 0])],
-    );
+    // None under whole-packet and the tcsxtce-0 pin it is, as tcs-xtce
+    // 0.x gave a CommandContainer no inherited size (Q-dp-25: the pin
+    // reproduces tcs-xtce 0 exactly).
+    for reading in ["whole-packet", "tcsxtce-0"] {
+        assert_packets(
+            &doc,
+            &format!("{pads},inherited-size:{reading}"),
+            &[("D", &[1, 2])],
+        );
+    }
 }
 
 #[test]
@@ -173,7 +179,8 @@ fn a_command_container_inherits_an_extended_containers_size() {
     for (reading, s) in [
         ("inherit-literally", &[7u8, 1, 0, 0, 0][..]),
         ("not-inherited", &[7, 1][..]),
-        ("whole-packet", &[7, 1, 0, 0][..]),
+        ("whole-packet", &[7, 1][..]),
+        ("tcsxtce-0", &[7, 1][..]),
     ] {
         assert_packets(
             &doc,
@@ -186,8 +193,8 @@ fn a_command_container_inherits_an_extended_containers_size() {
 #[test]
 fn an_included_command_container_inherits_its_bases_size() {
     // DC, which P includes, has BC's 32 bits: its own Y under
-    // inherit-literally; none under not-inherited, nor under whole-packet,
-    // as DC isn't P's packet (Q-dp-25).
+    // inherit-literally; none under not-inherited, nor under whole-packet
+    // and the tcsxtce-0 pin it is, as tcs-xtce 0.x gave none (Q-dp-25).
     let doc = commands(&sized(32), "", "", "");
     let err = resolved(&doc, "inherited-size:reject").unwrap_err();
     assert!(err.contains("inherited-size:reject rejects it"), "{err}");
@@ -196,6 +203,7 @@ fn an_included_command_container_inherits_its_bases_size() {
         ("inherit-literally", &[1u8, 2, 0, 0, 0][..]),
         ("not-inherited", &[1, 2][..]),
         ("whole-packet", &[1, 2][..]),
+        ("tcsxtce-0", &[1, 2][..]),
     ] {
         assert_packets(
             &doc,
