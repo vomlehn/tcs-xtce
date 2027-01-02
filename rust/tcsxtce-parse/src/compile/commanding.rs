@@ -262,11 +262,11 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if a name doesn't resolve or a value doesn't fit its
-    /// type; Rejected, where `--resolve-open space-system-at-risk`,
-    /// `stage-without-verifier`, `set-on-failed` or
-    /// `set-on-failed-unverified` is left to refuse what the document
-    /// gives.
+    /// Unsupported, if a name doesn't resolve (see [`super::unresolved`]);
+    /// Invalid, if a value doesn't fit its type; Rejected, where
+    /// `--resolve-open space-system-at-risk`, `stage-without-verifier`,
+    /// `set-on-failed` or `set-on-failed-unverified` is left to refuse what
+    /// the document gives.
     pub(super) fn commanding(
         &mut self,
         key: &Key,
@@ -393,8 +393,8 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if a name doesn't resolve or a value doesn't fit its
-    /// type.
+    /// Unsupported, if a name doesn't resolve (see [`super::unresolved`]);
+    /// Invalid, if a value doesn't fit its type.
     fn own_significance(
         &mut self,
         key: &Key,
@@ -491,8 +491,8 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if a name doesn't resolve or a value doesn't fit its
-    /// type.
+    /// Unsupported, if a name doesn't resolve (see [`super::unresolved`]);
+    /// Invalid, if a value doesn't fit its type.
     fn own_verifiers(&mut self, key: &Key) -> Result<Vec<Verifier>> {
         let (path, mc) = self.mcs.get(key).unwrap().clone();
         let Some(set) = &mc.verifier_set else {
@@ -787,8 +787,8 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if a name doesn't resolve or a value doesn't fit its
-    /// type.
+    /// Unsupported, if a name doesn't resolve (see [`super::unresolved`]);
+    /// Invalid, if a value doesn't fit its type.
     pub(super) fn condition(
         &mut self,
         c: CritRef<'_>,
@@ -1027,8 +1027,9 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if a name doesn't resolve, the value doesn't fit or the
-    /// two types can't be compared.
+    /// Unsupported, if a name doesn't resolve (see [`super::unresolved`]);
+    /// Invalid, if the value doesn't fit or the two types can't be
+    /// compared.
     fn compare(
         &mut self,
         left: (&String, Option<i64>, Option<bool>),
@@ -1138,10 +1139,10 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if it names nothing, or its instance is positive, a value
-    /// yet to come; unsupported if it is negative, where `instance-zero`
-    /// doesn't say where instance 0 is (see
-    /// [`super::criteria::check_past`]).
+    /// Unsupported, if it names nothing (see [`super::unresolved`]);
+    /// Invalid, if its instance is positive, a value yet to come;
+    /// unsupported if it is negative, where `instance-zero` doesn't say
+    /// where instance 0 is (see [`super::criteria::check_past`]).
     pub(super) fn param_data(
         &mut self,
         r: &str,

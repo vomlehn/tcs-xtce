@@ -103,9 +103,10 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if a name doesn't resolve or a value doesn't fit its
-    /// type; Rejected, where `--resolve-open interlock-scope` is left to
-    /// refuse what the document gives.
+    /// Unsupported, if a name doesn't resolve (see [`super::unresolved`]);
+    /// Invalid, if a value doesn't fit its type; Rejected, where
+    /// `--resolve-open interlock-scope` is left to refuse what the document
+    /// gives.
     pub(super) fn sending(&mut self, chain: &[Key]) -> Result<Sending> {
         let mut out = Sending::default();
         // A derived meta-command's constraints are "Appended to the
@@ -148,8 +149,9 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if a name doesn't resolve, a value doesn't fit its type,
-    /// or a timeOut isn't a duration.
+    /// Unsupported, if a name doesn't resolve (see [`super::unresolved`]);
+    /// Invalid, if a value doesn't fit its type or a timeOut isn't a
+    /// duration.
     fn constraints(&mut self, key: &Key) -> Result<Vec<Constraint>> {
         let (path, mc) = self.mcs.get(key).unwrap().clone();
         let Some(list) = &mc.transmission_constraint_list else {
@@ -323,7 +325,8 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if a name doesn't resolve, a NewValue doesn't fit its
+    /// Unsupported, if a name doesn't resolve (see [`super::unresolved`]);
+    /// Invalid, if a NewValue doesn't fit its
     /// parameter's type (one of an enumerated type that names no label of
     /// it among them), or a Derivation is malformed or uses a value
     /// that isn't a number; Unsupported, under `--resolve-open
@@ -477,8 +480,8 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if it is malformed, a name doesn't resolve, or a value
-    /// isn't a number.
+    /// Unsupported, if a name doesn't resolve (see [`super::unresolved`]);
+    /// Invalid, if it is malformed or a value isn't a number.
     fn derivation(
         &mut self,
         d: &x::ArgumentMathOperationType,
@@ -589,8 +592,8 @@ impl<'a> Compiler<'a> {
     ///
     /// # Errors
     ///
-    /// Invalid, if a name doesn't resolve or suspenseTime isn't a
-    /// duration.
+    /// Unsupported, if a name doesn't resolve (see [`super::unresolved`]);
+    /// Invalid, if suspenseTime isn't a duration.
     fn own_suspensions(&mut self, key: &Key) -> Result<Vec<AlarmSuspension>> {
         let (path, mc) = self.mcs.get(key).unwrap().clone();
         let Some(list) = &mc.parameters_to_suspend_alarms_on_set else {
