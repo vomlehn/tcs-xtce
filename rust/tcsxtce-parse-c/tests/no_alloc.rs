@@ -1178,19 +1178,17 @@ fn a_document_that_isnt_xtce_says_why() {
     xtce_dyn_read_error_free(Some(e));
 }
 
-/// A document with an issue in each of two containers: each holds a
-/// parameter that doesn't exist. The containers start at lines 3 and 6,
-/// column 3.
+/// A document with an issue in each of two parameters: each names a
+/// parameter type that doesn't exist, which an appinfo of the XTCE schema
+/// requires to exist. The parameters start at lines 3 and 6, column 3.
 const TWO_ISSUES: &[u8] = b"<SpaceSystem \
     xmlns=\"http://www.omg.org/spec/XTCE/20250214\" name=\"Sat\">
-<TelemetryMetaData><ContainerSet>
-  <SequenceContainer name=\"P\"><EntryList>
-  <ParameterRefEntry parameterRef=\"Nope\"/></EntryList>
-  </SequenceContainer>
-  <SequenceContainer name=\"Q\"><EntryList>
-  <ParameterRefEntry parameterRef=\"Gone\"/></EntryList>
-  </SequenceContainer>
-</ContainerSet></TelemetryMetaData></SpaceSystem>
+<TelemetryMetaData><ParameterSet>
+  <Parameter name=\"P\"
+  parameterTypeRef=\"Nope\"/>
+
+  <Parameter name=\"Q\" parameterTypeRef=\"Gone\"/>
+</ParameterSet></TelemetryMetaData></SpaceSystem>
 ";
 
 /// Gives the name of the file an issue of a read error is in.
