@@ -3528,6 +3528,10 @@ impl Exprs for Cx<'_> {
         }
     }
 
+    fn negation(&self) -> &'static str {
+        "!"
+    }
+
     /// Gives the expression for a custom algorithm in a criterion: what
     /// its function says, an error when it can't say, and false when the
     /// function isn't set, which `need_hooks` refuses first.

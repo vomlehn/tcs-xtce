@@ -2258,6 +2258,10 @@ impl Exprs for Cx<'_> {
         pb(b)
     }
 
+    fn negation(&self) -> &'static str {
+        "not "
+    }
+
     fn custom(&self, c: &Custom, place: Place<'_>) -> String {
         let h = c.hook.get(self.recs);
         format!(

@@ -295,7 +295,7 @@ fn reads_one(t: &Term, vals: &dyn Look, test: &dyn Fn(&Local) -> bool) -> bool {
         Term::AllOf(a) => {
             a.get(recs).terms.iter().any(|x| reads_one(x, vals, test))
         }
-        Term::AnyOf(a) => {
+        Term::AnyOf(a) | Term::NoneOf(a) => {
             a.get(recs).terms.iter().any(|x| reads_one(x, vals, test))
         }
         Term::Custom(c) => c.get(recs).inputs.iter().any(|i| match i {

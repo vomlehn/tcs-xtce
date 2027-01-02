@@ -67,9 +67,14 @@
 
    An abstract
    container included with the containers derived from it
-   (`reading-contradictory-22`_) whose size they inherit is read under
-   ``whole-packet`` only, the size then counting the included container
-   whichever is taken; the other readings refuse it as not built yet.
+   (`reading-contradictory-22`_) whose size they inherit is refused by
+   default; under ``whole-packet`` the size counts the included
+   container whichever is taken; under ``inherit-literally`` a derived
+   container taken without a size of its own has the size, counting its
+   own entries, and under ``not-inherited`` it has none; under both, the
+   size counts the abstract container's own entries where none of those
+   derived from it is taken, as the abstract container is then included
+   alone, and a derived container may have a size of its own beside it.
    Entries that take fewer bits than the size are padded up to it;
    entries that may take more are `incomplete 36`_, read as
    ``--resolve-open size-overrun`` says (`reading-incomplete-36`_).

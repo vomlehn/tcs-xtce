@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- An abstract container with a BinaryEncoding/SizeInBits, included
+     with the containers derived from it (contradictory 22), which
+     inherit the size where they have none of their own (the Element
+     Description's Table 4-19), for the readings inherit-literally and
+     not-inherited of the resolve-open point inherited-size (ambiguous
+     9). The Makefile generates its Rust under both, with
+     unused-bits:must-be-zero; rust/tests/abstract_size.rs tests the Rust,
+     generates its C and Python and reads it into the run-time codec
+     itself. Under the default, inherited-size:reject, it is refused.
+
+     Outer holds h, then abstract container Body, 32 bits, holding k,
+     then tail. BodyA, derived from Body where k is 1, holds a, with no
+     size of its own: under inherit-literally it has Body's 32 bits,
+     counting its own entries, which start after k, as a derived
+     container's own size does (660.1-G-2, 9.3.2.5); under
+     not-inherited it has none. BodyB, where k is 2, holds b and c, and
+     has a size of its own, 24 bits, counting its own entries. Where k
+     is neither, none of them is taken: Body is included alone, and its
+     32 bits count its own entries, k and 24 bits of padding, under
+     both readings. -->
+<xtce:SpaceSystem name="Demo"
+    xmlns:xtce="http://www.omg.org/spec/XTCE/20250214">
+  <xtce:TelemetryMetaData>
+    <xtce:ParameterTypeSet>
+      <xtce:IntegerParameterType name="U8" signed="false">
+        <xtce:IntegerDataEncoding sizeInBits="8"/>
+      </xtce:IntegerParameterType>
+    </xtce:ParameterTypeSet>
+    <xtce:ParameterSet>
+      <xtce:Parameter name="h" parameterTypeRef="U8"/>
+      <xtce:Parameter name="k" parameterTypeRef="U8"/>
+      <xtce:Parameter name="a" parameterTypeRef="U8"/>
+      <xtce:Parameter name="b" parameterTypeRef="U8"/>
+      <xtce:Parameter name="c" parameterTypeRef="U8"/>
+      <xtce:Parameter name="tail" parameterTypeRef="U8"/>
+    </xtce:ParameterSet>
+    <xtce:ContainerSet>
+      <xtce:SequenceContainer name="Outer">
+        <xtce:EntryList>
+          <xtce:ParameterRefEntry parameterRef="h"/>
+          <xtce:ContainerRefEntry containerRef="Body"/>
+          <xtce:ParameterRefEntry parameterRef="tail"/>
+        </xtce:EntryList>
+      </xtce:SequenceContainer>
+      <xtce:SequenceContainer name="Body" abstract="true">
+        <xtce:BinaryEncoding>
+          <xtce:SizeInBits>
+            <xtce:FixedValue>32</xtce:FixedValue>
+          </xtce:SizeInBits>
+        </xtce:BinaryEncoding>
+        <xtce:EntryList>
+          <xtce:ParameterRefEntry parameterRef="k"/>
+        </xtce:EntryList>
+      </xtce:SequenceContainer>
+      <xtce:SequenceContainer name="BodyA">
+        <xtce:EntryList>
+          <xtce:ParameterRefEntry parameterRef="a"/>
+        </xtce:EntryList>
+        <xtce:BaseContainer containerRef="Body">
+          <xtce:RestrictionCriteria>
+            <xtce:Comparison parameterRef="k" value="1"/>
+          </xtce:RestrictionCriteria>
+        </xtce:BaseContainer>
+      </xtce:SequenceContainer>
+      <xtce:SequenceContainer name="BodyB">
+        <xtce:BinaryEncoding>
+          <xtce:SizeInBits>
+            <xtce:FixedValue>24</xtce:FixedValue>
+          </xtce:SizeInBits>
+        </xtce:BinaryEncoding>
+        <xtce:EntryList>
+          <xtce:ParameterRefEntry parameterRef="b"/>
+          <xtce:ParameterRefEntry parameterRef="c"/>
+        </xtce:EntryList>
+        <xtce:BaseContainer containerRef="Body">
+          <xtce:RestrictionCriteria>
+            <xtce:Comparison parameterRef="k" value="2"/>
+          </xtce:RestrictionCriteria>
+        </xtce:BaseContainer>
+      </xtce:SequenceContainer>
+    </xtce:ContainerSet>
+  </xtce:TelemetryMetaData>
+</xtce:SpaceSystem>

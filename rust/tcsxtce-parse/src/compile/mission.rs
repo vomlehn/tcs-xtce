@@ -139,7 +139,7 @@ pub fn term_hooks(t: &Term, recs: &Records) -> Vec<Shared<Hook>> {
             .iter()
             .flat_map(|x| term_hooks(x, recs))
             .collect(),
-        Term::AnyOf(a) => a
+        Term::AnyOf(a) | Term::NoneOf(a) => a
             .get(recs)
             .terms
             .iter()

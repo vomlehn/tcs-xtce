@@ -7197,8 +7197,9 @@ Medium priority
    * A repeated ``ContainerRefEntry`` to an abstract container that
      others derive from, and a container derived from it with a
      ``BinaryEncoding`` with checks or transform algorithms, are refused as
-     unsupported; so is one with a ``SizeInBits`` beside one of the abstract
-     container's. Evidence: none; core; cost: small.
+     unsupported; so, under ``--resolve-open inherited-size:whole-packet``,
+     is one with a ``SizeInBits`` beside one of the abstract container's.
+     Evidence: none; core; cost: small.
    * ``--resolve-open forward-condition:history``, a reading of
      `contradictory 79`_ for an ``IncludeCondition`` on a value the packet
      decodes after it: the condition is tested against the parameter's
@@ -7232,14 +7233,6 @@ Medium priority
      include-condition-outside-packet:yamcs`` reads a telemetry entry's
      ``IncludeCondition`` as Yamcs does instead. Evidence: none; core;
      cost: medium.
-   * ``--resolve-open inherited-size:inherit-literally`` and
-     ``not-inherited`` (`ambiguous 9`_) for an abstract container with a
-     ``SizeInBits`` that a ``ContainerRefEntry`` includes with the
-     containers derived from it (`reading-contradictory-22`_): the size
-     would count the own entries of the derived container taken, or
-     nothing, and the abstract container's own entries only where none
-     is. Both refuse such a container as not built yet, and
-     ``whole-packet`` reads it. Evidence: none; core; cost: small.
    * Readings of what a ``NumberFormat`` shows where tcs-xtce has none
      yet (see `Showing values as text: NumberFormat`_): a fraction,
      thousands grouping, or scientific or engineering notation in a

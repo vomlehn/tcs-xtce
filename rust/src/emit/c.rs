@@ -2009,6 +2009,10 @@ impl Exprs for Cx<'_> {
         }
     }
 
+    fn negation(&self) -> &'static str {
+        "!"
+    }
+
     fn custom(&self, c: &Custom, place: Place<'_>) -> String {
         let f = self.hook(&c.hook);
         format!(

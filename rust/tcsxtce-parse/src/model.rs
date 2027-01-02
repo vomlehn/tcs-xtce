@@ -4440,6 +4440,12 @@ pub enum Term {
     AllOf(Shared<AllOf>),
     /// Any of some terms.
     AnyOf(Shared<AnyOf>),
+    /// None of some terms: it holds where its AnyOf doesn't. XTCE has no
+    /// such criterion; the compiler makes it for the arm of a group of
+    /// alternatives taken where no other of the group is, such as an
+    /// included abstract container's size where none of the containers
+    /// derived from it is taken (contradictory 22, ambiguous 9).
+    NoneOf(Shared<AnyOf>),
 }
 
 impl ToTree for Term {
@@ -4449,6 +4455,9 @@ impl ToTree for Term {
             Term::Custom(t) => t.tree(cx),
             Term::AllOf(t) => t.tree(cx),
             Term::AnyOf(t) => t.tree(cx),
+            Term::NoneOf(t) => {
+                Tree::List(vec![Tree::Str("none-of".into()), t.tree(cx)])
+            }
         }
     }
 }
@@ -6200,6 +6209,7 @@ impl Term {
             Term::Custom(t) => t.get(recs).text.clone(),
             Term::AllOf(t) => t.get(recs).text.clone(),
             Term::AnyOf(t) => t.get(recs).text.clone(),
+            Term::NoneOf(t) => format!("not ({})", t.get(recs).text),
         }
     }
 
@@ -6215,7 +6225,7 @@ impl Term {
     /// # Returns
     ///
     /// The comparisons, in the term's order; none for a term that is, or
-    /// holds, a Custom or AnyOf, which no list of comparisons each
+    /// holds, a Custom, AnyOf or NoneOf, which no list of comparisons each
     /// holding stands for.
     pub fn all_criteria(&self, recs: &Records) -> Vec<Shared<Criterion>> {
         match self {
@@ -6231,7 +6241,7 @@ impl Term {
                 }
                 out
             }
-            Term::Custom(_) | Term::AnyOf(_) => Vec::new(),
+            Term::Custom(_) | Term::AnyOf(_) | Term::NoneOf(_) => Vec::new(),
         }
     }
 
@@ -6278,7 +6288,7 @@ impl Term {
                 .iter()
                 .flat_map(|x| x.reads(recs))
                 .collect(),
-            Term::AnyOf(t) => t
+            Term::AnyOf(t) | Term::NoneOf(t) => t
                 .get(recs)
                 .terms
                 .iter()
@@ -6307,7 +6317,7 @@ impl Term {
                 .iter()
                 .flat_map(|x| x.custom_reads(recs))
                 .collect(),
-            Term::AnyOf(t) => t
+            Term::AnyOf(t) | Term::NoneOf(t) => t
                 .get(recs)
                 .terms
                 .iter()
@@ -6377,7 +6387,7 @@ impl Term {
             Term::AllOf(t) => {
                 t.get(recs).terms.iter().any(|x| x.reads_check(recs))
             }
-            Term::AnyOf(t) => {
+            Term::AnyOf(t) | Term::NoneOf(t) => {
                 t.get(recs).terms.iter().any(|x| x.reads_check(recs))
             }
         }
@@ -6417,7 +6427,7 @@ impl Term {
             Term::AllOf(t) => {
                 t.get(recs).terms.iter().find_map(|x| x.raw_term(recs))
             }
-            Term::AnyOf(t) => {
+            Term::AnyOf(t) | Term::NoneOf(t) => {
                 t.get(recs).terms.iter().find_map(|x| x.raw_term(recs))
             }
         }
@@ -6471,7 +6481,7 @@ impl Term {
                     x.raw_paths(recs, out);
                 }
             }
-            Term::AnyOf(t) => {
+            Term::AnyOf(t) | Term::NoneOf(t) => {
                 for x in &t.get(recs).terms {
                     x.raw_paths(recs, out);
                 }

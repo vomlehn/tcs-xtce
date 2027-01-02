@@ -371,7 +371,9 @@ impl Compiler<'_> {
                     Form::Any(terms.iter().map(|t| self.form(t, at)).collect())
                 }
             }
-            Term::Custom(_) => Form::Free,
+            // What holds where none of some terms does isn't followed:
+            // it may hold with anything.
+            Term::Custom(_) | Term::NoneOf(_) => Form::Free,
         }
     }
 

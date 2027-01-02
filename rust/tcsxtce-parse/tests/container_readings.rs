@@ -277,28 +277,106 @@ fn a_repeated_copys_inherited_size() {
 #[test]
 fn an_abstract_included_containers_inherited_size() {
     // Base, abstract and included with X and Y, has a size that they
-    // inherit: refused by default, read under whole-packet, and not yet
-    // under the other readings, each refusal naming what relaxes it.
+    // inherit: refused by default, naming the readings.
     let doc = matched_sized(&sized(32), "");
     let flags = "inherited-size:reject";
     let got = resolved(&doc, flags).unwrap_err();
     assert!(got.contains("inherited-size:reject rejects it"), "{got}");
     assert!(got.contains("abstract container /Sat/Base"), "{got}");
-    for reading in ["inherit-literally", "not-inherited"] {
-        let flags = if reading == "not-inherited" {
-            "inherited-size:not-inherited"
-        } else {
-            "inherited-size:inherit-literally"
-        };
-        let got = resolved(&doc, flags).unwrap_err();
-        assert!(got.contains("doesn't yet"), "{got}");
-        assert!(got.contains("inherited-size:whole-packet"), "{got}");
-        assert!(got.contains(reading), "{got}");
-    }
-    let flags = "inherited-size:whole-packet";
-    let m = runtime(&doc, flags);
+}
+
+#[test]
+fn an_abstract_included_containers_size_counting_the_whole_container() {
+    // Under whole-packet the size counts the whole included container.
+    let m = runtime(
+        &matched_sized(&sized(32), ""),
+        "inherited-size:whole-packet",
+    );
     // C, then N, X's A and 16 bits of padding to Base's 32, then S.
     let data = [9, 1, 0xaa, 0, 0, 0x0c];
+    assert_eq!(round_trip(&m, "/Sat/U", false, &data).unwrap(), data);
+}
+
+#[test]
+fn an_abstract_included_containers_size_inherited_literally() {
+    // Under inherit-literally X and Y, taken, have Base's 32 bits,
+    // counting their own entries, after N.
+    let flags = "inherited-size:inherit-literally";
+    let m = runtime(&matched_sized(&sized(32), ""), flags);
+    // C, N, X's A and 24 bits of padding, then S.
+    let data = [9, 1, 0xaa, 0, 0, 0, 0x0c];
+    assert_eq!(round_trip(&m, "/Sat/U", false, &data).unwrap(), data);
+    // C, N, Y's W and 16 bits of padding, then S.
+    let data = [9, 2, 0x12, 0x34, 0, 0, 0x0c];
+    assert_eq!(round_trip(&m, "/Sat/U", false, &data).unwrap(), data);
+}
+
+#[test]
+fn an_abstract_included_containers_size_not_inherited() {
+    // Under not-inherited X and Y, taken, have no size.
+    let m = runtime(
+        &matched_sized(&sized(32), ""),
+        "inherited-size:not-inherited",
+    );
+    let data = [9, 1, 0xaa, 0x0c];
+    assert_eq!(round_trip(&m, "/Sat/U", false, &data).unwrap(), data);
+    let data = [9, 2, 0x12, 0x34, 0x0c];
+    assert_eq!(round_trip(&m, "/Sat/U", false, &data).unwrap(), data);
+}
+
+#[test]
+fn an_abstract_included_container_alone_is_padded_to_its_size() {
+    // Where neither X nor Y is taken, Base alone is its 32 bits, N and 24
+    // bits of padding, under inherit-literally and not-inherited both.
+    for flags in [
+        "inherited-size:inherit-literally",
+        "inherited-size:not-inherited",
+    ] {
+        let m = runtime(&matched_sized(&sized(32), ""), flags);
+        let data = [9, 3, 0, 0, 0, 0x0c];
+        let got = round_trip(&m, "/Sat/U", false, &data).unwrap();
+        assert_eq!(got, data, "{flags}");
+    }
+}
+
+#[test]
+fn an_abstract_included_container_alone_past_its_size_is_refused() {
+    // Base's N runs past its 4 bits where none is taken, in every packet.
+    let doc = matched_sized(&sized(4), "");
+    for flags in [
+        "inherited-size:inherit-literally",
+        "inherited-size:not-inherited",
+    ] {
+        let got = resolved(&doc, flags).unwrap_err();
+        assert!(got.contains("/Sat/Base"), "{flags}: {got}");
+        assert!(got.contains("SizeInBits"), "{flags}: {got}");
+    }
+}
+
+#[test]
+fn a_derived_container_with_no_criteria_leaves_no_arm_for_none() {
+    // Y, with no criteria, is always taken: Base is never included alone,
+    // and its size sizes Y's own entries under inherit-literally.
+    let doc = telemetry(
+        "",
+        &format!(
+            r#"<SequenceContainer name="Base" abstract="true">{}
+              <EntryList><ParameterRefEntry parameterRef="N"/></EntryList>
+            </SequenceContainer>
+            <SequenceContainer name="Y"><EntryList>
+              <ParameterRefEntry parameterRef="A"/></EntryList>
+              <BaseContainer containerRef="Base"/></SequenceContainer>
+            <SequenceContainer name="U"><EntryList>
+              <ParameterRefEntry parameterRef="C"/>
+              <ContainerRefEntry containerRef="Base"/>
+              <ParameterRefEntry parameterRef="S"/>
+            </EntryList></SequenceContainer>"#,
+            sized(16)
+        ),
+    );
+    let m = runtime(&doc, "inherited-size:inherit-literally");
+    // C, N, Y's A and 8 bits of padding, then S.
+    let data = [9, 3, 0xaa, 0, 0x0c];
     assert_eq!(round_trip(&m, "/Sat/U", false, &data).unwrap(), data);
 }
 
@@ -402,14 +480,36 @@ fn a_matched_container_size_varies_with_a_value() {
 
 #[test]
 fn a_matched_container_size_beside_its_abstract_base_size_is_refused() {
-    // Base's size applies where nothing matches, X's where X does: not
-    // built yet, and refused as unsupported, naming both.
+    // Under whole-packet Base's size counts the whole included container,
+    // beside X's own where X is taken: refused as unsupported, naming
+    // both and the readings that read them.
     let doc = matched_sized(&sized(32), &sized(32));
-    let got = resolved(&doc, "union-size:declared-size").unwrap_err();
+    let flags = "union-size:declared-size,inherited-size:whole-packet";
+    let got = resolved(&doc, flags).unwrap_err();
     assert!(got.contains("unsupported"), "{got}");
     assert!(got.contains("container /Sat/X"), "{got}");
     assert!(got.contains("/Sat/Base"), "{got}");
     assert!(got.contains("give the size to one of them only"), "{got}");
+    assert!(got.contains("inherit-literally or not-inherited"), "{got}");
+}
+
+#[test]
+fn a_matched_container_size_beside_its_abstract_base_size() {
+    // Under inherit-literally and not-inherited X's size sizes X where it
+    // is taken, Base's sizes Base where nothing is.
+    for flags in [
+        "inherited-size:inherit-literally",
+        "inherited-size:not-inherited",
+    ] {
+        let m = runtime(&matched_sized(&sized(32), &sized(16)), flags);
+        // C, N, X's A and 8 bits of padding, then S.
+        let data = [9, 1, 0xaa, 0, 0x0c];
+        let got = round_trip(&m, "/Sat/U", false, &data).unwrap();
+        assert_eq!(got, data, "{flags}");
+        let data = [9, 3, 0, 0, 0, 0x0c];
+        let got = round_trip(&m, "/Sat/U", false, &data).unwrap();
+        assert_eq!(got, data, "{flags}");
+    }
 }
 
 /// The mission of the question the user decided on 2026-12-30 (union-size,

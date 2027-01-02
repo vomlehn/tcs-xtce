@@ -127,8 +127,8 @@ fn labelled(entry: &str, alarm: &str) -> String {
 ///
 /// # Returns
 ///
-/// `op value` for a criterion, `AllOf[...]` or `AnyOf[...]` for the
-/// others.
+/// `op value` for a criterion, `AllOf[...]`, `AnyOf[...]` or
+/// `NoneOf[...]` for the others.
 fn spans(t: &Term, m: &Mission) -> String {
     let inner = |kind: &str, terms: &[Term]| {
         let parts: Vec<String> = terms.iter().map(|x| spans(x, m)).collect();
@@ -141,6 +141,7 @@ fn spans(t: &Term, m: &Mission) -> String {
         }
         Term::AllOf(a) => inner("AllOf", &a.get(&m.recs).terms),
         Term::AnyOf(a) => inner("AnyOf", &a.get(&m.recs).terms),
+        Term::NoneOf(a) => inner("NoneOf", &a.get(&m.recs).terms),
         Term::Custom(_) => "Custom".into(),
     }
 }

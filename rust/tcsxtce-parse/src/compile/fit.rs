@@ -284,7 +284,7 @@ fn not_on_initials(t: &Term, recs: &Records) -> Option<&'static str> {
             .terms
             .iter()
             .find_map(|t| not_on_initials(t, recs)),
-        Term::AnyOf(a) => a
+        Term::AnyOf(a) | Term::NoneOf(a) => a
             .get(recs)
             .terms
             .iter()

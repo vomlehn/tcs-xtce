@@ -1300,8 +1300,8 @@ pub(crate) fn check_past(
     ))
 }
 
-/// Lists the criteria of a term, those inside its AllOf and AnyOf terms
-/// too.
+/// Lists the criteria of a term, those inside its AllOf, AnyOf and
+/// NoneOf terms too.
 ///
 /// # Arguments
 ///
@@ -1316,7 +1316,7 @@ fn each_criterion(t: &Term, out: &mut Vec<Shared<Criterion>>, recs: &Records) {
                 each_criterion(x, out, recs);
             }
         }
-        Term::AnyOf(a) => {
+        Term::AnyOf(a) | Term::NoneOf(a) => {
             for x in &a.get(recs).terms {
                 each_criterion(x, out, recs);
             }

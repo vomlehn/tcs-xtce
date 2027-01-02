@@ -1265,6 +1265,11 @@ how to get the old behaviour back where there is a way.
   (incomplete 12, in [the issues document][issues]; the user's decision,
   2026-12-31). The point still covers a parameter to set at an earlier
   stage, an `Interlock` and an alarm suspension.
+- tcsxtce-parse's `model::Term` has a new variant, `NoneOf`, which holds
+  where none of the terms of its `AnyOf` does: the compiler makes it for
+  an included abstract container's padding where none of the containers
+  derived from it is taken. A program that matches on `Term` needs an
+  arm for it.
 
 ### Added
 
@@ -1857,6 +1862,18 @@ how to get the old behaviour back where there is a way.
   refuse it with `BadOverlay` where another's fields are. In the run-time
   codec and in generated Rust, C and Python. Test mission
   `tests/mission/union-size.xtce`.
+- `--resolve-open inherited-size:inherit-literally` and `not-inherited`
+  now read the `SizeInBits` of an abstract container that a
+  `ContainerRefEntry` includes with the containers derived from it
+  (ambiguous 9 and contradictory 22, in [the issues document][issues]),
+  which both refused as not built: a derived container taken without a
+  size of its own has the size, counting its own entries, under
+  `inherit-literally`, and none under `not-inherited`; where none of
+  them is taken, the abstract container's own entries are padded to it.
+  A derived container's own `SizeInBits` beside the abstract
+  container's is read too, where it was refused. In the run-time codec
+  and in generated Rust, C and Python. Test mission
+  `tests/mission/abstract-size.xtce`.
 
 ### Fixed
 

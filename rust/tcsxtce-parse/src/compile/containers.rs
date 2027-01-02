@@ -31,11 +31,11 @@ use crate::model::Lit;
 use crate::model::Records;
 use crate::model::MAX_FIELD_BITS;
 use crate::model::{
-    invalid, unsupported, walk, AggregateEnc, AnyOf, ArrayEnc, BinaryEnc, Cond,
-    CopyBody, CopyField, Count, Criterion, DynSize, Encoding, EndSeek, Error,
-    Fill, IntEnc, Item, Key, Local, Mark, Member, MemberFix, Node, Pad,
-    PathStep, Require, Result, Seek, Segment, Span, StringEnc, TailPad,
-    TailSeek, Term, Transform, VType, Value, Verify, XformEnc,
+    invalid, unsupported, walk, AggregateEnc, AllOf, AnyOf, ArrayEnc,
+    BinaryEnc, Cond, CopyBody, CopyField, Count, Criterion, DynSize, Encoding,
+    EndSeek, Error, Fill, IntEnc, Item, Key, Local, Mark, Member, MemberFix,
+    Node, Pad, PathStep, Require, Result, Seek, Segment, Span, StringEnc,
+    TailPad, TailSeek, Term, Transform, VType, Value, Verify, XformEnc,
 };
 use crate::model::{Alt, Choice, Fit};
 use crate::names::{snake, Namer};
@@ -2160,17 +2160,31 @@ impl<'a> Compiler<'a> {
             sz.own,
         )?;
         inner.extend(items);
+        let at = Measure::from(m, own_mark);
+        // Under inherited-size:inherit-literally and not-inherited, the
+        // size of an abstract container included with those derived from
+        // it sizes it only where none of them is taken: its own entries
+        // alone, padded to it after the group, where its arm for none
+        // taken holds (ambiguous 9, contradictory 22). Under whole-packet
+        // it sizes the whole included container, whichever are taken.
+        let split = dynamic && !self.resolve.is(INHERITED_SIZE, "whole-packet");
+        let alone = if split {
+            self.size_pad(sz.be, &inner, at, where_, &what, scope, &sz.path)?
+        } else {
+            Vec::new()
+        };
         if dynamic {
             let mut st = stack.to_vec();
             st.push(ckey.clone());
             let arms =
-                self.derived_arms(&ckey, &st, &inner, m, scope, where_)?;
+                self.derived_arms(&ckey, &st, &inner, m, scope, where_, alone)?;
             inner.extend(arms);
         }
-        let at = Measure::from(m, own_mark);
-        let pad =
-            self.size_pad(sz.be, &inner, at, where_, &what, scope, &sz.path)?;
-        inner.extend(pad);
+        if !split {
+            let pad = self
+                .size_pad(sz.be, &inner, at, where_, &what, scope, &sz.path)?;
+            inner.extend(pad);
+        }
         // The bases' checks end where the container ends: inside its
         // transform, if it covers the whole container, which then makes
         // them; on the wire, if it covers only its own entries.
@@ -2234,6 +2248,20 @@ impl<'a> Compiler<'a> {
     /// SizeInBits is the bits it occupies (incomplete 41). Where its
     /// entries may run past the size, that holds only under
     /// `--resolve-open union-size:declared-size`, and `reject` refuses it.
+    /// Under `--resolve-open inherited-size:inherit-literally`, one
+    /// without a BinaryEncoding of its own inherits the size that sizes
+    /// the included container (the Element Description's Table 4-19, p.
+    /// 4-153), which counts its own entries, as its own would, and is
+    /// placed the same way; under the other readings it has none here.
+    ///
+    /// Where `alone` holds padding, the included container's size sizes
+    /// it where none of the derived containers is taken, its own entries
+    /// alone (ambiguous 9): an arm for none taken follows the group, a
+    /// Cond whose criterion, a NoneOf of each one's criteria, holds where
+    /// none of theirs does. It is tested after the group, as the
+    /// padding of those with a size is, on the values before them all,
+    /// which are there whichever are taken; none is, where one of them
+    /// has no criteria, which always hold.
     ///
     /// # Arguments
     ///
@@ -2246,12 +2274,16 @@ impl<'a> Compiler<'a> {
     /// * `m`      - The id of the Mark at the included container's start.
     /// * `scope`  - The values read so far; grows.
     /// * `where_` - What includes it, for error messages.
+    /// * `alone`  - The padding up to the included container's size
+    ///              where none of those derived from it is taken; empty
+    ///              where it has none then.
     ///
     /// # Returns
     ///
     /// One Cond for each derived container, the alternatives of a group
-    /// laid over one another, then one for each with a size of its own,
-    /// padding up to it where its criteria hold.
+    /// laid over one another, then one for each with a size, padding up
+    /// to it where its criteria hold, then one holding `alone` where
+    /// none of theirs does.
     ///
     /// # Errors
     ///
@@ -2272,6 +2304,7 @@ impl<'a> Compiler<'a> {
         m: i64,
         scope: &mut Vec<Shared<Local>>,
         where_: &str,
+        alone: Vec<Item>,
     ) -> Result<Vec<Item>> {
         let mut kids = Vec::new();
         for (k, (kp, kc)) in self.containers.iter() {
@@ -2283,6 +2316,18 @@ impl<'a> Compiler<'a> {
                 kids.push((k.clone(), kp.clone(), *kc));
             }
         }
+        // The BinaryEncoding that sizes each, and the key of the
+        // SpaceSystem it is written in: its own, or, under
+        // inherited-size:inherit-literally, the one it inherits.
+        let literal = self.resolve.is(INHERITED_SIZE, "inherit-literally");
+        let mut sizes = Vec::new();
+        for (k, kp, kc) in &kids {
+            sizes.push(match &kc.binary_encoding {
+                Some(be) => (Some(be), kp.clone()),
+                None if literal => self.sized(k),
+                None => (None, kp.clone()),
+            });
+        }
         let group = self.next_id();
         // Each one's criteria see only the values before them all, which
         // are there whichever are taken.
@@ -2291,11 +2336,9 @@ impl<'a> Compiler<'a> {
         // end, where this Mark is, if any has a size of its own: that
         // counts its own entries only, from here (the user's decision
         // Q-dp-4, 2026-12-31).
-        let sized = kids.iter().any(|(_, _, kc)| {
-            kc.binary_encoding
-                .as_ref()
-                .is_some_and(|b| b.size_in_bits.is_some())
-        });
+        let sized = sizes
+            .iter()
+            .any(|(be, _)| be.is_some_and(|b| b.size_in_bits.is_some()));
         let own = sized.then(|| self.next_id());
         let mut out: Vec<Item> =
             own.map(|id| Item::Mark(Mark { id })).into_iter().collect();
@@ -2304,7 +2347,9 @@ impl<'a> Compiler<'a> {
         // The criteria of each taken whose size is its own, and the padding
         // up to that size, after them all.
         let mut after = Vec::new();
-        for (k, kp, kc) in kids {
+        // Each one's criteria, for the arm for none taken.
+        let mut each = Vec::new();
+        for ((k, kp, kc), (sbe, spath)) in kids.into_iter().zip(sizes) {
             if stack.contains(&k) {
                 return Err(self.cycle(
                     &kp,
@@ -2349,7 +2394,7 @@ impl<'a> Compiler<'a> {
             all.extend(items.iter().cloned());
             let at = Measure::from(m, own);
             let sized =
-                self.container_size(kbe, &all, at, &what, scope, &kp)?;
+                self.container_size(sbe, &all, at, &what, scope, &spath)?;
             if let Some(sf) = sized {
                 if !sf.holds && self.resolve.is(UNION_SIZE, "reject") {
                     return crate::resolve::rejected(
@@ -2377,6 +2422,7 @@ impl<'a> Compiler<'a> {
                     v.local.get_mut(&mut self.recs).optional = true;
                 }
             }
+            each.push(criteria.clone());
             out.push(Item::Cond(Cond {
                 criteria,
                 items,
@@ -2401,6 +2447,32 @@ impl<'a> Compiler<'a> {
                 forward: false,
             }));
         }
+        // Where none is taken, the included container alone, padded to
+        // its size; never, where one has no criteria and so always is.
+        if !alone.is_empty() && each.iter().all(|c| !c.is_empty()) {
+            let mut any = Vec::new();
+            for terms in each {
+                let text = and_text(&terms, &self.recs);
+                any.push(Term::AllOf(Shared::new(
+                    &mut self.recs,
+                    AllOf { terms, text },
+                )));
+            }
+            let text: Vec<String> =
+                any.iter().map(|t| t.text(&self.recs)).collect();
+            let none = AnyOf {
+                terms: any,
+                text: text.join(" or "),
+            };
+            out.push(Item::Cond(Cond {
+                criteria: vec![Term::NoneOf(Shared::new(&mut self.recs, none))],
+                items: alone,
+                group: 0,
+                choice: Choice::Exclusive,
+                alt: Alt::Entry,
+                forward: false,
+            }));
+        }
         Ok(out)
     }
 
@@ -2410,10 +2482,10 @@ impl<'a> Compiler<'a> {
     /// `--resolve-open inherited-size` says (ambiguous 9): refused under
     /// `reject`; under `whole-packet`, which tcs-xtce 0 read, it sizes the
     /// included container, the derived one taken included. Under
-    /// `inherit-literally` and `not-inherited` such a size is refused as
-    /// not built yet: the size would then count a derived container's own
-    /// entries, or nothing, where one is taken, and the abstract
-    /// container's own entries only where none is.
+    /// `inherit-literally` and `not-inherited` it passes: the size counts
+    /// a derived container's own entries, or nothing, where one is taken,
+    /// and the abstract container's own entries only where none is, as
+    /// [`Compiler::derived_arms`] places it.
     ///
     /// # Arguments
     ///
@@ -2436,7 +2508,6 @@ impl<'a> Compiler<'a> {
         }
         let reading = self.resolve.get(INHERITED_SIZE);
         match reading {
-            "whole-packet" => Ok(()),
             "reject" => crate::resolve::rejected(
                 INHERITED_SIZE,
                 what,
@@ -2452,24 +2523,20 @@ impl<'a> Compiler<'a> {
                     qname(base)
                 ),
             ),
-            _ => unsupported(format!(
-                "{what}: abstract container {}, included with the \
-                 containers derived from it, has a SizeInBits, which \
-                 \x02--resolve-open inherited-size:{reading} doesn't yet \
-                 read for an included container: give \
-                 inherited-size:whole-packet, or give the size to each \
-                 derived container instead",
-                qname(base)
-            )),
+            _ => Ok(()),
         }
     }
 
     /// Refuses the BinaryEncoding of a container derived from an included
     /// abstract one where [`Compiler::derived_arms`] doesn't yet place it:
-    /// checks or transform algorithms, or a SizeInBits beside one the
-    /// included container has, which would apply only where none of those
-    /// derived from it is taken. A SizeInBits alone passes: it is the
-    /// container's extent, as [`Compiler::derived_arms`] says.
+    /// checks or transform algorithms, or, under `--resolve-open
+    /// inherited-size:whole-packet`, a SizeInBits beside one the included
+    /// container has, which sizes the whole included container there. A
+    /// SizeInBits alone passes, as does one beside the included
+    /// container's under the other readings: it is the container's
+    /// extent, and the included container's applies only where none of
+    /// those derived from it is taken, as [`Compiler::derived_arms`]
+    /// says.
     ///
     /// # Arguments
     ///
@@ -2505,14 +2572,19 @@ impl<'a> Compiler<'a> {
         if be.size_in_bits.is_none() {
             return Ok(());
         }
-        if bbe.is_some_and(|b| b.size_in_bits.is_some()) {
+        let whole = self.resolve.is(INHERITED_SIZE, "whole-packet");
+        if whole && bbe.is_some_and(|b| b.size_in_bits.is_some()) {
             return unsupported(format!(
                 "{where_}: container {k}, derived from abstract container \
                  {base} that it includes, has a SizeInBits, and so does \
-                 {base} or a container it derives from: tcs-xtce doesn't \
-                 yet size the included container by {k}'s size where {k} \
-                 is taken and by {base}'s where none is; give the size to \
-                 one of them only"
+                 {base} or a container it derives from, which \
+                 \x02--resolve-open inherited-size:whole-packet reads as \
+                 the size of the whole included container, whichever \
+                 derived container is taken, beside {k}'s own: give the \
+                 size to one of them only, or give inherited-size \
+                 inherit-literally or not-inherited, under which {base}'s \
+                 size counts only where none of those derived from it is \
+                 taken"
             ));
         }
         Ok(())

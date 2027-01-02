@@ -396,6 +396,14 @@ pub trait Exprs {
     /// The constant, such as `true` or `False`.
     fn truth(&self, b: bool) -> &'static str;
 
+    /// Gives the language's boolean negation, to put before a
+    /// parenthesized expression.
+    ///
+    /// # Returns
+    ///
+    /// The operator, with the space the language needs after it.
+    fn negation(&self) -> &'static str;
+
     /// Gives the expression for a custom criterion: false while its hook
     /// isn't set.
     ///
@@ -576,6 +584,13 @@ pub trait Exprs {
         match t {
             Term::AllOf(a) => join(&a.get(recs).terms, false),
             Term::AnyOf(a) => join(&a.get(recs).terms, true),
+            Term::NoneOf(a) => {
+                format!(
+                    "{}({})",
+                    self.negation(),
+                    join(&a.get(recs).terms, true)
+                )
+            }
             Term::Custom(c) => self.custom(c.get(recs), place),
             Term::Criterion(c) => {
                 let c = c.get(recs);

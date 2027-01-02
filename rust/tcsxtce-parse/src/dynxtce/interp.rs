@@ -610,7 +610,7 @@ fn term_unsupported(t: &Term, recs: &Records) -> Option<String> {
             .terms
             .iter()
             .find_map(|t| term_unsupported(t, recs)),
-        Term::AnyOf(a) => a
+        Term::AnyOf(a) | Term::NoneOf(a) => a
             .get(recs)
             .terms
             .iter()
@@ -3842,6 +3842,14 @@ pub(crate) fn term(t: &Term, vals: &dyn Look) -> pk::Result<bool> {
             }
             Ok(false)
         }
+        Term::NoneOf(a) => {
+            for x in &a.get(vals.recs()).terms {
+                if term(x, vals)? {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
+        }
         Term::Custom(c) => {
             let c = c.get(vals.recs());
             let f = vals.hooks().get(c.hook.get(vals.recs()))?;
@@ -4563,6 +4571,7 @@ fn term_key(t: &Term) -> (u8, usize) {
         Term::Custom(x) => (1, x.index()),
         Term::AllOf(x) => (2, x.index()),
         Term::AnyOf(x) => (3, x.index()),
+        Term::NoneOf(x) => (4, x.index()),
     }
 }
 
@@ -9316,7 +9325,9 @@ fn reads_field(t: &Term, n: &Node, fz: &Records) -> bool {
             Input::Const(_) => false,
         }),
         Term::AllOf(a) => a.get(fz).terms.iter().any(|x| reads_field(x, n, fz)),
-        Term::AnyOf(a) => a.get(fz).terms.iter().any(|x| reads_field(x, n, fz)),
+        Term::AnyOf(a) | Term::NoneOf(a) => {
+            a.get(fz).terms.iter().any(|x| reads_field(x, n, fz))
+        }
     }
 }
 
