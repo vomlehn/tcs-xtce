@@ -17,11 +17,11 @@ use tcsxtce_parse::model::{
 };
 use tcsxtce_parse::setting::Spelling;
 use xtce::{
-    assert_default_rejects, assert_refused_as, assert_reject_only,
-    assert_rejected, assert_unsupported, command, command_with, compile,
-    compile_with, decoded, field_vt, invalid, last_vt, mission, node,
-    param_refs, resolved, runtime, try_compile_with, typed, unsupported,
-    Options, NS, U8_ARG,
+    assert_default_rejects, assert_invalid, assert_refused_as,
+    assert_reject_only, assert_rejected, assert_unsupported, command,
+    command_with, compile, compile_with, decoded, field_vt, invalid, last_vt,
+    mission, node, param_refs, resolved, runtime, try_compile_with, typed,
+    unsupported, Options, NS, U8_ARG,
 };
 
 /// Writes a literal as the Python writes the value it holds.
