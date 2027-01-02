@@ -932,7 +932,12 @@ D9. **Generated codecs.** Decided 2026-12-26: (1), they keep refusing a
     condition that reads the table, until #241's decision 8 (option 2, a
     processor fed the packet's bytes) gives them one. The other option
     was (2) a table in each generated runtime (Rust, C, Python), a
-    second implementation of the table in each language.
+    second implementation of the table in each language. Narrowed
+    2027-01-01 (Q-dp-10, Q-dp-13): the generated codecs keep the values
+    that a condition reading a value its packet left out and a
+    calibrator reading its previous value need, in a fixed table of
+    their own (`Values the generated codecs keep, and the following
+    packet`_); every other read of the table stays refused.
 
 Points decided
 ==============
@@ -1132,6 +1137,142 @@ O7. **A parameter of the container that this packet left out.** A new
     ``absent-initial``'s planned ``last-value`` reading, for a
     parameter with an ``initialValue``, is the same idea for the value
     the packet itself gives such a parameter.
+
+Values the generated codecs keep, and the following packet
+==========================================================
+
+Written 2027-01-02 for the user's decisions of 2027-01-01 (Q-dp-10,
+Q-dp-12, Q-dp-13 and Q-dp-22), which narrow `D9`_: the generated
+codecs still refuse a condition that reads the table because the packet
+doesn't carry a parameter (undefined 168), but they keep the few values
+that three settled or decided readings need, and read the packet that
+follows. This section is the implementation design; it decides no
+reading of XTCE.
+
+What needs a kept value
+-----------------------
+
+- **A condition reading a value its packet left out.** A condition
+  names a parameter that an entry before it holds, and that entry's
+  ``IncludeCondition`` left it out of this packet: the condition reads
+  the value from the last packet that held it, with no option
+  (undefined 37; the ``left-out-read`` point is settled and gone).
+- **A calibrator reading its parameter's previous calibrated value.**
+  Under ``--resolve-open calibrated-self:previous-value`` a
+  ``MathOperationCalibrator``'s ``ThisParameterOperand``, or its
+  ``ParameterInstanceRefOperand`` naming the calibrated value of the
+  parameter it calibrates, reads the value the table holds for that
+  parameter before the instance being decoded is recorded: the value
+  calibrated for the previous instance, not instance -1 of the ring.
+  The first instance reads the parameter's ``initialValue``, its own
+  before its type's, with no option; with none, the new point
+  ``no-value-yet-calibrator`` refuses the document (``reject``, the
+  default) or fails the packet with ``NoValueYet``
+  (``packet-error``), as ``no-value-yet-decode:packet-error`` does
+  (ambiguous 23, undefined 129).
+- **A ``NextContainer``.** Under ``--resolve-open
+  next-container:immediate`` a packet is the container only if the
+  packet immediately after it in the stream is the named container
+  (contradictory 18). This needs the next packet, not a kept value.
+
+Both kinds of kept value are the table's instance 0, read the way the
+run-time codec reads a ``TableRead``: the compiler makes each such
+reference a ``Local`` whose ``table`` is set, the same record the
+run-time codec binds to its slot, so the rules of ``table_ref``
+(``raw-of-unencoded``, ``withheld-across-packets``, the no-value-yet
+readings) are written once and hold for every codec.
+
+The table in the generated codecs
+---------------------------------
+
+One table per mission, a type the generator writes, with a field for
+each parameter that a kept read names, and nothing else: no rings, no
+lock, no origin, time or sequence. It follows the run-time ``Cvt``'s
+design and names where they apply:
+
+- **Its slots are fixed when the code is generated.** The compiler
+  lists them in the model (``Mission::kept``, one ``Kept`` per
+  parameter, sorted by the parameter's qualified name), and each
+  generator writes one field per entry, the parameter's value type, as
+  ``AlarmMonitor`` is written from ``Mission::monitored``. Generated
+  code reaches a slot by its field, fixed at generation, as the
+  run-time codec reaches its slots by index; nothing is looked up by
+  name and nothing allocates once the table is made. A string or
+  binary slot has the room its encoding gives, as a packet's field
+  does; a kept value with no largest size is refused when the mission
+  is read, naming it.
+- **Its state is "no value yet" or a value.** A slot starts with its
+  parameter's ``initialValue`` (its own before its type's), as the
+  run-time ``Store`` does, and otherwise empty, the run-time's
+  ``Unset``: ``None`` in Rust and Python, a ``has_`` flag beside the
+  value in C, as the generated packets mark a value left out.
+- **Decoding reads, committing writes, as in the run-time codec.** A
+  packet whose decoding or encoding reads a kept value, itself or a
+  container derived from it that dispatching may reach, gets functions
+  of the same names ending in ``_with``, which take the table to read;
+  the functions without it fail with ``NeedsTable``, naming the
+  ``_with`` function, as the run-time ``unpack`` fails naming
+  ``unpack_with``, so no result changes silently. A packet that holds a
+  kept parameter gets ``commit``, which records its values into the
+  table once decoding has succeeded, as ``Cvt::commit`` records a
+  scratch: a slot the packet left out keeps its value. The table isn't
+  changed while a packet is decoded, so every read of one packet sees
+  one state of it, and a packet that fails to decode changes nothing.
+- **What isn't built.** A raw value kept beside the value
+  (``useCalibratedValue`` false), a value a ``ValidityCondition`` may
+  withhold across packets, a member or element of a parameter, and a
+  parameter one packet holds more than once are refused when the
+  mission is read for the generated codecs, as not yet supported,
+  naming the run-time codec, which reads them. A calibrator's previous
+  value of a parameter a packet holds more than once is refused in
+  every codec: which copy is the previous instance, and which the
+  table keeps, then depend on ``instance-zero``, and building that
+  isn't needed yet.
+- **Thread safety.** The Rust table is a plain struct of owned values,
+  ``Send`` and ``Sync``, asserted like every generated type; decoding
+  takes ``&Cvt`` and committing ``&mut Cvt``, so Rust's borrow rules
+  keep a commit apart from every read, and a program that shares one
+  between threads puts it in a ``Mutex`` or ``RwLock`` of its choice.
+  In C, any number of threads may decode with one ``const`` table at
+  once; ``commit`` needs the table to itself, which the caller
+  arranges, as the header says. Python's is an ordinary object.
+- **Errors.** Decoding returns errors as values, as every generated
+  function does: ``NoValueYet`` and ``NeedsTable`` are new kinds of the
+  runtimes' existing packet error (``PacketError`` in Rust, an
+  ``XTCE_PK_`` code with the error struct in C, whose C++ use throws
+  nothing, and the package's existing exception in Python).
+
+The following packet
+--------------------
+
+``NextContainer`` is kept as the container's own requirement (``Node``'s
+``next``), checked after its ``RestrictionCriteria``'s comparisons, so
+a packet whose other criteria fail never needs the next one. The named
+container is matched when the next packet decodes as it, by name, as
+decoding a container by name checks its own criteria and its bases'.
+Where decoding the named container itself needs a following packet or
+the table, the document is refused as not yet supported: one packet of
+lookahead can't check it.
+
+- **One packet of lookahead.** This is the usual way to decide on one
+  item from the one after it: a predictive parser decides each step
+  from one symbol of lookahead (Aho, Lam, Sethi and Ullman, *Compilers:
+  Principles, Techniques, and Tools*, 2nd ed., Addison-Wesley, 2006,
+  section 4.4, "Top-Down Parsing"; ISBN 978-0-321-48681-3; no link).
+- **Decoding one packet.** The run-time codec's ``unpack_followed`` and
+  ``classify_followed``, and the generated ``decode_followed`` (and
+  ``decode_with_followed`` where the table is needed too), take the
+  following packet as an optional argument: the bytes of the packet
+  that follows, or none where the stream has ended. The functions
+  without it fail with ``NoFollowing``, naming the function that takes
+  it, when decoding reaches a ``NextContainer``.
+- **Streams.** A lookahead holder, one in each runtime, keeps the
+  latest frame in a buffer sized when it is made (the largest packet
+  the mission's root container can be) and hands the caller each frame
+  with the one after it; at the end of the stream the last frame is
+  handed over with none after it, where the ``NextContainer`` doesn't
+  hold and the packet is its base. It copies into its buffer and
+  allocates nothing after it is made.
 
 Testing
 =======

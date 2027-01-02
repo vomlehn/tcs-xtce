@@ -418,13 +418,19 @@ processor design</a> says what that design would change.</p>
 <li><a class="reference internal" href="#fit-with-the-processor-design" id="toc-entry-18">Fit with the processor design</a></li>
 <li><a class="reference internal" href="#design-decisions" id="toc-entry-19">Design decisions</a></li>
 <li><a class="reference internal" href="#points-decided" id="toc-entry-20">Points decided</a></li>
-<li><a class="reference internal" href="#testing" id="toc-entry-21">Testing</a><ul>
-<li><a class="reference internal" href="#the-conformance-suite" id="toc-entry-22">The conformance suite</a></li>
-<li><a class="reference internal" href="#tcs-xtce-s-own-tests" id="toc-entry-23">tcs-xtce's own tests</a></li>
+<li><a class="reference internal" href="#values-the-generated-codecs-keep-and-the-following-packet" id="toc-entry-21">Values the generated codecs keep, and the following packet</a><ul>
+<li><a class="reference internal" href="#what-needs-a-kept-value" id="toc-entry-22">What needs a kept value</a></li>
+<li><a class="reference internal" href="#the-table-in-the-generated-codecs" id="toc-entry-23">The table in the generated codecs</a></li>
+<li><a class="reference internal" href="#the-following-packet" id="toc-entry-24">The following packet</a></li>
 </ul>
 </li>
-<li><a class="reference internal" href="#phases" id="toc-entry-24">Phases</a></li>
-<li><a class="reference internal" href="#references" id="toc-entry-25">References</a></li>
+<li><a class="reference internal" href="#testing" id="toc-entry-25">Testing</a><ul>
+<li><a class="reference internal" href="#the-conformance-suite" id="toc-entry-26">The conformance suite</a></li>
+<li><a class="reference internal" href="#tcs-xtce-s-own-tests" id="toc-entry-27">tcs-xtce's own tests</a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#phases" id="toc-entry-28">Phases</a></li>
+<li><a class="reference internal" href="#references" id="toc-entry-29">References</a></li>
 </ul>
 </div>
 <div class="section" id="what-it-is-for">
@@ -1300,7 +1306,12 @@ points.</dd>
 <dd>condition that reads the table, until #241's decision 8 (option 2, a
 processor fed the packet's bytes) gives them one. The other option
 was (2) a table in each generated runtime (Rust, C, Python), a
-second implementation of the table in each language.</dd>
+second implementation of the table in each language. Narrowed
+2027-01-01 (Q-dp-10, Q-dp-13): the generated codecs keep the values
+that a condition reading a value its packet left out and a
+calibrator reading its previous value need, in a fixed table of
+their own (<a class="reference internal" href="#values-the-generated-codecs-keep-and-the-following-packet">Values the generated codecs keep, and the following
+packet</a>); every other read of the table stays refused.</dd>
 </dl>
 </div>
 <div class="section" id="points-decided">
@@ -1502,10 +1513,145 @@ the packet itself gives such a parameter.</p>
 </dd>
 </dl>
 </div>
+<div class="section" id="values-the-generated-codecs-keep-and-the-following-packet">
+<h1><a class="toc-backref" href="#toc-entry-21">Values the generated codecs keep, and the following packet</a></h1>
+<p>Written 2027-01-02 for the user's decisions of 2027-01-01 (Q-dp-10,
+Q-dp-12, Q-dp-13 and Q-dp-22), which narrow <a class="reference internal" href="#d9">D9</a>: the generated
+codecs still refuse a condition that reads the table because the packet
+doesn't carry a parameter (undefined 168), but they keep the few values
+that three settled or decided readings need, and read the packet that
+follows. This section is the implementation design; it decides no
+reading of XTCE.</p>
+<div class="section" id="what-needs-a-kept-value">
+<h2><a class="toc-backref" href="#toc-entry-22">What needs a kept value</a></h2>
+<ul class="simple">
+<li><strong>A condition reading a value its packet left out.</strong> A condition
+names a parameter that an entry before it holds, and that entry's
+<tt class="docutils literal">IncludeCondition</tt> left it out of this packet: the condition reads
+the value from the last packet that held it, with no option
+(undefined 37; the <tt class="docutils literal"><span class="pre">left-out-read</span></tt> point is settled and gone).</li>
+<li><strong>A calibrator reading its parameter's previous calibrated value.</strong>
+Under <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">calibrated-self:previous-value</span></tt> a
+<tt class="docutils literal">MathOperationCalibrator</tt>'s <tt class="docutils literal">ThisParameterOperand</tt>, or its
+<tt class="docutils literal">ParameterInstanceRefOperand</tt> naming the calibrated value of the
+parameter it calibrates, reads the value the table holds for that
+parameter before the instance being decoded is recorded: the value
+calibrated for the previous instance, not instance -1 of the ring.
+The first instance reads the parameter's <tt class="docutils literal">initialValue</tt>, its own
+before its type's, with no option; with none, the new point
+<tt class="docutils literal"><span class="pre">no-value-yet-calibrator</span></tt> refuses the document (<tt class="docutils literal">reject</tt>, the
+default) or fails the packet with <tt class="docutils literal">NoValueYet</tt>
+(<tt class="docutils literal"><span class="pre">packet-error</span></tt>), as <tt class="docutils literal"><span class="pre">no-value-yet-decode:packet-error</span></tt> does
+(ambiguous 23, undefined 129).</li>
+<li><strong>A ``NextContainer``.</strong> Under <tt class="docutils literal"><span class="pre">--resolve-open</span>
+<span class="pre">next-container:immediate</span></tt> a packet is the container only if the
+packet immediately after it in the stream is the named container
+(contradictory 18). This needs the next packet, not a kept value.</li>
+</ul>
+<p>Both kinds of kept value are the table's instance 0, read the way the
+run-time codec reads a <tt class="docutils literal">TableRead</tt>: the compiler makes each such
+reference a <tt class="docutils literal">Local</tt> whose <tt class="docutils literal">table</tt> is set, the same record the
+run-time codec binds to its slot, so the rules of <tt class="docutils literal">table_ref</tt>
+(<tt class="docutils literal"><span class="pre">raw-of-unencoded</span></tt>, <tt class="docutils literal"><span class="pre">withheld-across-packets</span></tt>, the no-value-yet
+readings) are written once and hold for every codec.</p>
+</div>
+<div class="section" id="the-table-in-the-generated-codecs">
+<h2><a class="toc-backref" href="#toc-entry-23">The table in the generated codecs</a></h2>
+<p>One table per mission, a type the generator writes, with a field for
+each parameter that a kept read names, and nothing else: no rings, no
+lock, no origin, time or sequence. It follows the run-time <tt class="docutils literal">Cvt</tt>'s
+design and names where they apply:</p>
+<ul class="simple">
+<li><strong>Its slots are fixed when the code is generated.</strong> The compiler
+lists them in the model (<tt class="docutils literal"><span class="pre">Mission::kept</span></tt>, one <tt class="docutils literal">Kept</tt> per
+parameter, sorted by the parameter's qualified name), and each
+generator writes one field per entry, the parameter's value type, as
+<tt class="docutils literal">AlarmMonitor</tt> is written from <tt class="docutils literal"><span class="pre">Mission::monitored</span></tt>. Generated
+code reaches a slot by its field, fixed at generation, as the
+run-time codec reaches its slots by index; nothing is looked up by
+name and nothing allocates once the table is made. A string or
+binary slot has the room its encoding gives, as a packet's field
+does; a kept value with no largest size is refused when the mission
+is read, naming it.</li>
+<li><strong>Its state is &quot;no value yet&quot; or a value.</strong> A slot starts with its
+parameter's <tt class="docutils literal">initialValue</tt> (its own before its type's), as the
+run-time <tt class="docutils literal">Store</tt> does, and otherwise empty, the run-time's
+<tt class="docutils literal">Unset</tt>: <tt class="docutils literal">None</tt> in Rust and Python, a <tt class="docutils literal">has_</tt> flag beside the
+value in C, as the generated packets mark a value left out.</li>
+<li><strong>Decoding reads, committing writes, as in the run-time codec.</strong> A
+packet whose decoding or encoding reads a kept value, itself or a
+container derived from it that dispatching may reach, gets functions
+of the same names ending in <tt class="docutils literal">_with</tt>, which take the table to read;
+the functions without it fail with <tt class="docutils literal">NeedsTable</tt>, naming the
+<tt class="docutils literal">_with</tt> function, as the run-time <tt class="docutils literal">unpack</tt> fails naming
+<tt class="docutils literal">unpack_with</tt>, so no result changes silently. A packet that holds a
+kept parameter gets <tt class="docutils literal">commit</tt>, which records its values into the
+table once decoding has succeeded, as <tt class="docutils literal"><span class="pre">Cvt::commit</span></tt> records a
+scratch: a slot the packet left out keeps its value. The table isn't
+changed while a packet is decoded, so every read of one packet sees
+one state of it, and a packet that fails to decode changes nothing.</li>
+<li><strong>What isn't built.</strong> A raw value kept beside the value
+(<tt class="docutils literal">useCalibratedValue</tt> false), a value a <tt class="docutils literal">ValidityCondition</tt> may
+withhold across packets, a member or element of a parameter, and a
+parameter one packet holds more than once are refused when the
+mission is read for the generated codecs, as not yet supported,
+naming the run-time codec, which reads them. A calibrator's previous
+value of a parameter a packet holds more than once is refused in
+every codec: which copy is the previous instance, and which the
+table keeps, then depend on <tt class="docutils literal"><span class="pre">instance-zero</span></tt>, and building that
+isn't needed yet.</li>
+<li><strong>Thread safety.</strong> The Rust table is a plain struct of owned values,
+<tt class="docutils literal">Send</tt> and <tt class="docutils literal">Sync</tt>, asserted like every generated type; decoding
+takes <tt class="docutils literal">&amp;Cvt</tt> and committing <tt class="docutils literal">&amp;mut Cvt</tt>, so Rust's borrow rules
+keep a commit apart from every read, and a program that shares one
+between threads puts it in a <tt class="docutils literal">Mutex</tt> or <tt class="docutils literal">RwLock</tt> of its choice.
+In C, any number of threads may decode with one <tt class="docutils literal">const</tt> table at
+once; <tt class="docutils literal">commit</tt> needs the table to itself, which the caller
+arranges, as the header says. Python's is an ordinary object.</li>
+<li><strong>Errors.</strong> Decoding returns errors as values, as every generated
+function does: <tt class="docutils literal">NoValueYet</tt> and <tt class="docutils literal">NeedsTable</tt> are new kinds of the
+runtimes' existing packet error (<tt class="docutils literal">PacketError</tt> in Rust, an
+<tt class="docutils literal">XTCE_PK_</tt> code with the error struct in C, whose C++ use throws
+nothing, and the package's existing exception in Python).</li>
+</ul>
+</div>
+<div class="section" id="the-following-packet">
+<h2><a class="toc-backref" href="#toc-entry-24">The following packet</a></h2>
+<p><tt class="docutils literal">NextContainer</tt> is kept as the container's own requirement (<tt class="docutils literal">Node</tt>'s
+<tt class="docutils literal">next</tt>), checked after its <tt class="docutils literal">RestrictionCriteria</tt>'s comparisons, so
+a packet whose other criteria fail never needs the next one. The named
+container is matched when the next packet decodes as it, by name, as
+decoding a container by name checks its own criteria and its bases'.
+Where decoding the named container itself needs a following packet or
+the table, the document is refused as not yet supported: one packet of
+lookahead can't check it.</p>
+<ul class="simple">
+<li><strong>One packet of lookahead.</strong> This is the usual way to decide on one
+item from the one after it: a predictive parser decides each step
+from one symbol of lookahead (Aho, Lam, Sethi and Ullman, <em>Compilers:
+Principles, Techniques, and Tools</em>, 2nd ed., Addison-Wesley, 2006,
+section 4.4, &quot;Top-Down Parsing&quot;; ISBN 978-0-321-48681-3; no link).</li>
+<li><strong>Decoding one packet.</strong> The run-time codec's <tt class="docutils literal">unpack_followed</tt> and
+<tt class="docutils literal">classify_followed</tt>, and the generated <tt class="docutils literal">decode_followed</tt> (and
+<tt class="docutils literal">decode_with_followed</tt> where the table is needed too), take the
+following packet as an optional argument: the bytes of the packet
+that follows, or none where the stream has ended. The functions
+without it fail with <tt class="docutils literal">NoFollowing</tt>, naming the function that takes
+it, when decoding reaches a <tt class="docutils literal">NextContainer</tt>.</li>
+<li><strong>Streams.</strong> A lookahead holder, one in each runtime, keeps the
+latest frame in a buffer sized when it is made (the largest packet
+the mission's root container can be) and hands the caller each frame
+with the one after it; at the end of the stream the last frame is
+handed over with none after it, where the <tt class="docutils literal">NextContainer</tt> doesn't
+hold and the packet is its base. It copies into its buffer and
+allocates nothing after it is made.</li>
+</ul>
+</div>
+</div>
 <div class="section" id="testing">
-<h1><a class="toc-backref" href="#toc-entry-21">Testing</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-25">Testing</a></h1>
 <div class="section" id="the-conformance-suite">
-<h2><a class="toc-backref" href="#toc-entry-22">The conformance suite</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-26">The conformance suite</a></h2>
 <p>The suite's tests that would change outcome for tcs-xtce, by group:</p>
 <ul class="simple">
 <li><strong>Values from another packet</strong> (undefined 168):
@@ -1535,7 +1681,7 @@ accepted under <tt class="docutils literal"><span class="pre">left-out-read:abse
 </ul>
 </div>
 <div class="section" id="tcs-xtce-s-own-tests">
-<h2><a class="toc-backref" href="#toc-entry-23">tcs-xtce's own tests</a></h2>
+<h2><a class="toc-backref" href="#toc-entry-27">tcs-xtce's own tests</a></h2>
 <ul class="simple">
 <li><strong>Each entry field</strong>: state, origin, time, validity and sequence after
 a commit, a set, a left-out entry and a failed decode (which changes
@@ -1570,7 +1716,7 @@ unchanged.</li>
 </div>
 </div>
 <div class="section" id="phases">
-<h1><a class="toc-backref" href="#toc-entry-24">Phases</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-28">Phases</a></h1>
 <p>A guess, from the size of the store and of #310:</p>
 <ol class="arabic simple">
 <li>The table: entries, room, its lock, commit, set, entry reading,
@@ -1592,7 +1738,7 @@ implemented until then.</li>
 <p>About 3 weeks in all, a guess; phases 3 and 4 can run beside 2.</p>
 </div>
 <div class="section" id="references">
-<h1><a class="toc-backref" href="#toc-entry-25">References</a></h1>
+<h1><a class="toc-backref" href="#toc-entry-29">References</a></h1>
 <ul class="simple">
 <li>CCSDS, <em>XML Telemetric and Command Exchange (XTCE)---Element
 Description</em>, CCSDS 660.1-G-2 (an Informational Report, the Green
