@@ -2441,6 +2441,13 @@ where it was refused. In the run-time codec and in generated Rust, C and
 Python. Test mission
 <code>tests/mission/abstract-size.xtce</code>.</p></li>
 </ul>
+<h3 id="removed">Removed</h3>
+<ul>
+<li><code>tcs_xtce::emit::expr::ValueExprs::uncalibrated</code>, which
+no generator called any longer, and whose Python form called a
+<code>pk.uncalibrated</code> the Python runtime never had. Nothing
+replaces it.</li>
+</ul>
 <h3 id="fixed">Fixed</h3>
 <p>Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
 branch since are left out.</p>

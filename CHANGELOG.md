@@ -1881,6 +1881,13 @@ how to get the old behaviour back where there is a way.
   and in generated Rust, C and Python. Test mission
   `tests/mission/abstract-size.xtce`.
 
+
+### Removed
+
+- `tcs_xtce::emit::expr::ValueExprs::uncalibrated`, which no generator
+  called any longer, and whose Python form called a `pk.uncalibrated`
+  the Python runtime never had. Nothing replaces it.
+
 ### Fixed
 
 Faults in 0.8.1 or earlier. Faults brought in and fixed on the main
