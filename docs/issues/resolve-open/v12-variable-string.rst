@@ -6,7 +6,10 @@
     166`_).
 * -
   - ``terminator-00``
-  - It ends at a 00 terminator, ``TerminationChar``'s default.
+  - It ends at a 00 terminator, ``TerminationChar``'s default. The
+    string then has a size and a terminator, so ``string-sizes`` is asked
+    about it too, as for a written ``TerminationChar``: it is refused
+    unless ``string-sizes:tag-or-terminator`` is given as well.
 * -
   - ``fills-size``
   - Not built yet: the string's content would be the whole size its

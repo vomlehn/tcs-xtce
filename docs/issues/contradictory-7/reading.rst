@@ -24,7 +24,10 @@
    ``Variable`` string whose ``DynamicValue`` or ``DiscreteLookupList``
    comes with a ``LeadingSize`` or a ``TerminationChar``, whose 1.2
    schema doesn't say the tag or terminator lies within it
-   (``--resolve-open string-sizes:reject``); the reading above is
+   (``--resolve-open string-sizes:reject``). The ``TerminationChar`` may
+   be the document's own or the 00 that
+   ``v12-variable-string:terminator-00`` supplies to a string with
+   neither (`undefined 166`_). The reading above is
    ``string-sizes:tag-or-terminator``, which ``string-sizes:tcsxtce-0``
    and ``all:tcsxtce-0`` give too. tcs-xtce asks the 1.2 question as it
    converts the document to 1.3 (see "Reading XTCE 1.2").

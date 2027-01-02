@@ -1964,21 +1964,28 @@ fn rules_up_12_13(
         // characters within it, which settles the point for 1.3; 1.2's
         // schema doesn't, so such a string is refused here under
         // string-sizes:reject. A terminator v12-variable-string:
-        // terminator-00 put there is that reading's own, not the
-        // document's, and isn't asked about again.
+        // terminator-00 put there is asked about as a written one is: the
+        // string then has a size and a terminator as well, and how the
+        // two combine is this point's question, not that one's.
         let sized = child_index(e, "DynamicValue").is_some()
             || child_index(e, "DiscreteLookupList").is_some();
         let other = if has_lead {
             Some("LeadingSize")
+        } else if has_term {
+            Some("TerminationChar")
         } else {
-            has_term.then_some("TerminationChar")
+            child_index(e, "TerminationChar").is_some().then_some(
+                "TerminationChar (the 00 that \
+                 v12-variable-string:terminator-00 supplies)",
+            )
         };
         if let (true, Some(other)) = (sized, other) {
+            let name = other.split(' ').next().unwrap_or(other);
             let what = format!(
                 "an XTCE 1.2 Variable string has both a size from a \
                  DynamicValue or DiscreteLookupList and a {other}, which the \
                  XTCE Element Description (4.3.2.2.5.5.7) calls an error, and \
-                 XTCE 1.2's schema doesn't say that the {other} ends the \
+                 XTCE 1.2's schema doesn't say that the {name} ends the \
                  string within the size the value gives, as XTCE 1.3's does \
                  (contradictory 7)"
             );
@@ -2822,6 +2829,63 @@ mod tests {
         let o = convert(&d, Version::V1_3, &a);
         assert!(o.done(), "{:?} {:?}", o.refused, o.needs);
         assert!(o.doc.unwrap().write().contains("defaultValue=\"0\""));
+    }
+
+    #[test]
+    fn asks_string_sizes_of_a_terminator_00_supplies() {
+        // A 1.2 Variable string sized by a DynamicValue with no end
+        // written: v12-variable-string:terminator-00 gives it a 00
+        // TerminationChar, after which it has a size and a terminator,
+        // string-sizes' question (contradictory 7), as a written one has.
+        let inside = "<TelemetryMetaData><ParameterTypeSet>\
+            <IntegerParameterType name=\"n\"><IntegerDataEncoding/>\
+            </IntegerParameterType>\
+            <StringParameterType name=\"s\"><StringDataEncoding>\
+            <Variable maxSizeInBits=\"64\"><DynamicValue>\
+            <ParameterInstanceRef parameterRef=\"n\"/></DynamicValue>\
+            </Variable></StringDataEncoding></StringParameterType>\
+            </ParameterTypeSet><ParameterSet>\
+            <Parameter name=\"n\" parameterTypeRef=\"n\"/>\
+            </ParameterSet></TelemetryMetaData>";
+        let d = doc(Version::V1_2, inside);
+        assert!(!check(&d).has_errors(), "{:?}", check(&d).problems);
+        let keys = |o: &Outcome| -> Vec<String> {
+            o.needs.iter().map(|n| n.key.clone()).collect()
+        };
+        let mut a = Answers::new();
+        let o = convert(&d, Version::V1_3, &a);
+        assert_eq!(keys(&o), ["resolve-open:v12-variable-string"]);
+        a.insert(
+            "resolve-open:v12-variable-string".to_string(),
+            "terminator-00".to_string(),
+        );
+        let o = convert(&d, Version::V1_3, &a);
+        assert_eq!(keys(&o), ["resolve-open:string-sizes"], "{:?}", o.refused);
+        assert!(
+            o.needs[0]
+                .question
+                .contains("v12-variable-string:terminator-00"),
+            "{:?}",
+            o.needs
+        );
+        a.insert(
+            "resolve-open:string-sizes".to_string(),
+            "reject".to_string(),
+        );
+        let o = convert(&d, Version::V1_3, &a);
+        assert!(o.doc.is_none());
+        assert!(
+            o.refused.iter().any(|r| r.contains("string-sizes")),
+            "{:?}",
+            o.refused
+        );
+        a.insert(
+            "resolve-open:string-sizes".to_string(),
+            "tag-or-terminator".to_string(),
+        );
+        let o = convert(&d, Version::V1_3, &a);
+        assert!(o.done(), "{:?} {:?}", o.refused, o.needs);
+        assert!(o.doc.unwrap().write().contains("TerminationChar>00<"));
     }
 
     #[test]

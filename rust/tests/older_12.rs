@@ -253,15 +253,39 @@ fn a_1_2_string_with_no_end_is_refused_by_default() {
 
 #[test]
 fn a_1_2_string_with_no_end_ends_at_00_under_terminator_00() {
+    // The 00 terminator beside the string's DynamicValue is string-sizes'
+    // question too (contradictory 7), so tag-or-terminator is given.
     same(
         &doc(NS12, &string(BY_COUNT, "")),
         &doc(NS13, &string(BY_COUNT, TERMINATOR)),
         &[
             "--dump-containers",
             "--resolve-open",
-            "v12-variable-string:terminator-00",
+            "v12-variable-string:terminator-00,\
+             string-sizes:tag-or-terminator",
         ],
     );
+}
+
+#[test]
+fn a_1_2_string_ended_by_terminator_00_is_refused_by_string_sizes() {
+    // The 00 terminator-00 supplies gives the string a size and a
+    // terminator, as a written TerminationChar does, and string-sizes
+    // asks how the two combine (contradictory 7) whichever gave it.
+    let text = doc(NS12, &string(BY_COUNT, ""));
+    for sizes in ["", ",string-sizes:reject"] {
+        let opts = [
+            "--dump-containers".to_string(),
+            "--resolve-open".to_string(),
+            format!("v12-variable-string:terminator-00{sizes}"),
+        ];
+        refused(&text, &opts, "string-sizes", &["tag-or-terminator"]);
+        let (_, _, err) = cli(&text, &opts);
+        assert!(
+            err.contains("v12-variable-string:terminator-00 supplies"),
+            "{err}"
+        );
+    }
 }
 
 #[test]

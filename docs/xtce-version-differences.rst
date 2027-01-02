@@ -326,7 +326,9 @@ Open points (category iii), 1.2-1.3
    terminator ends the string within the allocation the size source gives;
    1.2's doesn't, and the Element Description calls more than one size an
    error, so such a 1.2 string is asked about as it is converted, under
-   ``string-sizes`` (``reject`` by default, or ``tag-or-terminator``).
+   ``string-sizes`` (``reject`` by default, or ``tag-or-terminator``),
+   whether its terminator is written or is the 00 that terminator-00
+   supplies.
 
    Related issue: `contradictory 7 <xtce-issues.html#contradictory-7>`__ (both
    present); compare `contradictory 73 <xtce-issues.html#contradictory-73>`__.
