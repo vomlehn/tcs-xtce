@@ -217,6 +217,25 @@ fn an_inherited_size_not_inherited() {
     assert_eq!(round_trip(&m, "/Sat/Kid", false, &kid).unwrap(), kid);
 }
 
+#[test]
+fn a_bases_own_size_does_not_pad_its_part_of_a_derived_container() {
+    // Q-dp-26, no option: Hdr's 32 bits count only where Hdr is the
+    // packet. In Kid, C follows Hdr's A at once, and Kid's own 16 bits
+    // pad C alone, under every reading of inherited-size.
+    for flags in [
+        "inherited-size:reject",
+        "inherited-size:inherit-literally",
+        "inherited-size:not-inherited",
+        "inherited-size:whole-packet",
+    ] {
+        let m = runtime(&hdr_kid(&sized(32), &sized(16), ""), flags);
+        let kid = [1, 0xaa, 0];
+        assert_eq!(round_trip(&m, "/Sat/Kid", false, &kid).unwrap(), kid);
+        let hdr = [2, 0, 0, 0];
+        assert_eq!(round_trip(&m, "/Sat/Hdr", false, &hdr).unwrap(), hdr);
+    }
+}
+
 /// Hdr and Kid as [`inherited`] gives them, and P, a packet of N copies
 /// of Kid.
 ///
