@@ -3,7 +3,7 @@ yamcs/BogusSAT-1.xml: schema invalid; rejected by the binding
 yamcs/BogusSAT-2.xml: schema invalid; rejected by the binding
   digest 260522980cbc20bc30cc7cf1d9d7d73294a8b5dce5745326fd03421745461e05
 yamcs/VariableBinary.xml: schema valid; loaded by the binding
-  not compiled: 89:4: meta-command /VariableBinaryTest/Command1: data is binary data of size -1, which --match-implementation negative-size:yamcs reads as the rest of the packet, but an entry follows it: make it the packet's last entry, or give it a size
+  3 packets, 0 not supported
   digest 32c245c29e13ad55f65fa3c8e8cdb3a6d0acd55a4b499738dd37f135508eafd4
 yamcs/a1.xml: schema valid; loaded by the binding
   0 packets, 0 not supported
@@ -36,8 +36,8 @@ yamcs/container-entry.xml: schema invalid (facets only); rejected by the binding
   digest 6ada6c523ec970db3e1a00fb8b7e6a83a60b0fa97ba8f20e5aa6a14684b91d30
 yamcs/embedded-tc.xml: schema valid; loaded by the binding
   2 packets, 2 not supported
-    unsupported: 73:4: /EmbeddedTcTest/single: type /EmbeddedTcTest/EmbeddedTcType: binary data of size -1 with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
-    unsupported: 113:4: /EmbeddedTcTest/list: type /EmbeddedTcTest/EmbeddedTcType: binary data of size -1 with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
+    unsupported: 73:4: /EmbeddedTcTest/single: type /EmbeddedTcTest/EmbeddedTcType: binary data of a negative size with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
+    unsupported: 113:4: /EmbeddedTcTest/list: type /EmbeddedTcTest/EmbeddedTcType: binary data of a negative size with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
   digest d9ff04a20104ef43c60f22398d2ed56851bb25a77108ea22eb8699da6607494c
 yamcs/empty-match-criteria.xml: schema valid; loaded by the binding
   2 packets, 0 not supported
@@ -105,31 +105,31 @@ yamcs-examples/pus.xml: schema valid; loaded by the binding
   with pus-dt.xml
   9 packets, 2 not supported
     unsupported: yamcs-examples/pus-dt.xml: 41:4: type /dt/prepended_string: a string size from _yamcs_ignore, which names no parameter, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations); leave the DynamicValue out
-    unsupported: yamcs-examples/pus.xml: 221:4: type /PUS/EmbeddedTcType: binary data of size -1 with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
+    unsupported: yamcs-examples/pus.xml: 221:4: type /PUS/EmbeddedTcType: binary data of a negative size with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
   digest 87e58f9863feda582cabaa36934f1593bab1473828bafc90c971caec9b85171a
 yamcs-examples/pus5.xml: schema valid; loaded by the binding
   with pus-dt.xml, pus.xml
   13 packets, 2 not supported
     unsupported: yamcs-examples/pus5.xml: 43:4: /PUS5/event2: type /dt/prepended_string: a string size from _yamcs_ignore, which names no parameter, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations); leave the DynamicValue out
-    unsupported: yamcs-examples/pus.xml: 221:4: type /PUS/EmbeddedTcType: binary data of size -1 with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
+    unsupported: yamcs-examples/pus.xml: 221:4: type /PUS/EmbeddedTcType: binary data of a negative size with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
   digest edf838fb92e743fb58cae54231b29e94b552e5ba4188daa0a0389a9411d1b65d
 yamcs-examples/pus11.xml: schema valid; loaded by the binding
   with pus-dt.xml, pus.xml
   38 packets, 2 not supported
-    unsupported: yamcs-examples/pus11.xml: 277:4: /PUS11/INSERT_ACTIVITIES: type /PUS/EmbeddedTcType: binary data of size -1 with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
+    unsupported: yamcs-examples/pus11.xml: 277:4: /PUS11/INSERT_ACTIVITIES: type /PUS/EmbeddedTcType: binary data of a negative size with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
     unsupported: yamcs-examples/pus-dt.xml: 41:4: type /dt/prepended_string: a string size from _yamcs_ignore, which names no parameter, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations); leave the DynamicValue out
   digest 297798236378a57ecbd28a9e628d6c8984f1c588f97d9ff466d8bd7f6dd7ba78
 yamcs-examples/pus17.xml: schema valid; loaded by the binding
   with pus-dt.xml, pus.xml
   12 packets, 2 not supported
     unsupported: yamcs-examples/pus-dt.xml: 41:4: type /dt/prepended_string: a string size from _yamcs_ignore, which names no parameter, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations); leave the DynamicValue out
-    unsupported: yamcs-examples/pus.xml: 221:4: type /PUS/EmbeddedTcType: binary data of size -1 with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
+    unsupported: yamcs-examples/pus.xml: 221:4: type /PUS/EmbeddedTcType: binary data of a negative size with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
   digest bb517e0185f2c3f37d673ff7df5b533df448b399f66fed388de131f40b59aa2d
 yamcs-examples/pus19.xml: schema valid; loaded by the binding
   with pus-dt.xml, pus.xml, pus5.xml
   22 packets, 2 not supported
     unsupported: yamcs-examples/pus5.xml: 43:4: /PUS5/event2: type /dt/prepended_string: a string size from _yamcs_ignore, which names no parameter, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations); leave the DynamicValue out
-    unsupported: yamcs-examples/pus19.xml: 115:4: /PUS19/ADD_EVENT_ACTIONS: type /PUS/EmbeddedTcType: binary data of size -1 with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
+    unsupported: yamcs-examples/pus19.xml: 115:4: /PUS19/ADD_EVENT_ACTIONS: type /PUS/EmbeddedTcType: binary data of a negative size with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
   digest f2e15115082908b0919740e9e8d93ea051527268c4a0b939d342633498a65561
 yamcs-examples/pus20.xml: schema valid; loaded by the binding
   not compiled: 7:4: unresolved parameter type reference 'sss' in /PUS20: no parameter type of that name exists. A validation rule of XTCE requires it to exist: the schema's appinfo on Parameter says "Need to ensure that the named types actually exist" (XTCE 1.3 schema line 5500; XTCE 1.2 line 5145), so the document is invalid: correct the name, or define the parameter type
@@ -138,13 +138,13 @@ yamcs-examples/pus22.xml: schema valid; loaded by the binding
   with pus-dt.xml, pus.xml
   39 packets, 2 not supported
     unsupported: yamcs-examples/pus-dt.xml: 41:4: type /dt/prepended_string: a string size from _yamcs_ignore, which names no parameter, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations); leave the DynamicValue out
-    unsupported: yamcs-examples/pus.xml: 221:4: type /PUS/EmbeddedTcType: binary data of size -1 with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
+    unsupported: yamcs-examples/pus.xml: 221:4: type /PUS/EmbeddedTcType: binary data of a negative size with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
   digest f7718c336505a1120537689deb9a825617079a31b4147c688d5c10e7a34e7408
 yamcs-examples/pus23.xml: schema valid; loaded by the binding
   with pus-dt.xml, pus.xml
   9 packets, 2 not supported
     unsupported: yamcs-examples/pus-dt.xml: 41:4: type /dt/prepended_string: a string size from _yamcs_ignore, which names no parameter, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations); leave the DynamicValue out
-    unsupported: yamcs-examples/pus.xml: 221:4: type /PUS/EmbeddedTcType: binary data of size -1 with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
+    unsupported: yamcs-examples/pus.xml: 221:4: type /PUS/EmbeddedTcType: binary data of a negative size with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
   digest 720151d843041cc764f198326fa58df69a8ef516f727fa5588d84ef112f12c8c
 yamcs-examples/downstream-direct.xml: schema valid; loaded by the binding
   2 packets, 0 not supported
@@ -186,8 +186,8 @@ yamcs-cfs/ocpoc.xml: schema invalid; rejected by the binding
   digest 9275cf4cb4b647e1749a0787c5a871f789fa297b12f574119a97be963d3a963a
 mission pus (8 documents): 84 packets, 3 not supported
     unsupported: yamcs-examples/pus5.xml: 43:4: /PUS5/event2: type /dt/prepended_string: a string size from _yamcs_ignore, which names no parameter, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations); leave the DynamicValue out
-    unsupported: yamcs-examples/pus11.xml: 277:4: /PUS11/INSERT_ACTIVITIES: type /PUS/EmbeddedTcType: binary data of size -1 with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
-    unsupported: yamcs-examples/pus19.xml: 115:4: /PUS19/ADD_EVENT_ACTIONS: type /PUS/EmbeddedTcType: binary data of size -1 with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
+    unsupported: yamcs-examples/pus11.xml: 277:4: /PUS11/INSERT_ACTIVITIES: type /PUS/EmbeddedTcType: binary data of a negative size with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
+    unsupported: yamcs-examples/pus19.xml: 115:4: /PUS19/ADD_EVENT_ACTIONS: type /PUS/EmbeddedTcType: binary data of a negative size with AncillaryData Yamcs:EmbeddedTc, an embedded command whose own packet length gives its size, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations)
   digest 28f062c63d45f2a73b2263a1574d3cfdb1bd121a81398e132936bb3aea3bed95
 mission pus-verifiers (2 documents): 9 packets, 1 not supported
     unsupported: yamcs-examples/pus-dt.xml: 41:4: type /dt/prepended_string: a string size from _yamcs_ignore, which names no parameter, is not supported (a Yamcs extension to XTCE; see Extensions to XTCE in other implementations); leave the DynamicValue out
