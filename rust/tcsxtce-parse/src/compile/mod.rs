@@ -2384,7 +2384,9 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Cycle, naming each link, if the chain is a loop, at the reference
-    /// that closes it; as [`Compiler::resolve`], if one names nothing.
+    /// that closes it, a reference that names the name it gives itself
+    /// being a loop of one link; as [`Compiler::resolve`], if one names
+    /// nothing.
     fn follow_refs(
         &self,
         refs: &Table<(Key, &'a str, Pos)>,
@@ -2403,6 +2405,24 @@ impl<'a> Compiler<'a> {
             if !refs.contains(&next) {
                 return Ok((cur.clone(), next));
             }
+            if next == *cur {
+                // A loop of one link: it names the name it gives.
+                return Err(self.cycle(
+                    &path,
+                    at,
+                    &format!(
+                        "{element} loop: the {element} {} in SpaceSystem \
+                         {} names {}, the name it gives the {what} there \
+                         itself, so it refers to itself and never reaches \
+                         a {what}: name the {what} by the path of the \
+                         SpaceSystem that defines it, or leave the \
+                         {element} out",
+                        repr(r),
+                        qname(&path),
+                        qname(&next)
+                    ),
+                ));
+            }
             if chain.contains(&next) {
                 chain.push(next);
                 let links: Vec<String> =
@@ -2410,7 +2430,14 @@ impl<'a> Compiler<'a> {
                 return Err(self.cycle(
                     &path,
                     at,
-                    &format!("{element} loop: {}", links.join(" names ")),
+                    &format!(
+                        "{element} loop: {}; each {element} names the name \
+                         the next gives, and the last names the first's, so \
+                         none of them reaches a {what}: make one of them \
+                         name the {what} by the path of the SpaceSystem \
+                         that defines it",
+                        links.join(" names ")
+                    ),
                 ));
             }
             chain.push(next);
@@ -2438,10 +2465,11 @@ impl<'a> Compiler<'a> {
     /// through an alias's namespace, which gives no name until it is
     /// resolved, or one that names no parameter, as [`Compiler::resolve`]
     /// says, unless `skip_unsupported` leaves it out with a warning;
-    /// Cycle, naming each link, if ParameterRefs naming each other loop.
+    /// Cycle, naming each link, if ParameterRefs naming each other loop,
+    /// or one names the name it gives itself, a loop of one link.
     /// Under `reject`, the same, but Unsupported, naming the flag, for a
     /// name already had and for a reference found by way of another
-    /// ParameterRef.
+    /// ParameterRef that is no part of a loop.
     pub(super) fn import_parameters(&mut self) -> Result<()> {
         let refs = self.param_set_refs.clone();
         let place = |path: &Key, r: &x::ParameterRefType| {
@@ -2514,7 +2542,7 @@ impl<'a> Compiler<'a> {
         if reject {
             // A ParameterRef whose own reference finds what another
             // ParameterRef includes finds it only by way of that one.
-            for (path, r, at) in named.iter().map(|(_, v)| v) {
+            for (key, (path, r, at)) in named.iter() {
                 let found = match self
                     .resolve(r, path, &has, "parameter")
                     .map_err(|e| self.locate(e, path, *at))
@@ -2525,6 +2553,19 @@ impl<'a> Compiler<'a> {
                     Err(e) => return Err(e),
                 };
                 if named.contains(&found) {
+                    // A loop, of one link or more, is refused as a loop
+                    // under every reading, not as a name found by way of
+                    // another ParameterRef: none of them includes
+                    // anything.
+                    if let Err(e @ Error::Cycle(_)) = self.follow_refs(
+                        &named,
+                        key,
+                        &has,
+                        "parameter",
+                        "ParameterRef",
+                    ) {
+                        return Err(e);
+                    }
                     let (by, _, _) = named.get(&found).unwrap();
                     return crate::resolve::rejected(
                         "parameter-set-ref",

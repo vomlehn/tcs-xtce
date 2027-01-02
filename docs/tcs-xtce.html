@@ -11713,10 +11713,13 @@ declared there, or another <tt class="docutils literal">ParameterRef</tt>, has a
 names a parameter only another <tt class="docutils literal">ParameterRef</tt> includes.
 <tt class="docutils literal"><span class="pre">--resolve-open</span> <span class="pre">parameter-set-ref:also-here</span></tt> makes the name had
 already an issue in the document, and follows a <tt class="docutils literal">ParameterRef</tt>
-naming another to the parameter at the end of the chain, refusing a
-chain that loops, naming each link. The run-time codec's lookups by
-name (<tt class="docutils literal"><span class="pre">Mission::parameter</span></tt> and the like) find a parameter by its own
-path only.</p>
+naming another to the parameter at the end of the chain. Under either
+reading, a chain that loops is refused as a loop, naming each link,
+as is a <tt class="docutils literal">ParameterRef</tt> that names the name it gives itself, such as
+<tt class="docutils literal"><span class="pre">parameterRef=&quot;/Sat/X&quot;</span></tt> in SpaceSystem <tt class="docutils literal">Sat</tt>, a loop of one link:
+neither reaches a parameter, and what XTCE leaves open doesn't arise.
+The run-time codec's lookups by name (<tt class="docutils literal"><span class="pre">Mission::parameter</span></tt> and the
+like) find a parameter by its own path only.</p>
 <p>Why the parameter is found there with no option: the schema says a
 <tt class="docutils literal">ParameterRef</tt> is used &quot;to include a Parameter defined in another
 sub-system in this sub-system&quot; (XTCE 1.3 schema, <tt class="docutils literal">ParameterSetType</tt>,

@@ -308,6 +308,63 @@ fn also_here_follows_a_chain_and_refuses_a_loop() {
 }
 
 #[test]
+fn a_parameter_ref_naming_itself_is_a_loop_under_every_reading() {
+    // A's ParameterRef names the very name it gives there, by a path and
+    // by the bare name: a loop of one link, refused as a loop naming it.
+    for name in ["/Sat/A/X", "X"] {
+        for reading in [&[][..], &[REJECT], &[ALIAS]] {
+            let got = read(&doc(&refs(&[name]), "/Sat/X", "", ""), reading);
+            let Err(e @ Error::Cycle(_)) = got else {
+                panic!("{name} {reading:?}: not a loop: {got:?}");
+            };
+            let m = e.render(Spelling::CommandLine);
+            assert!(m.contains("ParameterRef loop"), "{m}");
+            assert!(
+                m.contains(&format!(
+                    "the ParameterRef {} in SpaceSystem /Sat/A names \
+                     /Sat/A/X, the name it gives the parameter there itself",
+                    repr(name)
+                )),
+                "{m}"
+            );
+            assert!(m.contains("refers to itself"), "{m}");
+            assert!(!m.contains("only by way of"), "{m}");
+        }
+    }
+}
+
+#[test]
+fn a_loop_of_parameter_refs_is_a_loop_under_every_reading() {
+    // A includes C's X, and C includes A's.
+    let c = r#"<SpaceSystem name="C"><TelemetryMetaData><ParameterSet>
+          <ParameterRef parameterRef="/Sat/A/X"/>
+        </ParameterSet></TelemetryMetaData></SpaceSystem>"#;
+    for reading in [&[][..], &[REJECT], &[ALIAS]] {
+        let got = read(&doc(&refs(&["/Sat/C/X"]), "/Sat/X", "", c), reading);
+        let Err(e @ Error::Cycle(_)) = got else {
+            panic!("{reading:?}: not a loop: {got:?}");
+        };
+        let m = e.render(Spelling::CommandLine);
+        assert!(m.contains("ParameterRef loop"), "{m}");
+        assert!(m.contains("none of them reaches a parameter"), "{m}");
+        assert!(!m.contains("only by way of"), "{m}");
+    }
+}
+
+/// Quotes a name as the parser's messages do.
+///
+/// # Arguments
+///
+/// * `name` - The name.
+///
+/// # Returns
+///
+/// The name between single quotes.
+fn repr(name: &str) -> String {
+    format!("'{name}'")
+}
+
+#[test]
 fn also_here_refuses_a_reference_that_names_nothing() {
     let got = read(&doc(&refs(&["/Sat/B/Y"]), "X", "", ""), &[ALIAS])
         .expect_err("refused")

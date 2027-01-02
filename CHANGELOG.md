@@ -1107,7 +1107,10 @@ how to get the old behaviour back where there is a way.
   Description imports the parameter "into this SpaceSystem ParameterSet"
   (undefined 69, in [the issues document][issues]). `ignore`, tcs-xtce
   0's reading, under which a `ParameterRef` had no effect on names, is
-  gone, so `all:tcsxtce-0` now finds the parameter through it.
+  gone, so `all:tcsxtce-0` now finds the parameter through it. A
+  `ParameterRef` that names the name it gives itself, a loop of one link,
+  or a chain of them that loops, is refused as a loop, naming each link,
+  under either reading.
 - `--resolve-open alarm-reevaluation` loses its reading `same-packet`,
   tcs-xtce 0's, which judged an alarm or `ValidityCondition` with its own
   packet's values alone, giving a parameter that packet doesn't hold no
