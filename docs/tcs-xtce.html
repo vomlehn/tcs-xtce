@@ -1356,11 +1356,12 @@ bridge's <tt class="docutils literal">xtce_dyn_verifier_condition_input</tt>, Py
 message names both inputs:
 give one of them an <tt class="docutils literal">inputName</tt> of its own, or a <tt class="docutils literal">Constant</tt>
 another <tt class="docutils literal">constantName</tt>;</li>
-<li>a type that doesn't fit what uses it: a <tt class="docutils literal">baseType</tt> of another kind,
-a <tt class="docutils literal">DimensionList</tt> on a value that isn't an array or with the wrong
-number of dimensions, an index that the type doesn't have (a member
-it doesn't have is a reference that names nothing, unsupported as
-<a class="reference internal" href="#references-that-name-nothing">References that name nothing</a> says), <tt class="docutils literal">ChangeAlarmRanges</tt> or alarm
+<li>a type that doesn't fit what uses it: a <tt class="docutils literal">baseType</tt> of another kind
+(but for a time type's, unsupported as <a class="reference internal" href="#references-that-name-nothing">References that name
+nothing</a> says), a <tt class="docutils literal">DimensionList</tt> on a value that isn't an array or
+with the wrong number of dimensions (an index or a subset outside the
+array's indexes, and a member the type doesn't have, are unsupported
+as that section says), <tt class="docutils literal">ChangeAlarmRanges</tt> or alarm
 ranges on a value that isn't an
 integer or a float, or a size or comparison from an argument outside
 a command, where there are no arguments;</li>
@@ -1442,6 +1443,11 @@ doesn't exist is not</td>
 </tr>
 </tbody>
 </table>
+<p>The <tt class="docutils literal">baseType</tt> appinfo asks for a like type, not in so many words for
+one that exists. tcs-xtce reads it as requiring one: a type that doesn't
+exist can't be a like type, so a <tt class="docutils literal">baseType</tt> that names nothing fails
+the rule as one naming another kind of type does. The time types'
+<tt class="docutils literal">baseType</tt> has no appinfo.</p>
 <p>Every other reference that names nothing is valid XTCE that tcs-xtce
 can't use, and is refused as unsupported: a parameter, argument,
 container, meta-command, stream, service, message, SpaceSystem or type
@@ -1459,6 +1465,42 @@ names the reference as written, where it is, what it should name, and
 says that nothing of that name exists; the invalid ones quote the rule
 that requires it. A loop of references is neither: it always fails the
 run, naming each link.</p>
+<p>The same rule decides three constructs that XTCE's texts say can't be
+meant, but that no appinfo forbids. Each is valid XTCE, refused as
+unsupported, so that <tt class="docutils literal"><span class="pre">--skip-unsupported</span></tt> leaves out what holds it,
+and its message says why the document is valid and how to fix it:</p>
+<table border="1" class="docutils">
+<caption>Constructs refused as unsupported though valid</caption>
+<thead valign="bottom">
+<tr><th class="head">Construct</th>
+<th class="head">What says it can't be meant</th>
+</tr>
+</thead>
+<tbody valign="top">
+<tr><td>A time type's <tt class="docutils literal">baseType</tt> naming another kind of type,
+including an absolute time type's naming a relative one and the
+reverse</td>
+<td>a <tt class="docutils literal">documentation</tt> annotation: a time type extends another
+absolute or relative time type (XTCE 1.3 schema lines 3311 and
+3337; 1.2 lines 3158 and 3184)</td>
+</tr>
+<tr><td>An <tt class="docutils literal">IndirectParameterRefEntry</tt> chosen by a float, binary data,
+a time, an array or an aggregate</td>
+<td>a <tt class="docutils literal">documentation</tt> annotation: the value must be a parameter's
+name or alias (XTCE 1.3 schema line 574; 1.2 line 537), as the
+Element Description (CCSDS 660.1-G-2, 4.3.4.8.8) says</td>
+</tr>
+<tr><td>An index outside an array type's indexes, in a reference's path
+or an <tt class="docutils literal">ArgumentAssignment</tt>'s <tt class="docutils literal">argumentName</tt>, and a subset
+(an entry's <tt class="docutils literal">DimensionList</tt>) that starts before or ends after
+them</td>
+<td>nothing in the schema; the type's <tt class="docutils literal">Dimension</tt> elements give its
+indexes</td>
+</tr>
+</tbody>
+</table>
+<p>The <tt class="docutils literal">baseType</tt> of any other type naming another kind of type breaks
+the appinfo's rule, and stays invalid.</p>
 <p>The parser checks every definition, whether or not anything uses it, as
 a compiler refuses an invalid function that nothing calls: every
 parameter type, argument type, parameter, algorithm, service, container
@@ -4527,8 +4569,9 @@ lists it all.</p>
 <dt>Parameter and argument types</dt>
 <dd><p class="first">Integer, Float, Enumerated, Boolean, String, Binary, AbsoluteTime,
 RelativeTime, Array and Aggregate. A type with a <tt class="docutils literal">baseType</tt>
-inherits from its base type, which must be the same kind of type,
-possibly in another document (see <a class="reference internal" href="#reading-contradictory-9">reading-contradictory-9</a>). Its
+inherits from its base type, which must be the same kind of type
+(see <a class="reference internal" href="#references-that-name-nothing">References that name nothing</a> for what is refused as invalid
+and what as unsupported), possibly in another document (see <a class="reference internal" href="#reading-contradictory-9">reading-contradictory-9</a>). Its
 XML attributes, such as <tt class="docutils literal">sizeInBits</tt>, <tt class="docutils literal">signed</tt>,
 <tt class="docutils literal">characterWidth</tt>, <tt class="docutils literal">oneStringValue</tt> and <tt class="docutils literal">zeroStringValue</tt>, are
 its own where it gives them and its base type's where it doesn't, as
@@ -5770,10 +5813,12 @@ of it, each part one whose value an <tt class="docutils literal">argumentValue</
 whole, as an assignment to it would, and decoding checks each part.
 Where an <tt class="docutils literal">ArrayArgumentRefEntry</tt>'s <tt class="docutils literal">DimensionList</tt> places part of
 the argument, the packet holds the elements it places. A reference to
-a part the argument hasn't -- a member its aggregate type hasn't, an
-index outside its array type's, too few indexes, an index into a
-value that isn't an array, or a member of one that isn't an
-aggregate -- is refused as invalid. These are refused as not yet
+a part the argument hasn't is refused: too few indexes, an index
+into a value that isn't an array, or a member of one that isn't an
+aggregate as invalid; a member its aggregate type hasn't, or an index
+outside its array type's, as unsupported, since no validation rule of
+XTCE forbids them (see <a class="reference internal" href="#references-that-name-nothing">References that name nothing</a>). These are
+refused as not yet
 supported, naming the case: an argument assigned only in part, the
 rest left to the program (see <a class="reference internal" href="#not-implemented">Not implemented</a>); an element of an
 array whose size or layout another value gives; an argument assigned
@@ -6166,10 +6211,11 @@ With an <tt class="docutils literal">aliasNameSpace</tt>, it may instead be an e
 labels, or an integer or string whose values, are aliases in that name
 space, as Yamcs reads it. Each parameter the value can name gives an
 optional field, present when the value names it. An enumeration
-label that names no parameter is an issue, since the value must name
-one (Element Description 4.3.4.8.8), and so is a selector that is a
-float, binary data, a time, an array or an aggregate, which can't be a
-name. A boolean selector is refused, unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
+label that names no parameter is unsupported, as a reference that
+names nothing, and so is a selector that is a float, binary data, a
+time, an array or an aggregate, which can't be a name, though the
+value must be one (Element Description 4.3.4.8.8): see <a class="reference internal" href="#references-that-name-nothing">References
+that name nothing</a>. A boolean selector is refused, unless <tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">indirect-boolean:string</span></tt> takes its <tt class="docutils literal">oneStringValue</tt> or
 <tt class="docutils literal">zeroStringValue</tt> as the name, as an enumeration's label
 (<a class="reference external" href="xtce-issues.html#undefined-33">undefined 33</a>). An entry may not choose a checksum field
@@ -9722,15 +9768,16 @@ allowed to change between the two.</p>
 </li>
 <li><p id="reading-undefined-33"><strong>An enumeration or integer that chooses an indirect entry</strong>
 (<a class="reference external" href="xtce-issues.html#undefined-33">undefined 33</a>). tcs-xtce takes an enumeration's label as the name or
-alias, a label that names no parameter being an issue, and matches an
+alias, a label that names no parameter being unsupported, and matches an
 integer's decimal text against the names, or aliases, that are integer
 texts. A boolean is refused by default (<tt class="docutils literal"><span class="pre">--resolve-open</span>
 <span class="pre">indirect-boolean:reject</span></tt>), naming the issue;
 <tt class="docutils literal"><span class="pre">indirect-boolean:string</span></tt> takes its <tt class="docutils literal">oneStringValue</tt> or
 <tt class="docutils literal">zeroStringValue</tt> as the name or alias, as an enumeration's label,
-and one that names no parameter is an issue. A float, binary data, a
-time, an array or an aggregate is an issue, as none of them can be a
-parameter's name or alias.</p>
+and one that names no parameter is unsupported. A float, binary data,
+a time, an array or an aggregate is unsupported, as none of them can
+be a parameter's name or alias, though no validation rule of XTCE
+forbids them (see <a class="reference internal" href="#references-that-name-nothing">References that name nothing</a>).</p>
 </li>
 <li><p id="reading-undefined-34"><strong>Comparing a value that may be absent</strong> (<a class="reference external" href="xtce-issues.html#undefined-34">undefined 34</a>). By
 default tcs-xtce refuses a comparison of a value that may be absent,

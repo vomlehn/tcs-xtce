@@ -16,7 +16,7 @@ use tcsxtce_parse::resolve::Resolutions;
 use xtce::{
     assert_default_rejects, assert_invalid, assert_refused_as,
     assert_unsupported, command, compile, compile_with, dynamic, field_names,
-    first, fixed, invalid, local_names, mission, param_refs, resolved, texts,
+    first, fixed, local_names, mission, param_refs, resolved, texts,
     try_compile_with, unsupported, Options,
 };
 
@@ -1014,8 +1014,9 @@ fn indirect_rejected() {
         let got = unsupported(&text);
         assert!(got.contains(why), "{why}: {got}");
     }
-    // A float can be no parameter's name: an issue, by the Element
-    // Description.
+    // A float can be no parameter's name, by the schema's documentation
+    // and the Element Description, though no appinfo forbids it: valid,
+    // and unsupported.
     let text = indirect_mission("I", "A")
         .replace(
             "<ParameterTypeSet>",
@@ -1027,7 +1028,7 @@ fn indirect_rejected() {
             r#"<Parameter name="I" parameterTypeRef="U8"/>"#,
             r#"<Parameter name="I" parameterTypeRef="F"/>"#,
         );
-    let got = invalid(&text);
+    let got = unsupported(&text);
     assert!(got.contains("chosen by float value /Sat/I"), "{got}");
 }
 

@@ -949,11 +949,12 @@ judged. These issues are
   message names both inputs:
   give one of them an ``inputName`` of its own, or a ``Constant``
   another ``constantName``;
-* a type that doesn't fit what uses it: a ``baseType`` of another kind,
-  a ``DimensionList`` on a value that isn't an array or with the wrong
-  number of dimensions, an index that the type doesn't have (a member
-  it doesn't have is a reference that names nothing, unsupported as
-  `References that name nothing`_ says), ``ChangeAlarmRanges`` or alarm
+* a type that doesn't fit what uses it: a ``baseType`` of another kind
+  (but for a time type's, unsupported as `References that name
+  nothing`_ says), a ``DimensionList`` on a value that isn't an array or
+  with the wrong number of dimensions (an index or a subset outside the
+  array's indexes, and a member the type doesn't have, are unsupported
+  as that section says), ``ChangeAlarmRanges`` or alarm
   ranges on a value that isn't an
   integer or a float, or a size or comparison from an argument outside
   a command, where there are no arguments;
@@ -1031,6 +1032,12 @@ issue, refused as invalid whatever ``--skip-unsupported`` says:
      - the stream names must exist
      - 468; 431
 
+The ``baseType`` appinfo asks for a like type, not in so many words for
+one that exists. tcs-xtce reads it as requiring one: a type that doesn't
+exist can't be a like type, so a ``baseType`` that names nothing fails
+the rule as one naming another kind of type does. The time types'
+``baseType`` has no appinfo.
+
 Every other reference that names nothing is valid XTCE that tcs-xtce
 can't use, and is refused as unsupported: a parameter, argument,
 container, meta-command, stream, service, message, SpaceSystem or type
@@ -1048,6 +1055,38 @@ names the reference as written, where it is, what it should name, and
 says that nothing of that name exists; the invalid ones quote the rule
 that requires it. A loop of references is neither: it always fails the
 run, naming each link.
+
+The same rule decides three constructs that XTCE's texts say can't be
+meant, but that no appinfo forbids. Each is valid XTCE, refused as
+unsupported, so that ``--skip-unsupported`` leaves out what holds it,
+and its message says why the document is valid and how to fix it:
+
+.. list-table:: Constructs refused as unsupported though valid
+   :header-rows: 1
+   :widths: auto
+
+   * - Construct
+     - What says it can't be meant
+   * - A time type's ``baseType`` naming another kind of type,
+       including an absolute time type's naming a relative one and the
+       reverse
+     - a ``documentation`` annotation: a time type extends another
+       absolute or relative time type (XTCE 1.3 schema lines 3311 and
+       3337; 1.2 lines 3158 and 3184)
+   * - An ``IndirectParameterRefEntry`` chosen by a float, binary data,
+       a time, an array or an aggregate
+     - a ``documentation`` annotation: the value must be a parameter's
+       name or alias (XTCE 1.3 schema line 574; 1.2 line 537), as the
+       Element Description (CCSDS 660.1-G-2, 4.3.4.8.8) says
+   * - An index outside an array type's indexes, in a reference's path
+       or an ``ArgumentAssignment``'s ``argumentName``, and a subset
+       (an entry's ``DimensionList``) that starts before or ends after
+       them
+     - nothing in the schema; the type's ``Dimension`` elements give its
+       indexes
+
+The ``baseType`` of any other type naming another kind of type breaks
+the appinfo's rule, and stays invalid.
 
 The parser checks every definition, whether or not anything uses it, as
 a compiler refuses an invalid function that nothing calls: every
@@ -4201,8 +4240,9 @@ lists it all.
 Parameter and argument types
    Integer, Float, Enumerated, Boolean, String, Binary, AbsoluteTime,
    RelativeTime, Array and Aggregate. A type with a ``baseType``
-   inherits from its base type, which must be the same kind of type,
-   possibly in another document (see `reading-contradictory-9`_). Its
+   inherits from its base type, which must be the same kind of type
+   (see `References that name nothing`_ for what is refused as invalid
+   and what as unsupported), possibly in another document (see `reading-contradictory-9`_). Its
    XML attributes, such as ``sizeInBits``, ``signed``,
    ``characterWidth``, ``oneStringValue`` and ``zeroStringValue``, are
    its own where it gives them and its base type's where it doesn't, as
@@ -5496,10 +5536,12 @@ Commands
    whole, as an assignment to it would, and decoding checks each part.
    Where an ``ArrayArgumentRefEntry``'s ``DimensionList`` places part of
    the argument, the packet holds the elements it places. A reference to
-   a part the argument hasn't -- a member its aggregate type hasn't, an
-   index outside its array type's, too few indexes, an index into a
-   value that isn't an array, or a member of one that isn't an
-   aggregate -- is refused as invalid. These are refused as not yet
+   a part the argument hasn't is refused: too few indexes, an index
+   into a value that isn't an array, or a member of one that isn't an
+   aggregate as invalid; a member its aggregate type hasn't, or an index
+   outside its array type's, as unsupported, since no validation rule of
+   XTCE forbids them (see `References that name nothing`_). These are
+   refused as not yet
    supported, naming the case: an argument assigned only in part, the
    rest left to the program (see `Not implemented`_); an element of an
    array whose size or layout another value gives; an argument assigned
@@ -5906,10 +5948,11 @@ Indirect entries
    labels, or an integer or string whose values, are aliases in that name
    space, as Yamcs reads it. Each parameter the value can name gives an
    optional field, present when the value names it. An enumeration
-   label that names no parameter is an issue, since the value must name
-   one (Element Description 4.3.4.8.8), and so is a selector that is a
-   float, binary data, a time, an array or an aggregate, which can't be a
-   name. A boolean selector is refused, unless ``--resolve-open
+   label that names no parameter is unsupported, as a reference that
+   names nothing, and so is a selector that is a float, binary data, a
+   time, an array or an aggregate, which can't be a name, though the
+   value must be one (Element Description 4.3.4.8.8): see `References
+   that name nothing`_. A boolean selector is refused, unless ``--resolve-open
    indirect-boolean:string`` takes its ``oneStringValue`` or
    ``zeroStringValue`` as the name, as an enumeration's label
    (`undefined 33`_). An entry may not choose a checksum field

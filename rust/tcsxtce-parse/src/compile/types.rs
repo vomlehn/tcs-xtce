@@ -2515,9 +2515,12 @@ impl Compiler<'_> {
     ///
     /// # Errors
     ///
-    /// Unsupported, if a base type is another kind of type, or, with the
-    /// Element Description's rules, a type gives a data encoding where its
-    /// base type has none; Cycle, if the chain of base types is a loop.
+    /// Invalid, if the base type of a type other than a time type is
+    /// another kind of type, or names nothing; Unsupported, if a time
+    /// type's base type is another kind of type or names nothing, or,
+    /// with the Element Description's rules, a type gives a data encoding
+    /// where its base type has none; Cycle, if the chain of base types is
+    /// a loop.
     pub(crate) fn inherited(
         &mut self,
         key: &Key,
@@ -2539,10 +2542,37 @@ impl Compiler<'_> {
         }
         let bkey = self.resolve_base_type(bt, &path, table, t.kind())?;
         let bkind = self.types(table).get(&bkey).unwrap().1.kind();
+        if bkind != t.kind() && t.kind().contains("Time") {
+            // Only documentation says what a time type's baseType names.
+            return super::valid_but_unusable(
+                &format!(
+                    "{where_}: its baseType {} is another kind of type, \
+                     {bkind}",
+                    qname(&bkey)
+                ),
+                "the schema says only, in a documentation annotation, that \
+                 a time type's baseType extends another absolute or \
+                 relative time type (XTCE 1.3 schema lines 3311 and 3337; \
+                 XTCE 1.2 lines 3158 and 3184)",
+                "derive a time type from another kind of type",
+                &format!(
+                    "name a type of its own kind, {}, as its baseType, or \
+                     remove the baseType",
+                    t.kind()
+                ),
+            );
+        }
         if bkind != t.kind() {
             return invalid(format!(
-                "{where_}: its baseType {} is another kind of type, {bkind}",
-                qname(&bkey)
+                "{where_}: its baseType {} is another kind of type, \
+                 {bkind}. A validation rule of XTCE forbids it: the \
+                 schema's appinfo on baseType says a type \"Must be derived \
+                 from a like type\" (XTCE 1.3 schema lines 3240 and 3284; \
+                 XTCE 1.2 lines 3087 and 3131), so the document is invalid: \
+                 name a type of its own kind, {}, as its baseType, or remove \
+                 the baseType",
+                qname(&bkey),
+                t.kind()
             ));
         }
         let mut seen2 = seen.to_vec();

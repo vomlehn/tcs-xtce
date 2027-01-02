@@ -42,6 +42,15 @@ how to get the old behaviour back where there is a way.
   the reference names, where, that nothing of that name exists, and how
   to fix it (see "References that name nothing" in the manual)
   ([#396](https://github.com/vomlehn/tcs-xtce/pull/396)).
+- Three constructs that XTCE's texts say can't be meant, but that no
+  `appinfo` forbids, are now refused as unsupported instead of invalid, so
+  that `--skip-unsupported` leaves out what holds them: a time type's
+  `baseType` naming another kind of type, an IndirectParameterRefEntry
+  chosen by a float, binary, time, array or aggregate value, and an index
+  or a subset outside an array type's indexes. Each message says why the
+  document is valid and how to fix it. Another type's `baseType` naming
+  another kind of type stays invalid, and its message now cites the rule
+  ([#396](https://github.com/vomlehn/tcs-xtce/pull/396)).
 - Every `--resolve-open` issue now refuses by default what its readings
   would read differently, and the message names the readings that relax
   it. Give `--resolve-open all:tcsxtce-0` for the defaults of 0.8.1, or

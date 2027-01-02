@@ -1505,60 +1505,87 @@ fn array_subset() {
 #[test]
 fn array_subset_rejected() {
     let two = dim(&fixed(0), &fixed(1)).repeat(2);
-    for (type_dims, subset, why) in [
+    // A subset outside the array's indexes is valid, as no appinfo
+    // forbids it, and unsupported; a count of dimensions other than the
+    // type's is invalid.
+    for (type_dims, subset, why, issue) in [
         (
             dim(&fixed(0), &fixed(4)),
             dim(&fixed(2), &fixed(5)),
-            "subset of Arr ends after its index 4",
+            "subset of Arr ends after its last index, 4",
+            false,
         ),
         (
             dim(&fixed(1), &fixed(4)),
             dim(&fixed(0), &fixed(2)),
-            "subset of Arr starts before its index 1",
+            "subset of Arr starts before its first index, 1",
+            false,
         ),
         (
             dim(&fixed(0), &fixed(4)),
             two,
             "2 dimensions for 1-dimensional Arr",
+            true,
         ),
     ] {
         let entries = r#"<ArrayParameterRefEntry parameterRef="Arr">"#
             .to_string()
             + &format!("<DimensionList>{subset}</DimensionList>")
             + "</ArrayParameterRefEntry>";
-        assert_invalid(&array_mission(&type_dims, &entries, "U8", "U16"), why);
+        let text = array_mission(&type_dims, &entries, "U8", "U16");
+        if issue {
+            assert_invalid(&text, why);
+        } else {
+            assert_unsupported(&text, why);
+        }
     }
 }
 
 #[test]
 fn elements_rejected() {
     let one = dim(&fixed(0), &fixed(1));
-    for (dims, ref_, why) in [
+    // An index outside the array's indexes is valid, as no appinfo
+    // forbids it, and unsupported; the rest are invalid.
+    for (dims, ref_, why, issue) in [
         (
             dim(&fixed(0), &fixed(2)),
             "Arr[3]",
-            "index 3 is outside 0..2",
+            "index 3 is outside the array's indexes, 0 to 2",
+            false,
         ),
         (
             dim(&fixed(1), &dynamic("N")),
             "Arr[0]",
-            "index 0 is before 1",
+            "index 0 is before 1, the array's first index",
+            false,
         ),
         (
             one.repeat(2),
             "Arr[0]",
             "1 indexes for a 2-dimensional array",
+            true,
         ),
         (
             dim(&fixed(1), &fixed(2)),
             "Arr[0]",
-            "index 0 is outside 1..2",
+            "index 0 is outside the array's indexes, 1 to 2",
+            false,
         ),
-        (one.clone(), "Nn[0]", "int type /Sat/U8 is not an array"),
+        (
+            one.clone(),
+            "Nn[0]",
+            "int type /Sat/U8 is not an array",
+            true,
+        ),
         // An index with no ']', such as Arr[0, is refused as the document
         // is read: tests/path_short_name.rs.
     ] {
-        assert_invalid(&two_character_n(&condition(&dims, ref_)), why);
+        let text = two_character_n(&condition(&dims, ref_));
+        if issue {
+            assert_invalid(&text, why);
+        } else {
+            assert_unsupported(&text, why);
+        }
     }
 }
 

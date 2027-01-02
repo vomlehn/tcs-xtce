@@ -164,6 +164,9 @@ fn a_base_type_naming_nothing_is_invalid() {
          that name exists",
         "s 3240",
     );
+    // Why the appinfo, which asks for a like type, covers a type that
+    // doesn't exist.
+    assert_invalid(&text, "no type is like one that doesn't exist");
 }
 
 #[test]

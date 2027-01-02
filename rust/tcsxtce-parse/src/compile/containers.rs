@@ -2987,15 +2987,25 @@ impl<'a> Compiler<'a> {
             vt.kind.as_str(),
             "float" | "binary" | "array" | "aggregate"
         ) {
-            // The value must be a parameter's name or alias (Element
-            // Description, 4.3.4.8.8), which none of these can be.
+            // The value must be a parameter's name or alias (XTCE 1.3
+            // schema line 574; Element Description, 4.3.4.8.8), which
+            // none of these can be; but only documentation says so, so
+            // the document is valid.
             let kind = if time { "time" } else { vt.kind.as_str() };
-            return invalid(format!(
-                "{where_}: an IndirectParameterRefEntry chosen by {kind} value \
-                 {pkey}, which can't be a parameter's name or alias, as the \
-                 entry's value must be; choose it by an integer, a string, an \
-                 enumeration or a boolean"
-            ));
+            return super::valid_but_unusable(
+                &format!(
+                    "{where_}: an IndirectParameterRefEntry chosen by {kind} \
+                     value {pkey}, which can't be a parameter's name or \
+                     alias"
+                ),
+                "the schema says only, in a documentation annotation, that \
+                 the value must be a parameter's name or alias (XTCE 1.3 \
+                 schema line 574; XTCE 1.2 line 537), as the Element \
+                 Description does (CCSDS 660.1-G-2, 4.3.4.8.8)",
+                "choose a parameter by a value that can't name one",
+                "choose it by an integer, a string, an enumeration or a \
+                 boolean",
+            );
         }
         // Nothing says how a boolean names a parameter (undefined 33):
         // refused, or by its oneStringValue or zeroStringValue.

@@ -624,6 +624,53 @@ pub(crate) fn unresolved_member<T>(
     ))
 }
 
+/// Makes the refusal, as unsupported, of a construct that XTCE's texts
+/// say can't be meant but that no validation rule of the schema (an
+/// `appinfo`) forbids, so that the document is valid (see "References
+/// that name nothing" in the manual). Every such refusal is made here,
+/// so that each says the same things.
+///
+/// # Arguments
+///
+/// * `found` - What was found and where, such as `type /A/T: its baseType
+///             /A/B is another kind of type, IntegerParameterType`.
+/// * `basis` - Where XTCE says it can't be meant, and that this is no
+///             validation rule, as a clause that follows "No validation
+///             rule of XTCE forbids it: ".
+/// * `cant`  - What tcs-xtce can't do with it, after "tcs-xtce can't ".
+/// * `fix`   - How to put it right.
+///
+/// # Returns
+///
+/// Never a value: it is always the error.
+///
+/// # Errors
+///
+/// Always Unsupported.
+pub(crate) fn valid_but_unusable<T>(
+    found: &str,
+    basis: &str,
+    cant: &str,
+    fix: &str,
+) -> Result<T> {
+    unsupported(format!(
+        "{found}. No validation rule of XTCE forbids it: {basis}, so the \
+         document is valid, but tcs-xtce can't {cant}: {fix}"
+    ))
+}
+
+/// Why an index outside an array type's indexes leaves a document valid,
+/// for [`valid_but_unusable`].
+pub(crate) const INDEX_RANGE_BASIS: &str =
+    "an array type's Dimensions give the indexes its elements have, but \
+     no appinfo of the schema requires an index, or a subset's \
+     StartingIndex and EndingIndex, to lie among them";
+
+/// What tcs-xtce can't do with an index outside an array type's indexes,
+/// for [`valid_but_unusable`].
+pub(crate) const INDEX_RANGE_CANT: &str =
+    "refer to an element the array hasn't";
+
 /// Words the refusal of a reference [`scoped`] gives, for the parser's
 /// message and the editor's alike.
 ///

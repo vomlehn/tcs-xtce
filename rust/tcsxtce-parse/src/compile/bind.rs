@@ -935,19 +935,31 @@ impl Compiler<'_> {
         }
         for (k, start) in enc.starts.iter().enumerate() {
             if *start < full.starts[k] {
-                return invalid(format!(
-                    "{where_}: subset of {name} starts before its index {}",
-                    full.starts[k]
-                ));
+                return super::valid_but_unusable(
+                    &format!(
+                        "{where_}: subset of {name} starts before its first \
+                         index, {}",
+                        full.starts[k]
+                    ),
+                    super::INDEX_RANGE_BASIS,
+                    super::INDEX_RANGE_CANT,
+                    "start the subset at or after the array's first index",
+                );
             }
             if !full.shape.is_empty()
                 && !enc.shape.is_empty()
                 && start + enc.shape[k] > full.starts[k] + full.shape[k]
             {
-                return invalid(format!(
-                    "{where_}: subset of {name} ends after its index {}",
-                    full.starts[k] + full.shape[k] - 1
-                ));
+                return super::valid_but_unusable(
+                    &format!(
+                        "{where_}: subset of {name} ends after its last \
+                         index, {}",
+                        full.starts[k] + full.shape[k] - 1
+                    ),
+                    super::INDEX_RANGE_BASIS,
+                    super::INDEX_RANGE_CANT,
+                    "end the subset at or before the array's last index",
+                );
             }
         }
         // "It's not a subset if its the same size" (XTCE 1.3 schema, line 281):

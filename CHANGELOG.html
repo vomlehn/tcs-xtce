@@ -217,6 +217,16 @@ refused as invalid. Each message says what the reference names, where,
 that nothing of that name exists, and how to fix it (see “References
 that name nothing” in the manual) (<a
 href="https://github.com/vomlehn/tcs-xtce/pull/396">#396</a>).</li>
+<li>Three constructs that XTCE’s texts say can’t be meant, but that no
+<code>appinfo</code> forbids, are now refused as unsupported instead of
+invalid, so that <code>--skip-unsupported</code> leaves out what holds
+them: a time type’s <code>baseType</code> naming another kind of type,
+an IndirectParameterRefEntry chosen by a float, binary, time, array or
+aggregate value, and an index or a subset outside an array type’s
+indexes. Each message says why the document is valid and how to fix it.
+Another type’s <code>baseType</code> naming another kind of type stays
+invalid, and its message now cites the rule (<a
+href="https://github.com/vomlehn/tcs-xtce/pull/396">#396</a>).</li>
 <li>Every <code>--resolve-open</code> issue now refuses by default what
 its readings would read differently, and the message names the readings
 that relax it. Give <code>--resolve-open all:tcsxtce-0</code> for the

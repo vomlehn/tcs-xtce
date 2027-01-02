@@ -1106,8 +1106,9 @@ pub(crate) enum BoolRef<'b> {
 /// # Errors
 ///
 /// Unsupported, if a step names no member of the type it is applied to,
-/// as [`super::unresolved_member`] says; Invalid, if an index is applied
-/// to a type that is no array, or is out of range.
+/// as [`super::unresolved_member`], or an index is out of range, as
+/// [`super::valid_but_unusable`] says; Invalid, if an index is applied
+/// to a type that is no array.
 pub(crate) fn walk_members(
     vt: &Arc<VType>,
     members: &[Step],
@@ -1168,9 +1169,15 @@ pub(crate) fn walk_members(
                     match size {
                         None => {
                             if i < start {
-                                return invalid(format!(
-                                    "{what}: index {i} is before {start}"
-                                ));
+                                return super::valid_but_unusable(
+                                    &format!(
+                                        "{what}: index {i} is before {start}, \
+                                         the array's first index"
+                                    ),
+                                    super::INDEX_RANGE_BASIS,
+                                    super::INDEX_RANGE_CANT,
+                                    &format!("give an index from {start}"),
+                                );
                             }
                             need = i - start + 1;
                             stride = flat;
@@ -1178,10 +1185,18 @@ pub(crate) fn walk_members(
                         }
                         Some(size) => {
                             if !(start <= i && i < start + size) {
-                                return invalid(format!(
-                                    "{what}: index {i} is outside {start}..{}",
-                                    start + size - 1
-                                ));
+                                let last = start + size - 1;
+                                return super::valid_but_unusable(
+                                    &format!(
+                                        "{what}: index {i} is outside the \
+                                         array's indexes, {start} to {last}"
+                                    ),
+                                    super::INDEX_RANGE_BASIS,
+                                    super::INDEX_RANGE_CANT,
+                                    &format!(
+                                        "give an index from {start} to {last}"
+                                    ),
+                                );
                             }
                             flat = flat * size + i - start;
                             stride *= size;

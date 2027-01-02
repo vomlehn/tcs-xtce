@@ -180,10 +180,10 @@ fn a_derived_command_is_chosen_by_the_parts_assigned() {
 
 #[test]
 fn a_reference_to_no_part_of_the_argument_is_refused() {
-    // Each, and whether it is an issue: an index outside the type's, or
-    // applied to what is no array, is; a member or an argument that
-    // doesn't exist is a reference that names nothing, which no
-    // validation rule of XTCE requires to exist, and so is unsupported.
+    // Each, and whether it is an issue: an index applied to what is no
+    // array is; an index outside the type's, and a member or an argument
+    // that doesn't exist (a reference that names nothing), break no
+    // validation rule of XTCE, and so are unsupported.
     let cases: [(&str, &str, &str, bool); 9] = [
         (
             "AG",
@@ -192,7 +192,7 @@ fn a_reference_to_no_part_of_the_argument_is_refused() {
              has no member of that name",
             false,
         ),
-        ("AB", "x[2]", "index 2 of 'x' is outside its type", true),
+        ("AB", "x[2]", "index 2 of 'x' is outside its type", false),
         (
             "AB",
             "x.m",

@@ -17,8 +17,8 @@ use tcsxtce_parse::dynxtce::{Datum, Mission, NodeId};
 use tcsxtce_parse::model::Error;
 use tcsxtce_parse::setting::Spelling;
 use xtce::{
-    assert_invalid, assert_rejected, assert_unsupported, mission, resolved,
-    runtime, try_compile_with, Options,
+    assert_rejected, assert_unsupported, mission, resolved, runtime,
+    try_compile_with, Options,
 };
 
 /// Decodes container P with the run-time codec and gives some of its
@@ -340,45 +340,8 @@ fn a_boolean_names_a_parameter_by_its_strings() {
     }
 }
 
-#[test]
-fn values_that_cant_be_names_choose_no_indirect_entry() {
-    let kinds = [
-        (
-            r#"<FloatParameterType name="T"><FloatDataEncoding
-              sizeInBits="32"/></FloatParameterType>"#,
-            "chosen by float value",
-        ),
-        (
-            r#"<BinaryParameterType name="T"><BinaryDataEncoding><SizeInBits>
-              <FixedValue>8</FixedValue></SizeInBits></BinaryDataEncoding>
-              </BinaryParameterType>"#,
-            "chosen by binary value",
-        ),
-        (
-            r#"<RelativeTimeParameterType name="T"><Encoding>
-              <IntegerDataEncoding sizeInBits="8"/></Encoding>
-              </RelativeTimeParameterType>"#,
-            "chosen by time value",
-        ),
-        (
-            r#"<AggregateParameterType name="T"><MemberList>
-              <Member name="M" typeRef="U8"/></MemberList>
-              </AggregateParameterType>"#,
-            "chosen by aggregate value",
-        ),
-        (
-            r#"<ArrayParameterType name="T" arrayTypeRef="U8"><DimensionList>
-              <Dimension><StartingIndex><FixedValue>0</FixedValue>
-              </StartingIndex><EndingIndex><FixedValue>1</FixedValue>
-              </EndingIndex></Dimension></DimensionList>
-              </ArrayParameterType>"#,
-            "chosen by array value",
-        ),
-    ];
-    for (t, want) in kinds {
-        assert_invalid(&indirect(t, "T"), want);
-    }
-}
+// A selector whose values can't be names (a float, binary data, a time,
+// an array or an aggregate) is tested in valid_but_unusable.rs.
 
 #[test]
 fn an_indirect_entry_may_not_choose_a_checksum_field() {

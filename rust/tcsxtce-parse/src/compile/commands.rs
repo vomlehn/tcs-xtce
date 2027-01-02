@@ -2713,8 +2713,9 @@ impl<'a> Compiler<'a> {
     /// # Errors
     ///
     /// Invalid, if a step doesn't fit the type it is applied to, or the
-    /// part is an array or aggregate; Unsupported, for an index into an
-    /// array whose size or layout another value gives.
+    /// part is an array or aggregate; Unsupported, for an index outside
+    /// the array's indexes, as [`super::valid_but_unusable`] says, or an
+    /// index into an array whose size or layout another value gives.
     pub(super) fn assignment_part(
         &mut self,
         scope: &ArgScope<'a>,
@@ -2822,12 +2823,17 @@ impl<'a> Compiler<'a> {
                                 }
                                 None => format!("from {start}"),
                             };
-                            return invalid(format!(
-                                "{here}: index {i} of {so_far} is outside \
-                                 its type {}'s indexes{which}, {range}: \
-                                 give an index inside them",
-                                vt.key
-                            ));
+                            return super::valid_but_unusable(
+                                &format!(
+                                    "{here}: index {i} of {so_far} is \
+                                     outside its type {}'s indexes{which}, \
+                                     {range}",
+                                    vt.key
+                                ),
+                                super::INDEX_RANGE_BASIS,
+                                super::INDEX_RANGE_CANT,
+                                "give an index inside them",
+                            );
                         }
                     }
                     done.extend(rest[..n].iter().cloned());
