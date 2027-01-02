@@ -1337,6 +1337,96 @@ base type’s attributes, and <code>replace-or-merge</code>, Yamcs’s
 reading, are gone;
 <code>--match-implementation base-type-merge:yamcs</code> reads types as
 Yamcs does, and <code>tests/samples_check.py</code> uses it.</li>
+<li>Where the Element Description (CCSDS 660.1-G-2) contradicts the XTCE
+specification or schema, tcs-xtce follows the normative text, which the
+XTCE 1.3 specification makes the schema (clause 2 and 6.3), and each
+issue’s reading notes the conflict (the user’s decision P-1,
+2026-12-31). These open points are settled so, their options and their
+<code>tcsxtce-0</code> pins gone (P-2); giving one names it as unknown:
+<ul>
+<li><code>range-form</code> (contradictory 33): an alarm range without a
+<code>rangeForm</code> is of the outside form, the schema’s default; the
+pin <code>inside</code> is gone.</li>
+<li><code>boolean-strings</code> (contradictory 39): a boolean type’s
+default strings are <code>True</code> and <code>False</code>, the
+schema’s defaults, where the default took <code>true</code> and
+<code>false</code>; <code>lowercase</code> is gone. A value written
+<code>true</code> for a type without strings of its own is then an
+<code>xs:boolean</code> and not one of its strings, which
+<code>--resolve-open boolean-values</code> refuses by default;
+<code>boolean-values:either</code> takes it.</li>
+<li><code>name-characters</code> (contradictory 32): a name takes every
+character the schema’s <code>NameType</code> allows.</li>
+<li><code>sync-pattern-length</code> (contradictory 43): a sync pattern
+longer than its <code>patternLengthInBits</code> loses its leftmost
+bits, as the schema says.</li>
+<li><code>base-assignments</code> (contradictory 24): a
+<code>BaseMetaCommand</code> without an
+<code>ArgumentAssignmentList</code> assigns nothing, as the schema’s
+<code>minOccurs="0"</code> allows.</li>
+<li><code>enum-number</code> (contradictory 10): an enumeration’s value
+is one of its labels; a number that is no label is refused, where the
+pin <code>label-first</code> took it as a value, and
+<code>value-first</code> is gone. The refusal says to write the label
+(the one whose value the number is, where there is one). It is invalid
+where an <code>appinfo</code> makes the type a rule: an
+<code>initialValue</code> of a Parameter, an Argument, an aggregate
+Member or an enumerated type, and a ParameterToSet’s
+<code>NewValue</code>; and unsupported in an ArgumentAssignment’s
+<code>argumentValue</code>, a Comparison’s <code>value</code> and a
+ComparisonCheck’s <code>Value</code>, where only the schema’s
+documentation says it is a label.</li>
+<li><code>float-size</code> (contradictory 6): a float size the schema’s
+notes give only other formats, such as a 16-bit <code>TI</code> or a
+128-bit <code>IBM</code>, is refused as invalid, as the schema’s
+<code>appinfo</code> has the size checked against the format;
+<code>any-listed-size</code> is gone.</li>
+<li><code>abstract-packet</code> (contradictory 61): an abstract
+container or meta-command is never a packet; <code>pack</code> is gone,
+and with it <code>abstract-packet-check</code> (undefined 178), which
+only <code>pack</code> reached.</li>
+<li><code>command-container-base</code> (contradictory 25): a
+<code>CommandContainer</code> without a <code>BaseContainer</code>
+doesn’t extend its <code>BaseMetaCommand</code>’s container, where the
+default refused it. Yamcs’s reading, which <code>extend</code> gave, is
+<code>--match-implementation command-container-base:yamcs</code>.</li>
+<li><code>repeat-count</code> (contradictory 15): in an XTCE 1.3
+document a <code>RepeatEntry</code>’s <code>Count</code> is the number
+of entries, where the default refused it; <code>count-extra</code> is
+gone for XTCE 1.3. An XTCE 1.2 document’s <code>Count</code> is
+<code>--resolve-open repeat-count-12</code>’s, refused by default,
+<code>count-all</code> or <code>count-extra</code>, which adds one as
+the document is converted.</li>
+</ul></li>
+<li><code>path-short-name</code> (contradictory 89) is settled with no
+option: a <code>parameterRef</code> or <code>outputParameterRef</code>
+with an index or a member after a name of one character, such as
+<code>a[1]</code>, <code>q.w</code> or <code>S/a[1]</code>, is valid and
+read like any other reference, where the default refused it. Only the
+pattern of <code>ExpandedNameReferenceWithPathType</code> refuses it;
+the type’s annotation, the sibling
+<code>ExpandedNameReferenceNoPathType</code>, the specification’s Note
+on Names and the Element Description (3.3.3.2) allow it, and where
+normative texts conflict the Element Description breaks the tie (the
+user’s decision P-3). tcs-xtce excuses the pattern’s refusal of exactly
+this case, always; every other reference the pattern refuses is still
+refused. <code>path-short-name:reject</code> and
+<code>path-short-name:any-name</code> are gone.</li>
+<li>These open points are narrowed so, their other cases unchanged:
+<ul>
+<li><code>union-size</code> (incomplete 41): a matched container’s own
+<code>SizeInBits</code> that always holds its entries is its extent
+among the containers laid over one another, where the default refused
+it; only a size its entries may run past is still refused by
+default.</li>
+<li><code>command-base-other</code> (contradictory 80): a
+<code>CommandContainer</code> that extends another meta-command’s
+container than its <code>BaseMetaCommand</code>’s is refused as private
+to that meta-command whatever the reading, where <code>reject</code>
+named <code>named</code> as taking it; one that extends a container of a
+<code>CommandContainerSet</code> or of telemetry is still
+<code>reject</code> or <code>named</code>.</li>
+</ul></li>
 </ul>
 <h3 id="added">Added</h3>
 <ul>
