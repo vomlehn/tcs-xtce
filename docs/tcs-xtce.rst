@@ -5600,7 +5600,9 @@ Commands
    ``CommandContainer``, and a container a ``CommandContainer`` extends,
    is padded to its size only where it is itself the packet, not in its
    part of a command that extends it (``--resolve-open
-   base-size-pads``; see `reading-ambiguous-9`_). The
+   base-size-pads``), and a ``CommandContainer`` without a
+   ``BinaryEncoding`` has the size of the container it extends, read as
+   ``--resolve-open inherited-size`` says (`reading-ambiguous-9`_). The
    demo's ``Stamp`` includes
    ``Trailer``, which extends ``TrailerBase`` with a ``TrailerKind`` of
    7, which encoding writes, and is padded to 16 bytes, its

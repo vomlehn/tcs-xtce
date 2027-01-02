@@ -1249,6 +1249,15 @@ how to get the old behaviour back where there is a way.
   0.8.1 padded it; the new `--resolve-open base-size-pads:padded`, which
   `tcsxtce-0` takes, does so too, and `base-size-pads:reject` refuses a
   command whose base's size would pad its part.
+- A `CommandContainer` without a `BinaryEncoding` now has the size of
+  the container it extends, its base meta-command's `CommandContainer`
+  or a container of a `CommandContainerSet` or of telemetry, as the
+  Element Description's Table 4-19 says of containers and 4.4.5.2.3.4 c)
+  and 4.4.5.2.4.9 of `CommandContainer` inheritance, read as
+  `--resolve-open inherited-size` says: refused by default, where 0.8.1
+  gave it no size. A command's container is its packet, so
+  `whole-packet` gives it that size, counting the whole command; one a
+  command includes gets none under `whole-packet`, as before.
 - A `ParameterToSet` at `complete`, given or by default, on a
   meta-command with verifiers but no `CompleteVerifier` is no longer
   refused under `--resolve-open stage-without-verifier:reject`: the

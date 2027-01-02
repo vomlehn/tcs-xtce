@@ -223,3 +223,74 @@ fn an_included_containers_base_does_not_pad_its_part() {
         &[("Q", &[7, 0, 0, 0, 1, 0])],
     );
 }
+
+#[test]
+fn a_command_container_inherits_its_base_meta_commands_size() {
+    // Table 4-19, by 4.4.5.2.3.4 c) and 4.4.5.2.4.9: DC, with no
+    // BinaryEncoding, has BC's 32 bits, read as inherited-size says.
+    let doc = commands(&sized(32), "", "", "");
+    let err = resolved(&doc, "inherited-size:reject").unwrap_err();
+    assert!(err.contains("inherited-size:reject rejects it"), "{err}");
+    assert!(err.contains("meta-command /Sat/D"), "{err}");
+    let pads = "base-size-pads:not-padded";
+    // Its own entries, Y, padded to 32 bits from their start.
+    assert_packets(
+        &doc,
+        &format!("{pads},inherited-size:inherit-literally"),
+        &[("D", &[1, 2, 0, 0, 0])],
+    );
+    // None.
+    assert_packets(
+        &doc,
+        &format!("{pads},inherited-size:not-inherited"),
+        &[("D", &[1, 2])],
+    );
+    // The whole command, X too: a command's container is its packet.
+    assert_packets(
+        &doc,
+        &format!("{pads},inherited-size:whole-packet"),
+        &[("D", &[1, 2, 0, 0])],
+    );
+}
+
+#[test]
+fn a_command_container_inherits_an_extended_containers_size() {
+    // SC, with no BinaryEncoding, has Head's 32 bits.
+    let doc = commands("", "", &sized(32), "");
+    let err = resolved(&doc, "inherited-size:reject").unwrap_err();
+    assert!(err.contains("inherited-size:reject rejects it"), "{err}");
+    let pads = "base-size-pads:not-padded";
+    for (reading, s) in [
+        ("inherit-literally", &[7u8, 1, 0, 0, 0][..]),
+        ("not-inherited", &[7, 1][..]),
+        ("whole-packet", &[7, 1, 0, 0][..]),
+    ] {
+        assert_packets(
+            &doc,
+            &format!("{pads},inherited-size:{reading}"),
+            &[("S", s)],
+        );
+    }
+}
+
+#[test]
+fn an_included_command_container_inherits_its_bases_size() {
+    // DC, which P includes, has BC's 32 bits: its own Y under
+    // inherit-literally; none under not-inherited, nor under whole-packet,
+    // as DC isn't P's packet (Q-dp-25).
+    let doc = commands(&sized(32), "", "", "");
+    let err = resolved(&doc, "inherited-size:reject").unwrap_err();
+    assert!(err.contains("inherited-size:reject rejects it"), "{err}");
+    let pads = "base-size-pads:not-padded";
+    for (reading, p) in [
+        ("inherit-literally", &[1u8, 2, 0, 0, 0][..]),
+        ("not-inherited", &[1, 2][..]),
+        ("whole-packet", &[1, 2][..]),
+    ] {
+        assert_packets(
+            &doc,
+            &format!("{pads},inherited-size:{reading}"),
+            &[("P", p)],
+        );
+    }
+}

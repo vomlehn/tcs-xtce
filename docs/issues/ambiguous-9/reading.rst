@@ -20,7 +20,19 @@
    from the packet's start, and gives a repeated copy of a container and
    a container a command includes or extends no size, as neither is a
    packet and tcs-xtce 0 gave them none, so that its pin reproduces
-   0.8.1 (the user's decision Q-dp-25, 2027-01-01).
+   0.8.1 (the user's decision Q-dp-25, 2027-01-01). A meta-command's
+   ``CommandContainer`` without a ``BinaryEncoding`` has the size of the
+   container it extends, its base meta-command's ``CommandContainer`` or
+   another its ``BaseContainer`` names, read as ``inherited-size`` says;
+   as a command's container is its packet, ``whole-packet`` gives it that
+   size, counting the whole command, where one a command includes gets
+   none. Why no option: the Element Description says that
+   MetaCommand/CommandContainer inheritance follows the same rules as
+   container inheritance (660.1-G-2, 4.4.5.2.3.4 c), p. 4-164, and
+   4.4.5.2.4.9, p. 4-168), its Table 4-20's ``CommandContainer`` row
+   that the container is "inherited like other containers" (quoted), and
+   so Table 4-19's size rule holds for it too (reported to the user,
+   2027-01-01).
 
    A base's own ``SizeInBits`` doesn't pad the base's part inside a
    derived container, telemetry's or a command's: the derived

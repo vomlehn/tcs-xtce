@@ -638,7 +638,7 @@ impl<'a> Compiler<'a> {
     ///
     /// That BinaryEncoding, if any, and the key of the SpaceSystem of the
     /// container that has it.
-    fn sized_in(&self, key: &Key, tc: bool) -> (Bin<'a>, Key) {
+    pub(crate) fn sized_in(&self, key: &Key, tc: bool) -> (Bin<'a>, Key) {
         let table = self.container_table(tc);
         let (mut path, mut sc) = table.get(key).unwrap().clone();
         let mut seen = vec![key.clone()];
@@ -714,7 +714,55 @@ impl<'a> Compiler<'a> {
     ) -> Result<Sizing<'a>> {
         let (path, sc) = self.container_table(tc).get(key).unwrap().clone();
         let derived = sc.base_container.is_some();
-        if let Some(be) = &sc.binary_encoding {
+        let found = self.sized_in(key, tc);
+        self.read_sizing(
+            sc.binary_encoding.as_ref(),
+            path,
+            derived,
+            found,
+            where_,
+            whole,
+        )
+    }
+
+    /// Reads what the SizeInBits that sizes a container counts, as
+    /// [`Compiler::sizing`] says, once the BinaryEncoding that has it is
+    /// found: a telemetry container's, or a command's CommandContainer's,
+    /// which the Element Description's Table 4-19 (p. 4-153) sizes by the
+    /// same rules, as 4.4.5.2.3.4 c) (p. 4-164) and 4.4.5.2.4.9 (p.
+    /// 4-168) of 660.1-G-2 say of CommandContainer inheritance.
+    ///
+    /// # Arguments
+    ///
+    /// * `own`     - The container's own BinaryEncoding, if it has one.
+    /// * `path`    - The key of the SpaceSystem the container is in.
+    /// * `derived` - Whether it has a base, whose entries come first.
+    /// * `found`   - The BinaryEncoding that sizes it, its own or the
+    ///               first of its bases' up its chain, and the key of the
+    ///               SpaceSystem that one is written in.
+    /// * `where_`  - What it is, for the refusal.
+    /// * `whole`   - Whether `whole-packet` gives it an inherited size:
+    ///               false for one that isn't a packet.
+    ///
+    /// # Returns
+    ///
+    /// The BinaryEncoding, the key of the SpaceSystem it is written in,
+    /// and whether its size counts the container's own entries only.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, where `inherited-size:reject` refuses an inherited
+    /// size.
+    pub(crate) fn read_sizing(
+        &self,
+        own: Bin<'a>,
+        path: Key,
+        derived: bool,
+        found: (Bin<'a>, Key),
+        where_: &str,
+        whole: bool,
+    ) -> Result<Sizing<'a>> {
+        if let Some(be) = own {
             let sizes = be.size_in_bits.is_some() && !has_transform(Some(be));
             return Ok(Sizing {
                 be: Some(be),
@@ -722,7 +770,7 @@ impl<'a> Compiler<'a> {
                 own: derived && sizes,
             });
         }
-        let (be, bpath) = self.sized_in(key, tc);
+        let (be, bpath) = found;
         let sizes =
             be.is_some_and(|b| b.size_in_bits.is_some()) && !has_transform(be);
         if !derived || !sizes {

@@ -16,7 +16,7 @@ use super::checks::edc_items;
 use super::container_segments::SegCond;
 use super::containers::{
     be_sizes, check_tail, has_transform, holds_entries, included_sized,
-    inherits_entries, EndSized, Indirect, Measure, SegRef, Segs,
+    inherits_entries, EndSized, Indirect, Measure, SegRef, Segs, Sizing,
 };
 use super::criteria::BoolForm;
 use super::criteria::{
@@ -2228,15 +2228,23 @@ impl<'a> Compiler<'a> {
                 // those it extends (the user's decision Q-dp-4,
                 // 2026-12-31, on 660.1-G-2, 9.3.2.5, p. 9-7, whose
                 // PWHTMRPacket is such a command): from a Mark at their
-                // start, from which its end is measured too.
-                let own_mark = (inherits && be_sizes(be)).then(|| {
+                // start, from which its end is measured too. Without a
+                // BinaryEncoding, it has the size of the container it
+                // extends, as the Element Description's Table 4-19 says
+                // of containers and 4.4.5.2.3.4 c) and 4.4.5.2.4.9 of
+                // CommandContainers, read as inherited-size says; as a
+                // command's container is its packet, whole-packet gives
+                // it that size (ambiguous 9).
+                let derived = base.is_some() || matches!(cb, CcBase::Shared(_));
+                let sz = self.cc_sizing(key, be, path, derived, &what, true)?;
+                let own_mark = (inherits && sz.own).then(|| {
                     let id = self.next_id();
                     prefix.push(Item::Mark(Mark { id }));
                     id
                 });
                 let own = self.tc_items(
                     &entries,
-                    be,
+                    sz.be,
                     &scope,
                     path,
                     &where_,
@@ -2250,8 +2258,8 @@ impl<'a> Compiler<'a> {
                 node.get_mut(&mut self.recs).items = prefix;
                 let all = node.all_items(&self.recs);
                 let at = Measure::from(0, own_mark);
-                let pad =
-                    self.tc_size_pad(be, &all, at, &where_, &values, path)?;
+                let pad = self
+                    .tc_size_pad(sz.be, &all, at, &where_, &values, &sz.path)?;
                 self.place_mc_pad(node, key, pad);
             }
         }
@@ -4513,6 +4521,121 @@ impl<'a> Compiler<'a> {
         self.mc_extended.as_ref().unwrap()
     }
 
+    /// Finds the SizeInBits that sizes a meta-command's CommandContainer,
+    /// and what it counts, as [`Compiler::read_sizing`] reads it: its own,
+    /// or, without a BinaryEncoding, the one it inherits from the
+    /// container it extends, as the Element Description's Table 4-19 (p.
+    /// 4-153) says of containers and 4.4.5.2.3.4 c) (p. 4-164) and
+    /// 4.4.5.2.4.9 (p. 4-168) of CommandContainer inheritance, read as
+    /// `--resolve-open inherited-size` says (ambiguous 9). Under
+    /// `--match-implementation container-size:yamcs`, which leaves a
+    /// command container's size out, none is inherited.
+    ///
+    /// # Arguments
+    ///
+    /// * `key`     - The meta-command's key.
+    /// * `be`      - Its CommandContainer's BinaryEncoding.
+    /// * `path`    - The key of the SpaceSystem it is in.
+    /// * `derived` - Whether its container extends another.
+    /// * `what`    - What it is, for the refusal.
+    /// * `whole`   - Whether `whole-packet` gives it an inherited size:
+    ///               true for a command's own container, its packet;
+    ///               false for one a command includes (the user's
+    ///               decision Q-dp-25, 2027-01-01).
+    ///
+    /// # Returns
+    ///
+    /// The size, as [`Compiler::read_sizing`] gives it.
+    ///
+    /// # Errors
+    ///
+    /// Unsupported, where `inherited-size:reject` refuses an inherited
+    /// size; Invalid, if a reference names nothing.
+    fn cc_sizing(
+        &self,
+        key: &Key,
+        be: Bin<'a>,
+        path: &Key,
+        derived: bool,
+        what: &str,
+        whole: bool,
+    ) -> Result<Sizing<'a>> {
+        let found = if be.is_some()
+            || self.resolve.departs("container-size").is_some()
+        {
+            (be, path.clone())
+        } else {
+            self.cc_sized(key)?
+        };
+        self.read_sizing(be, path.clone(), derived, found, what, whole)
+    }
+
+    /// Finds the BinaryEncoding that sizes a meta-command's
+    /// CommandContainer, as Table 4-19 gives it: its own, if it has one;
+    /// else that of the container it extends, found the same way up the
+    /// chain of what each extends: a meta-command's CommandContainer,
+    /// through BaseMetaCommands without one, or a container of a
+    /// CommandContainerSet or of telemetry, whose own chain
+    /// [`Compiler::sized_in`] follows.
+    ///
+    /// # Arguments
+    ///
+    /// * `key` - The meta-command's key.
+    ///
+    /// # Returns
+    ///
+    /// The BinaryEncoding, if any, and the key of the SpaceSystem it is
+    /// written in.
+    ///
+    /// # Errors
+    ///
+    /// Invalid, if a reference names nothing.
+    fn cc_sized(&self, key: &Key) -> Result<(Bin<'a>, Key)> {
+        let yamcs = self.resolve.departs("command-container-base").is_some();
+        let mut seen: Vec<Key> = Vec::new();
+        let mut at = key.clone();
+        loop {
+            let (path, mc) = self.mcs.get(&at).unwrap().clone();
+            if seen.contains(&at) {
+                // A loop of BaseMetaCommands is refused where their
+                // arguments are collected.
+                return Ok((None, path));
+            }
+            seen.push(at.clone());
+            let base = match &mc.base_meta_command {
+                Some(b) => Some(self.mc_key(&b.meta_command_ref, &path)?),
+                None => None,
+            };
+            let next = match &mc.command_container {
+                // Without one, it has its BaseMetaCommand's.
+                None => base,
+                Some(cc) => {
+                    if let Some(be) = &cc.binary_encoding {
+                        return Ok((Some(be), path));
+                    }
+                    match &cc.base_container {
+                        Some(b) => {
+                            match self.mcc_key(&b.container_ref, &path)? {
+                                Some(k) => Some(self.mc_containers[&k].clone()),
+                                None => {
+                                    let k =
+                                        self.tc_key(&b.container_ref, &path)?;
+                                    return Ok(self.sized_in(&k, true));
+                                }
+                            }
+                        }
+                        None if yamcs => base,
+                        None => None,
+                    }
+                }
+            };
+            let Some(next) = next else {
+                return Ok((None, path));
+            };
+            at = next;
+        }
+    }
+
     /// Finds what a meta-command's CommandContainer extends.
     ///
     /// # Arguments
@@ -4736,7 +4859,10 @@ impl<'a> Compiler<'a> {
             // Read as the meta-command's own packet is (contradictory 25).
             bkey = None;
         }
-        match (self.cc_base(cc, &path, &what)?, &bkey) {
+        let cb = self.cc_base(cc, &path, &what)?;
+        // Whether it extends a container, whose entries come first.
+        let derived = bkey.is_some() || matches!(cb, CcBase::Shared(_));
+        match (cb, &bkey) {
             (CcBase::Shared(sh), _) => inner.extend(
                 self.tc_include(&sh, &scope, where_, values, &stack, true)?,
             ),
@@ -4796,15 +4922,30 @@ impl<'a> Compiler<'a> {
         let entries = tc_entries(cc);
         let mid = values.len();
         let mut own_mark = None;
+        // The size that sizes it: its own, or, one a command includes
+        // having none, the one it inherits from the container it extends,
+        // read as inherited-size says, with none under whole-packet, as it
+        // isn't the packet (the user's decision Q-dp-25, 2027-01-01). One
+        // a CommandContainer extends has its own alone, which pads it only
+        // as base-size-pads says.
+        let sz = if assign {
+            self.cc_sizing(key, be, &path, derived, &what, false)?
+        } else {
+            Sizing {
+                be,
+                path: path.clone(),
+                own: derived && be_sizes(be),
+            }
+        };
         if own {
             inner.extend(self.own_entries_transformed(
                 &entries, be, &scope, &path, where_, values, &stack, key,
             )?);
         } else {
-            own_mark = self.own_tc_mark(inherits && be_sizes(be), &mut inner);
+            own_mark = self.own_tc_mark(inherits && sz.own, &mut inner);
             inner.extend(self.tc_items(
                 &entries,
-                be,
+                sz.be,
                 &scope,
                 &path,
                 where_,
@@ -4826,6 +4967,13 @@ impl<'a> Compiler<'a> {
                 bools: BoolForm::XsBoolean,
             },
         )?);
+        if be.is_none() {
+            // A size it inherits, under inherited-size:inherit-literally.
+            let at = Measure::from(m, own_mark);
+            let pad =
+                self.tc_size_pad(sz.be, &inner, at, where_, values, &sz.path)?;
+            inner.extend(pad);
+        }
         let name = format!("the CommandContainer of {}", qname(key));
         let mut out = self.pad_and_wrap(
             if own { None } else { be },
