@@ -15,10 +15,13 @@
     names a parameter only another ``ParameterRef`` includes.
     ``--resolve-open parameter-set-ref:also-here`` makes the name had
     already an issue in the document, and follows a ``ParameterRef``
-    naming another to the parameter at the end of the chain, refusing a
-    chain that loops, naming each link. The run-time codec's lookups by
-    name (``Mission::parameter`` and the like) find a parameter by its own
-    path only.
+    naming another to the parameter at the end of the chain. Under either
+    reading, a chain that loops is refused as a loop, naming each link,
+    as is a ``ParameterRef`` that names the name it gives itself, such as
+    ``parameterRef="/Sat/X"`` in SpaceSystem ``Sat``, a loop of one link:
+    neither reaches a parameter, and what XTCE leaves open doesn't arise.
+    The run-time codec's lookups by name (``Mission::parameter`` and the
+    like) find a parameter by its own path only.
 
     Why the parameter is found there with no option: the schema says a
     ``ParameterRef`` is used "to include a Parameter defined in another

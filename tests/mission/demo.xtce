@@ -522,9 +522,13 @@
           </Variable>
         </StringDataEncoding>
       </StringParameterType>
-      <!-- A terminator of one zero byte is a zero code unit of UTF-16. -->
+      <!-- A terminator of one zero byte is a zero code unit of UTF-16.
+           byteOrder says the order UTF-16LE has already: without it, the
+           schema's default, mostSignificantByteFirst, would contradict the
+           character set (contradictory 1). -->
       <StringParameterType name="Utf16LeName">
-        <StringDataEncoding encoding="UTF-16LE">
+        <StringDataEncoding encoding="UTF-16LE"
+          byteOrder="leastSignificantByteFirst">
           <SizeInBits>
             <Fixed><FixedValue>64</FixedValue></Fixed>
             <TerminationChar>00</TerminationChar>

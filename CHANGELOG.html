@@ -1519,7 +1519,10 @@ parameter “into this SpaceSystem ParameterSet” (undefined 69, in <a
 href="https://vomlehn.github.io/tcs-xtce/docs/xtce-issues.html">the
 issues document</a>). <code>ignore</code>, tcs-xtce 0’s reading, under
 which a <code>ParameterRef</code> had no effect on names, is gone, so
-<code>all:tcsxtce-0</code> now finds the parameter through it.</li>
+<code>all:tcsxtce-0</code> now finds the parameter through it. A
+<code>ParameterRef</code> that names the name it gives itself, a loop of
+one link, or a chain of them that loops, is refused as a loop, naming
+each link, under either reading.</li>
 <li><code>--resolve-open alarm-reevaluation</code> loses its reading
 <code>same-packet</code>, tcs-xtce 0’s, which judged an alarm or
 <code>ValidityCondition</code> with its own packet’s values alone,
