@@ -6861,10 +6861,13 @@ fn this_in_calibrator(
     res: &crate::resolve::Resolutions,
     where_: &str,
 ) -> Result<Calibrator> {
-    let raw = "to use the raw value being calibrated, write \
+    let raw = "to use the raw value being calibrated where the type \
+               belongs to one parameter, write \
                <ParameterInstanceRefOperand parameterRef=\"NAME\" \
                useCalibratedValue=\"false\"/> in its place, NAME being the \
-               parameter calibrated, or give \u{1}--match-implementation \
+               parameter calibrated; for an argument's type, a type shared \
+               by several parameters, or a member's or element's, or \
+               instead, give \u{1}--match-implementation \
                calibrator-this:yamcs to read the operand as that raw \
                value, as Yamcs does";
     if res.is("calibrated-self", "circular") {

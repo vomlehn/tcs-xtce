@@ -235,6 +235,11 @@ fn each_place_is_refused_without_the_departure() {
     // And so for the mission's argument type, which no parameter uses.
     let e = runtime_of(&doc(), &[]).map(|_| ()).unwrap_err();
     assert!(e.contains("type /Sat/ALin"), "{e}");
+    // The advice says naming the raw value with a parameter reference fits
+    // a type one parameter uses, not an argument's type, where only the
+    // departure helps.
+    assert!(e.contains("where the type belongs to one parameter"), "{e}");
+    assert!(e.contains("for an argument's type"), "{e}");
     let opts = Options::current(FLAGS);
     let e = try_compile_with(&[&doc()], &opts).unwrap_err().to_string();
     assert!(e.contains("calibrated-self:reject"), "{e}");
