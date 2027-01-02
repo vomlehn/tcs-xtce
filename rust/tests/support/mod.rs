@@ -1,6 +1,8 @@
 //! What the tcs-xtce crate's integration tests share: where the repository
-//! is, running the C compiler and Python on generated code, and running
-//! the command line on a document of any XTCE version.
+//! is, running the C compiler and Python on generated code, running the
+//! command line on a document of any XTCE version, and decoding and
+//! encoding a table of packet cases in the generated Rust, C and Python
+//! and the run-time codec, printing each the same way.
 //!
 //! Each test file that uses it says `mod support;`, and not every one uses
 //! all of it.
@@ -8,6 +10,9 @@
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use tcsxtce::packet::Packet;
+use tcsxtce_parse::buffer::Buffer;
+use tcsxtce_parse::dynxtce::{self, Datum};
 
 /// The reader of the demo mission's readings, shared with tcsxtce-parse's
 /// tests.
@@ -284,6 +289,220 @@ pub fn unhex(h: &str) -> Vec<u8> {
         .map(|i| u8::from_str_radix(&h[i..i + 2], 16).unwrap())
         .collect()
 }
+
+/// Turns bytes into hexadecimal text.
+///
+/// # Arguments
+///
+/// * `b` - The bytes.
+///
+/// # Returns
+///
+/// Two lower-case hex digits for each.
+pub fn hex_of(b: &[u8]) -> String {
+    b.iter().map(|x| format!("{x:02x}")).collect()
+}
+
+/// Reads a document of the shared test missions.
+///
+/// # Arguments
+///
+/// * `file` - Its file name, in `tests/mission` at the top of the
+///            repository.
+///
+/// # Returns
+///
+/// The document's text.
+///
+/// # Panics
+///
+/// If it can't be read.
+pub fn mission_text(file: &str) -> String {
+    std::fs::read_to_string(top().join("tests/mission").join(file)).unwrap()
+}
+
+/// Shows a packet case's values as the case tables print them, as
+/// [`rust_line`], [`codec_line`] and [`PY_CASES`] do.
+///
+/// # Arguments
+///
+/// * `values` - The values, each absent one `None`.
+///
+/// # Returns
+///
+/// Them, separated by spaces, absent ones as `-`.
+pub fn shown(values: &[Option<u8>]) -> String {
+    values
+        .iter()
+        .map(|v| v.map_or("-".to_string(), |v| v.to_string()))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Decodes a case's bytes with a generated Rust packet type and encodes
+/// the value the case gives.
+///
+/// # Arguments
+///
+/// * `hex`    - The bytes, as hex.
+/// * `value`  - The packet the case's values make.
+/// * `values` - Gives a decoded packet's values.
+///
+/// # Returns
+///
+/// The line: the values decoded, as [`shown`] shows them, or the kind of
+/// the failure; a space; and the bytes encoding gives, as hex, or the
+/// kind of the failure.
+pub fn rust_line<P: Packet>(
+    hex: &str,
+    value: &P,
+    values: impl Fn(&P) -> Vec<Option<u8>>,
+) -> String {
+    let decoded = match P::decode(&unhex(hex)) {
+        Ok(p) => shown(&values(&p)),
+        Err(e) => e.kind().to_string(),
+    };
+    let encoded = match value.to_bytes() {
+        Ok(b) => hex_of(&b),
+        Err(e) => e.kind().to_string(),
+    };
+    format!("{decoded} {encoded}")
+}
+
+/// Decodes a case's bytes with the run-time codec and encodes the values
+/// it gives, printing as [`rust_line`] does.
+///
+/// # Arguments
+///
+/// * `m`      - The mission.
+/// * `path`   - The container's path, as `/Demo/Outer`.
+/// * `names`  - Its entries' names, in the order of the values.
+/// * `hex`    - The bytes, as hex.
+/// * `values` - The case's values, each absent one `None`.
+///
+/// # Returns
+///
+/// The line.
+///
+/// # Panics
+///
+/// If the container or an entry isn't found, a value decoded isn't an
+/// integer of 8 bits, or the codec fails other than on the packet.
+pub fn codec_line(
+    m: &dynxtce::Mission,
+    path: &str,
+    names: &[&str],
+    hex: &str,
+    values: &[Option<u8>],
+) -> String {
+    let node = m.container(m.top(), path).unwrap();
+    let mut scratch = m.scratch();
+    let decoded = match m.unpack(node, &unhex(hex), &mut scratch) {
+        Ok(_) => {
+            let mut store = m.store();
+            store.commit(&scratch).unwrap();
+            let got: Vec<Option<u8>> = names
+                .iter()
+                .map(|n| match store.get(m.entry(node, n).unwrap()) {
+                    Some(Datum::Int(v)) => Some(u8::try_from(v).unwrap()),
+                    None => None,
+                    Some(d) => panic!("{path}: {n} is {d:?}"),
+                })
+                .collect();
+            shown(&got)
+        }
+        Err(dynxtce::RunError::Packet(e)) => e.kind().to_string(),
+        Err(e) => panic!("{path} {hex}: {e}"),
+    };
+    let mut store = m.store();
+    for (n, v) in names.iter().zip(values) {
+        if let Some(v) = v {
+            let slot = m.entry(node, n).unwrap();
+            store.set(slot, Datum::Int(i128::from(*v))).unwrap();
+        }
+    }
+    let mut out = Buffer::with_capacity(16);
+    let encoded = match m.pack(node, &store, &mut out) {
+        Ok(b) => hex_of(b),
+        Err(dynxtce::RunError::Packet(e)) => e.kind().to_string(),
+        Err(e) => panic!("{path} {hex}: {e}"),
+    };
+    format!("{decoded} {encoded}")
+}
+
+/// Writes packet cases as a Python list `CASES` of (container, hex,
+/// values), for [`PY_CASES`].
+///
+/// # Arguments
+///
+/// * `cases` - Each case's container name, bytes as hex, and values,
+///             each absent one `None`.
+///
+/// # Returns
+///
+/// The assignment to `CASES`.
+pub fn python_cases<'a>(
+    cases: impl IntoIterator<Item = (&'a str, &'a str, &'a [Option<u8>])>,
+) -> String {
+    let rows: Vec<String> = cases
+        .into_iter()
+        .map(|(name, hex, values)| {
+            let v: Vec<String> = values
+                .iter()
+                .map(|v| v.map_or("None".to_string(), |v| v.to_string()))
+                .collect();
+            format!("({name:?}, {hex:?}, [{}])", v.join(", "))
+        })
+        .collect();
+    format!("CASES = [{}]\n", rows.join(", "))
+}
+
+/// The Python that decodes each packet case with the generated module
+/// `sat` and encodes the value it gives, printing as [`rust_line`] does.
+/// `FIELDS`, a dict of each container's Python field names in the order
+/// of the values, and `CASES`, as [`python_cases`] writes it, are put
+/// before it.
+pub const PY_CASES: &str = r#"import sat
+from tcsxtce import packet as pk
+for name, hexs, values in CASES:
+    cls = getattr(sat, name)
+    fields = FIELDS[name]
+    try:
+        p = cls.decode(bytes.fromhex(hexs))
+        got = [getattr(p, f) for f in fields]
+        decoded = " ".join("-" if v is None else str(v) for v in got)
+    except pk.PacketError as e:
+        decoded = e.kind
+    try:
+        encoded = cls(**dict(zip(fields, values))).to_bytes().hex()
+    except pk.PacketError as e:
+        encoded = e.kind
+    print(decoded, encoded)
+"#;
+
+/// C that prints bytes as lower-case hex, then a newline, for a test's
+/// program to put before its own code.
+pub const C_BYTES: &str = r#"
+static void bytes(const uint8_t *buf, size_t len)
+{
+	size_t i;
+	for (i = 0; i < len; i++)
+		printf("%02x", (unsigned)buf[i]);
+	printf("\n");
+}
+"#;
+
+/// C that prints an optional value, a space before it, as [`shown`]
+/// shows it: the value, or `-` where it is absent.
+pub const C_OPT: &str = r#"
+static void opt(bool has, unsigned v)
+{
+	if (has)
+		printf(" %u", v);
+	else
+		printf(" -");
+}
+"#;
 
 /// The namespace of XTCE 1.1, which tcs-xtce refuses.
 pub const NS11: &str = "http://www.omg.org/space/xtce";

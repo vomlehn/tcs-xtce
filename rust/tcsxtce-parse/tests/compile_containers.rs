@@ -19,8 +19,8 @@ use tcsxtce_parse::text::wire_cap;
 use xtce::{
     agg, aggregate, aggregate_mission, array, array_mission, assert_invalid,
     assert_refused_as, assert_unsupported, compile, criterion, dim, dynamic,
-    dynamic_with, field_names, field_vt, first, fixed, int, kind, mission,
-    resolved, try_compile_with, Options, COUNT_THEN_ARRAY,
+    dynamic_with, field_names, field_vt, first, fixed, fixed_size as size, int,
+    kind, mission, resolved, try_compile_with, Options, COUNT_THEN_ARRAY,
 };
 
 // --- documents ----------------------------------------------------------
@@ -72,14 +72,6 @@ fn container_mission(record: &str, entry: &str) -> String {
 /// Builds a RepeatEntry of N copies.
 fn repeat() -> String {
     format!("<RepeatEntry><Count>{}</Count></RepeatEntry>", dynamic("N"))
-}
-
-/// Builds a container's BinaryEncoding of a fixed size.
-fn size(bits: i64) -> String {
-    format!(
-        "<BinaryEncoding><SizeInBits><FixedValue>{bits}</FixedValue>\
-         </SizeInBits></BinaryEncoding>"
-    )
 }
 
 /// Builds an EntryList.

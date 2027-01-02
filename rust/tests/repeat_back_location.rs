@@ -24,7 +24,7 @@ use tcs_xtce::emit::{c, python};
 use tcsxtce::packet::Packet;
 use tcsxtce_parse::buffer::Buffer;
 use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
-use xtce::{compile_with, mission, Options};
+use xtce::{compile_with, fixed_size, mission, Options};
 
 /// The readings of the other issues the mission reaches: the Count is the
 /// number of copies (contradictory 15), encoding takes a value for each
@@ -113,10 +113,7 @@ fn one(size: i64, from: &str, place: &str, count: &str, after: &str) -> String {
     let be = if size == 0 {
         String::new()
     } else {
-        format!(
-            "<BinaryEncoding><SizeInBits><FixedValue>{size}</FixedValue>\
-             </SizeInBits></BinaryEncoding>"
-        )
+        fixed_size(size)
     };
     mission(
         &format!(

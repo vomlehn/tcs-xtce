@@ -25,11 +25,12 @@ mod support;
 #[path = "mission/union_size.rs"]
 mod declared;
 
-use support::{run_c, run_python, top};
+use support::{
+    codec_line, mission_text, python_cases, run_c, run_python, rust_line,
+    C_BYTES, C_OPT, PY_CASES,
+};
 use tcs_xtce::emit::{c, python};
-use tcsxtce::packet::Packet;
-use tcsxtce_parse::buffer::Buffer;
-use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
+use tcsxtce_parse::dynxtce::{self, Resolutions};
 use tcsxtce_parse::model::Error;
 use tcsxtce_parse::setting::Spelling;
 use xtce::{compile_with, try_compile_with, Options};
@@ -121,60 +122,13 @@ fn want() -> Vec<&'static str> {
     CASES.iter().map(|c| c.3).collect()
 }
 
-/// Shows values as the tests print them.
-///
-/// # Arguments
-///
-/// * `values` - The values, each absent one `None`.
-///
-/// # Returns
-///
-/// Them, separated by spaces, absent ones as `-`.
-fn shown(values: &[Option<u8>]) -> String {
-    values
-        .iter()
-        .map(|v| v.map_or("-".to_string(), |v| v.to_string()))
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// Turns hex into bytes.
-///
-/// # Arguments
-///
-/// * `hex` - Pairs of hex digits.
-///
-/// # Returns
-///
-/// The bytes.
-fn hex_bytes(hex: &str) -> Vec<u8> {
-    (0..hex.len())
-        .step_by(2)
-        .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
-        .collect()
-}
-
-/// Turns bytes into hex.
-///
-/// # Arguments
-///
-/// * `b` - The bytes.
-///
-/// # Returns
-///
-/// Two lower-case hex digits for each.
-fn hex_of(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
-}
-
 /// Reads the mission.
 ///
 /// # Returns
 ///
 /// The document's text.
 fn doc() -> String {
-    std::fs::read_to_string(top().join("tests/mission/union-size.xtce"))
-        .unwrap()
+    mission_text("union-size.xtce")
 }
 
 #[test]
@@ -197,34 +151,6 @@ fn reject_refuses_a_matched_container_size_its_entries_may_run_past() {
     ] {
         assert!(got.contains(part), "{part:?} not in {got}");
     }
-}
-
-/// Decodes a case's bytes with a generated Rust packet type and encodes
-/// the value the case gives, printing as [`want`] does.
-///
-/// # Arguments
-///
-/// * `hex`    - The bytes, as hex.
-/// * `value`  - The packet the case's values make.
-/// * `values` - Gives a decoded packet's values.
-///
-/// # Returns
-///
-/// The line.
-fn rust_line<P: Packet>(
-    hex: &str,
-    value: &P,
-    values: impl Fn(&P) -> Vec<Option<u8>>,
-) -> String {
-    let decoded = match P::decode(&hex_bytes(hex)) {
-        Ok(p) => shown(&values(&p)),
-        Err(e) => e.kind().to_string(),
-    };
-    let encoded = match value.to_bytes() {
-        Ok(b) => hex_of(&b),
-        Err(e) => e.kind().to_string(),
-    };
-    format!("{decoded} {encoded}")
 }
 
 #[test]
@@ -264,52 +190,18 @@ fn the_generated_rust_follows_declared_size() {
     assert_eq!(got, want());
 }
 
-/// The Python that decodes each case and encodes the value it gives,
-/// printing as [`want`] does. `CASES` is put before it.
-const SCRIPT: &str = r#"import sat
-from tcsxtce import packet as pk
-FIELDS = {"Outer": ("h", "k", "a", "b", "c", "tail"),
+/// Each container's Python field names, in the order of [`NAMES`], for
+/// [`PY_CASES`].
+const FIELDS: &str = r#"FIELDS = {"Outer": ("h", "k", "a", "b", "c", "tail"),
           "Given": ("n", "gk", "ga", "gb", "gc", "gtail")}
-for name, hexs, values in CASES:
-    cls = getattr(sat, name)
-    fields = FIELDS[name]
-    try:
-        p = cls.decode(bytes.fromhex(hexs))
-        got = [getattr(p, f) for f in fields]
-        decoded = " ".join("-" if v is None else str(v) for v in got)
-    except pk.PacketError as e:
-        decoded = e.kind
-    try:
-        encoded = cls(**dict(zip(fields, values))).to_bytes().hex()
-    except pk.PacketError as e:
-        encoded = e.kind
-    print(decoded, encoded)
 "#;
-
-/// Writes [`CASES`] as a Python list of (container, hex, values).
-///
-/// # Returns
-///
-/// The assignment to `CASES`.
-fn python_cases() -> String {
-    let rows: Vec<String> = CASES
-        .iter()
-        .map(|(name, hex, values, _)| {
-            let v: Vec<String> = values
-                .iter()
-                .map(|v| v.map_or("None".to_string(), |v| v.to_string()))
-                .collect();
-            format!("({name:?}, {hex:?}, [{}])", v.join(", "))
-        })
-        .collect();
-    format!("CASES = [{}]\n", rows.join(", "))
-}
 
 #[test]
 fn the_generated_python_follows_declared_size() {
     let m = compile_with(&[&doc()], &Options::current(DECLARED));
     let code = python::emit(&m, "union-size.xtce").unwrap();
-    let script = format!("{}{SCRIPT}", python_cases());
+    let rows = CASES.iter().map(|(name, hex, v, _)| (*name, *hex, &v[..]));
+    let script = format!("{FIELDS}{}{PY_CASES}", python_cases(rows));
     let Some(out) = run_python(&code, &script) else {
         return;
     };
@@ -317,15 +209,9 @@ fn the_generated_python_follows_declared_size() {
 }
 
 /// The C program: for each case, decodes its bytes and encodes the value
-/// it gives, printing as [`want`] does.
+/// it gives, printing as [`want`] does. [`C_BYTES`] and [`C_OPT`] are put
+/// before it.
 const C_MAIN: &str = r#"
-static void bytes(const uint8_t *buf, size_t len)
-{
-	size_t i;
-	for (i = 0; i < len; i++)
-		printf("%02x", (unsigned)buf[i]);
-	printf("\n");
-}
 
 static const char *kind(const xtce_pk_error *e)
 {
@@ -339,14 +225,6 @@ static const char *kind(const xtce_pk_error *e)
 	default:
 		return "other";
 	}
-}
-
-static void opt(bool has, unsigned v)
-{
-	if (has)
-		printf(" %u", v);
-	else
-		printf(" -");
 }
 
 static void outer(const char *hex, const sat_Outer *v)
@@ -422,65 +300,10 @@ int main(void)
 fn the_generated_c_follows_declared_size() {
     let m = compile_with(&[&doc()], &Options::current(DECLARED));
     let code = c::emit(&m, "union-size.xtce", Some("sat_")).unwrap();
-    let Some(out) = run_c(&code, C_MAIN) else {
+    let Some(out) = run_c(&code, &format!("{C_BYTES}{C_OPT}{C_MAIN}")) else {
         return;
     };
     assert_eq!(out.lines().collect::<Vec<_>>(), want());
-}
-
-/// Decodes a case's bytes with the run-time codec and encodes the values
-/// it gives, printing as [`want`] does.
-///
-/// # Arguments
-///
-/// * `m`      - The mission.
-/// * `name`   - The container's name.
-/// * `hex`    - The bytes, as hex.
-/// * `values` - The case's values, in the order of [`NAMES`].
-///
-/// # Returns
-///
-/// The line.
-fn codec_line(
-    m: &dynxtce::Mission,
-    name: &str,
-    hex: &str,
-    values: &[Option<u8>],
-) -> String {
-    let node = m.container(m.top(), &format!("/Demo/{name}")).unwrap();
-    let names = NAMES.iter().find(|(n, _)| *n == name).unwrap().1;
-    let mut scratch = m.scratch();
-    let decoded = match m.unpack(node, &hex_bytes(hex), &mut scratch) {
-        Ok(_) => {
-            let mut store = m.store();
-            store.commit(&scratch).unwrap();
-            let got: Vec<Option<u8>> = names
-                .iter()
-                .map(|n| match store.get(m.entry(node, n).unwrap()) {
-                    Some(Datum::Int(v)) => Some(u8::try_from(v).unwrap()),
-                    None => None,
-                    Some(d) => panic!("{name}: {n} is {d:?}"),
-                })
-                .collect();
-            shown(&got)
-        }
-        Err(dynxtce::RunError::Packet(e)) => e.kind().to_string(),
-        Err(e) => panic!("{name} {hex}: {e}"),
-    };
-    let mut store = m.store();
-    for (n, v) in names.iter().zip(values) {
-        if let Some(v) = v {
-            let slot = m.entry(node, n).unwrap();
-            store.set(slot, Datum::Int(i128::from(*v))).unwrap();
-        }
-    }
-    let mut out = Buffer::with_capacity(16);
-    let encoded = match m.pack(node, &store, &mut out) {
-        Ok(b) => hex_of(b),
-        Err(dynxtce::RunError::Packet(e)) => e.kind().to_string(),
-        Err(e) => panic!("{name} {hex}: {e}"),
-    };
-    format!("{decoded} {encoded}")
 }
 
 #[test]
@@ -493,7 +316,10 @@ fn the_run_time_codec_follows_declared_size() {
     .unwrap();
     let got: Vec<String> = CASES
         .iter()
-        .map(|(name, hex, values, _)| codec_line(&m, name, hex, values))
+        .map(|(name, hex, values, _)| {
+            let names = NAMES.iter().find(|(n, _)| n == name).unwrap().1;
+            codec_line(&m, &format!("/Demo/{name}"), &names, hex, values)
+        })
         .collect();
     assert_eq!(got, want());
 }

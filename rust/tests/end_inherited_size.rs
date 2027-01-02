@@ -28,7 +28,7 @@ mod support;
 #[path = "mission/end_inherited_size.rs"]
 mod gen;
 
-use support::{run_c, run_python, top};
+use support::{mission_text, run_c, run_python, C_BYTES};
 use tcs_xtce::emit::{c, python};
 use tcsxtce::packet::Packet;
 use tcsxtce_parse::buffer::Buffer;
@@ -58,8 +58,7 @@ const READINGS: [&str; 2] = [
 ///
 /// The document's text.
 fn doc() -> String {
-    std::fs::read_to_string(top().join("tests/mission/end-inherited-size.xtce"))
-        .unwrap()
+    mission_text("end-inherited-size.xtce")
 }
 
 #[test]
@@ -108,16 +107,9 @@ print(s.ver, s.video_segment0, s.ck, s.to_bytes().hex())
 }
 
 /// The C program: decodes Tail's and Seg's packets, prints their values,
-/// and encodes them again, printing the bytes.
+/// and encodes them again, printing the bytes. [`C_BYTES`] is put before
+/// it.
 const C_MAIN: &str = r#"
-static void bytes(const uint8_t *buf, size_t len)
-{
-	size_t i;
-	for (i = 0; i < len; i++)
-		printf("%02x", (unsigned)buf[i]);
-	printf("\n");
-}
-
 int main(void)
 {
 	static const uint8_t tail[4] = {1, 7, 0xaa, 0x21};
@@ -151,7 +143,7 @@ fn the_generated_c_places_the_entries_from_the_end() {
         let m = compile_with(&[&doc()], &Options::current(flags));
         let code =
             c::emit(&m, "end-inherited-size.xtce", Some("sat_")).unwrap();
-        let Some(out) = run_c(&code, C_MAIN) else {
+        let Some(out) = run_c(&code, &format!("{C_BYTES}{C_MAIN}")) else {
             return;
         };
         assert_eq!(

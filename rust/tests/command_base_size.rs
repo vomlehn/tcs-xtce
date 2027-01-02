@@ -17,7 +17,7 @@ mod xtce;
 
 mod support;
 
-use support::{run_c, run_python};
+use support::{run_c, run_python, C_BYTES};
 use tcs_xtce::emit::{c, python};
 use xtce::{base_size_commands, compile_with, fixed_size, Options};
 
@@ -104,17 +104,10 @@ for c in (sat.B(x=1), sat.D(x=1, y=2), sat.E(x=1)):
 }
 
 /// The C program: encodes B, D and E with X 1 and Y 2, printing the
-/// bytes, and decodes each again, printing its values.
+/// bytes, and decodes each again, printing its values. [`C_BYTES`] is put
+/// before it.
 const C_MAIN: &str = r#"
 #include <string.h>
-
-static void bytes(const uint8_t *buf, size_t len)
-{
-	size_t i;
-	for (i = 0; i < len; i++)
-		printf("%02x", (unsigned)buf[i]);
-	printf("\n");
-}
 
 int main(void)
 {
@@ -162,7 +155,7 @@ fn the_generated_c_sizes_the_commands() {
         let doc = base_size_commands(&bc, &dc, "", "");
         let m = compile_with(&[&doc], &Options::current(flags));
         let code = c::emit(&m, "command-base-size.xtce", Some("sat_")).unwrap();
-        let Some(out) = run_c(&code, C_MAIN) else {
+        let Some(out) = run_c(&code, &format!("{C_BYTES}{C_MAIN}")) else {
             return;
         };
         assert_eq!(

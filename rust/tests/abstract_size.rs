@@ -23,11 +23,12 @@ mod literal;
 #[path = "mission/abstract_size_not.rs"]
 mod not_inherited;
 
-use support::{run_c, run_python, top, unhex};
+use support::{
+    codec_line, mission_text, python_cases, run_c, run_python, rust_line,
+    C_BYTES, C_OPT, PY_CASES,
+};
 use tcs_xtce::emit::{c, python};
-use tcsxtce::packet::Packet;
-use tcsxtce_parse::buffer::Buffer;
-use tcsxtce_parse::dynxtce::{self, Datum, Resolutions};
+use tcsxtce_parse::dynxtce::{self, Resolutions};
 use tcsxtce_parse::model::Error;
 use tcsxtce_parse::setting::Spelling;
 use xtce::{compile_with, try_compile_with, Options};
@@ -136,44 +137,13 @@ fn want(cases: &[Case]) -> Vec<&'static str> {
     cases.iter().map(|c| c.2).collect()
 }
 
-/// Shows values as the tests print them.
-///
-/// # Arguments
-///
-/// * `values` - The values, each absent one `None`.
-///
-/// # Returns
-///
-/// Them, separated by spaces, absent ones as `-`.
-fn shown(values: &[Option<u8>]) -> String {
-    values
-        .iter()
-        .map(|v| v.map_or("-".to_string(), |v| v.to_string()))
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// Turns bytes into hex.
-///
-/// # Arguments
-///
-/// * `b` - The bytes.
-///
-/// # Returns
-///
-/// Two lower-case hex digits for each.
-fn hex_of(b: &[u8]) -> String {
-    b.iter().map(|x| format!("{x:02x}")).collect()
-}
-
 /// Reads the mission.
 ///
 /// # Returns
 ///
 /// The document's text.
 fn doc() -> String {
-    std::fs::read_to_string(top().join("tests/mission/abstract-size.xtce"))
-        .unwrap()
+    mission_text("abstract-size.xtce")
 }
 
 #[test]
@@ -215,121 +185,47 @@ fn whole_packet_refuses_a_size_beside_the_abstract_containers() {
     }
 }
 
-/// Decodes a case's bytes with a generated Rust packet type and encodes
-/// the value the case gives, printing as [`want`] does.
-///
-/// # Arguments
-///
-/// * `hex`    - The bytes, as hex.
-/// * `value`  - The packet the case's values make.
-/// * `values` - Gives a decoded packet's values.
-///
-/// # Returns
-///
-/// The line.
-fn rust_line<P: Packet>(
-    hex: &str,
-    value: &P,
-    values: impl Fn(&P) -> Vec<Option<u8>>,
-) -> String {
-    let decoded = match P::decode(&unhex(hex)) {
-        Ok(p) => shown(&values(&p)),
-        Err(e) => e.kind().to_string(),
+/// Gives each case's line in one generated Rust module, as
+/// [`rust_line`] prints it.
+macro_rules! rust_lines {
+    ($m:ident, $cases:expr) => {
+        $cases
+            .iter()
+            .map(|(hex, v, _)| {
+                rust_line(
+                    hex,
+                    &$m::Outer {
+                        h: v[0].unwrap(),
+                        k: v[1].unwrap(),
+                        a: v[2],
+                        b: v[3],
+                        c: v[4],
+                        tail: v[5].unwrap(),
+                    },
+                    |p| vec![Some(p.h), Some(p.k), p.a, p.b, p.c, Some(p.tail)],
+                )
+            })
+            .collect::<Vec<String>>()
     };
-    let encoded = match value.to_bytes() {
-        Ok(b) => hex_of(&b),
-        Err(e) => e.kind().to_string(),
-    };
-    format!("{decoded} {encoded}")
 }
 
 #[test]
 fn the_generated_rust_follows_inherit_literally() {
-    use literal::Outer;
-    let got: Vec<String> = LITERAL_CASES
-        .iter()
-        .map(|(hex, v, _)| {
-            rust_line(
-                hex,
-                &Outer {
-                    h: v[0].unwrap(),
-                    k: v[1].unwrap(),
-                    a: v[2],
-                    b: v[3],
-                    c: v[4],
-                    tail: v[5].unwrap(),
-                },
-                |p| vec![Some(p.h), Some(p.k), p.a, p.b, p.c, Some(p.tail)],
-            )
-        })
-        .collect();
-    assert_eq!(got, want(&LITERAL_CASES));
+    assert_eq!(rust_lines!(literal, LITERAL_CASES), want(&LITERAL_CASES));
 }
 
 #[test]
 fn the_generated_rust_follows_not_inherited() {
-    use not_inherited::Outer;
-    let got: Vec<String> = NOT_INHERITED_CASES
-        .iter()
-        .map(|(hex, v, _)| {
-            rust_line(
-                hex,
-                &Outer {
-                    h: v[0].unwrap(),
-                    k: v[1].unwrap(),
-                    a: v[2],
-                    b: v[3],
-                    c: v[4],
-                    tail: v[5].unwrap(),
-                },
-                |p| vec![Some(p.h), Some(p.k), p.a, p.b, p.c, Some(p.tail)],
-            )
-        })
-        .collect();
-    assert_eq!(got, want(&NOT_INHERITED_CASES));
+    assert_eq!(
+        rust_lines!(not_inherited, NOT_INHERITED_CASES),
+        want(&NOT_INHERITED_CASES)
+    );
 }
 
-/// The Python that decodes each case and encodes the value it gives,
-/// printing as [`want`] does. `CASES` is put before it.
-const SCRIPT: &str = r#"import sat
-from tcsxtce import packet as pk
-FIELDS = ("h", "k", "a", "b", "c", "tail")
-for hexs, values in CASES:
-    try:
-        p = sat.Outer.decode(bytes.fromhex(hexs))
-        got = [getattr(p, f) for f in FIELDS]
-        decoded = " ".join("-" if v is None else str(v) for v in got)
-    except pk.PacketError as e:
-        decoded = e.kind
-    try:
-        encoded = sat.Outer(**dict(zip(FIELDS, values))).to_bytes().hex()
-    except pk.PacketError as e:
-        encoded = e.kind
-    print(decoded, encoded)
+/// Outer's Python field names, in the order of [`NAMES`], for
+/// [`PY_CASES`].
+const FIELDS: &str = r#"FIELDS = {"Outer": ("h", "k", "a", "b", "c", "tail")}
 "#;
-
-/// Writes some cases as a Python list of (hex, values).
-///
-/// # Arguments
-///
-/// * `cases` - The cases.
-///
-/// # Returns
-///
-/// The assignment to `CASES`.
-fn python_cases(cases: &[Case]) -> String {
-    let rows: Vec<String> = cases
-        .iter()
-        .map(|(hex, values, _)| {
-            let v: Vec<String> = values
-                .iter()
-                .map(|v| v.map_or("None".to_string(), |v| v.to_string()))
-                .collect();
-            format!("({hex:?}, [{}])", v.join(", "))
-        })
-        .collect();
-    format!("CASES = [{}]\n", rows.join(", "))
-}
 
 /// Runs some cases in the Python generated under some readings.
 ///
@@ -340,7 +236,8 @@ fn python_cases(cases: &[Case]) -> String {
 fn python_follows(flags: &'static str, cases: &[Case]) {
     let m = compile_with(&[&doc()], &Options::current(flags));
     let code = python::emit(&m, "abstract-size.xtce").unwrap();
-    let script = format!("{}{SCRIPT}", python_cases(cases));
+    let rows = cases.iter().map(|(hex, v, _)| ("Outer", *hex, &v[..]));
+    let script = format!("{FIELDS}{}{PY_CASES}", python_cases(rows));
     let Some(out) = run_python(&code, &script) else {
         return;
     };
@@ -359,14 +256,8 @@ fn the_generated_python_follows_not_inherited() {
 
 /// The C program: for each case of `CASES`, put before it, decodes its
 /// bytes and encodes the value it gives, printing as [`want`] does.
+/// [`C_BYTES`] and [`C_OPT`] are put before it too.
 const C_MAIN: &str = r#"
-static void bytes(const uint8_t *buf, size_t len)
-{
-	size_t i;
-	for (i = 0; i < len; i++)
-		printf("%02x", (unsigned)buf[i]);
-	printf("\n");
-}
 
 static const char *kind(const xtce_pk_error *e)
 {
@@ -380,14 +271,6 @@ static const char *kind(const xtce_pk_error *e)
 	default:
 		return "other";
 	}
-}
-
-static void opt(bool has, unsigned v)
-{
-	if (has)
-		printf(" %u", v);
-	else
-		printf(" -");
 }
 
 static void outer(const char *hex, const sat_Outer *v)
@@ -469,7 +352,7 @@ fn c_cases(cases: &[Case]) -> String {
 fn c_follows(flags: &'static str, cases: &[Case]) {
     let m = compile_with(&[&doc()], &Options::current(flags));
     let code = c::emit(&m, "abstract-size.xtce", Some("sat_")).unwrap();
-    let main = format!("{}{C_MAIN}", c_cases(cases));
+    let main = format!("{C_BYTES}{C_OPT}{}{C_MAIN}", c_cases(cases));
     let Some(out) = run_c(&code, &main) else {
         return;
     };
@@ -484,58 +367,6 @@ fn the_generated_c_follows_inherit_literally() {
 #[test]
 fn the_generated_c_follows_not_inherited() {
     c_follows(NOT_INHERITED, &NOT_INHERITED_CASES);
-}
-
-/// Decodes a case's bytes with the run-time codec and encodes the values
-/// it gives, printing as [`want`] does.
-///
-/// # Arguments
-///
-/// * `m`      - The mission.
-/// * `hex`    - The bytes, as hex.
-/// * `values` - The case's values, in the order of [`NAMES`].
-///
-/// # Returns
-///
-/// The line.
-fn codec_line(
-    m: &dynxtce::Mission,
-    hex: &str,
-    values: &[Option<u8>],
-) -> String {
-    let node = m.container(m.top(), "/Demo/Outer").unwrap();
-    let mut scratch = m.scratch();
-    let decoded = match m.unpack(node, &unhex(hex), &mut scratch) {
-        Ok(_) => {
-            let mut store = m.store();
-            store.commit(&scratch).unwrap();
-            let got: Vec<Option<u8>> = NAMES
-                .iter()
-                .map(|n| match store.get(m.entry(node, n).unwrap()) {
-                    Some(Datum::Int(v)) => Some(u8::try_from(v).unwrap()),
-                    None => None,
-                    Some(d) => panic!("{n} is {d:?}"),
-                })
-                .collect();
-            shown(&got)
-        }
-        Err(dynxtce::RunError::Packet(e)) => e.kind().to_string(),
-        Err(e) => panic!("{hex}: {e}"),
-    };
-    let mut store = m.store();
-    for (n, v) in NAMES.iter().zip(values) {
-        if let Some(v) = v {
-            let slot = m.entry(node, n).unwrap();
-            store.set(slot, Datum::Int(i128::from(*v))).unwrap();
-        }
-    }
-    let mut out = Buffer::with_capacity(16);
-    let encoded = match m.pack(node, &store, &mut out) {
-        Ok(b) => hex_of(b),
-        Err(dynxtce::RunError::Packet(e)) => e.kind().to_string(),
-        Err(e) => panic!("{hex}: {e}"),
-    };
-    format!("{decoded} {encoded}")
 }
 
 /// Runs some cases in the run-time codec under some readings.
@@ -553,7 +384,9 @@ fn codec_follows(flags: &str, cases: &[Case]) {
     .unwrap();
     let got: Vec<String> = cases
         .iter()
-        .map(|(hex, values, _)| codec_line(&m, hex, values))
+        .map(|(hex, values, _)| {
+            codec_line(&m, "/Demo/Outer", &NAMES, hex, values)
+        })
         .collect();
     assert_eq!(got, want(cases), "{flags}");
 }

@@ -10,8 +10,9 @@ use tcsxtce_parse::dynxtce::Datum;
 use tcsxtce_parse::resolve::{Resolutions, ISSUES};
 use tcsxtce_parse::setting::Spelling;
 use xtce::{
-    assert_invalid, assert_rejected, assert_rejects, dim, fixed, mission,
-    resolved, round_trip, runtime, try_compile_with, Options, U8_ARG,
+    assert_invalid, assert_rejected, assert_rejects, dim, fixed,
+    fixed_size as sized, mission, resolved, round_trip, runtime,
+    try_compile_with, Options, U8_ARG,
 };
 
 /// The telemetry of the tests: 8-bit parameters N, A, S and C, a 16-bit
@@ -63,22 +64,6 @@ fn repeat_n(offset: i64) -> String {
     format!(
         r#"<RepeatEntry><Count><DynamicValue><ParameterInstanceRef
             parameterRef="N"/></DynamicValue></Count>{offset}</RepeatEntry>"#
-    )
-}
-
-/// A BinaryEncoding of a fixed size.
-///
-/// # Arguments
-///
-/// * `bits` - The size.
-///
-/// # Returns
-///
-/// Its XML.
-fn sized(bits: i64) -> String {
-    format!(
-        "<BinaryEncoding><SizeInBits><FixedValue>{bits}</FixedValue>\
-         </SizeInBits></BinaryEncoding>"
     )
 }
 
