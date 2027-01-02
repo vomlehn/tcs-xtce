@@ -400,11 +400,13 @@ fn a_parameter_ref_in_a_parameter_set_naming_nothing_is_unsupported() {
           <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
         </ParameterTypeSet>
         <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
-          <ParameterRef parameterRef="/Sat/Nope"/>
+          <ParameterRef parameterRef="/Sat/Gone/Nope"/>
         </ParameterSet>"#,
         "",
     );
-    assert_skipped(&text, "unresolved parameter reference '/Sat/Nope'");
+    // Not "/Sat/Nope": a ParameterRef in /Sat gives the name it finds
+    // there, so that one would name the name it gives.
+    assert_skipped(&text, "unresolved parameter reference '/Sat/Gone/Nope'");
 }
 
 #[test]
@@ -475,19 +477,27 @@ fn an_argument_assignment_naming_nothing_is_unsupported() {
 #[test]
 fn an_algorithm_input_naming_nothing_is_unsupported() {
     let text = mission(
-        &format!(
-            r#"{TYPES_AND_A}
+        // The output is a float, which every reading of
+        // algorithm-output takes.
+        r#"<ParameterTypeSet>
+              <FloatParameterType name="F32">
+              <FloatDataEncoding sizeInBits="32"/></FloatParameterType>
+              <IntegerParameterType name="U8" signed="false">
+              <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+            </ParameterTypeSet>
+            <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
+              <Parameter name="Out" parameterTypeRef="F32"/>
+            </ParameterSet>
             <ContainerSet><SequenceContainer name="C"><EntryList>
               <ParameterRefEntry parameterRef="A"/></EntryList>
             </SequenceContainer></ContainerSet>
             <AlgorithmSet><MathAlgorithm name="M">
-              <MathOperation outputParameterRef="A">
+              <MathOperation outputParameterRef="Out">
                 <ParameterInstanceRefOperand parameterRef="Nope"/>
                 <TriggerSet><OnContainerUpdateTrigger containerRef="C"/>
                 </TriggerSet>
               </MathOperation>
-            </MathAlgorithm></AlgorithmSet>"#
-        ),
+            </MathAlgorithm></AlgorithmSet>"#,
         "",
     );
     assert_skipped(&text, "unresolved parameter reference 'Nope' in /Sat");
