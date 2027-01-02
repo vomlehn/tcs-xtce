@@ -19,11 +19,12 @@ which for each document checks that
    module against the tcsxtce crate, and the Python module;
 5. the Rust, C, C++ and Python runtimes give it the same XTCE digest;
 
-Documents from Yamcs projects are compiled as standard XTCE, with the
-default resolutions: what they use of Yamcs's extensions to XTCE (a
-binary size of -1, _yamcs_ignore, P/member references) is reported
-unsupported.  Where XTCE leaves a point open they are read as Yamcs
-reads it, so a relative path is looked for from each enclosing
+Documents from Yamcs projects are compiled with some of Yamcs's
+departures from XTCE, those compiled() lists, and otherwise as standard
+XTCE: what they use of Yamcs's extensions to XTCE that those don't
+cover (_yamcs_ignore, P/member references) is reported unsupported.
+Where XTCE leaves a point open they are read as Yamcs reads it, so a
+relative path is looked for from each enclosing
 SpaceSystem too (--resolve-open path-scope:upward).  A document that a
 mission in tests/external/missions.txt builds on others is compiled with
 the documents listed before it there, which it refers to, rather than
@@ -429,7 +430,8 @@ def bases(name: str) -> list[str]:
 
 
 # Yamcs's readings of the points XTCE leaves open, as the manual lists
-# them under "Documents written for other implementations".
+# them under "Documents written for other implementations", but
+# spline-point-order:step-above, which expected.txt is recorded without.
 YAMCS_READINGS = ["calibrated-rounding:half-up", "path-scope:upward",
                   "check-window-start:window-origin"]
 
@@ -474,12 +476,15 @@ def compiled(tcs_xtce_bin: str, paths: list[Path], stem: str,
     # (its code; its documentation says otherwise), puts an outside alarm
     # range's inclusive bounds in the normal range, refuses a
     # FixedValueEntry shorter than its size, lets a type redefine any
-    # element of its base type's, reads a calibrator's
-    # ThisParameterOperand as the raw value being calibrated, and gives
-    # binary data of size -1 a meaning. Where XTCE leaves a point open,
-    # they are read as Yamcs reads it, as the manual lists its readings,
-    # and as tcs-xtce read it by default before 1.0 where Yamcs has no
-    # reading.
+    # element of its base type's, extends a meta-command's base's
+    # container whether or not its CommandContainer names it, reads a
+    # calibrator's ThisParameterOperand as the raw value being
+    # calibrated, and gives binary data of size -1 a meaning. These are
+    # not all the departures the manual lists: the others change what
+    # some of the documents give, and expected.txt records them read
+    # without. Where XTCE leaves a point open, they are read as Yamcs
+    # reads it, with the readings YAMCS_READINGS gives, and as tcs-xtce
+    # read it by default before 1.0 where Yamcs has no reading.
     cmd = ([tcs_xtce_bin] + [str(p) for p in paths]
            + ["--skip-unsupported", "--match-implementation",
               "element-namespace:yamcs,system-parameters:yamcs,"

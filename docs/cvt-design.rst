@@ -874,9 +874,9 @@ D4. **Sharing between threads.** Decided 2026-12-26: (2), a
 .. _D5:
 
 D5. **Room for session strings and binary values.** Decided 2026-12-26,
-    as recommended: from ``SizeRangeInCharacters`` under
-    ``size-range:characters``, else a size the program states, else
-    dynamic allocations, else refused, the refusal naming all three.
+    as recommended: from ``SizeRangeInCharacters`` under the
+    ``--resolve-open`` reading ``size-range:characters``, else a size
+    the program states, else dynamic allocations, else refused, the refusal naming all three.
     Since 2026-12-31 the first is gone: a ``SizeRangeInCharacters``
     restricts a string's character set, not its length (contradictory
     8), and the refusal names the other two.

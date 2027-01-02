@@ -10390,8 +10390,9 @@ of a container it derives from, whose field only the containers
 derived from it hold is made in each packet of those containers, as
 any check is. Earlier versions, which could make an abstract
 container a packet under the <tt class="docutils literal">pack</tt> reading of the
-<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option <tt class="docutils literal"><span class="pre">abstract-packet</span></tt>, had a <tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for the point,
-<tt class="docutils literal"><span class="pre">abstract-packet-check</span></tt>; it went with <tt class="docutils literal"><span class="pre">abstract-packet</span></tt>. Yamcs
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option <tt class="docutils literal"><span class="pre">abstract-packet</span></tt>, had a
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> option for the point, <tt class="docutils literal"><span class="pre">abstract-packet-check</span></tt>;
+it went with <tt class="docutils literal"><span class="pre">abstract-packet</span></tt>. Yamcs
 reads a container's <tt class="docutils literal">BinaryEncoding</tt> only for its size, and so
 never makes or verifies such a check (see <a class="reference external" href="xtce-implementation-issues.html">Issues with other XTCE
 implementations</a>).</p>
@@ -13533,8 +13534,11 @@ parameter calibrated (<a class="reference internal" href="#reading-ambiguous-23"
 operand too: refused by default (<tt class="docutils literal"><span class="pre">calibrated-self:reject</span></tt>), with a
 message that shows the operand naming the raw value,
 <tt class="docutils literal">&lt;ParameterInstanceRefOperand <span class="pre">parameterRef=&quot;NAME&quot;</span>
-<span class="pre">useCalibratedValue=&quot;false&quot;/&gt;</span></tt>, for a document that meant it; and
-refused as a loop under <tt class="docutils literal"><span class="pre">calibrated-self:circular</span></tt>.</p>
+<span class="pre">useCalibratedValue=&quot;false&quot;/&gt;</span></tt>, for a document that meant it, and,
+for a type that operand can't serve (an argument's type, a type
+several parameters share, a member's or an element's) or instead,
+<tt class="docutils literal"><span class="pre">--match-implementation</span> <span class="pre">calibrator-this:yamcs</span></tt>, below; and refused
+as a loop under <tt class="docutils literal"><span class="pre">calibrated-self:circular</span></tt>, with the same advice.</p>
 <p>Why no option of its own: the schema settles that the operand isn't
 the raw value (line 2866), and what is left open, which calibrated
 value, is ambiguous 23's question. The raw reading, which
@@ -17079,7 +17083,9 @@ integer (ISO C, 6.3.1.4). Source: ISO C.</td>
 names the calibrated value of the parameter it calibrates, or which
 has a <tt class="docutils literal">ThisParameterOperand</tt>, is rejected (<a class="reference external" href="xtce-issues.html#ambiguous-23">ambiguous 23</a>,
 <a class="reference external" href="xtce-issues.html#ambiguous-5">ambiguous 5</a>). The message shows the operand that names the raw
-value being calibrated, for a document that meant it.</td>
+value being calibrated, for a document that meant it, and, for a
+<tt class="docutils literal">ThisParameterOperand</tt>, <tt class="docutils literal"><span class="pre">--match-implementation</span>
+<span class="pre">calibrator-this:yamcs</span></tt>, which reads it as that raw value.</td>
 </tr>
 <tr><td>&nbsp;</td>
 <td><tt class="docutils literal">circular</tt></td>
@@ -21139,10 +21145,19 @@ for Yamcs, every departure it copies:</p>
 <pre class="literal-block">
 --match-implementation=element-namespace:yamcs,bit-order:yamcs
 --match-implementation=partial-byte-order:yamcs,utf-byte-order:yamcs
---match-implementation=container-size:yamcs,alarm-bounds:yamcs
---match-implementation=fixed-value-short:yamcs,calibrator-this:yamcs
---match-implementation=negative-size:yamcs
---match-implementation=command-container-base:yamcs
+--match-implementation=container-size:yamcs,system-parameters:yamcs
+--match-implementation=member-reference:yamcs,verifier-inheritance:yamcs
+--match-implementation=json-initial:yamcs,alarm-bounds:yamcs
+--match-implementation=command-container-base:yamcs,unit-inheritance:yamcs
+--match-implementation=include-condition-outside-packet:yamcs
+--match-implementation=negative-size:yamcs,packet-data-source:yamcs
+--match-implementation=condition-unplaced-argument:yamcs
+--match-implementation=constant-changed:yamcs
+--match-implementation=assignment-whole-and-part:yamcs
+--match-implementation=fixed-value-short:yamcs,polynomial-terms:yamcs
+--match-implementation=spline-point-order:yamcs,constraint-sense:yamcs
+--match-implementation=command-calibrator:yamcs,base-type-merge:yamcs
+--match-implementation=calibrator-this:yamcs
 </pre>
 <p>and for space_packet_parser,
 <tt class="docutils literal"><span class="pre">bit-order:spp,utf-byte-order:spp,partial-byte-order:spp</span></tt>. Nor does
@@ -21311,9 +21326,12 @@ space_packet_parser gave for every packet of <tt class="docutils literal">tests/
 </table>
 <p><tt class="docutils literal">make <span class="pre">samples-check</span></tt> reads the public documents that page lists, and
 <tt class="docutils literal">tests/external/expected.txt</tt> records what tcs-xtce makes of each, with
-Yamcs's readings above, <tt class="docutils literal"><span class="pre">--match-implementation</span>
-<span class="pre">verifier-inheritance:yamcs</span></tt>, which copies Yamcs's code, and, for the
-other issues, <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>.</p>
+Yamcs's readings above but <tt class="docutils literal"><span class="pre">spline-point-order:step-above</span></tt>, the Yamcs
+departures <tt class="docutils literal"><span class="pre">element-namespace</span></tt>, <tt class="docutils literal"><span class="pre">system-parameters</span></tt>,
+<tt class="docutils literal"><span class="pre">verifier-inheritance</span></tt> (which copies Yamcs's code, where its
+documentation says otherwise), <tt class="docutils literal"><span class="pre">alarm-bounds</span></tt>, <tt class="docutils literal"><span class="pre">fixed-value-short</span></tt>,
+<tt class="docutils literal"><span class="pre">base-type-merge</span></tt>, <tt class="docutils literal"><span class="pre">command-container-base</span></tt>, <tt class="docutils literal"><span class="pre">calibrator-this</span></tt> and
+<tt class="docutils literal"><span class="pre">negative-size</span></tt>, and, for the other issues, <tt class="docutils literal"><span class="pre">all:tcsxtce-0</span></tt>.</p>
 <table border="1" class="docutils">
 <caption>What tcs-xtce makes of the public documents' departures</caption>
 <colgroup>

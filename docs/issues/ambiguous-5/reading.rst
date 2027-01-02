@@ -15,8 +15,11 @@
    operand too: refused by default (``calibrated-self:reject``), with a
    message that shows the operand naming the raw value,
    ``<ParameterInstanceRefOperand parameterRef="NAME"
-   useCalibratedValue="false"/>``, for a document that meant it; and
-   refused as a loop under ``calibrated-self:circular``.
+   useCalibratedValue="false"/>``, for a document that meant it, and,
+   for a type that operand can't serve (an argument's type, a type
+   several parameters share, a member's or an element's) or instead,
+   ``--match-implementation calibrator-this:yamcs``, below; and refused
+   as a loop under ``calibrated-self:circular``, with the same advice.
 
    Why no option of its own: the schema settles that the operand isn't
    the raw value (line 2866), and what is left open, which calibrated

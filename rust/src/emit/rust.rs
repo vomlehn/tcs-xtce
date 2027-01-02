@@ -3659,10 +3659,6 @@ impl ValueExprs for Cx<'_> {
         format!("{{ let {var}: f64 = {x}; {body} }}")
     }
 
-    fn uncalibrated(&self, f: &str) -> String {
-        format!("return Err(PacketError::Calibration {{ field: {f} }})")
-    }
-
     fn not_invertible(&self, f: &str) -> String {
         format!("return Err(PacketError::NotInvertible {{ field: {f} }})")
     }

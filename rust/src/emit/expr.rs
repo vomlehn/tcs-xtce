@@ -752,19 +752,6 @@ pub trait ValueExprs: Exprs<Acc = String> + Sized + Sync {
     /// The expression.
     fn bind(&self, var: &str, x: &str, body: &str) -> String;
 
-    /// Gives the expression failing with Calibration, for a value no
-    /// context calibrator's criteria hold for, under `--resolve-open
-    /// context-no-match:runtime-error` (undefined 94).
-    ///
-    /// # Arguments
-    ///
-    /// * `f` - The field's name, as a string literal.
-    ///
-    /// # Returns
-    ///
-    /// The expression.
-    fn uncalibrated(&self, f: &str) -> String;
-
     /// Gives the expression failing with NotInvertible.
     ///
     /// # Arguments

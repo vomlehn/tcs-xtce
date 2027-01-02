@@ -18,10 +18,11 @@
       <IntegerParameterType name="LengthType" signed="false">
         <IntegerDataEncoding sizeInBits="16"/>
       </IntegerParameterType>
-      <!-- Its strings are spelled as an xs:boolean is, so that the
-           comparison below with "true" reads alike either way (ambiguous
-           8 in tcs-xtce's XTCE issues): left out, they are True and
-           False. -->
+      <!-- Its strings are spelled as an xs:boolean is, as the
+           comparison below with "true" is, so that the value is shown
+           as it is written there: left out, they are True and False. A
+           comparison's value is an xs:boolean whatever the type's
+           strings (ambiguous 8 in tcs-xtce's XTCE issues). -->
       <BooleanParameterType name="HeaterOnType" oneStringValue="true"
           zeroStringValue="false">
         <IntegerDataEncoding sizeInBits="4"/>

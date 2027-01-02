@@ -5,10 +5,11 @@
 <SpaceSystem xmlns="http://www.omg.org/spec/XTCE/20250214" name="dt">
   <TelemetryMetaData>
     <ParameterTypeSet>
-      <!-- Its strings are spelled as an xs:boolean is, so that a
-           comparison with "true" or "false" reads alike either way
-           (ambiguous 8 in tcs-xtce's XTCE issues): left out, they are
-           True and False. -->
+      <!-- Its strings are spelled as an xs:boolean is, as a comparison
+           with "true" or "false" is, so that the value is shown as it is
+           written there: left out, they are True and False. A
+           comparison's value is an xs:boolean whatever the type's
+           strings (ambiguous 8 in tcs-xtce's XTCE issues). -->
       <BooleanParameterType name="bool1" oneStringValue="true"
           zeroStringValue="false">
         <IntegerDataEncoding sizeInBits="1"/>

@@ -11,10 +11,10 @@
      Each container holds T, a telemetered byte, then one constant of a
      kind of type: Int, KI, an unsigned byte, 5; Flt, KF, a 64-bit IEEE
      754 float, 1.5; Str, KS, a string of three bytes, "abc"; Bool, KB, a
-     boolean in a byte whose strings are true and false, so that its
-     initialValue reads alike as an xs:boolean and as one of its strings
-     (ambiguous 8), true; Enum, KE, an enumeration in a byte, ON (1);
-     Bin, KX, two bytes, 0102; Agg, KA, an aggregate of the bytes Lo and
+     boolean in a byte whose strings are true and false, true, an
+     xs:boolean, as a Parameter's initialValue is (ambiguous 8); Enum,
+     KE, an enumeration in a byte, ON (1); Bin, KX, two bytes, 0102;
+     Agg, KA, an aggregate of the bytes Lo and
      Hi, 1 and 2; Arr, KR, an array of two bytes, 1 and 2; Long, KL, a
      string of 64 bytes, all "a". Cond holds KC, a byte, 9, only where T
      is 1. Tele holds TI, a telemetered byte whose initialValue is 5,

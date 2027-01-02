@@ -454,12 +454,24 @@ fn interop_13(doc: &str) -> String {
 
 /// What makes tcs-xtce read as Yamcs does, as the manual lists it: the
 /// open points Yamcs reads its own way, and its departures from XTCE.
-const YAMCS: &str = "fixed-value-short:yamcs,base-type-merge:yamcs,\
-                     command-container-base:yamcs,alarm-bounds:yamcs,\
-                     calibrated-rounding:half-up,path-scope:upward,\
+const YAMCS: &str = "calibrated-rounding:half-up,path-scope:upward,\
+                     check-window-start:window-origin,\
+                     spline-point-order:step-above,\
                      element-namespace:yamcs,bit-order:yamcs,\
                      partial-byte-order:yamcs,utf-byte-order:yamcs,\
-                     container-size:yamcs,calibrator-this:yamcs";
+                     container-size:yamcs,system-parameters:yamcs,\
+                     member-reference:yamcs,verifier-inheritance:yamcs,\
+                     json-initial:yamcs,alarm-bounds:yamcs,\
+                     command-container-base:yamcs,unit-inheritance:yamcs,\
+                     include-condition-outside-packet:yamcs,\
+                     negative-size:yamcs,packet-data-source:yamcs,\
+                     condition-unplaced-argument:yamcs,\
+                     constant-changed:yamcs,\
+                     assignment-whole-and-part:yamcs,\
+                     fixed-value-short:yamcs,polynomial-terms:yamcs,\
+                     spline-point-order:yamcs,constraint-sense:yamcs,\
+                     command-calibrator:yamcs,base-type-merge:yamcs,\
+                     calibrator-this:yamcs";
 
 #[test]
 fn yamcs() {

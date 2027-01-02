@@ -477,8 +477,8 @@ Open points (category iii), 1.2-1.3
 
     - calibrated: the target parameter's engineering value, as 1.3 states
 
-    - raw: the target's raw value, as tcs-xtce's calibrator-this:raw reads the
-      calibrator case
+    - raw: the target's raw value, as tcs-xtce's --resolve-open reading
+      calibrator-this:raw, since gone, read the calibrator case
 
     Decided: decision 44: older documents use the existing open point named
     under Related issue, with its readings. (the user, 2026-12-17) That
@@ -486,7 +486,7 @@ Open points (category iii), 1.2-1.3
     since 2026-12-28: a 1.2 ParameterToSet's operand is then kept, as 1.3
     reads it, while in a calibrator the reading is refused as a loop.
     (the user, 2026-12-28) Settled since: calibrated, with no option, and
-    calibrator-this is gone. 1.2's own annotation says "If the raw value
+    the --resolve-open point calibrator-this is gone. 1.2's own annotation says "If the raw value
     is needed, specify it explicitly using ParameterInstanceRefOperand"
     (1.2 schema, line 2723), so the raw reading contradicts it; the
     operand is kept, as 1.3 reads it. In a calibrator the point is read

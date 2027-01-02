@@ -1246,9 +1246,9 @@ none, or an allocation per swap.</dd>
 </dl>
 <dl class="docutils" id="d5">
 <dt>D5. <strong>Room for session strings and binary values.</strong> Decided 2026-12-26,</dt>
-<dd>as recommended: from <tt class="docutils literal">SizeRangeInCharacters</tt> under
-<tt class="docutils literal"><span class="pre">size-range:characters</span></tt>, else a size the program states, else
-dynamic allocations, else refused, the refusal naming all three.
+<dd>as recommended: from <tt class="docutils literal">SizeRangeInCharacters</tt> under the
+<tt class="docutils literal"><span class="pre">--resolve-open</span></tt> reading <tt class="docutils literal"><span class="pre">size-range:characters</span></tt>, else a size
+the program states, else dynamic allocations, else refused, the refusal naming all three.
 Since 2026-12-31 the first is gone: a <tt class="docutils literal">SizeRangeInCharacters</tt>
 restricts a string's character set, not its length (contradictory
 8), and the refusal names the other two.

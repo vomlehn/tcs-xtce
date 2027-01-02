@@ -2402,10 +2402,6 @@ impl ValueExprs for Cx<'_> {
         format!("(lambda {var}: {body})({x})")
     }
 
-    fn uncalibrated(&self, f: &str) -> String {
-        format!("pk.uncalibrated({f})")
-    }
-
     fn not_invertible(&self, f: &str) -> String {
         format!("pk.not_invertible({f})")
     }

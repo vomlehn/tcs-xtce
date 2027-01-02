@@ -96,9 +96,9 @@
 
      Hdr is a concrete container with a SizeInBits of 32 that Kid derives
      from, which the resolution inherited-size:whole-packet (also in the
-     Makefile) reads as the size of Kid's whole packet too. Summed repeats Rec, whose
-     ErrorDetectCorrect the resolution repeated-check:each-copy (also in
-     the Makefile) reads as a check of each copy. FlipSummed repeats
+     Makefile) reads as the size of Kid's whole packet too. Summed
+     repeats Rec, whose ErrorDetectCorrect is checked in each copy on its
+     own, as XTCE settles it (undefined 31). FlipSummed repeats
      FlipRec the same way: each copy is FlLen bytes on the wire, which
      Unflip and Flip XOR with 0x5A, and its sum8 of FlA is FlS, checked
      before the transform. NegCopies repeats

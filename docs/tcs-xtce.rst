@@ -8467,10 +8467,19 @@ for Yamcs, every departure it copies::
 
    --match-implementation=element-namespace:yamcs,bit-order:yamcs
    --match-implementation=partial-byte-order:yamcs,utf-byte-order:yamcs
-   --match-implementation=container-size:yamcs,alarm-bounds:yamcs
-   --match-implementation=fixed-value-short:yamcs,calibrator-this:yamcs
-   --match-implementation=negative-size:yamcs
-   --match-implementation=command-container-base:yamcs
+   --match-implementation=container-size:yamcs,system-parameters:yamcs
+   --match-implementation=member-reference:yamcs,verifier-inheritance:yamcs
+   --match-implementation=json-initial:yamcs,alarm-bounds:yamcs
+   --match-implementation=command-container-base:yamcs,unit-inheritance:yamcs
+   --match-implementation=include-condition-outside-packet:yamcs
+   --match-implementation=negative-size:yamcs,packet-data-source:yamcs
+   --match-implementation=condition-unplaced-argument:yamcs
+   --match-implementation=constant-changed:yamcs
+   --match-implementation=assignment-whole-and-part:yamcs
+   --match-implementation=fixed-value-short:yamcs,polynomial-terms:yamcs
+   --match-implementation=spline-point-order:yamcs,constraint-sense:yamcs
+   --match-implementation=command-calibrator:yamcs,base-type-merge:yamcs
+   --match-implementation=calibrator-this:yamcs
 
 and for space_packet_parser,
 ``bit-order:spp,utf-byte-order:spp,partial-byte-order:spp``. Nor does
@@ -8602,9 +8611,12 @@ page names it.
 
 ``make samples-check`` reads the public documents that page lists, and
 ``tests/external/expected.txt`` records what tcs-xtce makes of each, with
-Yamcs's readings above, ``--match-implementation
-verifier-inheritance:yamcs``, which copies Yamcs's code, and, for the
-other issues, ``all:tcsxtce-0``.
+Yamcs's readings above but ``spline-point-order:step-above``, the Yamcs
+departures ``element-namespace``, ``system-parameters``,
+``verifier-inheritance`` (which copies Yamcs's code, where its
+documentation says otherwise), ``alarm-bounds``, ``fixed-value-short``,
+``base-type-merge``, ``command-container-base``, ``calibrator-this`` and
+``negative-size``, and, for the other issues, ``all:tcsxtce-0``.
 
 .. list-table:: What tcs-xtce makes of the public documents' departures
    :header-rows: 1

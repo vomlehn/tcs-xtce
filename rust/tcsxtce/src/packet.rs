@@ -10023,17 +10023,16 @@ impl OutputError {
     }
 }
 
-/// The value of an algorithm's output: a double, as every output was
-/// before `--resolve-open algorithm-output` and is under its `double`
-/// reading, or, under `typed`, a value of its parameter's type.
+/// The value of an algorithm's output: a double for a float parameter,
+/// or, for any other type under `--resolve-open algorithm-output:typed`,
+/// a value of its parameter's type.
 #[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Derived<'a> {
     /// No value: an input is absent, or a custom algorithm's function
     /// isn't set or gives none.
     Absent,
-    /// A double: the output of a float parameter, or of any parameter
-    /// under `algorithm-output:double`.
+    /// A double: the output of a float parameter.
     Float(f64),
     /// An integer parameter's output, rounded and in its type's range.
     Int(i128),

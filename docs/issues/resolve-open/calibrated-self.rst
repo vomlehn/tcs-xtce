@@ -4,7 +4,9 @@
     names the calibrated value of the parameter it calibrates, or which
     has a ``ThisParameterOperand``, is rejected (`ambiguous 23`_,
     `ambiguous 5`_). The message shows the operand that names the raw
-    value being calibrated, for a document that meant it.
+    value being calibrated, for a document that meant it, and, for a
+    ``ThisParameterOperand``, ``--match-implementation
+    calibrator-this:yamcs``, which reads it as that raw value.
 * -
   - ``circular``
   - It is refused as a loop: the operand is the value the calibrator
