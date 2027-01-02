@@ -809,6 +809,102 @@ pub fn fixed(v: i64) -> String {
     format!("<FixedValue>{v}</FixedValue>")
 }
 
+/// A BinaryEncoding of a fixed size.
+///
+/// # Arguments
+///
+/// * `bits` - The size.
+///
+/// # Returns
+///
+/// Its XML.
+pub fn fixed_size(bits: i64) -> String {
+    format!(
+        "<BinaryEncoding><SizeInBits><FixedValue>{bits}</FixedValue>\
+         </SizeInBits></BinaryEncoding>"
+    )
+}
+
+/// The commands of the tests of the sizes of the containers a
+/// command's container extends (the user's decisions Q-dp-26 and
+/// Q-dp-27, and Table 4-19 for CommandContainers): B, whose container
+/// BC holds X; D, extending B, whose container DC extends BC with Y; E,
+/// extending B with no container of its own; P, whose container
+/// includes DC; S, whose container extends Head, a container of the
+/// CommandContainerSet holding K, with X; and Q, whose container
+/// includes SC. Each argument
+/// and K are 8 bits.
+///
+/// # Arguments
+///
+/// * `bc`   - BC's BinaryEncoding, or nothing for none.
+/// * `dc`   - DC's BinaryEncoding, or nothing for none.
+/// * `head` - Head's BinaryEncoding, or nothing for none.
+/// * `sc`   - SC's BinaryEncoding, or nothing for none.
+///
+/// # Returns
+///
+/// The XTCE document.
+pub fn base_size_commands(bc: &str, dc: &str, head: &str, sc: &str) -> String {
+    mission(
+        "",
+        &format!(
+            r#"<ParameterTypeSet>
+          <IntegerParameterType name="U8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+        </ParameterTypeSet>
+        <ParameterSet><Parameter name="K" parameterTypeRef="U8"/>
+        </ParameterSet>
+        <ArgumentTypeSet>
+          <IntegerArgumentType name="A8" signed="false">
+          <IntegerDataEncoding sizeInBits="8"/></IntegerArgumentType>
+        </ArgumentTypeSet>
+        <MetaCommandSet>
+          <MetaCommand name="B">
+            <ArgumentList><Argument name="X" argumentTypeRef="A8"/>
+            </ArgumentList>
+            <CommandContainer name="BC">{bc}<EntryList>
+              <ArgumentRefEntry argumentRef="X"/></EntryList>
+            </CommandContainer>
+          </MetaCommand>
+          <MetaCommand name="D"><BaseMetaCommand metaCommandRef="B"/>
+            <ArgumentList><Argument name="Y" argumentTypeRef="A8"/>
+            </ArgumentList>
+            <CommandContainer name="DC">{dc}<EntryList>
+              <ArgumentRefEntry argumentRef="Y"/></EntryList>
+              <BaseContainer containerRef="BC"/>
+            </CommandContainer>
+          </MetaCommand>
+          <MetaCommand name="E"><BaseMetaCommand metaCommandRef="B"/>
+          </MetaCommand>
+          <MetaCommand name="P">
+            <CommandContainer name="PC"><EntryList>
+              <ContainerRefEntry containerRef="DC"/></EntryList>
+            </CommandContainer>
+          </MetaCommand>
+          <MetaCommand name="S">
+            <ArgumentList><Argument name="X" argumentTypeRef="A8"/>
+            </ArgumentList>
+            <CommandContainer name="SC">{sc}<EntryList>
+              <ArgumentRefEntry argumentRef="X"/></EntryList>
+              <BaseContainer containerRef="Head"/>
+            </CommandContainer>
+          </MetaCommand>
+          <MetaCommand name="Q">
+            <CommandContainer name="QC"><EntryList>
+              <ContainerRefEntry containerRef="SC"/></EntryList>
+            </CommandContainer>
+          </MetaCommand>
+        </MetaCommandSet>
+        <CommandContainerSet>
+          <CommandContainer name="Head">{head}<EntryList>
+            <ParameterRefEntry parameterRef="K"/></EntryList>
+          </CommandContainer>
+        </CommandContainerSet>"#
+        ),
+    )
+}
+
 /// Builds a DynamicValue of a parameter with a LinearAdjustment.
 ///
 /// # Arguments
