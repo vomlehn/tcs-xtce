@@ -1499,6 +1499,7 @@ dependencies = [
  "num-bigint",
  "num-traits",
  "percent-encoding",
+ "regex",
  "regex-syntax",
  "self_cell",
  "serde",

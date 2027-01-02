@@ -126,6 +126,9 @@ __pycache__/
 /cpp/tests/mission/undefined_arithmetic_*.h
 /python/tests/mission/demo*.py
 /python/tests/mission/hook_failures*.py
+/rust/tests/mission/
+/cpp/tests/mission/
+/python/tests/mission/
 /examples/simple-string/rust/src/simple_string.rs
 /examples/simple-string/c/simple_string.h
 /examples/simple-string/cxx/simple_string.h
@@ -163,4 +166,3 @@ __pycache__/
 /dist/
 /build/
 /python/tcsxtce_parse.egg-info/
-/rust/tests/mission/end_inherited_size.rs

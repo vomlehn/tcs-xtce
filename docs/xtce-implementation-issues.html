@@ -839,7 +839,12 @@ of it gives: <tt class="docutils literal">a[1]</tt>, <tt class="docutils literal
 annotation reads them but its pattern doesn't (<a class="reference external" href="xtce-issues.html#contradictory-89">contradictory 89</a>), and so is <tt class="docutils literal">a[1]x</tt>, which
 matches neither. <tt class="docutils literal">a[]</tt>, <tt class="docutils literal">a.</tt> and <tt class="docutils literal"><span class="pre">a..b</span></tt> are refused, as they
 should be. Python's <tt class="docutils literal">re.fullmatch</tt> refuses <tt class="docutils literal">a[1]</tt> and <tt class="docutils literal">a[1]x</tt>,
-as XML Schema reads the pattern.</dd>
+as XML Schema reads the pattern. The cause is general: in a group
+repeated with <tt class="docutils literal">*</tt> whose content is a literal followed by a
+parenthesized group repeated with <tt class="docutils literal">*</tt> or <tt class="docutils literal">+</tt>, libxml2 skips the
+literal, so that <tt class="docutils literal"><span class="pre">(a(b)*)*</span></tt> matches <tt class="docutils literal">b</tt>. No other pattern of the
+XTCE 1.3 or 1.2 schema is affected, as tcs-xtce's test
+<tt class="docutils literal"><span class="pre">rust/tcsxtce-parse/tests/schema_patterns.rs</span></tt> measures.</dd>
 </dl>
 </div>
 <div class="section" id="public-documents">

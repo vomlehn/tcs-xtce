@@ -69,6 +69,9 @@ tcsxtce-validate = { path = "../tcsxtce-validate", version = "=0.8.2" }
 [dev-dependencies]
 # The directories the XInclude tests write their files into.
 tempfile = "3"
+# The engine the test of the schemas' patterns holds libxml2's verdicts
+# against, each pattern translated from XML Schema's syntax into its own.
+regex = "1"
 
 [features]
 default = ["behaviour"]
