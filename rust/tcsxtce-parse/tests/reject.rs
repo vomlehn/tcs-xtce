@@ -550,12 +550,11 @@ fn an_enumerations_value_is_refused_unless_it_is_a_label() {
                 </ParameterSet><ContainerSet>
                 <SequenceContainer name="P"><EntryList>{}</EntryList>
                 </SequenceContainer>
-                <SequenceContainer name="Q"><EntryList>{}</EntryList>
+                <SequenceContainer name="Q"><EntryList/>
                 <BaseContainer containerRef="P"><RestrictionCriteria>
                 <Comparison parameterRef="X" value="{v}"/>
                 </RestrictionCriteria></BaseContainer></SequenceContainer>
                 </ContainerSet>"#,
-                entry("X", "", 0),
                 entry("X", "", 0)
             ),
             "",
