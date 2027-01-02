@@ -48,21 +48,23 @@
     to set (4.4.5.3.7), but doesn't say when, and the schema's "all
     verifications have passed" conflicts with taking it when the stage
     before it is, as later verifications may not have passed by then
-    (the user, 2026-12-27, Q-180-1). A ``ParameterToSet`` at ``complete``
-    on a meta-command whose only verifiers, its bases' included, are
+    (the user, 2026-12-27, Q-180-1). A ``ParameterToSet``, an
+    ``Interlock`` or an alarm suspension waiting for ``complete`` on a
+    meta-command whose only verifiers, its bases' included, are
     ``FailedVerifier`` elements is left to this setting too, as no
     verifier it has marks a stage in the order, and its passing would
-    mean the command failed. For that case alone there is a third
-    reading, ``failed-windows-close`` (the user, 2027-01-01, Q-dp-15):
-    ``complete`` is reached once every ``FailedVerifier``'s check window
-    has closed without its condition holding, and the parameter is set
-    then; if any holds, the command failed, and the parameter isn't set.
-    Where a ``FailedVerifier`` has an ``ArgumentRestrictionList``, which
-    windows are waited for is `reading-undefined-156`_'s. Everything
-    else this setting covers ``failed-windows-close`` refuses as
-    ``reject`` does: an ``Interlock`` or alarm suspension waiting for
-    ``complete`` on such a command as well, as the decision was made for
-    a parameter to set alone.
+    mean the command failed. For those waits alone there is a third
+    reading, ``failed-windows-close`` (the user, 2027-01-01, Q-dp-15 for
+    a parameter to set, Q-dp-24 for the ``Interlock`` and the alarm
+    suspension): ``complete`` is reached once every ``FailedVerifier``'s
+    check window has closed without its condition holding; the parameter
+    is set then, the ``Interlock`` released and the suspension started.
+    If any holds, the command failed: the parameter isn't set, the
+    ``Interlock`` is never released, and the suspension ends as the
+    command fails. Where a ``FailedVerifier`` has an
+    ``ArgumentRestrictionList``, which windows are waited for is
+    `reading-undefined-156`_'s. Everything else this setting covers
+    ``failed-windows-close`` refuses as ``reject`` does.
     A suspension or a parameter to set at ``release``, the default for
     a suspension, is never refused, and nor is one, or an ``Interlock``, at ``failed``,
     which `reading-undefined-154`_ and `reading-undefined-155`_ cover

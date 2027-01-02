@@ -664,14 +664,17 @@ impl<'a> Compiler<'a> {
     /// is, each stage being reached in turn from release.
     ///
     /// Under `stage-without-verifier:failed-windows-close` (the user,
-    /// 2027-01-01, Q-dp-15) a parameter to set at `complete` on a
-    /// meta-command whose only verifiers, its bases' included, are
-    /// FailedVerifiers is set once every FailedVerifier's check window has
-    /// closed without its condition holding, and not at all if one holds,
-    /// as the command then failed; where a FailedVerifier has an
-    /// ArgumentRestrictionList, `verifier-restricted` is reached, as
-    /// whether its window is waited for depends on it. Everything else
-    /// is refused under it as under `reject`.
+    /// 2027-01-01, Q-dp-15 and Q-dp-24), `complete` on a meta-command
+    /// whose only verifiers, its bases' included, are FailedVerifiers is
+    /// reached once every FailedVerifier's check window has closed
+    /// without its condition holding, for a parameter to set, an
+    /// Interlock and an alarm suspension alike. If one holds, the command
+    /// failed: the parameter isn't set, the Interlock is never released,
+    /// and the suspension ends as the command fails. Where a
+    /// FailedVerifier has an ArgumentRestrictionList,
+    /// `verifier-restricted` is reached, as whether its window is waited
+    /// for depends on it. Everything else is refused under it as under
+    /// `reject`.
     ///
     /// A stage is reached as a restricted verifier says where every
     /// verifier of it has an ArgumentRestrictionList; under
@@ -694,8 +697,8 @@ impl<'a> Compiler<'a> {
         verifiers: &[Verifier],
         sending: &Sending,
     ) -> Result<()> {
-        // failed-windows-close reads only a parameter to set at complete
-        // on a meta-command whose only verifiers are FailedVerifiers, and
+        // failed-windows-close reads only a wait at complete on a
+        // meta-command whose only verifiers are FailedVerifiers, and
         // refuses everything else as reject does.
         let windows = self
             .resolve
@@ -761,15 +764,13 @@ impl<'a> Compiler<'a> {
             verifiers.iter().filter(|v| v.stage == "Failed").collect()
         };
         for (what, attribute, stage, setting) in waiting {
-            if windows
-                && setting
-                && stage == "complete"
-                && !only_failed.is_empty()
-            {
-                // Set once every FailedVerifier's window has closed
-                // without its condition holding (Q-dp-15); which windows
-                // are waited for depends on whether a restricted one is
-                // present (undefined 156).
+            // How the messages name what is at the stage.
+            let verb = if setting { "is made at" } else { "waits for" };
+            if windows && stage == "complete" && !only_failed.is_empty() {
+                // Reached once every FailedVerifier's window has closed
+                // without its condition holding (Q-dp-15, Q-dp-24); which
+                // windows are waited for depends on whether a restricted
+                // one is present (undefined 156).
                 let restricted =
                     only_failed.iter().find(|v| !v.arguments.is_empty());
                 if let Some(v) = restricted {
@@ -778,7 +779,7 @@ impl<'a> Compiler<'a> {
                             "verifier-restricted",
                             &format!("meta-command {}", qname(key)),
                             &format!(
-                                "{what} is made at the stage \
+                                "{what} {verb} the stage \
                                  {attribute}=\"{stage}\", which under \
                                  stage-without-verifier:failed-windows-close \
                                  is reached once every FailedVerifier's \
@@ -814,15 +815,11 @@ impl<'a> Compiler<'a> {
                     break;
                 }
                 if !of.is_empty() {
-                    // How the message names what is at the stage, and what
-                    // XTCE leaves unsaid of it.
-                    let (verb, unsaid) = if setting {
-                        (
-                            "is made at",
-                            "whether or when the parameter is set if",
-                        )
+                    // What XTCE leaves unsaid of what is at the stage.
+                    let unsaid = if setting {
+                        "whether or when the parameter is set if"
                     } else {
-                        ("waits for", "what the wait does when")
+                        "what the wait does when"
                     };
                     if self.resolve.is("verifier-restricted", "reject") {
                         return rejected(
@@ -887,16 +884,15 @@ impl<'a> Compiler<'a> {
                         ),
                     );
                 }
+                // failed-windows-close reads a wait at complete on a
+                // meta-command with FailedVerifiers alone.
+                let offered: &[&str] =
+                    if stage == "complete" && !only_failed.is_empty() {
+                        &["assumed", "failed-windows-close"]
+                    } else {
+                        &["assumed"]
+                    };
                 if missing_refused && setting {
-                    // failed-windows-close reads a parameter to set at
-                    // complete on a meta-command with FailedVerifiers
-                    // alone.
-                    let offered: &[&str] =
-                        if stage == "complete" && !only_failed.is_empty() {
-                            &["assumed", "failed-windows-close"]
-                        } else {
-                            &["assumed"]
-                        };
                     return self.stage_refused(
                         key,
                         offered,
@@ -916,7 +912,7 @@ impl<'a> Compiler<'a> {
                 if missing_refused {
                     return self.stage_refused(
                         key,
-                        &["assumed"],
+                        offered,
                         &format!(
                             "{what} waits for the stage \
                              {attribute}=\"{stage}\", but neither the \
@@ -942,14 +938,14 @@ impl<'a> Compiler<'a> {
 
     /// Refuses a wait or a parameter to set at a stage no verifier
     /// checks, as `--resolve-open stage-without-verifier:reject` does, and
-    /// `failed-windows-close` does for everything but the one case it
-    /// reads, offering the resolutions that read it.
+    /// `failed-windows-close` does for everything but the waits at
+    /// `complete` it reads, offering the resolutions that read it.
     ///
     /// # Arguments
     ///
     /// * `key`     - The meta-command's key.
     /// * `offered` - The resolutions that read it: `assumed`, with
-    ///               `failed-windows-close` for the case that reads.
+    ///               `failed-windows-close` for the waits it reads.
     /// * `what`    - What is refused, and why.
     ///
     /// # Returns

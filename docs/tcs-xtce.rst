@@ -5736,8 +5736,16 @@ Sending a command
    reached from release; and but for a parameter to set at
    ``complete`` of a meta-command with verifiers but no
    ``CompleteVerifier``, which the schema settles: it is set once all
-   the command's verifiers have passed. Such a
-   meta-command's ``Interlock`` is refused like any other, and under
+   the command's verifiers have passed. On a meta-command whose only
+   verifiers are ``FailedVerifier`` elements, ``--resolve-open
+   stage-without-verifier:failed-windows-close`` reads a wait for
+   ``complete``, whether a parameter to set, an ``Interlock`` or an
+   alarm suspension, as reached once every ``FailedVerifier``'s check
+   window has closed without its condition holding; if one holds, the
+   command failed, the parameter isn't set, the ``Interlock`` is never
+   released and the suspension ends. A
+   meta-command with no verifiers at all has its ``Interlock`` refused
+   like any other, and under
    ``assumed`` is released when the command is; tcs-xtce 0.8.1 and
    earlier read it so, as they read every such wait (see
    `reading-incomplete-12`_). Where every

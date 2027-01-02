@@ -1322,12 +1322,15 @@ how to get the old behaviour back where there is a way.
   one-character name before an index or a member, which it takes as
   valid; it fails on any new disagreement.
 - `--resolve-open stage-without-verifier:failed-windows-close` reads a
-  `ParameterToSet` at `complete` on a meta-command whose only verifiers
-  are `FailedVerifier` elements: it is set once every
+  `ParameterToSet`, an `Interlock` or an alarm suspension waiting for
+  `complete` on a meta-command whose only verifiers are
+  `FailedVerifier` elements: `complete` is reached once every
   `FailedVerifier`'s check window has closed without its condition
-  holding (incomplete 12, in [the issues document][issues]; the user's
-  decision, 2027-01-01). Everything else the point covers it refuses as
-  `reject` does.
+  holding; if one holds, the command failed, the parameter isn't set,
+  the `Interlock` is never released and the suspension ends
+  (incomplete 12, in [the issues document][issues]; the user's
+  decisions, 2027-01-01). Everything else the point covers it refuses
+  as `reject` does.
 - `make refresh` brings everything generated up to date after merging
   main or switching branches: the bindings and the test missions' code,
   the Python extension modules, `libtcsxtce` and the HTML pages, which a

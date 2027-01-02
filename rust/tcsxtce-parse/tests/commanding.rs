@@ -1492,14 +1492,58 @@ fn failed_windows_close_sets_a_failed_only_commands_parameter_at_complete() {
 }
 
 #[test]
+fn failed_windows_close_reads_every_wait_at_complete() {
+    // Under stage-without-verifier:failed-windows-close, complete on a
+    // meta-command whose only verifiers, its bases' included, are
+    // FailedVerifiers is reached once every FailedVerifier's window has
+    // closed without its condition holding, for an Interlock and an
+    // alarm suspension as for a parameter to set (the user, 2027-01-01,
+    // Q-dp-24): each is read and reported as given. reject, the default,
+    // refuses each, offering both other readings.
+    let windows = "stage-without-verifier:failed-windows-close";
+    let failed = set(&simple("Failed", "", 1));
+    let suspend = r#"<ParametersToSuspendAlarmsOnSet>
+        <ParameterToSuspendAlarmsOn parameterRef="/Sat/T"
+          suspenseTime="PT5S" verifierToTriggerOn="complete"/>
+        </ParametersToSuspendAlarmsOnSet>"#;
+    let interlock = r#"<Interlock verificationToWaitFor="complete"/>"#;
+    // The base's FailedVerifier, and one of the command's own.
+    for (base, own) in [(&failed[..], ""), ("", &failed[..])] {
+        let text = doc(base, &format!("{interlock}{own}"));
+        let (m, c) = read(&text, &[windows]).unwrap();
+        assert_eq!(m.interlock(c).unwrap().wait_for, "complete");
+        assert!(m.warnings().is_empty(), "{:?}", m.warnings());
+        let text = doc(base, &format!("{own}{suspend}"));
+        let (m, c) = read(&text, &[windows]).unwrap();
+        let s = &m.alarm_suspensions(c)[0];
+        assert_eq!(s.trigger_on, "complete");
+        assert!(m.warnings().is_empty(), "{:?}", m.warnings());
+    }
+    for (what, cmd) in [("interlock", interlock), ("suspension", suspend)] {
+        let e = read(&doc(&failed, cmd), &["stage-without-verifier:reject"])
+            .err()
+            .unwrap();
+        for says in [
+            "stage-without-verifier:reject rejects it",
+            "one of its other resolutions, assumed, failed-windows-close",
+            "=\"complete\"",
+            "CompleteVerifier",
+            "incomplete 12",
+        ] {
+            assert!(e.contains(says), "{what}: {says}: {e}");
+        }
+    }
+}
+
+#[test]
 fn failed_windows_close_refuses_what_it_does_not_read() {
     // Under stage-without-verifier:failed-windows-close everything but a
-    // parameter to set at complete on a meta-command whose only verifiers
-    // are FailedVerifiers is refused as under reject (Q-dp-15), the
+    // wait at complete on a meta-command whose only verifiers are
+    // FailedVerifiers is refused as under reject (Q-dp-15, Q-dp-24), the
     // message naming failed-windows-close as what refuses it and
-    // offering assumed: a parameter to set at another stage, one at
-    // complete on a command with no verifiers at all being read as
-    // before, an Interlock and an alarm suspension waiting for complete.
+    // offering assumed: a parameter to set, an Interlock and an alarm
+    // suspension at another stage, and an Interlock on a command with no
+    // verifiers at all.
     let windows = "stage-without-verifier:failed-windows-close";
     let failed = set(&simple("Failed", "", 1));
     let executing = r#"<ParameterToSetList>
@@ -1508,11 +1552,12 @@ fn failed_windows_close_refuses_what_it_does_not_read() {
         </ParameterToSet></ParameterToSetList>"#;
     let suspend = r#"<ParametersToSuspendAlarmsOnSet>
         <ParameterToSuspendAlarmsOn parameterRef="/Sat/T"
-          suspenseTime="PT5S" verifierToTriggerOn="complete"/>
+          suspenseTime="PT5S" verifierToTriggerOn="executing"/>
         </ParametersToSuspendAlarmsOnSet>"#;
+    let interlock = r#"<Interlock verificationToWaitFor="executing"/>"#;
     for (what, base, cmd) in [
         ("executing", &failed[..], executing),
-        ("interlock", &failed[..], "<Interlock/>"),
+        ("interlock", &failed[..], interlock),
         ("interlock, no verifiers", "", "<Interlock/>"),
         ("suspension", &failed[..], suspend),
     ] {
@@ -1558,6 +1603,19 @@ fn failed_windows_close_with_a_restricted_failed_verifier_is_undefined_156s() {
         assert!(e.contains(says), "{says}: {e}");
     }
     let present = "verifier-restricted:present-always";
+    assert!(read(&text, &[windows, present]).is_ok());
+    // An Interlock waiting for complete reaches it too.
+    let text = doc(&failed, r#"<Interlock/>"#);
+    let e = read(&text, &[windows, "verifier-restricted:reject"])
+        .err()
+        .unwrap();
+    for says in [
+        "verifier-restricted:reject rejects it",
+        "its Interlock (given by /Sat/Sub/Cmd) waits for the stage",
+        "undefined 156",
+    ] {
+        assert!(e.contains(says), "{says}: {e}");
+    }
     assert!(read(&text, &[windows, present]).is_ok());
 }
 
