@@ -304,6 +304,34 @@ class AssignedTest(unittest.TestCase):
         with self.assertRaises(PacketError):
             asg.SetNegative.decode(bytes([9, 1, 2, 3, 7]))
 
+    def test_each_negative_element_is_read_as_yamcs_reads_one(self):
+        """Writes each element whole and reads none, as a lone value."""
+        # SequenceEntryProcessor.extractArray and doEncodeRawValue.
+        p = asg.SetNegativePair(pair=[bytes([1, 2]), bytes([3])], tail=7)
+        self.assertEqual(p.to_bytes(), bytes([1, 2, 3, 7]))
+        got = asg.SetNegativePair.decode(bytes([7]))
+        self.assertEqual((got.pair, got.tail), ([b"", b""], 7))
+
+    def test_a_member_of_size_minus_eight_is_written_but_not_read(self):
+        """Writes a member of size -8 whole; decoding it fails."""
+        # -8 / 8 is -1 bytes, which Yamcs's decoding can't make.
+        p = asg.SetNegativeRecord(
+            record=asg.NegativeRecordType(blob=bytes([1, 2]), last=9))
+        self.assertEqual(p.to_bytes(), bytes([1, 2, 9]))
+        with self.assertRaises(PacketError):
+            asg.SetNegativeRecord.decode(bytes([9]))
+
+    def test_each_copy_reads_a_negative_size_as_yamcs_reads_one(self):
+        """Writes each copy's NcBlob whole and reads none."""
+        # SequenceContainerProcessor.extract reads each copy so.
+        p = asg.NegCopies(
+            neg_copy=[asg.NegCopyItem(nc_a=7, nc_blob=bytes([1, 2])),
+                      asg.NegCopyItem(nc_a=8, nc_blob=bytes([3]))])
+        self.assertEqual(p.to_bytes(), bytes([7, 1, 2, 8, 3]))
+        got = asg.NegCopies.decode(bytes([7, 8]))
+        self.assertEqual([(c.nc_a, c.nc_blob) for c in got.neg_copy],
+                         [(7, b""), (8, b"")])
+
     def test_a_decoding_algorithm_says_how_much_of_the_rest_it_takes(self):
         def uncount(b):
             """Takes a length byte and that many bytes after it.

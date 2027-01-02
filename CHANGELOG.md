@@ -1284,6 +1284,12 @@ how to get the old behaviour back where there is a way.
   makes the operand a calibrated value (ambiguous 5, in [the issues
   document][issues]), and is never a default. `tests/samples_check.py`
   uses it.
+- `--match-implementation negative-size:yamcs` now reads binary data of
+  a negative size as an array's element, an aggregate's member and in a
+  repeated telemetry container, each element, member and copy as Yamcs
+  5.14.2 reads a lone value. A string of a negative size, a container a
+  command repeats and `Yamcs:EmbeddedTc` are still refused (undefined
+  52, in [the issues document][issues]).
 - `--resolve-open multi-range-outside:normal` (undefined 43) reads a value
   that no range of an `AlarmMultiRanges` covers as normal, as the
   schema's picture of the inside form draws it (XTCE 1.3 schema, line

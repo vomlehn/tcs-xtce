@@ -4839,6 +4839,9 @@ impl<'a> Compiler<'a> {
             xf,
             crate::model::CONTAINER_COPY_DOC,
         )?;
+        if tc {
+            repeated_negative(&vt, &what)?;
+        }
         Ok(vt)
     }
 
@@ -5437,15 +5440,6 @@ impl<'a> Compiler<'a> {
                 }
                 Item::Value(Value { local, .. }) => {
                     let mut vt = local.get(&self.recs).vt().clone();
-                    if vt.enc.yamcs_negative() {
-                        return unsupported(format!(
-                            "{what}: {} is binary data of a negative size, \
-                             which \x01--match-implementation \
-                             negative-size:yamcs doesn't yet read in a \
-                             repeated container: give it a size",
-                            local.get(&self.recs).name
-                        ));
-                    }
                     if vt.dyn_size().is_some() {
                         let name = local.get(&self.recs).name.clone();
                         // One from a value outside the copy, or that only
@@ -7284,4 +7278,54 @@ fn never_chosen(
         },
         forward: false,
     })
+}
+
+/// Refuses binary data of a negative size, read as Yamcs 5.14.2 reads it
+/// under `--match-implementation negative-size:yamcs` (undefined 52),
+/// anywhere in a container a command repeats: Yamcs's
+/// `MetaCommandContainerProcessor.encode` leaves out a RepeatEntry and
+/// the containers a ContainerRefEntry names, so there is no behaviour of
+/// its to copy (read, not copied). Telemetry's repeated containers
+/// hold such data, each copy read as Yamcs's
+/// `SequenceContainerProcessor.extract` reads it.
+///
+/// # Arguments
+///
+/// * `vt`   - The type of one copy, an aggregate.
+/// * `what` - The repeated container, for the refusal.
+///
+/// # Errors
+///
+/// Unsupported, if the copy holds such data, at any depth.
+pub(crate) fn repeated_negative(vt: &VType, what: &str) -> Result<()> {
+    /// Finds the name of the first value of a negative size in a type.
+    ///
+    /// # Arguments
+    ///
+    /// * `vt` - The type.
+    ///
+    /// # Returns
+    ///
+    /// The name of the copy's member that holds it, if there is one.
+    fn find(vt: &VType) -> Option<String> {
+        match &vt.enc {
+            e if e.yamcs_negative() => Some(vt.name.clone()),
+            Encoding::Array(a) => find(&a.elem),
+            Encoding::Aggregate(a) => a
+                .members
+                .iter()
+                .find_map(|m| find(&m.vtype).map(|_| m.name.clone())),
+            _ => None,
+        }
+    }
+    match find(vt) {
+        None => Ok(()),
+        Some(name) => unsupported(format!(
+            "{what}: {name} is binary data of a negative size, which \
+             \x01--match-implementation negative-size:yamcs reads as \
+             Yamcs 5.14.2 does, but Yamcs doesn't repeat a container in a \
+             command (MetaCommandContainerProcessor.encode leaves a \
+             RepeatEntry out), so there is nothing to copy: give it a size"
+        )),
+    }
 }

@@ -14,7 +14,11 @@
      Yamcs 5.14.2 does: SetNegative's Blob is all its bytes when encoded
      and none when decoded, with Tail after it, and SetCounted's Counted
      is what its decoding algorithm takes, a length byte and that many
-     bytes, with Tail after it. SetCallSign sends a string of printable
+     bytes, with Tail after it. SetNegativePair sends an array of two
+     such Blobs, each all its bytes when encoded and none when decoded,
+     and SetNegativeRecord an aggregate whose Blob, of size -8, is all its
+     bytes when encoded and can't be decoded, as Yamcs reads an element
+     and a member as it reads a lone value. SetCallSign sends a string of printable
      ASCII characters other than a space, code points 33 to 126, as its
      SizeRangeInCharacters restricts its character set. SetTag sends a tag
      of two capital letters and a digit, which its restrictionPattern,
@@ -97,7 +101,10 @@
      the Makefile) reads as a check of each copy. FlipSummed repeats
      FlipRec the same way: each copy is FlLen bytes on the wire, which
      Unflip and Flip XOR with 0x5A, and its sum8 of FlA is FlS, checked
-     before the transform. Hollow repeats Empty,
+     before the transform. NegCopies repeats
+     NegCopy, whose NcBlob is binary data of size -1, read in each copy
+     as the departure negative-size:yamcs reads it: all its bytes when
+     encoded, none when decoded. Hollow repeats Empty,
      which has no entries, so that only the copies' offsets take bits.
      Named, whose BaseMetaCommand is NamedBase, extends
      NamedOtherContainer, of the CommandContainerSet, instead, which the
@@ -266,6 +273,13 @@
           </BinaryDataEncoding>
         </Encoding>
       </AbsoluteTimeParameterType>
+      <BinaryParameterType name="NegativeBin">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <FixedValue>-1</FixedValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryParameterType>
     </ParameterTypeSet>
     <ParameterSet>
       <Parameter name="RawData" parameterTypeRef="U8"/>
@@ -351,6 +365,8 @@
       <Parameter name="KeyT" parameterTypeRef="KeyedTime"/>
       <Parameter name="KeyC" parameterTypeRef="U8"/>
       <Parameter name="KeyS" parameterTypeRef="U8"/>
+      <Parameter name="NcA" parameterTypeRef="U8"/>
+      <Parameter name="NcBlob" parameterTypeRef="NegativeBin"/>
     </ParameterSet>
     <ContainerSet>
       <SequenceContainer name="Raw">
@@ -880,6 +896,23 @@
           <ParameterRefEntry parameterRef="KeyS"/>
         </EntryList>
       </SequenceContainer>
+      <SequenceContainer name="NegCopy">
+        <EntryList>
+          <ParameterRefEntry parameterRef="NcA"/>
+          <ParameterRefEntry parameterRef="NcBlob"/>
+        </EntryList>
+      </SequenceContainer>
+      <SequenceContainer name="NegCopies">
+        <EntryList>
+          <ContainerRefEntry containerRef="NegCopy">
+            <RepeatEntry>
+              <Count>
+                <FixedValue>2</FixedValue>
+              </Count>
+            </RepeatEntry>
+          </ContainerRefEntry>
+        </EntryList>
+      </SequenceContainer>
     </ContainerSet>
   </TelemetryMetaData>
   <CommandMetaData>
@@ -943,6 +976,31 @@
           <ToBinaryTransformAlgorithm name="Count"/>
         </BinaryDataEncoding>
       </BinaryArgumentType>
+      <BinaryArgumentType name="NegativeEightType">
+        <BinaryDataEncoding>
+          <SizeInBits>
+            <FixedValue>-8</FixedValue>
+          </SizeInBits>
+        </BinaryDataEncoding>
+      </BinaryArgumentType>
+      <ArrayArgumentType name="NegativePairType" arrayTypeRef="NegativeType">
+        <DimensionList>
+          <Dimension>
+            <StartingIndex>
+              <FixedValue>0</FixedValue>
+            </StartingIndex>
+            <EndingIndex>
+              <FixedValue>1</FixedValue>
+            </EndingIndex>
+          </Dimension>
+        </DimensionList>
+      </ArrayArgumentType>
+      <AggregateArgumentType name="NegativeRecordType">
+        <MemberList>
+          <Member name="Blob" typeRef="NegativeEightType"/>
+          <Member name="Last" typeRef="U8"/>
+        </MemberList>
+      </AggregateArgumentType>
       <StringArgumentType name="CallSignType">
         <StringDataEncoding encoding="UTF-8">
           <Variable maxSizeInBits="160">
@@ -1373,6 +1431,28 @@
             <ArgumentRefEntry argumentRef="Head"/>
             <ArgumentRefEntry argumentRef="Blob"/>
             <ArgumentRefEntry argumentRef="Tail"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetNegativePair">
+        <ArgumentList>
+          <Argument name="Pair" argumentTypeRef="NegativePairType"/>
+          <Argument name="Tail" argumentTypeRef="U8"/>
+        </ArgumentList>
+        <CommandContainer name="SetNegativePairContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Pair"/>
+            <ArgumentRefEntry argumentRef="Tail"/>
+          </EntryList>
+        </CommandContainer>
+      </MetaCommand>
+      <MetaCommand name="SetNegativeRecord">
+        <ArgumentList>
+          <Argument name="Record" argumentTypeRef="NegativeRecordType"/>
+        </ArgumentList>
+        <CommandContainer name="SetNegativeRecordContainer">
+          <EntryList>
+            <ArgumentRefEntry argumentRef="Record"/>
           </EntryList>
         </CommandContainer>
       </MetaCommand>

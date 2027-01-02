@@ -262,23 +262,214 @@ fn yamcs_still_refuses_an_embedded_command() {
     assert!(e.contains("Yamcs:EmbeddedTc"), "{e}");
 }
 
+/// Builds a mission of telemetry: an 8-bit integer type U8, a binary
+/// type Neg of size `size`, further types, and a packet P of an 8-bit A
+/// then Q, with further containers.
+///
+/// # Arguments
+///
+/// * `size`  - The binary type's SizeInBits.
+/// * `types` - Further parameter types.
+/// * `q`     - The type of Q, the value after A.
+/// * `more`  - Further containers.
+///
+/// # Returns
+///
+/// The XTCE document.
+fn held_mission(size: i64, types: &str, q: &str, more: &str) -> String {
+    mission(
+        &format!(
+            r#"<ParameterTypeSet>
+              <IntegerParameterType name="U8" signed="false">
+                <IntegerDataEncoding sizeInBits="8"/></IntegerParameterType>
+              <BinaryParameterType name="Neg"><BinaryDataEncoding>
+                <SizeInBits><FixedValue>{size}</FixedValue></SizeInBits>
+                </BinaryDataEncoding></BinaryParameterType>
+              {types}
+            </ParameterTypeSet>
+            <ParameterSet><Parameter name="A" parameterTypeRef="U8"/>
+              <Parameter name="Q" parameterTypeRef="{q}"/></ParameterSet>
+            <ContainerSet><SequenceContainer name="P"><EntryList>
+              <ParameterRefEntry parameterRef="A"/>
+              <ParameterRefEntry parameterRef="Q"/></EntryList>
+              </SequenceContainer>{more}</ContainerSet>"#
+        ),
+        "",
+    )
+}
+
+/// An array type of two elements of Neg, for [`held_mission`].
+const NEG_PAIR: &str = r#"<ArrayParameterType name="Pair"
+    arrayTypeRef="Neg"><DimensionList><Dimension><StartingIndex>
+    <FixedValue>0</FixedValue></StartingIndex><EndingIndex>
+    <FixedValue>1</FixedValue></EndingIndex></Dimension></DimensionList>
+    </ArrayParameterType>"#;
+
+/// An aggregate type of a Neg then a U8, for [`held_mission`].
+const NEG_FIRST: &str = r#"<AggregateParameterType name="Rec"><MemberList>
+    <Member name="N" typeRef="Neg"/><Member name="T" typeRef="U8"/>
+    </MemberList></AggregateParameterType>"#;
+
+/// A container R repeating P twice, for [`held_mission`].
+const TWICE: &str = r#"<SequenceContainer name="R"><EntryList>
+    <ContainerRefEntry containerRef="P"><RepeatEntry><Count>
+    <FixedValue>2</FixedValue></Count></RepeatEntry></ContainerRefEntry>
+    </EntryList></SequenceContainer>"#;
+
+/// Decodes a packet of a container, then encodes it again from what was
+/// decoded.
+///
+/// # Arguments
+///
+/// * `m`    - The mission.
+/// * `name` - The container's path.
+/// * `data` - The packet.
+///
+/// # Returns
+///
+/// The packet encoded again.
+///
+/// # Errors
+///
+/// The decoding's failure, as text.
+fn again(m: &Mission, name: &str, data: &[u8]) -> Result<Vec<u8>, String> {
+    let p = m.container(m.top(), name).unwrap();
+    let mut scratch = m.scratch();
+    let got = m.unpack(p, data, &mut scratch).map_err(|e| e.to_string())?;
+    let mut store = m.store();
+    store.commit(&scratch).unwrap();
+    let mut out = Buffer::with_capacity(64);
+    Ok(m.pack(got, &store, &mut out).unwrap().to_vec())
+}
+
+/// Encodes a packet of a container from values set by path.
+///
+/// # Arguments
+///
+/// * `m`      - The mission.
+/// * `name`   - The container's path.
+/// * `values` - The values, each a path, taken as a parameter's or as
+///              an entry of the container, and the value.
+///
+/// # Returns
+///
+/// The packet.
+fn packed_with(m: &Mission, name: &str, values: &[(&str, Datum)]) -> Vec<u8> {
+    let p = m.container(m.top(), name).unwrap();
+    let mut store = m.store();
+    for (path, v) in values {
+        let slot = m
+            .parameter(m.top(), path)
+            .or_else(|_| m.entry(p, path))
+            .unwrap();
+        store.set(slot, *v).unwrap();
+    }
+    let mut out = Buffer::with_capacity(64);
+    m.pack(p, &store, &mut out).unwrap().to_vec()
+}
+
 #[test]
-fn yamcs_refuses_a_negative_size_in_a_repeated_container() {
-    // Not built yet for a repeated container.
-    let text = rest_mission("", &["A", "B"]).replace(
-        "</SequenceContainer></ContainerSet>",
-        r#"</SequenceContainer><SequenceContainer name="R"><EntryList>
-        <ContainerRefEntry containerRef="P"><RepeatEntry><Count>
-        <FixedValue>2</FixedValue></Count></RepeatEntry>
-        </ContainerRefEntry></EntryList></SequenceContainer>
-        </ContainerSet>"#,
+fn yamcs_reads_each_array_element_of_a_negative_size() {
+    // SequenceEntryProcessor.extractArray reads each element as a lone
+    // value; MetaCommandContainerProcessor.doEncodeRawValue writes all
+    // the bytes of each.
+    for size in [-1, -7] {
+        let m = yamcs(&held_mission(size, NEG_PAIR, "Pair", ""));
+        assert_eq!(again(&m, "/Sat/P", &[7]), Ok(vec![7]), "{size}");
+        let got = packed_with(
+            &m,
+            "/Sat/P",
+            &[
+                ("/Sat/A", Datum::Int(7)),
+                ("/Sat/Q[0]", Datum::Binary(&[1, 2])),
+                ("/Sat/Q[1]", Datum::Binary(&[3])),
+            ],
+        );
+        assert_eq!(got, [7, 1, 2, 3], "{size}");
+    }
+    for size in [-8, -64] {
+        let m = yamcs(&held_mission(size, NEG_PAIR, "Pair", ""));
+        let e = again(&m, "/Sat/P", &[7]).unwrap_err();
+        assert!(e.contains("size"), "{size}: {e}");
+    }
+}
+
+#[test]
+fn yamcs_reads_an_aggregate_member_of_a_negative_size() {
+    // extractAggregateDataType reads each member as a lone value; the
+    // member after it follows it.
+    for size in [-1, -7] {
+        let m = yamcs(&held_mission(size, NEG_FIRST, "Rec", ""));
+        assert_eq!(again(&m, "/Sat/P", &[7, 9]), Ok(vec![7, 9]), "{size}");
+        let got = packed_with(
+            &m,
+            "/Sat/P",
+            &[
+                ("/Sat/A", Datum::Int(7)),
+                ("/Sat/Q.N", Datum::Binary(&[1, 2])),
+                ("/Sat/Q.T", Datum::Int(9)),
+            ],
+        );
+        assert_eq!(got, [7, 1, 2, 9], "{size}");
+    }
+    for size in [-8, -64] {
+        let m = yamcs(&held_mission(size, NEG_FIRST, "Rec", ""));
+        let e = again(&m, "/Sat/P", &[7, 9]).unwrap_err();
+        assert!(e.contains("size"), "{size}: {e}");
+    }
+}
+
+#[test]
+fn yamcs_reads_a_negative_size_in_each_copy_of_a_repeated_container() {
+    // SequenceContainerProcessor.extract reads a repeated entry once for
+    // each copy, each by the same path as the entry alone.
+    for size in [-1, -7] {
+        let m = yamcs(&held_mission(size, "", "Neg", TWICE));
+        assert_eq!(again(&m, "/Sat/R", &[7, 8]), Ok(vec![7, 8]), "{size}");
+        let got = packed_with(
+            &m,
+            "/Sat/R",
+            &[
+                ("P[0].A", Datum::Int(7)),
+                ("P[0].Q", Datum::Binary(&[1, 2])),
+                ("P[1].A", Datum::Int(8)),
+                ("P[1].Q", Datum::Binary(&[3])),
+            ],
+        );
+        assert_eq!(got, [7, 1, 2, 8, 3], "{size}");
+    }
+    for size in [-8, -64] {
+        let m = yamcs(&held_mission(size, "", "Neg", TWICE));
+        let e = again(&m, "/Sat/R", &[7, 8]).unwrap_err();
+        assert!(e.contains("size"), "{size}: {e}");
+    }
+}
+
+#[test]
+fn yamcs_still_refuses_a_negative_size_in_a_repeated_command_container() {
+    // MetaCommandContainerProcessor.encode leaves a RepeatEntry out:
+    // Yamcs has no behaviour here to copy.
+    let text = mission(
+        "",
+        r#"<ArgumentTypeSet><BinaryArgumentType name="Neg">
+          <BinaryDataEncoding><SizeInBits><FixedValue>-1</FixedValue>
+          </SizeInBits></BinaryDataEncoding></BinaryArgumentType>
+        </ArgumentTypeSet>
+        <MetaCommandSet><MetaCommand name="Part"><ArgumentList>
+          <Argument name="B" argumentTypeRef="Neg"/></ArgumentList>
+          <CommandContainer name="PartC"><EntryList>
+          <ArgumentRefEntry argumentRef="B"/></EntryList>
+          </CommandContainer></MetaCommand>
+        <MetaCommand name="Twice"><CommandContainer name="TwiceC">
+          <EntryList><ContainerRefEntry containerRef="PartC"><RepeatEntry>
+          <Count><FixedValue>2</FixedValue></Count></RepeatEntry>
+          </ContainerRefEntry></EntryList></CommandContainer>
+        </MetaCommand></MetaCommandSet>"#,
     );
     let resolve = as_yamcs();
     let e = Mission::read_from_with(numbered([text.as_bytes()]), &resolve)
         .unwrap_err()
         .render(Spelling::CommandLine);
-    assert!(
-        e.contains("doesn't yet read in a repeated container"),
-        "{e}"
-    );
+    assert!(e.contains("MetaCommandContainerProcessor.encode"), "{e}");
+    assert!(e.contains("give it a size"), "{e}");
 }

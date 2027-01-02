@@ -8188,10 +8188,22 @@ departure given two implementations that depart differently.
        ``DataEncodingDecoder.extractRawBinary`` does: none for ``-1`` to
        ``-7``, and for ``-8`` or less decoding fails with ``BadSize``,
        where Yamcs's array of a negative length throws. Entries may
-       follow the data, in Yamcs as here. Its ``Yamcs:EmbeddedTc`` form
-       is still refused, as is a negative size on a string, an array
-       element, an aggregate member, in a repeated container or on a
-       container's ``BinaryEncoding``, none of which is built yet.
+       follow the data, in Yamcs as here. An array's elements, an
+       aggregate's members and the copies of a repeated telemetry
+       container are each read so, as Yamcs decodes each by the same
+       path as a lone value (``SequenceEntryProcessor.extractArray``
+       and ``extractAggregateDataType``,
+       ``SequenceContainerProcessor.extract``) and encodes all the bytes
+       of each element and member
+       (``MetaCommandContainerProcessor.doEncodeRawValue``). Still
+       refused: a negative size on a string, which Yamcs fails to decode
+       (``DataEncodingDecoder.extractRawString``); in a container a
+       command repeats, which Yamcs's
+       ``MetaCommandContainerProcessor.encode`` doesn't repeat, leaving
+       no behaviour to copy; its ``Yamcs:EmbeddedTc`` form, which Yamcs
+       sizes by the embedded packet's own length
+       (``PusCommandPostprocessor.findEmbeddedTcs``); and on a
+       container's ``BinaryEncoding``, which isn't built yet.
        Without it, a negative size is invalid
        (`reading-undefined-52`_).
    * - ``packet-data-source``

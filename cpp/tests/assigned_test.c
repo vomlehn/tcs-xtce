@@ -243,6 +243,67 @@ static void negative_size(void) {
 	      && memcmp(cback.counted.data, counted + 1, 2) == 0);
 }
 
+/** Checks binary data of a negative size as an array's elements, an
+ * aggregate's member and in each copy of a repeated container, with
+ * --match-implementation negative-size:yamcs: each read as Yamcs 5.14.2
+ * reads a lone value (SequenceEntryProcessor.extractArray and
+ * extractAggregateDataType, SequenceContainerProcessor.extract,
+ * MetaCommandContainerProcessor.doEncodeRawValue). */
+static void negative_parts(void) {
+	static const uint8_t pair[] = {1, 2, 3, 7};
+	static const uint8_t tail[] = {7};
+	static const uint8_t record[] = {1, 2, 9};
+	static const uint8_t copies[] = {7, 1, 2, 8, 3};
+	static const uint8_t bare[] = {7, 8};
+	static uint8_t buf[asg_NegCopies_MAX_BYTES];
+	static asg_SetNegativePair p, pback;
+	static asg_SetNegativeRecord r, rback;
+	static asg_NegCopies c, cback;
+	size_t len = 0;
+	xtce_pk_error err;
+	/* Each element: all its bytes written, none read. */
+	p.pair.len = 2;
+	p.pair.data[0].len = 2;
+	memcpy(p.pair.data[0].data, pair, 2);
+	p.pair.data[1].len = 1;
+	memcpy(p.pair.data[1].data, pair + 2, 1);
+	p.tail = 7;
+	CHECK(asg_SetNegativePair_encode(&p, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof pair && memcmp(buf, pair, len) == 0);
+	CHECK(asg_SetNegativePair_decode(&pback, tail, sizeof tail, &err)
+	      == XTCE_PK_OK);
+	CHECK(pback.pair.len == 2 && pback.pair.data[0].len == 0
+	      && pback.pair.data[1].len == 0 && pback.tail == 7);
+	/* A member of size -8: written whole, then the member after it;
+	 * decoding fails, as -8 / 8 is -1 bytes. */
+	r.record.blob.len = 2;
+	memcpy(r.record.blob.data, record, 2);
+	r.record.last = 9;
+	CHECK(asg_SetNegativeRecord_encode(&r, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof record && memcmp(buf, record, len) == 0);
+	CHECK(asg_SetNegativeRecord_decode(&rback, record + 2, 1, &err)
+	      != XTCE_PK_OK);
+	/* Each copy: its NcBlob written whole, read as none. */
+	c.neg_copy.len = 2;
+	c.neg_copy.data[0].nc_a = 7;
+	c.neg_copy.data[0].nc_blob.len = 2;
+	memcpy(c.neg_copy.data[0].nc_blob.data, copies + 1, 2);
+	c.neg_copy.data[1].nc_a = 8;
+	c.neg_copy.data[1].nc_blob.len = 1;
+	memcpy(c.neg_copy.data[1].nc_blob.data, copies + 4, 1);
+	CHECK(asg_NegCopies_encode(&c, buf, sizeof buf, &len, &err)
+	      == XTCE_PK_OK);
+	CHECK(len == sizeof copies && memcmp(buf, copies, len) == 0);
+	CHECK(asg_NegCopies_decode(&cback, bare, sizeof bare, &err)
+	      == XTCE_PK_OK);
+	CHECK(cback.neg_copy.len == 2 && cback.neg_copy.data[0].nc_a == 7
+	      && cback.neg_copy.data[1].nc_a == 8
+	      && cback.neg_copy.data[0].nc_blob.len == 0
+	      && cback.neg_copy.data[1].nc_blob.len == 0);
+}
+
 /** Checks a call sign of the characters its SizeRangeInCharacters
  * allows, code points 33 to 126, which encoding and decoding both refuse
  * otherwise.
@@ -1549,6 +1610,7 @@ int main(void) {
 	nested_condition();
 	gap();
 	negative_size();
+	negative_parts();
 	size_range();
 	restriction_pattern();
 	one_bit();

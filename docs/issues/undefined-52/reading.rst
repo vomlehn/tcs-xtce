@@ -19,8 +19,22 @@
     decodes is offered the rest of the packet, and the algorithm says
     how much it takes; other data, decoding, takes the size divided by
     8, rounded toward zero, bytes: none for ``-1`` to ``-7``, and a
-    failure for ``-8`` or less. Entries may follow it. Its
-    ``Yamcs:EmbeddedTc`` form is still refused, as is a negative size
-    on a string, an array element, an aggregate member, in a repeated
-    container or on a container's ``BinaryEncoding``, and one that
-    doesn't fit 32 bits.
+    failure for ``-8`` or less. Entries may follow it. An array's
+    elements, an aggregate's members and the copies of a repeated
+    telemetry container are each read so, one after another, as Yamcs
+    decodes each element, member and copy by the same path as a lone
+    value (``SequenceEntryProcessor.extractArray`` and
+    ``extractAggregateDataType``, ``SequenceContainerProcessor.extract``)
+    and encodes all the bytes of each element and member
+    (``MetaCommandContainerProcessor.doEncodeRawValue``). Still refused:
+    a negative size on a string, which Yamcs fails to decode
+    (``DataEncodingDecoder.extractRawString``); in a container that a
+    command repeats, as Yamcs's
+    ``MetaCommandContainerProcessor.encode`` leaves out a
+    ``RepeatEntry`` and the containers a ``ContainerRefEntry`` names,
+    so that there is no behaviour of its to copy; the
+    ``Yamcs:EmbeddedTc`` form, which Yamcs sizes by the embedded
+    packet's own length (``PusCommandPostprocessor.findEmbeddedTcs``),
+    a Yamcs extension; on a container's ``BinaryEncoding``; and one
+    that doesn't fit 32 bits. Yamcs 5.14.2 is commit be5f7d1, read for
+    its behaviour only.

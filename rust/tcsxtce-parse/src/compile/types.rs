@@ -2436,7 +2436,10 @@ impl Compiler<'_> {
                         return unsupported(format!(
                             "{where_}: a string held as binary data of a \
                              negative size, which \x01--match-implementation \
-                             negative-size:yamcs reads, is not implemented"
+                             negative-size:yamcs can't read as Yamcs 5.14.2 \
+                             does, as Yamcs fails to decode such a string \
+                             (DataEncodingDecoder.extractRawString): give it \
+                             a size"
                         ))
                     }
                     Encoding::String(_) | Encoding::Binary(_) => {}
@@ -2896,14 +2899,6 @@ impl Compiler<'_> {
         // An element may itself be an array, and its size may come from
         // another value: each packet entry binds it.
         let elem = self.part_vtype(&ekey, table, value_only)?;
-        if elem.enc.yamcs_negative() {
-            return unsupported(format!(
-                "{where_}: elements of type {}, binary data of a negative \
-                 size, which \x01--match-implementation negative-size:yamcs \
-                 doesn't yet read as an array element: give it a size",
-                qname(&ekey)
-            ));
-        }
         let dims: Vec<(IntValueRef<'_>, IntValueRef<'_>)> = match a {
             super::xtype::ArrayRef::P(p) => p
                 .dimension_list
@@ -3396,16 +3391,6 @@ impl Compiler<'_> {
             let mkey =
                 self.resolve_type(&m.type_ref, path, table, "member type")?;
             let mt = self.part_vtype(&mkey, table, value_only)?;
-            if mt.enc.yamcs_negative() {
-                return unsupported(format!(
-                    "{where_}: member {} of type {}, binary data of a \
-                     negative size, which \x01--match-implementation \
-                     negative-size:yamcs doesn't yet read as a member: give \
-                     it a size",
-                    m.name,
-                    qname(&mkey)
-                ));
-            }
             // A member of an array type is laid out packed, as any member
             // (contradictory 77): the schema's type allows it, and the
             // Element Description sides with that against MemberType's

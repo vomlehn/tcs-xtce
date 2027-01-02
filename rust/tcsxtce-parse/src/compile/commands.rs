@@ -5132,6 +5132,7 @@ impl<'a> Compiler<'a> {
             None,
             crate::model::CONTAINER_COPY_DOC,
         )?;
+        super::containers::repeated_negative(&vt, &what)?;
         self.ctypes.insert(ckey, vt.clone());
         Ok(vt)
     }

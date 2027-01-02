@@ -158,6 +158,58 @@ fn binary_data_of_size_minus_one_is_written_whole_and_read_as_none() {
     assert!(SetNegative::decode(&[9, 1, 2, 3, 7]).is_err());
 }
 
+#[test]
+fn each_element_of_a_negative_size_is_read_as_yamcs_reads_one() {
+    // SequenceEntryProcessor.extractArray and doEncodeRawValue read and
+    // write each element as a lone value: all its bytes encoded, -1 / 8,
+    // 0, bytes decoded.
+    let p = SetNegativePair {
+        pair: vec![vec![1, 2], vec![3]],
+        tail: 7,
+    };
+    assert_eq!(p.to_bytes().unwrap(), [1, 2, 3, 7]);
+    let got = SetNegativePair::decode(&[7]).unwrap();
+    assert_eq!(got.pair, [Vec::<u8>::new(), Vec::new()]);
+    assert_eq!(got.tail, 7);
+}
+
+#[test]
+fn a_member_of_size_minus_eight_is_written_but_not_read() {
+    // -8 / 8 is -1 bytes, which Yamcs's decoding can't make; encoding
+    // still writes all of it, then the member after it.
+    let p = SetNegativeRecord {
+        record: NegativeRecordType {
+            blob: vec![1, 2],
+            last: 9,
+        },
+    };
+    assert_eq!(p.to_bytes().unwrap(), [1, 2, 9]);
+    assert!(SetNegativeRecord::decode(&[9]).is_err());
+}
+
+#[test]
+fn each_copy_reads_a_negative_size_as_yamcs_reads_one() {
+    // SequenceContainerProcessor.extract reads each copy as the entry
+    // alone: NcBlob takes no bytes when decoded, all of it when encoded.
+    let p = NegCopies {
+        neg_copy: vec![
+            NegCopyItem {
+                nc_a: 7,
+                nc_blob: vec![1, 2],
+            },
+            NegCopyItem {
+                nc_a: 8,
+                nc_blob: vec![3],
+            },
+        ],
+    };
+    assert_eq!(p.to_bytes().unwrap(), [7, 1, 2, 8, 3]);
+    let got = NegCopies::decode(&[7, 8]).unwrap();
+    let a: Vec<u8> = got.neg_copy.iter().map(|c| c.nc_a).collect();
+    assert_eq!(a, [7, 8]);
+    assert!(got.neg_copy.iter().all(|c| c.nc_blob.is_empty()));
+}
+
 /// Takes a length byte and that many bytes after it, as `Uncount` does.
 ///
 /// # Arguments
